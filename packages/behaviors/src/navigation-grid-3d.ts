@@ -105,7 +105,7 @@ interface Probe {
 
 /**
  * A Navigation Grid over a 3D scene's ground plane, `x` and `z` as a 2D
- * grid's `x` and `y` (issue #208, ADR 0036). Its cells are sampled from the
+ * grid's `x` and `y` (issue #208, ADR 0038). Its cells are sampled from the
  * fixed level the first time something asks about them, and only then.
  */
 export interface NavigationGrid3d extends NavigationGrid {
@@ -134,7 +134,7 @@ function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
 }
 
 /**
- * Samples one cell (ADR 0036): its ground is the highest fixed surface under
+ * Samples one cell (ADR 0038): its ground is the highest fixed surface under
  * the cell's square below the probe's top, standable within `maxSlope`; the
  * cell is walkable when the mover's body, from a step above the ground under
  * its footprint to its top, clears the fixed level over that footprint.
@@ -170,7 +170,7 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
 }
 
 /**
- * The 3D Navigation Grid (issue #208, ADR 0036) a mover with `agent`'s body
+ * The 3D Navigation Grid (issue #208, ADR 0038) a mover with `agent`'s body
  * plans over from `from` to `to`, both where feet stand (see `feetOf`): the
  * square of cells around both plus NAVIGATION_MARGIN_3D, on the lattice
  * anchored at the world origin.

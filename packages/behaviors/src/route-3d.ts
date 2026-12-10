@@ -110,7 +110,7 @@ function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCe
 
 /**
  * Plans a mover's walk from `from` to `to` over a 3D Navigation Grid (issue
- * #208, ADR 0036): straight when the line between them is clear; otherwise
+ * #208, ADR 0038): straight when the line between them is clear; otherwise
  * A* from the cell it stands on to the goal's cell (or, out of reach, the
  * nearest reachable one), smoothed into waypoints. Straight, too, when it
  * stands on no cell (in the air, or before the physics module arrives).
@@ -132,7 +132,7 @@ function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity |
 
 /**
  * The way a 3D mover walks to a goal around the fixed level (issue #208, ADR
- * 0036): `Chaser` and `Patrol` each keep one. It plans over a fresh 3D
+ * 0038): `Chaser` and `Patrol` each keep one. It plans over a fresh 3D
  * Navigation Grid every quarter second (every second while it can only get
  * near the goal), and at once when the goal moves more than a unit or when
  * its mover comes back to it after steps away; between plans it walks
