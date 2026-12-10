@@ -194,6 +194,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     height: 1,
     offsetX: 0,
     offsetY: 0,
+    // Issue #286.
+    oneWay: false,
     points: RECTANGLE_TRIANGLE,
   },
   Hitbox: {
@@ -219,7 +221,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   // Issue #181 CA-16, CA-17: height and knockbackSpeed are read only in a 3D scene.
   MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' },
   Interactable: { line: 'Hello, traveler!', radius: 1.5 },
-  Collectible: { value: 1, stat: 'points' },
+  Collectible: { value: 1, stat: 'points', heal: 0 },
+  Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: {
     mode: 'walker',
@@ -236,6 +239,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Health: { max: 3, invulnerability: 0, stat: '', hurtSound: '', damageNumber: '', healthBar: '' },
   Respawnable: {},
   Lifetime: { seconds: 1 },
+  Projectile: { speed: 12, damage: 1, range: 12, hitSound: '' },
+  Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
   SwingSparks: { state: 'attack', count: 14 },
   DamagePuff: { count: 10 },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },

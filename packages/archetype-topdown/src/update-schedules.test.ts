@@ -38,6 +38,8 @@ describe('shipped component update schedules', () => {
       'characters/blob': ['StateMachine', 'AnimatedSprite'],
       'objects/blob-pool': ['Spawner'],
       'objects/potion': ['AnimatedSprite'],
+      'objects/key': ['AnimatedSprite'],
+      'objects/gate': ['Door'],
       'tiles/meadow': [],
       'tiles/grass': [],
       'tiles/path': [],

@@ -19,12 +19,15 @@ import {
   CharacterMotor,
   Chaser,
   Checkpoint,
+  Door,
   Health,
   MeleeAttack,
   OutOfBounds,
   Patrol,
   PlatformerMotor,
+  Projectile,
   Respawnable,
+  Shooter,
   Spawner,
 } from '@waica/behaviors'
 import { THIRD_PERSON_ART } from './art.js'
@@ -51,6 +54,9 @@ export const THIRD_PERSON_REGISTRY_DATA: SceneRegistry = {
     StateMachine,
     CharacterMotor,
     MeleeAttack,
+    // Ranged attacks (issue #201): a shot flies by ray queries, so it needs no body.
+    Projectile,
+    Shooter,
     Health,
     Respawnable,
     // Spawns a prefab every few seconds, as many as it may keep alive (issue #201).
@@ -60,6 +66,8 @@ export const THIRD_PERSON_REGISTRY_DATA: SceneRegistry = {
     Patrol,
     Chaser,
     Checkpoint,
+    // Blocks with its solid Collider until the character, holding its keys, comes within reach (issue #201).
+    Door,
     GoalChest,
     HeartsHud,
     ControlsHint,

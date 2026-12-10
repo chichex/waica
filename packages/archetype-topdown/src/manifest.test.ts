@@ -13,6 +13,8 @@ import { TOPDOWN_BLANK_SCENE, TOPDOWN_SCENE } from './scene-default'
 // Not exported by manifest.ts, so the expectation re-declares it.
 const TOPDOWN_ENTITY_ICONS: Readonly<Record<string, string>> = {
   TopDownMotor: '🧒',
+  // Before Interactable: the editor shows the first icon an entity matches, and a gate is both.
+  Door: '🚪',
   Interactable: '💬',
   Collectible: '🧪',
   Hazard: '👾',

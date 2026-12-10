@@ -313,7 +313,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -1033,6 +1034,86 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   ]
 }
 ",
+  "src/objects/gate.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-gate.png",
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 0.6
+      }
+    },
+    {
+      "type": "Interactable",
+      "props": {
+        "line": "Locked. It needs a key.",
+        "radius": 1.2
+      }
+    },
+    {
+      "type": "Door",
+      "props": {
+        "trigger": "interact",
+        "key": "keys"
+      }
+    }
+  ]
+}
+",
+  "src/objects/key.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "AnimatedSprite",
+      "props": {
+        "texture": "src/art/waica-key.png",
+        "cols": 1,
+        "rows": 1,
+        "width": 0.7,
+        "height": 0.7,
+        "clips": {
+          "idle": {
+            "frames": [
+              0
+            ],
+            "fps": 2
+          }
+        },
+        "initialClip": "idle"
+      }
+    },
+    {
+      "type": "Hitbox",
+      "props": {
+        "layer": "collectible",
+        "collidesWith": [
+          "player"
+        ],
+        "width": 0.5,
+        "height": 0.5
+      }
+    },
+    {
+      "type": "Collectible",
+      "props": {
+        "value": 1,
+        "stat": "keys"
+      }
+    }
+  ]
+}
+",
   "src/objects/potion.object.json": "{
   "waicaPrefab": 1,
   "type": "object",
@@ -1070,7 +1151,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     {
       "type": "Collectible",
       "props": {
-        "value": 1
+        "value": 1,
+        "heal": 1
       }
     }
   ]
@@ -1324,7 +1406,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "prefab": "tiles/fence",
       "position": [
         5,
-        -4
+        -3
       ]
     },
     {
@@ -1332,15 +1414,111 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "prefab": "tiles/fence",
       "position": [
         6,
-        -4
+        -3
       ]
     },
     {
       "name": "Fence-3",
       "prefab": "tiles/fence",
       "position": [
-        7,
+        8,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-4",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-5",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
         -4
+      ]
+    },
+    {
+      "name": "Fence-6",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-7",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -4
+      ]
+    },
+    {
+      "name": "Fence-8",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-9",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-10",
+      "prefab": "tiles/fence",
+      "position": [
+        6,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-11",
+      "prefab": "tiles/fence",
+      "position": [
+        7,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-12",
+      "prefab": "tiles/fence",
+      "position": [
+        8,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-13",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -6
+      ]
+    },
+    {
+      "name": "Gate",
+      "prefab": "objects/gate",
+      "position": [
+        7,
+        -3
+      ]
+    },
+    {
+      "name": "Key",
+      "prefab": "objects/key",
+      "position": [
+        -6,
+        -5
       ]
     },
     {
@@ -1352,7 +1530,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       ],
       "overrides": {
         "Interactable": {
-          "line": "Lovely day in Waica Village!"
+          "line": "I dropped the garden key down by the pond."
         }
       }
     },
@@ -1409,10 +1587,27 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         2,
         -4
       ]
+    },
+    {
+      "name": "Potion-5",
+      "prefab": "objects/potion",
+      "position": [
+        6.5,
+        -4.5
+      ]
+    },
+    {
+      "name": "Potion-6",
+      "prefab": "objects/potion",
+      "position": [
+        7.5,
+        -4.5
+      ]
     }
   ],
   "ui": [
-    "potion-counter"
+    "potion-counter",
+    "key-counter"
   ]
 }
 ",
@@ -1421,7 +1616,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -1631,6 +1827,19 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   }
 </style>
 <div class="interact-prompt">Press <kbd>{{key}}</kbd></div>
+",
+  "src/ui/key-counter.html": "<style>
+  .key-counter {
+    position: absolute;
+    top: 40px;
+    left: 12px;
+    font: 600 20px system-ui, sans-serif;
+    color: #f2c14e;
+    text-shadow: 0 1px 3px #000a;
+    user-select: none;
+  }
+</style>
+<div class="key-counter">🔑 {{keys}}</div>
 ",
   "src/ui/npc-bubble.html": "<style>
   .npc-bubble {
@@ -2055,7 +2264,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -4484,7 +4694,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -5080,6 +5291,12 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:A"
+    ],
+    "down": [
+      "ArrowDown",
+      "KeyS",
+      "Gamepad:LeftStickDown",
+      "Gamepad:DPadDown"
     ]
   }
 }
@@ -5270,7 +5487,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -5691,6 +5909,12 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:A"
+    ],
+    "down": [
+      "ArrowDown",
+      "KeyS",
+      "Gamepad:LeftStickDown",
+      "Gamepad:DPadDown"
     ]
   }
 }
@@ -5864,6 +6088,40 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   game.start()
 }
 ",
+  "src/objects/cannonball.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 0.35,
+        "height": 0.35,
+        "color": 15167313,
+        "layer": 3
+      }
+    },
+    {
+      "type": "Hitbox",
+      "props": {
+        "layer": "projectile",
+        "collidesWith": [
+          "player"
+        ],
+        "width": 0.3,
+        "height": 0.3
+      }
+    },
+    {
+      "type": "Projectile",
+      "props": {
+        "speed": 6,
+        "range": 9
+      }
+    }
+  ]
+}
+",
   "src/objects/coin.object.json": "{
   "waicaPrefab": 1,
   "type": "object",
@@ -5905,6 +6163,37 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "type": "Collectible",
       "props": {
         "value": 1
+      }
+    }
+  ]
+}
+",
+  "src/objects/turret.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 1,
+        "height": 1,
+        "color": 7166330
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Shooter",
+      "props": {
+        "projectile": "objects/cannonball",
+        "range": 7,
+        "cooldown": 1.6,
+        "muzzle": 0.7
       }
     }
   ]
@@ -5996,11 +6285,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       ]
     },
     {
-      "name": "Platform-3",
-      "prefab": "tiles/platform",
+      "name": "Ledge-1",
+      "prefab": "tiles/ledge",
       "position": [
         -5.5,
-        -1.5
+        -2.125
       ]
     },
     {
@@ -6018,6 +6307,30 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         "Solid": {
           "width": 3,
           "height": 0.5
+        }
+      }
+    },
+    {
+      "name": "Ramp-1",
+      "prefab": "tiles/ramp",
+      "position": [
+        18.5,
+        -3
+      ]
+    },
+    {
+      "name": "Plateau",
+      "prefab": "tiles/block",
+      "position": [
+        22.5,
+        -3
+      ],
+      "overrides": {
+        "Sprite": {
+          "width": 4
+        },
+        "Solid": {
+          "width": 4
         }
       }
     },
@@ -6097,8 +6410,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "name": "Coin-6",
       "prefab": "objects/coin",
       "position": [
-        19,
-        -3.2
+        22.5,
+        -1.2
       ]
     },
     {
@@ -6118,7 +6431,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "name": "Slime-2",
       "prefab": "characters/slime",
       "position": [
-        17,
+        12.5,
         -3.55
       ],
       "overrides": {
@@ -6127,6 +6440,19 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
           "speed": 2.5
         }
       }
+    },
+    {
+      "name": "Turret",
+      "prefab": "objects/turret",
+      "position": [
+        23,
+        -3.5
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ]
     }
   ],
   "ui": [
@@ -6139,7 +6465,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -6180,6 +6507,29 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   ]
 }
 ",
+  "src/tiles/ledge.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "color": 9089405
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "oneWay": true
+      }
+    }
+  ]
+}
+",
   "src/tiles/platform.tile.json": "{
   "waicaPrefab": 1,
   "type": "tile",
@@ -6197,6 +6547,44 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "props": {
         "width": 3,
         "height": 0.5
+      }
+    }
+  ]
+}
+",
+  "src/tiles/ramp.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-ramp.png",
+        "width": 4,
+        "height": 2,
+        "pixelArt": true
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "shape": "polygon",
+        "width": 4,
+        "height": 2,
+        "points": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
       }
     }
   ]

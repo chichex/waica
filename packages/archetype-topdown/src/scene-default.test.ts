@@ -33,21 +33,24 @@ describe('TOPDOWN_SCENE', () => {
     }
   })
 
-  it('stages the whole demo cast: villager, blob and potions to collect', () => {
+  it('stages the whole demo cast: villager, blob, potions to collect, a key and its gate', () => {
     const byPrefab = (ref: string) =>
       TOPDOWN_SCENE.entities.filter((entity) => entity.prefab === ref)
     expect(byPrefab('characters/player')).toHaveLength(1)
     expect(byPrefab('characters/villager')).toHaveLength(1)
     expect(byPrefab('characters/blob')).toHaveLength(1)
     expect(byPrefab('objects/potion').length).toBeGreaterThanOrEqual(3)
+    expect(byPrefab('objects/key')).toHaveLength(1)
+    expect(byPrefab('objects/gate')).toHaveLength(1)
   })
 
-  it('starts with the potion counter; the npc line only shows on interact', () => {
-    expect(TOPDOWN_SCENE.ui).toEqual(['potion-counter'])
+  it('starts with the potion and key counters; the npc line only shows on interact', () => {
+    expect(TOPDOWN_SCENE.ui).toEqual(['potion-counter', 'key-counter'])
     expect(Object.keys(TOPDOWN_UI).sort()).toEqual([
       'damage-number',
       'health-bar',
       'interact-prompt',
+      'key-counter',
       'npc-bubble',
       'npc-line',
       'potion-counter',
