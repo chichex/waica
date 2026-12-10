@@ -57,16 +57,17 @@ export const PLAYER_STATE_GRAPH: RoleGraph = {
 }
 
 /**
- * One body update shared by every default state: move, jump, gravity,
- * collide, then report what the body is doing as signals. Unmatched
- * signals are no-ops, so each state only reacts to the edges its data
- * declares.
+ * One body update shared by every default state: move, jump (or, holding
+ * down, drop through the one-way platform underfoot), gravity, collide,
+ * then report what the body is doing as signals. Unmatched signals are
+ * no-ops, so each state only reacts to the edges its data declares.
  */
 export function playerUpdate({ entity, game, fsm }: StateContext, dt: number): void {
   const motor = entity.get(PlatformerMotor)
   if (!motor) return
   motor.runTowards(game.input.axis(), dt)
-  if (motor.wantsJump()) motor.jump()
+  // Down + jump drops through a one-way platform; on any other ground it is a jump.
+  if (motor.wantsJump() && !(game.input.held('down') && motor.dropThrough())) motor.jump()
   motor.applyGravity(dt)
   motor.step(dt)
   if (motor.grounded) {
@@ -81,7 +82,8 @@ export const PLAYER_ROLE: RoleDefinition = {
   description:
     'You control this character with the project controls: run and jump ' +
     'with platformer physics and curated game feel (coyote time, jump ' +
-    'buffering). Its states move the Motor.',
+    'buffering), walk up and down slopes, and hold down while jumping to ' +
+    'drop through a one-way platform. Its states move the Motor.',
   driver: 'PlatformerMotor',
   graph: PLAYER_STATE_GRAPH,
   signals: {

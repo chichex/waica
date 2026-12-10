@@ -80,6 +80,8 @@ const PALETTE_ICONS: Record<string, string> = {
   slime: '👾',
   coin: '🪙',
   platform: '▬',
+  ledge: '═',
+  ramp: '◢',
   block: '■',
   decor: '▢',
 }

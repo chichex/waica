@@ -84,11 +84,11 @@
       ]
     },
     {
-      "name": "Platform-3",
-      "prefab": "tiles/platform",
+      "name": "Ledge-1",
+      "prefab": "tiles/ledge",
       "position": [
         -5.5,
-        -1.5
+        -2.125
       ]
     },
     {
@@ -106,6 +106,30 @@
         "Solid": {
           "width": 3,
           "height": 0.5
+        }
+      }
+    },
+    {
+      "name": "Ramp-1",
+      "prefab": "tiles/ramp",
+      "position": [
+        18.5,
+        -3
+      ]
+    },
+    {
+      "name": "Plateau",
+      "prefab": "tiles/block",
+      "position": [
+        22.5,
+        -3
+      ],
+      "overrides": {
+        "Sprite": {
+          "width": 4
+        },
+        "Solid": {
+          "width": 4
         }
       }
     },
@@ -185,8 +209,8 @@
       "name": "Coin-6",
       "prefab": "objects/coin",
       "position": [
-        19,
-        -3.2
+        22.5,
+        -1.2
       ]
     },
     {
@@ -206,7 +230,7 @@
       "name": "Slime-2",
       "prefab": "characters/slime",
       "position": [
-        17,
+        12.5,
         -3.55
       ],
       "overrides": {

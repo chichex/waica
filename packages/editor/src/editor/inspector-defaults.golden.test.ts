@@ -137,7 +137,8 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   Animator: { initialClip: '', fade: 0.15 },
   Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false },
   AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false },
-  Solid: { offsetX: 0, offsetY: 0 },
+  // Issue #286: a one-way Solid stops only a body coming down onto it.
+  Solid: { offsetX: 0, offsetY: 0, oneWay: false },
   Hitbox: { layer: 'default', collidesWith: ['*'], offsetX: 0, offsetY: 0 },
   DynamicBody: {
     vx: 0,
@@ -165,6 +166,8 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     jumpBuffer: 0.12,
     jumpCutStrength: 2.5,
     runThreshold: 0.5,
+    // Issue #286: the steepest slope it walks, in degrees.
+    maxSlope: 45,
     squashStretch: true,
   },
   Collectible: { value: 1, stat: 'points' },

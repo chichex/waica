@@ -1,0 +1,22 @@
+{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "color": 9089405
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "oneWay": true
+      }
+    }
+  ]
+}

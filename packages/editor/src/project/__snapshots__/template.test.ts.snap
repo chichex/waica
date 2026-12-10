@@ -5036,6 +5036,12 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:A"
+    ],
+    "down": [
+      "ArrowDown",
+      "KeyS",
+      "Gamepad:LeftStickDown",
+      "Gamepad:DPadDown"
     ]
   }
 }
@@ -5647,6 +5653,12 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:A"
+    ],
+    "down": [
+      "ArrowDown",
+      "KeyS",
+      "Gamepad:LeftStickDown",
+      "Gamepad:DPadDown"
     ]
   }
 }
@@ -5952,11 +5964,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       ]
     },
     {
-      "name": "Platform-3",
-      "prefab": "tiles/platform",
+      "name": "Ledge-1",
+      "prefab": "tiles/ledge",
       "position": [
         -5.5,
-        -1.5
+        -2.125
       ]
     },
     {
@@ -5974,6 +5986,30 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         "Solid": {
           "width": 3,
           "height": 0.5
+        }
+      }
+    },
+    {
+      "name": "Ramp-1",
+      "prefab": "tiles/ramp",
+      "position": [
+        18.5,
+        -3
+      ]
+    },
+    {
+      "name": "Plateau",
+      "prefab": "tiles/block",
+      "position": [
+        22.5,
+        -3
+      ],
+      "overrides": {
+        "Sprite": {
+          "width": 4
+        },
+        "Solid": {
+          "width": 4
         }
       }
     },
@@ -6053,8 +6089,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "name": "Coin-6",
       "prefab": "objects/coin",
       "position": [
-        19,
-        -3.2
+        22.5,
+        -1.2
       ]
     },
     {
@@ -6074,7 +6110,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "name": "Slime-2",
       "prefab": "characters/slime",
       "position": [
-        17,
+        12.5,
         -3.55
       ],
       "overrides": {
@@ -6136,6 +6172,29 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   ]
 }
 ",
+  "src/tiles/ledge.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "color": 9089405
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "oneWay": true
+      }
+    }
+  ]
+}
+",
   "src/tiles/platform.tile.json": "{
   "waicaPrefab": 1,
   "type": "tile",
@@ -6153,6 +6212,44 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "props": {
         "width": 3,
         "height": 0.5
+      }
+    }
+  ]
+}
+",
+  "src/tiles/ramp.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-ramp.png",
+        "width": 4,
+        "height": 2,
+        "pixelArt": true
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "shape": "polygon",
+        "width": 4,
+        "height": 2,
+        "points": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
       }
     }
   ]

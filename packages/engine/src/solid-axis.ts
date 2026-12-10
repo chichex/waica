@@ -15,9 +15,26 @@ export interface SolidAxisOptions {
   body(): CollisionBody
   /** Receives each nearest Solid that blocks this axis move. */
   onContact?(solid: Solid): void
+  /** Solids this move ignores entirely: the one-way platforms a body is dropping through. */
+  passThrough?: ReadonlySet<Solid>
 }
 
 const CONTACT_TOLERANCE = 1e-7
+
+/**
+ * The Solids that can block a move along `axis` toward `target`: every Solid
+ * but the passed-through ones, and a one-way Solid only for a downward move
+ * (whether the body starts outside it is the caller's pre-overlap rule).
+ */
+function blockingSolids(
+  { entity, axis, previous, passThrough }: SolidAxisOptions,
+  target: number,
+): Solid[] {
+  const downward = axis === 'y' && target < previous
+  return sceneSolids(entity.game, entity).filter(
+    (solid) => !passThrough?.has(solid) && (!solid.oneWay || downward),
+  )
+}
 
 function bodyFor(solid: Solid): CollisionBody {
   return {
@@ -33,18 +50,14 @@ function bodyFor(solid: Solid): CollisionBody {
 /**
  * Resolves one axis against scene Solids. Large displacements are split into
  * body-sized steps so a thin wall cannot sit entirely between two samples.
+ * A one-way Solid blocks only a downward move that starts outside it.
  * Returns whether a new contact blocked the move.
  */
-export function resolveSolidAxis({
-  entity,
-  axis,
-  previous,
-  body,
-  onContact,
-}: SolidAxisOptions): boolean {
+export function resolveSolidAxis(options: SolidAxisOptions): boolean {
+  const { entity, axis, previous, body, onContact } = options
   const position = entity.position
   const target = position[axis]
-  const solids = sceneSolids(entity.game, entity)
+  const solids = blockingSolids(options, target)
 
   position[axis] = previous
   // Preserve the established spawn-inside-wall bail: pre-existing overlaps

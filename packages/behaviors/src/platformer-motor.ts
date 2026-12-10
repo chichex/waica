@@ -1,11 +1,17 @@
 import {
   Component,
   resolveSolidAxis,
+  slopeRise,
+  snapToSolidGround,
+  solidsUnderfoot,
   THREE,
+  walkSolidSlopes,
   type CameraVelocity,
   type CameraVelocityProvider,
   type CollisionBody,
   type ComponentSpace,
+  type Solid,
+  type SolidBodyOptions,
 } from '@waica/engine'
 
 /**
@@ -16,7 +22,10 @@ import {
  * beginner doesn't know they need lives here: coyote time, jump
  * buffering, jump cut (releasing jumps shorter) and squash & stretch.
  * Per-axis collision against the scene's Solids — deterministic genre
- * movement (Celeste-style), not "realistic" physics.
+ * movement (Celeste-style), not "realistic" physics. It walks up and down
+ * slopes no steeper than maxSlope, sticking to the ground on the way down,
+ * lands on one-way Solids from above and drops through them on request
+ * (ADR 0036).
  */
 export class PlatformerMotor extends Component implements CameraVelocityProvider {
   static override componentName = 'PlatformerMotor'
@@ -33,6 +42,7 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     jumpBuffer: { label: 'Jump buffer (s)', min: 0, max: 0.4, step: 0.01 },
     jumpCutStrength: { label: 'Jump cut', min: 1, max: 6, step: 0.1 },
     runThreshold: { label: 'Run threshold', min: 0, max: 5, step: 0.1 },
+    maxSlope: { label: 'Max slope (degrees)', min: 0, max: 89, step: 1 },
     squashStretch: { label: 'Squash & stretch' },
   }
   static override transient = [
@@ -44,6 +54,7 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     'bufferTimer',
     'squashX',
     'squashY',
+    'dropping',
   ]
 
   moveSpeed = 9
@@ -58,6 +69,8 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   jumpCutStrength = 2.5
   /** |vx| above this reads as running (the idle ↔ run edge). */
   runThreshold = 0.5
+  /** The steepest slope it walks up and down, in degrees; a steeper one stops it like a wall. 0 walks no slope. */
+  maxSlope = 45
   squashStretch = true
   /** The character's AABB hitbox. */
   hitboxWidth = 0.9
@@ -73,6 +86,8 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   private bufferTimer = 0
   private squashX = 1
   private squashY = 1
+  /** The one-way Solids it is dropping through, ignored until it lands again. */
+  private dropping = new Set<Solid>()
 
   /** The scene camera reads follow velocity through this explicit seam. */
   getCameraVelocity(): CameraVelocity {
@@ -117,29 +132,59 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     this.applySquash(0.8, 1.25)
   }
 
+  /**
+   * Drops through the one-way Solids it stands on, spending the jump press
+   * the way jump() does (down + jump in the player role). Nothing happens,
+   * and it returns false, when it is not on the ground or any of the ground
+   * under its feet is not one-way.
+   */
+  dropThrough(): boolean {
+    if (!this.grounded) return false
+    const ground = solidsUnderfoot({ entity: this.entity, body: () => this.collisionBody() })
+    if (ground.length === 0 || ground.some((solid) => !solid.oneWay)) return false
+    for (const solid of ground) this.dropping.add(solid)
+    this.grounded = false
+    this.coyoteTimer = 0
+    this.bufferTimer = 0
+    this.game.input.consume('jump')
+    return true
+  }
+
   /** Gravity with jump cut: rising without holding jump falls sooner. */
   applyGravity(dt: number): void {
     const cut = this.vy > 0 && !this.game.input.held('jump') ? this.jumpCutStrength : 1
     this.vy = Math.max(this.vy - this.gravity * cut * dt, -this.maxFallSpeed)
   }
 
-  /** Integrates velocity and resolves collisions against Solids. */
+  /**
+   * Integrates velocity and resolves collisions against Solids: x first,
+   * walking up slopes while on the ground, then y, then, while it walks on
+   * the ground, a snap down onto a slope or step within the rise of this
+   * move, so walking down a slope never leaves the ground.
+   */
   step(dt: number): void {
     const pos = this.entity.position
     const wasAirborne = !this.grounded
+    const walking = this.grounded && this.vy <= 0
+    const run = this.vx * dt
     const previousX = pos.x
-    pos.x += this.vx * dt
-    this.resolveAxis('x', previousX)
+    pos.x += run
+    if (walkSolidSlopes({ ...this.solidMove(), previous: previousX, maxSlope: this.maxSlope, grounded: walking })) {
+      this.vx = 0
+    }
     this.grounded = false
     const previousY = pos.y
     pos.y += this.vy * dt
-    this.resolveAxis('y', previousY)
+    this.resolveVertical(previousY)
+    if (walking && !this.grounded) this.snapToGround(run)
+    this.forgetPassedDrops()
     if (wasAirborne && this.grounded) this.applySquash(1.25, 0.8)
   }
 
   halt(): void {
     this.vx = 0
     this.vy = 0
+    this.dropping.clear()
   }
 
   private applySquash(x: number, y: number): void {
@@ -148,22 +193,36 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     this.squashY = y
   }
 
-  private resolveAxis(axis: 'x' | 'y', previous: number): void {
-    const collided = resolveSolidAxis({
-      entity: this.entity,
-      axis,
-      previous,
-      body: () => this.collisionBody(),
-    })
-    if (!collided) return
-    if (axis === 'x') {
-      this.vx = 0
-    } else if (this.vy <= 0) {
-      this.vy = 0
-      this.grounded = true
-    } else {
-      this.vy = 0
+  /** The body every collision move of this motor moves, with the platforms it drops through. */
+  private solidMove(): SolidBodyOptions {
+    return { entity: this.entity, body: () => this.collisionBody(), passThrough: this.dropping }
+  }
+
+  /** Sticks to ground within the rise of this move's run: walking down a slope or a small step. */
+  private snapToGround(run: number): void {
+    if (!snapToSolidGround({ ...this.solidMove(), distance: slopeRise(run, this.maxSlope) })) return
+    this.vy = 0
+    this.grounded = true
+  }
+
+  /**
+   * A dropped-through platform is forgotten once the feet are below its top
+   * (from then on the one-way rule lets the body out of it), and every one
+   * once it lands, so a bounce back above it lands on it again.
+   */
+  private forgetPassedDrops(): void {
+    if (this.grounded) {
+      this.dropping.clear()
+      return
     }
+    const feet = this.entity.position.y - this.hitboxHeight / 2
+    for (const solid of this.dropping) if (feet < solid.top) this.dropping.delete(solid)
+  }
+
+  private resolveVertical(previous: number): void {
+    if (!resolveSolidAxis({ ...this.solidMove(), axis: 'y', previous })) return
+    if (this.vy <= 0) this.grounded = true
+    this.vy = 0
   }
 
   private collisionBody(): CollisionBody {

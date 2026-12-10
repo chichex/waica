@@ -333,13 +333,16 @@ describe('describeArchetype', () => {
         left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft'],
         right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight'],
         jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A'],
+        // Issue #286: down + jump drops through a one-way platform.
+        down: ['ArrowDown', 'KeyS', 'Gamepad:LeftStickDown', 'Gamepad:DPadDown'],
       },
-      actionLabels: { left: 'Move left', right: 'Move right', jump: 'Jump' },
+      actionLabels: { left: 'Move left', right: 'Move right', jump: 'Jump', down: 'Down (with jump: drop through)' },
       ui: ['coin-counter', 'damage-number', 'health-bar'],
       art: [
         { file: 'waica-dog.png', uri: 'waica:dog' },
         { file: 'waica-coin.png', uri: 'waica:coin' },
         { file: 'waica-slime.png', uri: 'waica:slime' },
+        { file: 'waica-ramp.png', uri: 'waica:ramp' },
       ],
       entityIcons: { PlatformerMotor: '🐕', Collectible: '🪙', Hazard: '👾' },
     })

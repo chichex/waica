@@ -25,6 +25,18 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## Migrating to 0.33.0: one-way platforms and slopes
+
+2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:
+
+- **`Solid.oneWay`** (new, default `false`) makes a Solid stop only a body coming down onto it from outside it, and a physical ray (`game.query.ray`) only when the ray goes down onto a face that looks up. Every hand-rolled mover gets it through `resolveSolidAxis`, whose options take `passThrough` (new), a set of Solids a move ignores entirely. `DynamicBody` never pushes a body out of a one-way Solid it starts inside.
+- **`PlatformerMotor.maxSlope`** (new, degrees, default `45`) is the steepest surface the motor walks up and down. It also changes flat levels slightly: walking off a step no taller than the rise of one Simulation Step's run (0.15 at the default 9 units per second) snaps down to the floor below instead of falling, so it plays no landing squash and no `fall` signal, and a vertical step no taller than 1/32 is walked up. A motor against a walkable slope in the air keeps its horizontal speed. `maxSlope: 0` turns the climb and the snap off, so on Solids that are not one-way the motor moves as before.
+- **`PlatformerMotor.dropThrough()`** (new) drops through the one-way Solids under its feet. The `player` role calls it when `down` is held as a jump fires; on any other ground the press is still a jump. The platformer archetype binds `down` (`ArrowDown`, `KeyS`, the left stick and the D-pad down); a project created earlier adds that binding to `src/controls.json` to drop through.
+- **New exports**: `walkSolidSlopes`, `snapToSolidGround`, `solidsUnderfoot`, `slopeRise` and their option types (`SolidBodyOptions`, `SolidWalkOptions`, `SolidSnapOptions`).
+- **`authoringDefaults`** of `Solid` gains `oneWay: false` and that of `PlatformerMotor` (`@waica/behaviors`) `maxSlope: 45`, so a test pinning those defaults adds them.
+- **`validate_project`** reports a `oneWay` that is not true or false as `invalid-solid-param` and a `maxSlope` outside 0 to 89 as `invalid-platformer-motor-param`.
+- **`@waica/archetype-platformer`** adds the `tiles/ledge` (a one-way platform) and `tiles/ramp` (a polygon `Solid` drawn by `waica-ramp.png`) prefabs, and its demo scene a ledge under the coin that used to be out of reach, and a ramp up to a plateau at the right wall. A project created earlier keeps its own scene and prefabs.
+
 ## Migrating to 0.31.0: animation blending
 
 The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as it did, the Clip Target contract and the `StateMachine` are unchanged, and a single clip played from the start poses exactly as before; what changes:
@@ -138,6 +150,19 @@ Waica's shipped prefabs use this directional policy:
 4. Keep `trigger: 'interact'` Scene Transitions unchanged—their Hitbox mask is relevant only to overlap mode.
 
 The editor and MCP author explicit categories for newly generated player/enemy identities. NPCs, custom or identity-less characters, generic objects, and existing external project files are not inferred or rewritten. `public/waica.params.json` may override either field with the same exact values, including a `string[]` mask.
+
+## One-way Solids and slopes (2D)
+
+A 2D scene's movers collide with `Solid`s through `resolveSolidAxis`, one axis at a time (ADR 0036):
+
+- **One-way Solids.** `oneWay: true` makes a Solid of any shape stop only a downward move along y that starts outside it: a body lands on its top, passes through it moving up or sideways, and falls out of it when it starts inside. A physical ray stops at it only going down (`dy < 0`) through a face whose outward normal points up. The Navigation Grid still counts it as blocked.
+- **`passThrough`.** A `resolveSolidAxis` move, and every helper below, ignores the Solids in this set: a drop through one-way platforms.
+- **`walkSolidSlopes({ entity, previous, body, maxSlope, grounded, passThrough })`** moves a walker along x (its x already at the target). A surface no steeper than `maxSlope` degrees does not stop it: steepness is judged by lifting the walker `tan(maxSlope)` over a fixed 1/32 run, so it never depends on speed. A grounded walker is lifted over the slope by `slopeRise` of its remaining run, and steps onto a one-way Solid it walks into within that rise; an airborne one stays flush against the slope. It returns whether a wall, or a steeper surface, stopped it.
+- **`snapToSolidGround({ entity, body, distance, passThrough })`** moves a body down onto ground at most `distance` below, or leaves it where it was, and returns whether it found ground.
+- **`solidsUnderfoot({ entity, body, passThrough })`** names the nearest Solids right under a body's feet, empty in the air.
+- **`slopeRise(run, maxSlope)`** is how far a walkable surface rises over a run, judged over at least the 1/32 probe; `maxSlope` is clamped to 0 to 89 and anything not a number walks no slope.
+
+`PlatformerMotor` (`@waica/behaviors`) walks x with `walkSolidSlopes` while grounded and not rising, resolves y, and then snaps down by `slopeRise` of the run while it still walks, so walking down a slope never leaves the ground. Its hitbox stays a rectangle, so on a slope it rests on its uphill corner. `dropThrough()` starts a drop when every Solid under its feet is one-way, spending the jump press; the dropped Solids are ignored until its feet are below them or it lands.
 
 ## Collision broadphase
 
