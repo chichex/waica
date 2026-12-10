@@ -12,4 +12,5 @@ export const PLATFORMER_ART: ArchetypeArt[] = [
   { file: 'waica-dog.png', uri: 'waica:dog', kind: 'image' },
   { file: 'waica-coin.png', uri: 'waica:coin', kind: 'image' },
   { file: 'waica-slime.png', uri: 'waica:slime', kind: 'image' },
+  { file: 'waica-ramp.png', uri: 'waica:ramp', kind: 'image' },
 ]

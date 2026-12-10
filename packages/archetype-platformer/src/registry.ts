@@ -9,6 +9,7 @@ export const PLATFORMER_ART_URLS: Record<string, string> = {
   'waica-dog.png': new URL('../assets/waica-dog.png', import.meta.url).href,
   'waica-coin.png': new URL('../assets/waica-coin.png', import.meta.url).href,
   'waica-slime.png': new URL('../assets/waica-slime.png', import.meta.url).href,
+  'waica-ramp.png': new URL('../assets/waica-ramp.png', import.meta.url).href,
 }
 
 const BUILTIN_ASSETS: Record<string, string> = Object.fromEntries(
