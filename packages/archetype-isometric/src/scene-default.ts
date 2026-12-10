@@ -40,7 +40,6 @@ export const ISOMETRIC_SCENE: SceneJson = {
       prefab: 'characters/villager',
       position: [6, 9],
       overrides: {
-        Interactable: { line: 'The water sparkles, but it blocks the trail.' },
         // A conversation, one line per interact press (issue #201).
         Dialogue: {
           lines: [

@@ -191,9 +191,9 @@ function leaveSpeaker(pieces: PlayerPieces): void {
  * lines (issue #201), null when that press closes the conversation, else
  * the Interactable's own line.
  */
-function lineFor(player: Entity, target: Entity, interactable: Interactable): string | null {
+function lineFor(target: Entity, interactable: Interactable): string | null {
   const dialogue = target.get(Dialogue)
-  return dialogue && dialogue.lines.length > 0 ? dialogue.advance(player) : interactable.line
+  return dialogue && dialogue.lines.length > 0 ? dialogue.advance() : interactable.line
 }
 
 /** A key code as the prompt shows it: 'KeyE' → 'E', 'Digit1' → '1', 'Space' and 'ArrowUp' as they are. */
@@ -236,12 +236,14 @@ function syncPrompt(game: Game, pieces: PlayerPieces, nearest: Entity): void {
  * taking the prompt's place (CA-11, CA-12), else in the npc-line screen
  * piece as before; then fires onInteract. The line is the target's
  * Dialogue's next one when it has lines; the press after its last line
- * closes the bubble (or hides npc-line) instead (issue #201).
+ * closes the bubble (or hides npc-line) instead, and the press that shows
+ * the last line ends the Dialogue after all the rest (issue #201).
  */
 export function interactWith(game: Game, player: Entity, target: Entity, interactable: Interactable): void {
   const pieces = piecesOf(player)
   if (pieces.speaker !== target) leaveSpeaker(pieces)
-  const line = lineFor(player, target, interactable)
+  const dialogue = target.get(Dialogue)
+  const line = lineFor(target, interactable)
   if (line === null) {
     // The last line of a Dialogue was showing: this press closes it.
     game.ui.hide(INTERACTABLE_UI_PIECE)
@@ -270,6 +272,9 @@ export function interactWith(game: Game, player: Entity, target: Entity, interac
     game.ui.show(INTERACTABLE_UI_PIECE, { scope: 'scene' })
   }
   fireInteract(target, player)
+  // Last: the line is on screen and the press handled, so a dialogue:end
+  // handler that removes the speaker or swaps the scene cannot hide it.
+  if (dialogue?.onLastLine) dialogue.end(player)
 }
 
 /**
@@ -302,5 +307,7 @@ export function interactUpdate({ entity, game }: StateContext): void {
     game.input.consume('interact')
     interactWith(game, entity, nearestEntity, nearestEntity.get(Interactable))
   }
-  syncPrompt(game, pieces, nearestEntity)
+  // An onInteract or dialogue:end handler may have removed the NPC.
+  if (nearestEntity.alive) syncPrompt(game, pieces, nearestEntity)
+  else closePrompt(pieces)
 }

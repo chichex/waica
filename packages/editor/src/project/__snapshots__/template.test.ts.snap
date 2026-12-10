@@ -4326,9 +4326,6 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         9
       ],
       "overrides": {
-        "Interactable": {
-          "line": "The water sparkles, but it blocks the trail."
-        },
         "Dialogue": {
           "lines": [
             "The water sparkles, but it blocks the trail.",

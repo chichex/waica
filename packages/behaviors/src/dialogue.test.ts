@@ -24,7 +24,7 @@ import {
   type RuntimeBridgeActivation,
 } from '@waica/engine'
 import { Dialogue, isDialogueEndEvent, type DialogueEndEvent } from './dialogue'
-import { INTERACTABLE_UI, Interactable } from './interactable'
+import { INTERACTABLE_UI, Interactable, interactWith } from './interactable'
 import { IsoMotor } from './iso-motor'
 import { ISO_PLAYER_ROLE, ISO_PLAYER_STATE_GRAPH } from './iso-player-states'
 import { defined } from '../../engine/src/test-support'
@@ -185,7 +185,69 @@ describe('Dialogue: after and interruptions', () => {
   })
 })
 
+/** Another NPC at (x, 0) that says `line`. */
+function guardAt(game: Game, x: number, line = 'Halt!'): Entity {
+  const guard = game.spawn('Guard')
+  guard.position.set(x, 0, 0)
+  guard.add<Interactable>(Interactable, { line, radius: 1.5 })
+  return guard
+}
+
+describe('Dialogue: another speaker', () => {
+  it('is broken off when another Interactable becomes the nearest', () => {
+    const { interact, showing, moveTo, dialogue, game } = talk({ lines: LINES })
+    defined(defined(game.find('Villager')).get(Interactable)).radius = 3
+    guardAt(game, 2.5)
+    interact()
+    interact()
+    moveTo(1.6, 0) // the villager is still in range, the guard is nearer
+    expect(dialogue.talking).toBe(false)
+    interact()
+    expect(showing()).toEqual(said('Halt!'))
+    moveTo(1, 0)
+    interact()
+    expect(showing()).toEqual(said('The water sparkles.'))
+  })
+
+  it("is broken off by interactWith on another NPC, a ClickToMove arrival's path, which says one line per call", () => {
+    const { showing, dialogue, game } = talk({ lines: LINES })
+    const player = defined(game.find('Player'))
+    const villager = defined(game.find('Villager'))
+    const guard = guardAt(game, 8)
+    interactWith(game, player, villager, defined(villager.get(Interactable)))
+    interactWith(game, player, villager, defined(villager.get(Interactable)))
+    expect(showing()).toEqual(said('But it blocks the trail.'))
+    interactWith(game, player, guard, defined(guard.get(Interactable)))
+    expect(dialogue.talking).toBe(false)
+    expect(showing()).toEqual(said('Halt!'))
+  })
+})
+
+describe('Dialogue: dialogue:end', () => {
+  it('fires once the last line is on screen, so a handler sees it and may remove the speaker', () => {
+    const { interact, showing, game, listener } = talk({ lines: ['One.', 'Two.'] })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const seen: unknown[] = []
+    game.events.on('dialogue:end', (payload) => {
+      if (!isDialogueEndEvent(payload)) return
+      seen.push(game.stats.get('npcLine'), showing(), listener.presses)
+      payload.speaker.destroy()
+    })
+    interact()
+    interact()
+    expect(seen).toEqual(['Two.', said('Two.'), 2])
+    expect(warn).not.toHaveBeenCalled()
+  })
+})
+
 describe('Dialogue: fallbacks', () => {
+  it('warns when its entity has no Interactable before it', () => {
+    const { game } = talk({ lines: LINES })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    game.spawn('Sign').add(Dialogue, { lines: ['Keep out.'] })
+    expect(warn.mock.calls).toEqual([['[waica] "Sign": Dialogue needs an Interactable before it.']])
+  })
+
   it("says the Interactable's line on every press when it has no lines", () => {
     const { interact, showing, ends } = talk({})
     interact()

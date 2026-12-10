@@ -41,20 +41,23 @@ both. `validate_project` keeps each one out of the other space's scenes.
 
 ## Dialogue
 
-A `Dialogue` turns an `Interactable` into a conversation. Each interact press
-shows its next line in the NPC's speech bubble (the `npc-bubble` piece, or
-the `npc-line` screen piece when a project has no bubble). The press after
-the last line closes the bubble, and the "Press E" prompt comes back.
+A `Dialogue` turns an `Interactable` into a conversation. It goes after
+the `Interactable` on the same entity, and warns when there is none. Each
+interact press shows its next line in the NPC's speech bubble (the
+`npc-bubble` piece, or the `npc-line` screen piece when a project has no
+bubble). The press after the last line closes the bubble, and the
+"Press E" prompt comes back.
 
 | Param | Default | What it does |
 |---|---|---|
 | `lines` | `[]` | What it says, one line per press. Empty: it says the `Interactable`'s `line`, as before. |
 | `after` | `'restart'` | Once heard to the end: `'restart'` starts the next conversation from the top; `'last'` makes it just the last line. |
 
-Hearing the last line ends the conversation, and the `Dialogue` emits
-`dialogue:end` on `game.events` with `{ speaker, player }`. Walking out of
-the `Interactable`'s radius mid-conversation breaks it off: the next press
-starts it over, and nothing is emitted. `dialogue.finished` counts the
+Hearing the last line ends the conversation. Once that line is on screen,
+the `Dialogue` emits `dialogue:end` on `game.events` with
+`{ speaker, player }`, so a handler may remove the speaker or swap the
+scene. Walking out of the `Interactable`'s radius mid-conversation breaks
+it off: the next press starts it over, and nothing is emitted. `dialogue.finished` counts the
 times it was heard to the end, and `dialogue.talking` tells whether a
 conversation is under way.
 
@@ -79,7 +82,6 @@ gets its conversation from a scene override:
   "prefab": "characters/villager",
   "position": [6, 9],
   "overrides": {
-    "Interactable": { "line": "The water sparkles, but it blocks the trail." },
     "Dialogue": {
       "lines": [
         "The water sparkles, but it blocks the trail.",
@@ -95,3 +97,7 @@ Limits:
 
 - Lines are plain text: no choices, no speaker names, no typewriter effect.
 - It runs where `Interactable` runs: in 2D scenes.
+- Every press fires the entity's `onInteract`, the closing one included.
+  So a `SceneTransition` with `trigger: 'interact'` on the speaker swaps
+  the scene on the first line. To leave after the conversation, swap it
+  from a `dialogue:end` handler.

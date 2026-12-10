@@ -1,4 +1,5 @@
 import { Component, Entity, type ComponentSpace } from '@waica/engine'
+import { Interactable } from './interactable.js'
 
 /** What a conversation does once the player has heard it all. */
 export type DialogueAfter = 'restart' | 'last'
@@ -23,10 +24,11 @@ export function isDialogueEndEvent(payload: unknown): payload is DialogueEndEven
  * bubble, and the press after the last line closes it. With no lines the
  * `Interactable`'s own line is said, as before.
  *
- * Hearing the last line ends the conversation: it emits `dialogue:end`.
- * Then the next one starts over (`after: 'restart'`) or is just the last
- * line again (`after: 'last'`). Walking away mid-conversation breaks it
- * off, and it starts over next time.
+ * Hearing the last line ends the conversation: once that line is on
+ * screen, it emits `dialogue:end`. Then the next one starts over
+ * (`after: 'restart'`) or is just the last line again (`after: 'last'`).
+ * Walking away mid-conversation breaks it off, and it starts over next
+ * time.
  */
 export class Dialogue extends Component {
   static override componentName = 'Dialogue'
@@ -57,18 +59,28 @@ export class Dialogue extends Component {
     return this.index > this.start()
   }
 
+  /** Whether the line showing is the last one: the press that showed it heard the conversation to the end. */
+  get onLastLine(): boolean {
+    return this.lines.length > 0 && this.index === this.lines.length
+  }
+
+  override onReady(): void {
+    if (!this.entity.has(Interactable)) {
+      console.warn(`[waica] "${this.entity.name}": Dialogue needs an Interactable before it.`)
+    }
+  }
+
   /**
-   * The line `player`'s interact press shows, moving the conversation on, or
-   * null when the press closes it: the last line was showing.
+   * The line an interact press shows, moving the conversation on, or null
+   * when the press closes it: the last line was showing.
    */
-  advance(player: Entity): string | null {
+  advance(): string | null {
     if (this.index >= this.lines.length) {
       this.index = this.start()
       return null
     }
     const line = this.lines[this.index] ?? ''
     this.index += 1
-    if (this.index === this.lines.length) this.end(player)
     return line
   }
 
@@ -77,7 +89,13 @@ export class Dialogue extends Component {
     this.index = this.start()
   }
 
-  private end(player: Entity): void {
+  /**
+   * Ends the conversation `player` heard to the end: counts it in
+   * `finished` and emits `dialogue:end`. `interactWith` calls it once the
+   * last line is on screen, so a handler that removes the speaker or
+   * swaps the scene cannot hide that line.
+   */
+  end(player: Entity): void {
     this.heard += 1
     const event: DialogueEndEvent = { speaker: this.entity, player }
     this.game.events.emit('dialogue:end', event)
