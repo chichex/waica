@@ -2,7 +2,7 @@ import type { Entity, Point3d } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
 import type { GridCell, GridPoint } from './navigation-grid.js'
 import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationGrid3d } from './navigation-grid-3d.js'
-import { findPath, nearestReachableCell, walksOnto } from './pathfinding.js'
+import { walksOnto, walkToward } from './pathfinding.js'
 
 /** Simulation Steps between two plans of a Route that reaches its goal: a quarter second. */
 const REPLAN_STEPS = 15
@@ -89,15 +89,6 @@ function nearestAround(grid: NavigationGrid3d, point: GridPoint, accepts: (cell:
   return best
 }
 
-/** The cells of the cheapest walk from `start` to the goal's cell, or to the nearest reachable cell when that is out of reach. */
-function walkTo(grid: NavigationGrid3d, start: GridCell, to: GridPoint): { cells: GridCell[]; reaches: boolean } {
-  const goal = goalCell(grid, to)
-  const cells = goal ? findPath(grid, start, goal) : null
-  if (cells) return { cells, reaches: true }
-  const nearest = nearestReachableCell(grid, start, to)
-  return { cells: nearest ? (findPath(grid, start, nearest) ?? []) : [], reaches: false }
-}
-
 /** The cells' centers, keeping only the corners a straight walk cannot cut: each waypoint is the farthest the last one sees. */
 function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCell[]): GridPoint[] {
   const centers = cells.flatMap((cell) => {
@@ -128,7 +119,7 @@ export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: GridPoin
   if (lineIsClear(grid, from, to)) return STRAIGHT
   const start = startCell(grid, from)
   if (!start) return STRAIGHT
-  const { cells, reaches } = walkTo(grid, start, to)
+  const { cells, reaches } = walkToward(grid, start, { cell: goalCell(grid, to), point: to })
   const walk = sameCell(grid.cellAt(from), start) ? cells : [start, ...cells]
   return { kind: 'waypoints', waypoints: smoothed(grid, from, walk), reaches }
 }

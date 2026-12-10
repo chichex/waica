@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findPath, nearestReachableCell, planPath, reachableCells } from './pathfinding'
+import { findPath, nearestReachableCell, planPath, reachableCells, walkToward } from './pathfinding'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid'
 import { defined } from '../../engine/src/test-support'
 
@@ -120,6 +120,37 @@ describe('reachableCells / nearestReachableCell', () => {
     expect(grid.isWalkable(defined(nearest))).toBe(true)
     // Must be on the reachable (top) side, not the walled-off bottom row.
     expect(defined(nearest).row).not.toBe(2)
+  })
+})
+
+describe('walkToward — one search to the goal or as near as it gets (issue #208)', () => {
+  const grid = gridFromRows([
+    '.....',
+    '.###.',
+    '.#.#.',
+    '.###.',
+    '.....',
+  ])
+  const start = { column: 0, row: 0 }
+
+  it('walks the path findPath walks to a goal in reach', () => {
+    const goal = { column: 4, row: 4 }
+
+    expect(walkToward(grid, start, { cell: goal, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: findPath(grid, start, goal), reaches: true })
+  })
+
+  it('ends at the reachable cell nearest a goal out of reach, on the cheapest walk there', () => {
+    // The walled-in cell (2, 2): the ring's cells (2, 0), (0, 2), (4, 2) and (2, 4) are all 2 from its centre; the lowest row wins.
+    const walk = walkToward(grid, start, { cell: { column: 2, row: 2 }, point: { x: 2.5, y: 2.5 } })
+
+    expect(walk.reaches).toBe(false)
+    expect(walk.cells).toEqual(findPath(grid, start, defined(nearestReachableCell(grid, start, { x: 2.5, y: 2.5 }))))
+    expect(walk.cells.at(-1)).toEqual({ column: 2, row: 0 })
+  })
+
+  it('heads for the nearest reachable cell without a goal cell, and walks nowhere from a blocked start', () => {
+    expect(walkToward(grid, start, { cell: null, point: { x: 4.9, y: 2.5 } }).cells.at(-1)).toEqual({ column: 4, row: 2 })
+    expect(walkToward(grid, { column: 1, row: 1 }, { cell: { column: 4, row: 4 }, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: [], reaches: false })
   })
 })
 

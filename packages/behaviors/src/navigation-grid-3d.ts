@@ -1,6 +1,7 @@
 import {
   cellAt as gridCellAt,
   cellBounds as gridCellBounds,
+  cellIndex,
   Collider,
   RigidBody,
   type CastVolume3d,
@@ -130,15 +131,19 @@ function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Gr
   return { y, rise: Math.sqrt(Math.max(0, 1 - tilt * tilt)) / tilt }
 }
 
-/** Each cell's ground within `spec`, sampled the first time it is asked for and remembered for the grid's life. */
+/** Each cell's ground within `spec`, sampled the first time it is asked for and remembered for the grid's life (A* asks about each cell many times). */
 function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: GridCell) => Ground | null {
   const sampled = new Map<number, Ground | null>()
   return (cell) => {
-    const bounds = gridCellBounds(spec, cell.column, cell.row)
-    if (!bounds) return null
-    const key = cell.row * spec.mapWidth + cell.column
-    if (!sampled.has(key)) sampled.set(key, sampleCell(game, { x: bounds.centerX, y: bounds.centerY }, probe))
-    return sampled.get(key) ?? null
+    const key = cellIndex(spec.mapWidth, spec.mapHeight, cell.column, cell.row)
+    if (key === null) return null
+    let ground = sampled.get(key)
+    if (ground === undefined) {
+      const bounds = gridCellBounds(spec, cell.column, cell.row)
+      ground = bounds ? sampleCell(game, { x: bounds.centerX, y: bounds.centerY }, probe) : null
+      sampled.set(key, ground)
+    }
+    return ground
   }
 }
 
