@@ -126,11 +126,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: `await game.saves.delete('auto')`, or the
-  // `waica-save:<namespace>:auto` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: `await game.saves.delete('auto')`, or
+  // the `waica-save:<namespace>:auto` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its

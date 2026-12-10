@@ -17,7 +17,8 @@ import { componentDefaults, componentKeys } from './Inspector'
  * Issue #154 added the 3D components Model, Sun and PointLight; issue #159
  * the physics components Collider and RigidBody; issue #166 the Animator.
  * Issue #203 adds shadow flags and nullable scene-inherited light overrides.
- * Issue #204 adds the SpotLight.
+ * Issue #204 adds the SpotLight. Issue #201 adds Door and Collectible's
+ * `heal` row.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -170,7 +171,8 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     maxSlope: 45,
     squashStretch: true,
   },
-  Collectible: { value: 1, stat: 'points', remember: false, autosave: false },
+  Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
+  Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: { mode: 'walker', range: 6, speed: 3, gravity: 42 },
   Hazard: { stompable: true, bounce: 10, stompDamage: 1, contactDamage: 1 },
@@ -185,7 +187,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
 describe('Inspector component rows (golden, behavior preservation)', () => {
   const archetype = resolveArchetype('platformer')
 
-  it('lists exactly the 24 platformer registry components in the golden', () => {
+  it('lists exactly the 28 platformer registry components in the golden', () => {
     expect(Object.keys(archetype.registry.components).sort()).toEqual(
       Object.keys(GOLDEN).sort(),
     )

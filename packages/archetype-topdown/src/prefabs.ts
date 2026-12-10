@@ -156,8 +156,44 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
       },
-      // Collecting it autosaves and it stays collected (issue #300): a new Project's main.ts boots from that save.
-      { type: 'Collectible', props: { value: 1, autosave: true } },
+      // Drinking one counts it and gives a heart back (issue #201); it autosaves and stays collected (issue #300).
+      { type: 'Collectible', props: { value: 1, heal: 1, autosave: true } },
+    ],
+  },
+  'objects/key': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      {
+        type: 'AnimatedSprite',
+        props: {
+          texture: 'waica:key',
+          cols: 1,
+          rows: 1,
+          width: 0.7,
+          height: 0.7,
+          clips: { idle: { frames: [0], fps: 2 } },
+          initialClip: 'idle',
+        },
+      },
+      {
+        type: 'Hitbox',
+        props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
+      },
+      // The player carries keys as a stat (ADR 0034): a gate spends them.
+      { type: 'Collectible', props: { value: 1, stat: 'keys' } },
+    ],
+  },
+  'objects/gate': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:gate', width: 1, height: 1 } },
+      // The fence's footprint: a gate closes a gap in a fence run.
+      { type: 'Solid', props: { width: 1, height: 0.6 } },
+      // What a locked gate says; once the key opens it, the gate is gone.
+      { type: 'Interactable', props: { line: 'Locked. It needs a key.', radius: 1.2 } },
+      { type: 'Door', props: { trigger: 'interact', key: 'keys' } },
     ],
   },
   'tiles/meadow': {

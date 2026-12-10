@@ -36,6 +36,7 @@
       "type": "Collectible",
       "props": {
         "value": 1,
+        "heal": 1,
         "autosave": true
       }
     }

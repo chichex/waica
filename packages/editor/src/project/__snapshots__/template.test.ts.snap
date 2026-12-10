@@ -263,11 +263,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -321,7 +321,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -975,11 +976,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -1011,6 +1012,86 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   // the first one waits; it rejects, naming both, when neither works.
   await game.ready()
   game.start()
+}
+",
+  "src/objects/gate.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-gate.png",
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 0.6
+      }
+    },
+    {
+      "type": "Interactable",
+      "props": {
+        "line": "Locked. It needs a key.",
+        "radius": 1.2
+      }
+    },
+    {
+      "type": "Door",
+      "props": {
+        "trigger": "interact",
+        "key": "keys"
+      }
+    }
+  ]
+}
+",
+  "src/objects/key.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "AnimatedSprite",
+      "props": {
+        "texture": "src/art/waica-key.png",
+        "cols": 1,
+        "rows": 1,
+        "width": 0.7,
+        "height": 0.7,
+        "clips": {
+          "idle": {
+            "frames": [
+              0
+            ],
+            "fps": 2
+          }
+        },
+        "initialClip": "idle"
+      }
+    },
+    {
+      "type": "Hitbox",
+      "props": {
+        "layer": "collectible",
+        "collidesWith": [
+          "player"
+        ],
+        "width": 0.5,
+        "height": 0.5
+      }
+    },
+    {
+      "type": "Collectible",
+      "props": {
+        "value": 1,
+        "stat": "keys"
+      }
+    }
+  ]
 }
 ",
   "src/objects/potion.object.json": "{
@@ -1051,6 +1132,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "type": "Collectible",
       "props": {
         "value": 1,
+        "heal": 1,
         "autosave": true
       }
     }
@@ -1305,7 +1387,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "prefab": "tiles/fence",
       "position": [
         5,
-        -4
+        -3
       ]
     },
     {
@@ -1313,15 +1395,111 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "prefab": "tiles/fence",
       "position": [
         6,
-        -4
+        -3
       ]
     },
     {
       "name": "Fence-3",
       "prefab": "tiles/fence",
       "position": [
-        7,
+        8,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-4",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-5",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
         -4
+      ]
+    },
+    {
+      "name": "Fence-6",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-7",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -4
+      ]
+    },
+    {
+      "name": "Fence-8",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-9",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-10",
+      "prefab": "tiles/fence",
+      "position": [
+        6,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-11",
+      "prefab": "tiles/fence",
+      "position": [
+        7,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-12",
+      "prefab": "tiles/fence",
+      "position": [
+        8,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-13",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -6
+      ]
+    },
+    {
+      "name": "Gate",
+      "prefab": "objects/gate",
+      "position": [
+        7,
+        -3
+      ]
+    },
+    {
+      "name": "Key",
+      "prefab": "objects/key",
+      "position": [
+        -6,
+        -5
       ]
     },
     {
@@ -1333,7 +1511,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       ],
       "overrides": {
         "Interactable": {
-          "line": "Lovely day in Waica Village!"
+          "line": "I dropped the garden key down by the pond."
         }
       }
     },
@@ -1382,10 +1560,27 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         2,
         -4
       ]
+    },
+    {
+      "name": "Potion-5",
+      "prefab": "objects/potion",
+      "position": [
+        6.5,
+        -4.5
+      ]
+    },
+    {
+      "name": "Potion-6",
+      "prefab": "objects/potion",
+      "position": [
+        7.5,
+        -4.5
+      ]
     }
   ],
   "ui": [
-    "potion-counter"
+    "potion-counter",
+    "key-counter"
   ]
 }
 ",
@@ -1394,7 +1589,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -1604,6 +1800,19 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   }
 </style>
 <div class="interact-prompt">Press <kbd>{{key}}</kbd></div>
+",
+  "src/ui/key-counter.html": "<style>
+  .key-counter {
+    position: absolute;
+    top: 40px;
+    left: 12px;
+    font: 600 20px system-ui, sans-serif;
+    color: #f2c14e;
+    text-shadow: 0 1px 3px #000a;
+    user-select: none;
+  }
+</style>
+<div class="key-counter">🔑 {{keys}}</div>
 ",
   "src/ui/npc-bubble.html": "<style>
   .npc-bubble {
@@ -1966,11 +2175,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -2036,7 +2245,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -3227,11 +3437,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -4475,7 +4685,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -5220,11 +5431,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -5275,7 +5486,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",
@@ -5845,11 +6057,11 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots where the autosave left off (a Checkpoint, pickup or door
-  // that saves writes it), or on "main" without one; a scene's "ui" list
-  // mounts the UI pieces it starts with (the coin counter). To start over,
-  // delete the autosave: \`await game.saves.delete('auto')\`, or the
-  // \`waica-save:<namespace>:auto\` key in the browser's local storage.
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: \`await game.saves.delete('auto')\`, or
+  // the \`waica-save:<namespace>:auto\` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
   if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
@@ -6183,7 +6395,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   "stats": {
     "points": 0,
     "lives": 3,
-    "health": 3
+    "health": 3,
+    "keys": 0
   }
 }
 ",

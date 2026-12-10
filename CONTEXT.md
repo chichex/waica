@@ -250,6 +250,14 @@ _Avoid_: save state, snapshot (the Runtime Snapshot is something else), savegame
 A named place that holds one Save — `auto` for the autosave, any other lowercase name for a game's own slots. Where slots live depends on the host: a file per slot in the desktop app's user-data folder, `localStorage` under the game's namespace on the web, memory in a Run Session or the editor's Play.
 _Avoid_: save file (on the web it is no file), profile
 
+**Inventory**:
+What the player carries: the Game stats its pickups add to (`keys`, `points`) and that a Door or other behavior reads or spends. Session-scoped like every stat, so it survives a scene change; an item is a name with a count, nothing more.
+_Avoid_: bag, items, inventory component
+
+**Door**:
+An authored barrier that blocks the way — its Solid in 2D, its solid Collider in 3D — until it opens: when the player touches it or interacts with it, holding the keys it asks for, if any. Opening destroys it. A stat it names remembers it is open across scene changes, and setting that stat opens it. Not a Scene Transition: it never changes scene.
+_Avoid_: gate (the demo's name for one), lock, barrier
+
 **Enemy role**:
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.
 _Avoid_: AI, mob, chaser (the 2D role)

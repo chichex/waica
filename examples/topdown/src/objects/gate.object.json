@@ -1,0 +1,35 @@
+{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-gate.png",
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 0.6
+      }
+    },
+    {
+      "type": "Interactable",
+      "props": {
+        "line": "Locked. It needs a key.",
+        "radius": 1.2
+      }
+    },
+    {
+      "type": "Door",
+      "props": {
+        "trigger": "interact",
+        "key": "keys"
+      }
+    }
+  ]
+}

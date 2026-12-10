@@ -61,7 +61,7 @@ afterEach(() => {
 
 describe('Collectible params', () => {
   it('lists remember and autosave, both off by default', () => {
-    expect(Object.keys(Collectible.params)).toEqual(['value', 'stat', 'remember', 'autosave'])
+    expect(Object.keys(Collectible.params)).toEqual(['value', 'stat', 'heal', 'remember', 'autosave'])
     expect(authoringDefaults(Collectible)).toMatchObject({ remember: false, autosave: false })
   })
 })
