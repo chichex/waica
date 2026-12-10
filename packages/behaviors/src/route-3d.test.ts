@@ -244,3 +244,15 @@ describe('a Patrol on its Route (issue #208)', () => {
     expect(cast.mock.calls.length).toBeLessThan(200)
   })
 })
+
+describe('a fast Patrol on its Route (issue #208)', () => {
+  it('turns at an end its stride would step over and back: a step longer than the arrival band', async () => {
+    // At speed 15 a step is 0.25. Twelve steps leave it 0.125 short of the east end; one more would carry it 0.125 past, and back.
+    const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3.125, speed: 15 } })])
+
+    const xs = track(fixture, 'Rat', 120).map(({ x }) => x)
+
+    expect(Math.max(...xs)).toBeGreaterThan(3)
+    expect(Math.min(...xs)).toBeLessThan(-3)
+  })
+})

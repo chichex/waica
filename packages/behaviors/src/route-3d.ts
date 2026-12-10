@@ -12,7 +12,7 @@ const NEAREST_REPLAN_STEPS = 60
 const REPLAN_DRIFT = 1
 /** Within this of a waypoint, the Route turns toward the next one. */
 const WAYPOINT_REACHED = 0.3
-/** Within this of its goal, a Route walking straight at it has arrived (the 3D Chaser's old dead band). */
+/** Within this of its goal, a Route walking straight at it has arrived (the 3D Chaser's old dead band); within half a stride, for a mover whose stride is longer. */
 export const ROUTE_ARRIVAL = 0.1
 /** The line test looks at every quarter cell along the line, so it never steps over a cell. */
 const LINE_SAMPLE = NAVIGATION_CELL_3D / 4
@@ -152,15 +152,19 @@ export class Route3d {
   /**
    * Where `entity` walks this step on its way to `goal`, the feet of the
    * point it heads for (see `feetOf`): a unit direction on xz, or null once
-   * nothing is left to walk (within ROUTE_ARRIVAL of the goal, or at the
-   * nearest point it can reach when the goal is out of reach).
+   * nothing is left to walk (within ROUTE_ARRIVAL of the goal, or half its
+   * `stride` when that is longer, or at the nearest point it can reach when
+   * the goal is out of reach). `stride` is how far it walks in one step: a
+   * goal nearer than half of it is reached, as one more step would only carry
+   * it past.
    */
-  next(entity: Entity, goal: Point3d): PlanarVelocity | null {
+  next(entity: Entity, goal: Point3d, stride = 0): PlanarVelocity | null {
     const to = { x: goal.x, y: goal.z }
     if (this.due(to)) this.replan(entity, goal)
     this.sincePlan += 1
     const at = { x: entity.position.x, y: entity.position.z }
-    if (this.plan.kind === 'straight') return toward(at, to, ROUTE_ARRIVAL)
+    const arrival = Math.max(ROUTE_ARRIVAL, stride / 2)
+    if (this.plan.kind === 'straight') return toward(at, to, arrival)
     const { waypoints, reaches } = this.plan
     while (waypoints.length > 1 && distance(at, waypoints[0] ?? at) <= WAYPOINT_REACHED) waypoints.shift()
     const waypoint = waypoints[0]
@@ -168,7 +172,7 @@ export class Route3d {
     if (!reaches) return null
     // At the goal's cell: the goal is in plain reach from here.
     this.plan = STRAIGHT
-    return toward(at, to, ROUTE_ARRIVAL)
+    return toward(at, to, arrival)
   }
 
   private due(to: GridPoint): boolean {

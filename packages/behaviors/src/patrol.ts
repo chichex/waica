@@ -121,18 +121,22 @@ export class Patrol extends Component implements AnimationFacingProvider {
   private step3d(dt: number): void {
     let way: PlanarVelocity | null = null
     if (this.resting > 0) this.resting -= 1
-    else way = this.wayAlongRail()
+    else way = this.wayAlongRail(this.speed * dt)
     this.asked = way && !knockbackVelocity(this.entity) ? way : null
     drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
   }
 
-  /** The unit way its Route walks this step, turning toward the other end when this one leaves it nowhere to walk, and resting when neither does. */
-  private wayAlongRail(): PlanarVelocity | null {
+  /**
+   * The unit way its Route walks this step, `stride` long, turning toward the
+   * other end when this one leaves it nowhere to walk, and resting when
+   * neither does.
+   */
+  private wayAlongRail(stride: number): PlanarVelocity | null {
     if (this.blocked()) this.turnAround()
-    const way = this.route.next(this.entity, this.railEnd())
+    const way = this.route.next(this.entity, this.railEnd(), stride)
     if (way) return way
     this.turnAround()
-    const back = this.route.next(this.entity, this.railEnd())
+    const back = this.route.next(this.entity, this.railEnd(), stride)
     if (!back) this.resting = REST_STEPS
     return back
   }
