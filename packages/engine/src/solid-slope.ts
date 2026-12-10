@@ -64,14 +64,15 @@ export function slopeRise(run: number, maxSlope: number): number {
 export function walkSolidSlopes(options: SolidWalkOptions): boolean {
   const { entity, previous, body, grounded, passThrough } = options
   const target = entity.position.x
-  const inside = grounded ? oneWayOverlaps(options, previous) : new Set<Solid>()
+  const maxLift = grounded ? slopeRise(target - previous, options.maxSlope) : 0
+  const outside = maxLift > 0 ? oneWayOutside(options, previous) : []
   let stopped = resolveSolidAxis({ entity, axis: 'x', previous, body, passThrough })
   if (stopped) {
     if (!walkableAhead(options, Math.sign(target - previous))) return true
     if (!grounded) return false
     stopped = climb(options, target)
   }
-  if (grounded) liftOntoOneWay(options, inside, slopeRise(target - previous, options.maxSlope))
+  if (outside.length > 0) liftOntoOneWay(options, outside, maxLift)
   return stopped
 }
 
@@ -155,30 +156,34 @@ function climb(options: SolidWalkOptions, target: number): boolean {
   return !walkableAhead(options, Math.sign(target - flushX))
 }
 
-/** The one-way Solids the walker overlaps with its x at `at` and its y where it is. */
-function oneWayOverlaps(options: SolidBodyOptions, at: number): Set<Solid> {
+/**
+ * The one-way Solids, not passed through, that the walker does not overlap
+ * with its x at `at` and its y where it is: the ones it can walk into.
+ */
+function oneWayOutside(options: SolidBodyOptions, at: number): Solid[] {
   const { entity, body, passThrough } = options
   const position = entity.position
   const x = position.x
   position.x = at
   const found = sceneSolids(entity.game, entity).filter(
-    (solid) => solid.oneWay && !passThrough?.has(solid) && overlaps(body(), solid),
+    (solid) => solid.oneWay && !passThrough?.has(solid) && !overlaps(body(), solid),
   )
   position.x = x
-  return new Set(found)
+  return found
 }
 
 /**
  * Lifts a grounded walker onto the one-way Solids it walked into this move
- * (not those it was already inside), when a lift of at most `maxLift` clears
- * them all, and by no more than that takes: walking up a one-way slope, or
- * onto a one-way ledge just above its feet. A deeper entry passes through.
+ * (those of `outside`, which it started outside of, that it now overlaps),
+ * when a lift of at most `maxLift` clears them all, and by no more than that
+ * takes: walking up a one-way slope, or onto a one-way ledge just above its
+ * feet. A deeper entry passes through.
  */
-function liftOntoOneWay(options: SolidBodyOptions, inside: ReadonlySet<Solid>, maxLift: number): void {
+function liftOntoOneWay(options: SolidBodyOptions, outside: readonly Solid[], maxLift: number): void {
   const { entity, body, passThrough } = options
   const position = entity.position
-  const entered = [...oneWayOverlaps(options, position.x)].filter((solid) => !inside.has(solid))
-  if (entered.length === 0 || !(maxLift > 0)) return
+  const entered = outside.filter((solid) => overlaps(body(), solid))
+  if (entered.length === 0) return
   const enteredAny = (): boolean => entered.some((solid) => overlaps(body(), solid))
   const baseY = position.y
   position.y = baseY + maxLift
