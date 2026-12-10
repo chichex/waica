@@ -38,13 +38,30 @@ const CHROME_CANDIDATES = process.platform === 'darwin'
       '/usr/bin/chromium-browser',
     ]
 
-async function discoverChrome() {
+async function probeChrome(candidate) {
+  await access(candidate)
+  const canonical = await realpath(candidate)
+  const { stdout, stderr } = await execFileAsync(canonical, ['--version'])
+  return { executablePath: canonical, version: `${stdout}${stderr}`.trim() }
+}
+
+/**
+ * The browser the e2e drives. `WAICA_E2E_CHROME` names one explicitly (CI pins a Chrome for Testing
+ * build, issue #262) and is never second-guessed: if it does not run, that is the failure, and no
+ * other browser is tried. Without it, the first system Chrome/Chromium found is used.
+ */
+export async function discoverChrome(env = process.env) {
+  const pinned = env.WAICA_E2E_CHROME
+  if (pinned) {
+    try {
+      return await probeChrome(pinned)
+    } catch (error) {
+      throw new Error(`WAICA_E2E_CHROME=${pinned} is not a runnable browser: ${error.message}`, { cause: error })
+    }
+  }
   for (const candidate of CHROME_CANDIDATES) {
     try {
-      await access(candidate)
-      const canonical = await realpath(candidate)
-      const { stdout, stderr } = await execFileAsync(canonical, ['--version'])
-      return { executablePath: canonical, version: `${stdout}${stderr}`.trim() }
+      return await probeChrome(candidate)
     } catch {
       // A missing compatible browser is a gate failure, never a skip.
     }
@@ -273,9 +290,11 @@ function jsonText(result) {
 }
 
 /**
- * Issue #262: the browser, not the engine. On the Linux bench host, Chrome for Testing 148 and
- * Chrome 150 (SwiftShader WebGPU adapter) throw this from three's attribute upload a few frames
- * into the top-down leg; Chrome for Testing 153 on the same host and CI's Chrome 157 pass that leg.
+ * Issue #262: the browser, not the engine. With the SwiftShader WebGPU adapter, some Chrome builds
+ * throw this from three's attribute upload a few frames into the top-down leg: Chrome for Testing
+ * 148, Chrome 150, 158.0.8127.107 and 160.0.8195.19 do (every run), while 153, 157, 158.0.8127.88
+ * and 158.0.8127.91 pass. CI pins a passing build through WAICA_E2E_CHROME instead of taking
+ * whatever Chrome the runner image carries.
  */
 const BROWSER_CANNOT_MAP_GPU_BUFFERS = /createBuffer failed, size \(\d+\) is too large for the implementation when mappedAtCreation == true/
 
@@ -283,8 +302,8 @@ const BROWSER_CANNOT_MAP_GPU_BUFFERS = /createBuffer failed, size \(\d+\) is too
 function stepFailureMessage(result) {
   const detail = JSON.stringify(result.structuredContent ?? result.content)
   if (!BROWSER_CANNOT_MAP_GPU_BUFFERS.test(detail)) return `control_runtime step failed: ${detail}`
-  return 'WebGPU not available on this host: this browser cannot create a mapped GPU buffer (seen with Chrome 148 and 150; '
-    + `Chrome 153 and later pass, issue #262). Update the browser to verify the WebGPU leg here. The step failed with: ${detail}`
+  return 'WebGPU not available on this host: this browser cannot create a mapped GPU buffer (seen with Chrome 148, 150, 158.0.8127.107 and 160; '
+    + `158.0.8127.88 passes, issue #262). Point WAICA_E2E_CHROME at a passing build to verify the WebGPU leg here. The step failed with: ${detail}`
 }
 
 export async function call(client, name, args, timeout = 60_000) {
