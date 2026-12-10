@@ -129,6 +129,18 @@ describe('buildNavigationGrid3d: slopes and overhangs (issue #208)', () => {
     expect(grid.isWalkable(at(grid, 2.25, 2.25))).toBe(false)
   })
 
+  it('stands a wide body on a ramp it climbs: the ramp rising under its footprint is not in its way', async () => {
+    const game = await level([tilted(box('Ramp', [0, -1, 3], [4, 2, 4]), -35)])
+    const wide = buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 } }, { ...AGENT, radius: 0.75 })
+    // Mid-ramp, the uphill edge of a 0.75 footprint stands 0.35 above the cell's own highest point: more than a step.
+    const low = at(wide, 0.25, 2.25)
+    const high = at(wide, 0.25, 2.75)
+
+    expect(wide.isWalkable(low)).toBe(true)
+    expect(wide.isWalkable(high)).toBe(true)
+    expect(wide.canStep(low, high)).toBe(true)
+  })
+
   it('walks under a beam above the body, and not under a lower one', async () => {
     const grid = gridOf(await level([box('High beam', [-2, 2, 2], [2, 0.2, 2]), box('Low beam', [2, 1.2, 2], [2, 0.2, 2])]))
 

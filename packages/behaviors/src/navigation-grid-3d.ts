@@ -117,17 +117,20 @@ function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
 /**
  * Samples one cell (ADR 0036): its ground is the highest fixed surface under
  * the cell's square below the probe's top, standable within `maxSlope`; the
- * cell is walkable when the mover's body, from a step above that ground to
- * its top, clears the fixed level over the mover's footprint.
+ * cell is walkable when the mover's body, from a step above the ground under
+ * its footprint to its top, clears the fixed level over that footprint.
  */
 function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Ground | null {
   const floor = game.query.cast(slab(at, top, NAVIGATION_CELL_3D), DOWN, depth, LEVEL)
   // Nothing under it within reach is a pit; a sweep that starts inside the level is under something taller than the probe.
   if (!floor || floor.distance === 0 || floor.normal.y < Math.cos(agent.maxSlope * DEGREES)) return null
   const y = top - floor.distance
-  const clearance = agent.height - agent.stepHeight - HEIGHT_SLACK
+  const { x: nx, y: ny, z: nz } = floor.normal
+  const tilt = Math.max(ny, Number.EPSILON)
+  // On a slope, a footprint wider than the cell reaches farther uphill than the cell's own highest point, `y`.
+  const uphill = (Math.max(0, agent.radius - NAVIGATION_CELL_3D / 2) * (Math.abs(nx) + Math.abs(nz))) / tilt
+  const clearance = agent.height - agent.stepHeight - uphill - HEIGHT_SLACK
   if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, LEVEL)) return null
-  const tilt = Math.max(floor.normal.y, Number.EPSILON)
   return { y, rise: Math.sqrt(Math.max(0, 1 - tilt * tilt)) / tilt }
 }
 
