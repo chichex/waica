@@ -72,8 +72,9 @@ role. `shooter.fire()` fires one shot from code, whatever the cooldown.
 
 It runs after the `StateMachine` (`updateAfter`), so a shot leaves along the
 facing the state code set that same frame. It warns once when it cannot
-fire: no prefab set, a prefab that does not exist, or one without a
-`Projectile`.
+fire: no prefab set, a prefab that does not exist, one without a
+`Projectile`, or one whose `Projectile` has no speed. It does not try that
+prefab again until `projectile` changes, and it leaves no shot behind.
 
 ### `Projectile`
 
@@ -99,12 +100,16 @@ however fast it flies.
 It never hits its own shooter. Its first step sweeps from the shooter's
 centre, so a shot fired point-blank into a wall dies at the wall. A
 `Projectile` placed in a scene by hand flies along its entity's facing.
-`projectile.launch(direction, shooter?)` sends one from code.
+`projectile.launch(direction, shooter?)` sends one from code. One whose
+`speed` is 0 or less warns and is gone on its first step.
 
-The `Health` it hurts records the projectile as the damage source, so a
-knockback pushes away from where it hit. 2D art should face east: it is
-mirrored when the shot flies west. A 3D shot turns its yaw along the
-flight.
+The `Health` it hurts records the projectile as the damage source. The
+top-down and isometric players' knockback reads it and pushes away from
+where the shot hit. Nothing else is pushed: a shot does not knock back the
+platformer player or anything in 3D, where `MeleeAttack` pushes with its
+own `knockbackSpeed`. 2D art should face east: it is mirrored when the shot
+flies left on screen, also in an isometric scene. A 3D shot turns its yaw
+along the flight.
 
 The platformer demo's turret, a cannon that fires west along the ground
 while the player is within 7 units:

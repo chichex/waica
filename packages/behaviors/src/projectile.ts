@@ -1,4 +1,4 @@
-import { Collider, Component, type Entity, type Point3d } from '@waica/engine'
+import { Collider, Component, projectIsometric, type Entity, type Point3d } from '@waica/engine'
 import { aimCentre, facingDirection, unit } from './aim.js'
 import { Health } from './health.js'
 
@@ -21,7 +21,11 @@ const maskNames = (mask: readonly string[], layer: string): boolean => mask.incl
  * never hit, and the first step sweeps from the shooter's centre, so a shot
  * fired point-blank into a wall dies at the wall. Placed in a scene by hand,
  * it flies along its entity's facing. The Health it hurts records the
- * projectile as the source, so knockback pushes away from where it hit.
+ * projectile as the source, so the top-down and isometric players'
+ * knockback pushes away from where it hit; it pushes nothing else.
+ *
+ * One with no speed (0 or less) would never fly its range: it warns and is
+ * gone on its first step.
  */
 export class Projectile extends Component {
   static override componentName = 'Projectile'
@@ -70,6 +74,11 @@ export class Projectile extends Component {
 
   override onUpdate(dt: number): void {
     if (!this.entity.alive) return
+    if (!(this.speed > 0)) {
+      console.warn(`[waica] Projectile on "${this.entity.name}": its speed is not above 0, so it is gone.`)
+      this.entity.destroy()
+      return
+    }
     const step = Math.max(0, Math.min(this.speed * dt, this.range - this.travelled))
     if (this.sweep(step)) return
     const { position } = this.entity
@@ -123,14 +132,16 @@ export class Projectile extends Component {
     return maskNames(mask, target.get(Collider)?.layer ?? 'default')
   }
 
-  /** Turns its art along the flight: mirrored when it flies west in 2D, yawed along it in 3D. */
+  /** Turns its art along the flight: mirrored when it flies left on screen in 2D, yawed along it in 3D. */
   private face(): void {
-    const { x, z } = this.direction
+    const { x, y, z } = this.direction
     if (this.game.space === '3d') {
       if (x !== 0 || z !== 0) this.entity.node.rotation.y = Math.atan2(x, z)
       return
     }
+    // Isometric directions are logical: left on screen is where lx - ly < 0.
+    const screenX = this.game.projection === 'isometric' ? projectIsometric(x, y).x : x
     const size = Math.abs(this.entity.scale.x)
-    this.entity.scale.x = x < 0 ? -size : size
+    this.entity.scale.x = screenX < 0 ? -size : size
   }
 }

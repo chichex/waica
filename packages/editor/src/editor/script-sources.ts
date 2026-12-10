@@ -4,6 +4,7 @@
 // package exports map. Vite bundles ?raw sources at build time.
 import chaser from '../../../behaviors/src/chaser.ts?raw'
 import collectible from '../../../behaviors/src/collectible.ts?raw'
+import colliderCentre from '../../../behaviors/src/collider-centre.ts?raw'
 import facing from '../../../behaviors/src/facing.ts?raw'
 import hazard from '../../../behaviors/src/hazard.ts?raw'
 import gridMotor from '../../../behaviors/src/grid-motor.ts?raw'
@@ -33,6 +34,8 @@ export interface SharedSource {
 
 const GRID_MOTOR: SharedSource = { file: 'grid-motor.ts', source: gridMotor }
 const FACING: SharedSource = { file: 'facing.ts', source: facing }
+// A 3D entity's Collider centre, shared by MeleeAttack and the aim helpers (issue #201).
+const COLLIDER_CENTRE: SharedSource = { file: 'collider-centre.ts', source: colliderCentre }
 
 // Where shots point and leave from, shared by Projectile and Shooter (issue #201).
 const AIM: SharedSource = { file: 'aim.ts', source: aim }
@@ -44,17 +47,18 @@ function escapeRegExp(literal: string): string {
 
 /**
  * Inlines the shared modules a component imports relatively, so the view
- * shows what the code does instead of a dangling './x.js' import.
+ * shows what the code does instead of a dangling './x.js' import. A shared
+ * module's own imports of the others go too: list a module after those it
+ * imports.
  */
 export function inlineShared(file: string, source: string, shared: SharedSource[]): string {
-  let body = source
-  const parts: string[] = []
-  for (const module of shared) {
-    const specifier = escapeRegExp(module.file.replace(/\.ts$/, '.js'))
-    body = body.replace(new RegExp(`^import \\{[^}]*\\} from '\\./${specifier}'\\n`, 'm'), '')
-    parts.push(`// Shared implementation: ${module.file}`, module.source.trimEnd())
-  }
-  return [...parts, `// Component implementation: ${file}`, body].join('\n\n')
+  const imports = shared.map(({ file: shown }) => {
+    const specifier = escapeRegExp(shown.replace(/\.ts$/, '.js'))
+    return new RegExp(`^import \\{[^}]*\\} from '\\./${specifier}'\\n`, 'm')
+  })
+  const withoutShared = (text: string): string => imports.reduce((stripped, pattern) => stripped.replace(pattern, ''), text)
+  const parts = shared.flatMap((module) => [`// Shared implementation: ${module.file}`, withoutShared(module.source).trimEnd()])
+  return [...parts, `// Component implementation: ${file}`, withoutShared(source)].join('\n\n')
 }
 
 export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
@@ -70,14 +74,14 @@ export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
   Lifetime: { file: 'lifetime.ts', source: lifetime },
   MeleeAttack: {
     file: 'melee-attack.ts',
-    source: inlineShared('melee-attack.ts', meleeAttack, [FACING]),
+    source: inlineShared('melee-attack.ts', meleeAttack, [COLLIDER_CENTRE, FACING]),
   },
   OutOfBounds: { file: 'out-of-bounds.ts', source: outOfBounds },
   Patrol: { file: 'patrol.ts', source: inlineShared('patrol.ts', patrol, [FACING]) },
   PlatformerMotor: { file: 'platformer-motor.ts', source: platformerMotor },
-  Projectile: { file: 'projectile.ts', source: inlineShared('projectile.ts', projectile, [AIM]) },
+  Projectile: { file: 'projectile.ts', source: inlineShared('projectile.ts', projectile, [COLLIDER_CENTRE, FACING, AIM]) },
   Respawnable: { file: 'respawnable.ts', source: respawnable },
-  Shooter: { file: 'shooter.ts', source: inlineShared('shooter.ts', shooter, [AIM]) },
+  Shooter: { file: 'shooter.ts', source: inlineShared('shooter.ts', shooter, [COLLIDER_CENTRE, FACING, AIM]) },
   StateMachine: { file: 'state-machine.ts', source: stateMachine },
   TopDownMotor: {
     file: 'topdown-motor.ts',

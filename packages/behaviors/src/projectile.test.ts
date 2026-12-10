@@ -25,6 +25,7 @@ import {
   type RuntimeBridge,
   type RuntimeBridgeActivation,
   type SceneEntityJson,
+  type SceneRenderJson,
 } from '@waica/engine'
 import { Health } from './health'
 import { PlatformerMotor } from './platformer-motor'
@@ -65,7 +66,7 @@ interface World {
 const games: Game[] = []
 
 /** A real paused Game with `entities` loaded over this file's registry, driven through its Runtime Bridge. */
-function world(entities: SceneEntityJson[], prefabs: Record<string, PrefabJson> = { 'objects/shot': SHOT }): World {
+function world(entities: SceneEntityJson[], prefabs: Record<string, PrefabJson> = { 'objects/shot': SHOT }, render: SceneRenderJson = {}): World {
   const registered: RuntimeBridge[] = []
   const activation: RuntimeBridgeActivation = { protocolVersion: 1, register: (bridge) => registered.push(bridge), unregister: () => {} }
   Object.defineProperty(globalThis, RUNTIME_BRIDGE_SYMBOL, { configurable: true, value: activation })
@@ -74,7 +75,7 @@ function world(entities: SceneEntityJson[], prefabs: Record<string, PrefabJson> 
   document.body.append(canvas)
   const game = new Game({ canvas, bindings: { shoot: ['KeyF'], up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'] } })
   games.push(game)
-  loadScene(game, { waicaScene: 3, entities }, { components: COMPONENTS, prefabs })
+  loadScene(game, { waicaScene: 3, render, entities }, { components: COMPONENTS, prefabs })
   const play = vi.spyOn(game.audio, 'play')
   const sounds = (): Array<{ name: string; at: unknown }> => play.mock.calls.map(([name, options]) => ({ name, at: options?.at }))
   game.start()
@@ -160,6 +161,25 @@ describe('Projectile: flight', () => {
     expect(flying.alive).toBe(false)
     expect(flying.position.x).toBeCloseTo(1.5, 5)
     expect(sounds()).toEqual([{ name: 'hit', at: { x: 1.5, y: 0, z: flying.position.z } }])
+  })
+})
+
+describe('Projectile: isometric art and authoring mistakes', () => {
+  it('mirrors by where it flies on screen in an isometric scene', () => {
+    const { game } = world([shot()], undefined, { projection: 'isometric' })
+    const projectile = defined(found(game, 'Shot').get(Projectile))
+    projectile.launch({ x: 0, y: 1, z: 0 }) // logical +y is 'sw': down and to the left on screen
+    expect(projectile.entity.scale.x).toBe(-1)
+    projectile.launch({ x: 1, y: -1, z: 0 }) // 'e': straight to the right
+    expect(projectile.entity.scale.x).toBe(1)
+  })
+
+  it('is gone, warning, when its speed is not above 0', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { game, step } = world([shot(0, { speed: 0 })])
+    step(1)
+    expect(game.find('Shot')).toBeUndefined()
+    expect(warn.mock.calls).toEqual([['[waica] Projectile on "Shot": its speed is not above 0, so it is gone.']])
   })
 })
 
@@ -287,20 +307,33 @@ describe('Shooter: on its own', () => {
   })
 })
 
+/** Prefabs a Shooter cannot fire: one with no Projectile, one whose Projectile does not move. */
+const BROKEN: Record<string, PrefabJson> = {
+  'objects/plain': { waicaPrefab: 1, type: 'object', components: [] },
+  'objects/still': { waicaPrefab: 1, type: 'object', components: [{ type: 'Projectile', props: { speed: 0 } }] },
+}
+
 describe('Shooter: authoring mistakes', () => {
   it.each([
     ['', 'no projectile prefab is set, so it never fires'],
     ['objects/missing', 'there is no prefab "objects/missing", so it never fires'],
-    ['objects/plain', 'the prefab "objects/plain" has no Projectile, so its shots do not move'],
-  ])('warns once when the prefab is %j', (projectile, problem) => {
+    ['objects/plain', 'the prefab "objects/plain" has no Projectile, so it never fires'],
+    ['objects/still', 'the Projectile of "objects/still" has no speed, so it never fires'],
+  ])('warns once, and only once in all, when the prefab is %j', (projectile, problem) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const plain: PrefabJson = { waicaPrefab: 1, type: 'object', components: [] }
-    const { press, step } = world([gunner({ action: 'shoot', projectile, cooldown: 0 })], { 'objects/plain': plain })
+    const { press, step } = world([gunner({ action: 'shoot', projectile, cooldown: 0 })], BROKEN)
     press('shoot')
     step(1)
     press('shoot')
-    expect(warn.mock.calls.filter(([message]) => String(message).startsWith('[waica] Shooter'))).toEqual([
-      [`[waica] Shooter on "Gunner": ${problem}.`],
-    ])
+    expect(warn.mock.calls).toEqual([[`[waica] Shooter on "Gunner": ${problem}.`]])
+  })
+
+  it('leaves nothing behind, and stops trying, when it cannot fire the prefab', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { game, step } = world([gunner({ projectile: 'objects/plain', cooldown: 0.1 }), player(-3)], BROKEN)
+    const spawn = vi.spyOn(game, 'spawnPrefab')
+    step(60)
+    expect(game.entities.map((entity) => entity.name)).toEqual(['Gunner', 'Player'])
+    expect(spawn).toHaveBeenCalledTimes(1)
   })
 })
