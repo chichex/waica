@@ -108,7 +108,7 @@ Every field is optional. It merges them into the block, keeps every other key of
 
 `validate_project` also checks each scene's `render.lighting` and `render.post` (issue #78): an Ambient Light intensity outside 0..1, a vignette intensity or radius outside 0..1, a color grade contrast or saturation outside 0..2, or a color that is not `#rrggbb` produces one `invalid-scene-render` error per field, naming the field and its range (for example `render.post.vignette.radius must be a number from 0 to 1; got -1.`).
 
-These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or the platformer example projectile.
+These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or `Projectile`.
 
 ## Animation clip validation
 

@@ -73,3 +73,16 @@ describe('scriptSource', () => {
     expect(script.source).toContain('export abstract class GridMotor')
   })
 })
+
+describe('scriptSource for the ranged attack (issue #201)', () => {
+  it.each([
+    ['Projectile', 'projectile.ts', 'export class Projectile'],
+    ['Shooter', 'shooter.ts', 'export class Shooter'],
+  ])('ships %s with the shared aim helpers inlined ahead of it (issue #201)', (name, file, declaration) => {
+    const script = scriptSource(name)
+    expect(script.file).toBe(file)
+    expect(script.source).not.toContain("from './aim.js'")
+    expect(script.source.indexOf('export function facingDirection')).toBeGreaterThanOrEqual(0)
+    expect(script.source.indexOf('export function facingDirection')).toBeLessThan(script.source.indexOf(declaration))
+  })
+})

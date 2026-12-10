@@ -236,6 +236,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Health: { max: 3, invulnerability: 0, stat: '', hurtSound: '', damageNumber: '', healthBar: '' },
   Respawnable: {},
   Lifetime: { seconds: 1 },
+  Projectile: { speed: 12, damage: 1, range: 12, hitSound: '' },
+  Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
   SwingSparks: { state: 'attack', count: 14 },
   DamagePuff: { count: 10 },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },

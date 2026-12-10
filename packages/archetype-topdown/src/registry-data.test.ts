@@ -257,6 +257,21 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Lifetime: {
     seconds: 1,
   },
+  Projectile: {
+    speed: 12,
+    damage: 1,
+    range: 12,
+    hitSound: '',
+  },
+  Shooter: {
+    projectile: '',
+    action: '',
+    aim: 'facing',
+    range: 8,
+    cooldown: 0.5,
+    muzzle: 0.6,
+    shotSound: '',
+  },
   DustTrail: { state: 'walk' },
   ClickToMove: {
     arrivalTolerance: 0.2,
@@ -277,7 +292,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 24 registered components', () => {
+  it('covers exactly the 30 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

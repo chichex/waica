@@ -90,6 +90,8 @@ export const PLATFORMER_SCENE: SceneJson = {
       position: [17, -3.55],
       overrides: { Patrol: { distance: 2.5, speed: 2.5 } },
     },
+    // Fires west along the ground from the far end, past Coin-6 (issue #201).
+    { name: 'Turret', prefab: 'objects/turret', position: [23, -3.5], scale: [-1, 1, 1] },
   ],
   ui: ['coin-counter'],
 }

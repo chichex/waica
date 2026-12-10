@@ -15,7 +15,19 @@ import {
   type EntityTemplate,
   type SceneRegistry,
 } from '@waica/engine'
-import { CharacterMotor, Chaser, Checkpoint, Health, MeleeAttack, OutOfBounds, Patrol, PlatformerMotor, Respawnable } from '@waica/behaviors'
+import {
+  CharacterMotor,
+  Chaser,
+  Checkpoint,
+  Health,
+  MeleeAttack,
+  OutOfBounds,
+  Patrol,
+  PlatformerMotor,
+  Projectile,
+  Respawnable,
+  Shooter,
+} from '@waica/behaviors'
 import { THIRD_PERSON_ART } from './art.js'
 import { ControlsHint } from './controls-hint.js'
 import { GoalChest } from './goal-chest.js'
@@ -40,6 +52,9 @@ export const THIRD_PERSON_REGISTRY_DATA: SceneRegistry = {
     StateMachine,
     CharacterMotor,
     MeleeAttack,
+    // Ranged attacks (issue #201): a shot flies by ray queries, so it needs no body.
+    Projectile,
+    Shooter,
     Health,
     Respawnable,
     // A fall off the level kills, and the death respawns the Player (the blank start is an open floor).
