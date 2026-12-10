@@ -6044,6 +6044,40 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   game.start()
 }
 ",
+  "src/objects/cannonball.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 0.35,
+        "height": 0.35,
+        "color": 15167313,
+        "layer": 3
+      }
+    },
+    {
+      "type": "Hitbox",
+      "props": {
+        "layer": "projectile",
+        "collidesWith": [
+          "player"
+        ],
+        "width": 0.3,
+        "height": 0.3
+      }
+    },
+    {
+      "type": "Projectile",
+      "props": {
+        "speed": 6,
+        "range": 9
+      }
+    }
+  ]
+}
+",
   "src/objects/coin.object.json": "{
   "waicaPrefab": 1,
   "type": "object",
@@ -6085,6 +6119,37 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "type": "Collectible",
       "props": {
         "value": 1
+      }
+    }
+  ]
+}
+",
+  "src/objects/turret.object.json": "{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 1,
+        "height": 1,
+        "color": 7166330
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Shooter",
+      "props": {
+        "projectile": "objects/cannonball",
+        "range": 7,
+        "cooldown": 1.6,
+        "muzzle": 0.7
       }
     }
   ]
@@ -6331,6 +6396,19 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
           "speed": 2.5
         }
       }
+    },
+    {
+      "name": "Turret",
+      "prefab": "objects/turret",
+      "position": [
+        23,
+        -3.5
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ]
     }
   ],
   "ui": [

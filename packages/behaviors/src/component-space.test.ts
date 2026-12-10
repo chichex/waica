@@ -64,8 +64,10 @@ const NEUTRAL_BEHAVIORS = [
   'MeleeAttack',
   'OutOfBounds',
   'Patrol',
+  'Projectile', // Issue #201: flies and finds walls by query in either space, as does
   'Respawnable',
   'SceneTransition',
+  'Shooter', // which fires it.
 ]
 
 describe('behavior component space markers (CA-2)', () => {

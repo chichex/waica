@@ -17,7 +17,10 @@ import meleeAttack from '../../../behaviors/src/melee-attack.ts?raw'
 import outOfBounds from '../../../behaviors/src/out-of-bounds.ts?raw'
 import patrol from '../../../behaviors/src/patrol.ts?raw'
 import platformerMotor from '../../../behaviors/src/platformer-motor.ts?raw'
+import projectile from '../../../behaviors/src/projectile.ts?raw'
 import respawnable from '../../../behaviors/src/respawnable.ts?raw'
+import shooter from '../../../behaviors/src/shooter.ts?raw'
+import aim from '../../../behaviors/src/aim.ts?raw'
 import topdownMotor from '../../../behaviors/src/topdown-motor.ts?raw'
 import stateMachine from '../../../engine/src/state/state-machine.ts?raw'
 
@@ -33,9 +36,12 @@ export interface SharedSource {
 
 const GRID_MOTOR: SharedSource = { file: 'grid-motor.ts', source: gridMotor }
 const FACING: SharedSource = { file: 'facing.ts', source: facing }
-// A 3D entity's Collider centre, shared by MeleeAttack and door-reach (issue #201).
+// A 3D entity's Collider centre, shared by MeleeAttack, door-reach and the aim helpers (issue #201).
 const COLLIDER_CENTRE: SharedSource = { file: 'collider-centre.ts', source: colliderCentre }
 const DOOR_REACH: SharedSource = { file: 'door-reach.ts', source: doorReach }
+
+// Where shots point and leave from, shared by Projectile and Shooter (issue #201).
+const AIM: SharedSource = { file: 'aim.ts', source: aim }
 
 /** Escapes a literal for use inside a RegExp source. */
 function escapeRegExp(literal: string): string {
@@ -77,7 +83,9 @@ export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
   OutOfBounds: { file: 'out-of-bounds.ts', source: outOfBounds },
   Patrol: { file: 'patrol.ts', source: inlineShared('patrol.ts', patrol, [FACING]) },
   PlatformerMotor: { file: 'platformer-motor.ts', source: platformerMotor },
+  Projectile: { file: 'projectile.ts', source: inlineShared('projectile.ts', projectile, [COLLIDER_CENTRE, FACING, AIM]) },
   Respawnable: { file: 'respawnable.ts', source: respawnable },
+  Shooter: { file: 'shooter.ts', source: inlineShared('shooter.ts', shooter, [COLLIDER_CENTRE, FACING, AIM]) },
   StateMachine: { file: 'state-machine.ts', source: stateMachine },
   TopDownMotor: {
     file: 'topdown-motor.ts',

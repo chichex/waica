@@ -254,6 +254,14 @@ _Avoid_: gate (the demo's name for one), lock, barrier
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.
 _Avoid_: AI, mob, chaser (the 2D role)
 
+**Shooter**:
+What fires shots: a component that spawns a projectile prefab ahead of its entity and launches it — when an Action is pressed (the player's gun), or on its own every few seconds while a player is within range (a turret) — along its facing or at that player.
+_Avoid_: gun, weapon, spawner (which spawns things that are not shots)
+
+**Projectile**:
+A shot in flight: it flies straight on its own, finding walls by ray along each step, and hurts the first thing it hits that may be hurt — what its Hitbox mask names in 2D, the solid body its shooter's Collider mask names in 3D — then is gone; so is a shot that has flown its range. It never hits its shooter.
+_Avoid_: bullet (one kind of it), missile
+
 **Light**:
 An entity-owned source of 2D light: a radius in logical world space (an ellipse on an isometric screen), a color, an intensity, a falloff that is smooth or split into bands, and a shadow edge that is hard or soft. Solid tiles stop it, but the face of the tile it reaches is lit. Lights brighten what Ambient Light leaves dark; they never darken.
 _Avoid_: lamp, glow (in a 3D scene the counterparts are a **Point Light** and a **Spot Light**)

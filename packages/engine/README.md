@@ -140,9 +140,10 @@ Waica's shipped prefabs use this directional policy:
 | Slime, blob, or orc / `Hazard` | `enemy` | `['player']` |
 | Coin, potion, or crate / `Collectible` | `collectible` | `['player']` |
 | Overlap `SceneTransition` | `scene-transition` | `['player']` |
-| Platformer projectile | `projectile` | `['enemy']` |
+| Platformer example bullet / `Projectile` | `projectile` | `['enemy']` |
+| Platformer turret cannonball / `Projectile` | `projectile` | `['player']` |
 
-`Collectible`, `Hazard`, overlap `SceneTransition`, and the example projectile trust those masks and no longer recheck the other Entity's role inside `onCollide`. Existing external projects using any of these handlers must explicitly migrate their sibling Hitboxes before relying on the new behavior. The defaults preserve engine-level callback delivery, but a wildcard-backed migrated handler can act on unintended default-layer entities.
+`Collectible`, `Hazard`, overlap `SceneTransition`, and `Projectile` trust those masks and no longer recheck the other Entity's role inside `onCollide`. Existing external projects using any of these handlers must explicitly migrate their sibling Hitboxes before relying on the new behavior. The defaults preserve engine-level callback delivery, but a wildcard-backed migrated handler can act on unintended default-layer entities.
 
 1. Assign `player` / `['*']` to player Hitboxes.
 2. Assign the relevant row above to each shipped handler carrier, or choose equivalent project-owned names.

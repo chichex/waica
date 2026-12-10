@@ -67,7 +67,7 @@ function manifestFor(id) {
 }
 
 // Projects own components the archetype knows nothing about (src/components/*.ts,
-// e.g. the example's Gun). The archetype can never define them — that is the
+// e.g. a project's own weapon). The archetype can never define them — that is the
 // product line — so regenerating a prefab must keep whatever the target added
 // on top instead of silently deleting the mechanic.
 function keepProjectComponents(target, prefab) {

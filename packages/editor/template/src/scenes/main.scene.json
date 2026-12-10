@@ -239,6 +239,19 @@
           "speed": 2.5
         }
       }
+    },
+    {
+      "name": "Turret",
+      "prefab": "objects/turret",
+      "position": [
+        23,
+        -3.5
+      ],
+      "scale": [
+        -1,
+        1,
+        1
+      ]
     }
   ],
   "ui": [

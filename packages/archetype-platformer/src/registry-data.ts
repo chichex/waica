@@ -29,8 +29,10 @@ import {
   OutOfBounds,
   Patrol,
   PlatformerMotor,
+  Projectile,
   Respawnable,
   SceneTransition,
+  Shooter,
 } from '@waica/behaviors'
 import { PLATFORMER_ART } from './art.js'
 import { PLATFORMER_PREFABS } from './prefabs.js'
@@ -70,6 +72,8 @@ export const PLATFORMER_REGISTRY_DATA: SceneRegistry = {
     Respawnable,
     OutOfBounds,
     Lifetime,
+    Projectile,
+    Shooter,
     SceneTransition,
   },
   resolveAsset: (uri) => PACKAGE_ASSETS[uri] ?? uri,
@@ -81,6 +85,8 @@ const PALETTE_ICONS: Record<string, string> = {
   player: '🐕',
   slime: '👾',
   coin: '🪙',
+  turret: '🎯',
+  cannonball: '💣',
   platform: '▬',
   ledge: '═',
   ramp: '◢',

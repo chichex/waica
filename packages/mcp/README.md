@@ -110,7 +110,7 @@ Every field is optional. It merges them into the block, keeps every other key of
 
 It checks 2D movement params the same way (issue #286): a `Solid` whose `oneWay` is not `true` or `false` produces `invalid-solid-param` (a string such as `"false"` would be truthy at runtime), and a `PlatformerMotor` whose `maxSlope` is not a number from 0 to 89 produces `invalid-platformer-motor-param`. Like the Hitbox checks, both read prefab props, inline components and changed instance overrides, and a scene instance does not repeat its prefab's finding.
 
-These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or the platformer example projectile.
+These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or `Projectile`.
 
 ## Animation clip validation
 
