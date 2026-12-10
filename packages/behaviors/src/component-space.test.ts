@@ -39,6 +39,7 @@ function exportedComponents(): ExportedComponent[] {
 const TWO_D_BEHAVIORS = [
   'ClickToMove',
   'DamagePuff',
+  'Dialogue', // Issue #201: it needs a sibling Interactable, which is 2D.
   'DustPuffs',
   'DustTrail',
   'Hazard',

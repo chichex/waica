@@ -7,6 +7,7 @@ import {
   type StateContext,
 } from '@waica/engine'
 import { anchorHeight } from './anchor-height.js'
+import { Dialogue } from './dialogue.js'
 
 /**
  * Something the player can talk to or examine: a dialogue line and the
@@ -150,6 +151,8 @@ interface PlayerPieces {
   bubble: NpcPiece | null
   /** The one interact prompt (CA-12). */
   prompt: NpcPiece | null
+  /** Whose line is showing, so walking away can break off its Dialogue (issue #201). */
+  speaker: Entity | null
 }
 
 /**
@@ -161,7 +164,7 @@ const piecesByPlayer = new WeakMap<Entity, PlayerPieces>()
 function piecesOf(player: Entity): PlayerPieces {
   let pieces = piecesByPlayer.get(player)
   if (!pieces) {
-    pieces = { bubble: null, prompt: null }
+    pieces = { bubble: null, prompt: null, speaker: null }
     piecesByPlayer.set(player, pieces)
   }
   return pieces
@@ -175,6 +178,22 @@ function closeBubble(pieces: PlayerPieces): void {
 function closePrompt(pieces: PlayerPieces): void {
   pieces.prompt?.handle.remove()
   pieces.prompt = null
+}
+
+/** The player is no longer listening to its speaker: a conversation under way is broken off (issue #201). */
+function leaveSpeaker(pieces: PlayerPieces): void {
+  pieces.speaker?.get(Dialogue)?.interrupt()
+  pieces.speaker = null
+}
+
+/**
+ * What `target` says to this press: its Dialogue's next line when it has
+ * lines (issue #201), null when that press closes the conversation, else
+ * the Interactable's own line.
+ */
+function lineFor(player: Entity, target: Entity, interactable: Interactable): string | null {
+  const dialogue = target.get(Dialogue)
+  return dialogue && dialogue.lines.length > 0 ? dialogue.advance(player) : interactable.line
 }
 
 /** A key code as the prompt shows it: 'KeyE' → 'E', 'Digit1' → '1', 'Space' and 'ArrowUp' as they are. */
@@ -215,18 +234,31 @@ function syncPrompt(game: Game, pieces: PlayerPieces, nearest: Entity): void {
  * npcLine stat; shows it in an npc-bubble anchored to the NPC when the
  * project defines that piece, replacing any bubble already open and
  * taking the prompt's place (CA-11, CA-12), else in the npc-line screen
- * piece as before; then fires onInteract.
+ * piece as before; then fires onInteract. The line is the target's
+ * Dialogue's next one when it has lines; the press after its last line
+ * closes the bubble (or hides npc-line) instead (issue #201).
  */
 export function interactWith(game: Game, player: Entity, target: Entity, interactable: Interactable): void {
-  game.stats.set('npcLine', interactable.line)
+  const pieces = piecesOf(player)
+  if (pieces.speaker !== target) leaveSpeaker(pieces)
+  const line = lineFor(player, target, interactable)
+  if (line === null) {
+    // The last line of a Dialogue was showing: this press closes it.
+    game.ui.hide(INTERACTABLE_UI_PIECE)
+    closeBubble(pieces)
+    pieces.speaker = null
+    fireInteract(target, player)
+    return
+  }
+  pieces.speaker = target
+  game.stats.set('npcLine', line)
   if (game.ui.has(NPC_BUBBLE_PIECE)) {
-    const pieces = piecesOf(player)
     closeBubble(pieces)
     pieces.bubble = {
       npc: target,
       handle: game.ui.attach(NPC_BUBBLE_PIECE, target, {
         offset: [0, anchorHeight(target)],
-        values: { line: interactable.line },
+        values: { line },
       }),
     }
     // The bubble answers the prompt: it goes while the bubble is open (CA-12).
@@ -260,8 +292,10 @@ export function interactUpdate({ entity, game }: StateContext): void {
     game.ui.hide(INTERACTABLE_UI_PIECE)
     closeBubble(pieces)
     closePrompt(pieces)
+    leaveSpeaker(pieces)
     return
   }
+  if (pieces.speaker !== nearestEntity) leaveSpeaker(pieces)
   if (pieces.bubble && pieces.bubble.npc !== nearestEntity) closeBubble(pieces)
   if (game.input.justPressed('interact') && !game.input.consumed('interact')) {
     // The press is spent: an input:interact edge needs a NEW press.

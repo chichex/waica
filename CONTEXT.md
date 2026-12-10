@@ -130,6 +130,10 @@ _Avoid_: widget, HUD element, panel
 An instance of a UI Piece that follows an entity across the screen and carries its own values ahead of the Game's stats; one piece can be anchored any number of times, to one entity or to many. It dies with its entity unless it was given a duration, in which case it lingers where the entity last was until that runs out; it never outlives its scene.
 _Avoid_: world label, nameplate, entity overlay, world-space text
 
+**Dialogue**:
+A conversation on an Interactable: each interact press shows its next line in the speech bubble, and the press after the last line closes it. Hearing the last line ends it (`dialogue:end`); walking away mid-conversation breaks it off, and it starts over.
+_Avoid_: cutscene, dialogue tree (it has no choices), quest
+
 **Scene Transition**:
 An authored trigger that replaces the live scene with another of the Project's scenes, fired by walking into it or by interacting with it. It names only its destination: the incoming scene places its own player wherever that scene authored it. It may hide the swap behind a Fade that starts in the outgoing scene and clears in the incoming one.
 _Avoid_: door, portal, warp, level change

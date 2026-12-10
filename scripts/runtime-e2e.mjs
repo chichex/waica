@@ -1514,6 +1514,8 @@ async function runIsometricPointAndClick({ client, project, inspectPlayer, step 
  * for a speech bubble with the villager's line. Runs after the orc is dead,
  * so nothing upstream moves. The walk goes around the villager's Solid:
  * across to a clear column first, then north of the villager, then over.
+ * Then (issue #201) two more presses walk its Dialogue to the last line,
+ * and the next one closes the bubble and brings the prompt back.
  *
  * Set WAICA_E2E_SCREENSHOT_DIR to a directory to also save the screenshot
  * taken with the bubble open as villager-bubble.png there (PR evidence);
@@ -1609,6 +1611,37 @@ async function runIsometricVillager({ client, project, inspectPlayer, hold, rele
       Buffer.from(shot.image, 'base64'),
     )
   }
+
+  await assertVillagerConversation({ client, project, step, inspectVillager, anchoredAs })
+}
+
+/**
+ * Issue #201: with its first line showing, the isometric villager's
+ * Dialogue goes on one line per interact press, and the press after its
+ * last line closes the bubble and brings the prompt back.
+ */
+async function assertVillagerConversation({ client, project, step, inspectVillager, anchoredAs }) {
+  const pressInteract = async () => {
+    const result = await call(client, 'control_runtime', { project_path: project, operation: 'press', action: 'interact' })
+    assert.equal(result.isError, undefined, `interact press failed: ${JSON.stringify(result)}`)
+    await step(1)
+    return (await inspectVillager()).ui
+  }
+  for (const line of ['They say the door in the far corner leads down into a cave.', 'Mind the orc on your way.']) {
+    const next = await pressInteract()
+    assert.deepEqual(
+      anchoredAs(next, 'npc-bubble'),
+      [{ entity: 'Villager', values: { line } }],
+      `the next press must show the villager's next line; anchored: ${JSON.stringify(next.anchored)}`,
+    )
+  }
+  const closed = await pressInteract()
+  assert.deepEqual(anchoredAs(closed, 'npc-bubble'), [], 'the press after the last line closes the bubble')
+  assert.deepEqual(
+    anchoredAs(closed, 'interact-prompt'),
+    [{ entity: 'Villager', values: { key: 'E' } }],
+    'the prompt comes back once the conversation is over',
+  )
 }
 
 /** Creates a demo Project of `archetype` wired to the checkout's packages, ready for start_project. */

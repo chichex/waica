@@ -22,6 +22,7 @@ export {
   Interactable,
   interactUpdate,
 } from './interactable.js'
+export { Dialogue, isDialogueEndEvent, type DialogueAfter, type DialogueEndEvent } from './dialogue.js'
 export { Collectible } from './collectible.js'
 export { SceneTransition } from './scene-transition.js'
 export { Patrol, PATROLLER_ROLE, PATROLLER_STATE_GRAPH, type PatrolAxis } from './patrol.js'

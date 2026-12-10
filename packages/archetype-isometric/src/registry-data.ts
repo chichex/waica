@@ -23,6 +23,7 @@ import {
   ClickToMove,
   Collectible,
   DamagePuff,
+  Dialogue,
   Hazard,
   Health,
   Interactable,
@@ -65,6 +66,8 @@ export const ISOMETRIC_REGISTRY_DATA: SceneRegistry = {
     SwingSparks,
     DamagePuff,
     Interactable,
+    // A conversation on an Interactable (issue #201).
+    Dialogue,
     Collectible,
     Patrol,
     Chaser,

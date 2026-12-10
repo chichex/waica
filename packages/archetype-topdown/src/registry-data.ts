@@ -22,6 +22,7 @@ import {
   Chaser,
   ClickToMove,
   Collectible,
+  Dialogue,
   DustTrail,
   Hazard,
   Health,
@@ -66,6 +67,8 @@ export const TOPDOWN_REGISTRY_DATA: SceneRegistry = {
     TopDownMotor,
     DustTrail,
     Interactable,
+    // A conversation on an Interactable (issue #201).
+    Dialogue,
     Collectible,
     Patrol,
     Chaser,
