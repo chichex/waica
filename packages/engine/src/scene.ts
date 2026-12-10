@@ -196,6 +196,8 @@ const COMPONENT_MEMBERS = {
   entity: true,
   game: true,
   inspectState: true,
+  saveState: true,
+  restoreState: true,
   onReady: true,
   onUpdate: true,
   onProjectionChange: true,

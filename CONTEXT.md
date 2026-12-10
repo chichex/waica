@@ -231,8 +231,16 @@ A 3D scene's perspective camera when its block names an entity to `follow`: it l
 _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 
 **Checkpoint**:
-A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death.
+A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death. The active one is kept in a **Save**, and one that autosaves writes the autosave slot when touched.
 _Avoid_: save point, spawn point (where a Respawnable started)
+
+**Save**:
+The progress a game keeps after the tab or the app closes: the live scene's name, every stat, the game's own data and the state of each component that keeps some (the active Checkpoint) — never a snapshot of every entity. Loading one rebuilds its scene fresh and puts that progress back on top. It carries the game's save version, and an older one is migrated step by step on load.
+_Avoid_: save state, snapshot (the Runtime Snapshot is something else), savegame, persistence
+
+**Save Slot**:
+A named place that holds one Save — `auto` for the autosave, any other lowercase name for a game's own slots. Where slots live depends on the host: a file per slot in the desktop app's user-data folder, `localStorage` under the game's namespace on the web, memory in a Run Session or the editor's Play.
+_Avoid_: save file (on the web it is no file), profile
 
 **Enemy role**:
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.

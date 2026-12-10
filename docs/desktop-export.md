@@ -35,7 +35,9 @@ It writes `<name>-linux-x64/`, `<name>-win32-x64/` and `<name>-darwin-arm64/`, e
 }
 ```
 
-The window opens at `resolution` × `scale`, or 1280×720 without a resolution. F11 and Alt+Enter toggle fullscreen. The game reaches the desktop through `game.quit()`, `game.canQuit`, `game.setFullscreen()`, `game.isFullscreen()` and `game.achievements`. The engine README documents them.
+The window opens at `resolution` × `scale`, or 1280×720 without a resolution. F11 and Alt+Enter toggle fullscreen. The game reaches the desktop through `game.quit()`, `game.canQuit`, `game.setFullscreen()`, `game.isFullscreen()`, `game.achievements` and `game.saves`. The engine README documents them.
+
+`game.saves` writes one `<slot>.json` per Save Slot into a `saves` folder in the app's user-data folder (ADR 0034), which Electron names after the app: `%APPDATA%\<name>\saves` on Windows, `~/Library/Application Support/<name>/saves` on macOS and `~/.config/<name>/saves` on Linux. Each write goes to a temporary file first and is renamed over the slot's, so a crash never leaves half a save; a save larger than 8 MiB is refused. To sync saves through Steam Cloud, configure Steam Auto-Cloud in Steamworks with that folder as the root path for each platform; waica does not call the Steam Cloud API itself.
 
 ## macOS: signing and notarization
 

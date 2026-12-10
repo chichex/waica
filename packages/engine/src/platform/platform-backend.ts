@@ -1,3 +1,5 @@
+import type { SaveBackend } from '../saves/save-backend.js'
+
 /**
  * Store achievements and stats, whichever store the game ships on (issue #200).
  * Unavailable on the web and in a desktop build without a store client, where
@@ -54,6 +56,8 @@ export interface DesktopBridge {
   setFullscreen(on: boolean): Promise<void>
   isFullscreen(): boolean
   achievements?: PlatformAchievements
+  /** The app's save folder, one file per Save Slot (ADR 0034); absent in a shell older than saves. */
+  saves?: SaveBackend
 }
 
 /**

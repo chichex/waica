@@ -19,6 +19,9 @@ export type { AudioSubsystemOptions } from './audio/audio-subsystem.js'
 export type { AudioBackend, AudioResource, BackendPlayHandle, BackendPlayOptions } from './audio/backend.js'
 export type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundHandle } from './audio/types.js'
 export { WebPlatformBackend, type DesktopBridge, type PlatformAchievements, type PlatformBackend } from './platform/platform-backend.js'
+export { AUTOSAVE_SLOT, Saves, type SaveOptions } from './saves/saves.js'
+export { DesktopSaveBackend, MemorySaveBackend, WebStorageSaveBackend, type SaveBackend } from './saves/save-backend.js'
+export { isSaveSlot, SAVE_FORMAT, type SavedEntity, type SaveFile, type SaveMigration, type SaveValue } from './saves/save-file.js'
 export {
   installDirectionalAnimation,
   installedDirectionalAnimation,

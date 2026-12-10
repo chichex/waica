@@ -1,6 +1,6 @@
 # `@waica/engine`
 
-Waica's public engine core, 2D and 3D: entities and components, the fixed-step game loop, scene and prefab loading, state machines, input, audio, collisions, sprites, particles and 2D lighting, 3D models, animation, lights, shadows and Rapier physics, camera, stats, UI and the host platform.
+Waica's public engine core, 2D and 3D: entities and components, the fixed-step game loop, scene and prefab loading, state machines, input, audio, collisions, sprites, particles and 2D lighting, 3D models, animation, lights, shadows and Rapier physics, camera, stats, UI, saves and the host platform.
 
 ```ts
 import { Component, Game, loadScene } from '@waica/engine'
@@ -581,3 +581,43 @@ const kills = await game.achievements.getStat('kills') // number | undefined
 - **`game.setFullscreen(on)` and `game.isFullscreen()`.** On the web, the browser's Fullscreen API: `setFullscreen(true)` requests it for the page and `setFullscreen(false)` leaves it; `isFullscreen()` is `document.fullscreenElement !== null`. A browser refuses a request made without a user gesture: the promise still resolves, never rejects, and `isFullscreen()` stays `false`, so call it from a key or click handler. In the desktop shell both go to the window, and F11 and Alt+Enter toggle it too. There `isFullscreen()` is a synchronous round trip to the main process that blocks the page until it answers, so read it when a key is pressed or a menu opens, not in every `update`.
 - **`game.achievements`.** Store-agnostic: `unlock(id)`, `setStat(id, value)`, `getStat(id): Promise<number | undefined>` and `available`. On the web, and in a desktop build exported without Steam, `available` is `false`, `unlock` and `setStat` do nothing and `getStat` resolves `undefined`. In a desktop build with Steam (`game.json`'s `desktop.steam`) and a running Steam client, `available` is `true` and each call reaches Steamworks; declare every id in `desktop.steam.achievements` or `desktop.steam.stats`.
 - **`GameOptions.platform`.** Absent, the Game picks the desktop backend when `window.waicaDesktop` (the shell's preload bridge, `DesktopBridge`) exists, and `WebPlatformBackend` otherwise. A `window.waicaDesktop` of another shape (an engine and a shell whose versions disagree) falls back to the web backend with a console warning that names what it lacks. A project's own tests pass a fake `PlatformBackend` to observe every call. `new WebPlatformBackend(() => element)` fullscreens that element instead of the whole page: the editor's Play passes its Viewport's surface.
+
+## game.saves: save and load
+
+A game keeps its progress after the tab or the desktop app closes through `game.saves` (ADR 0034). A **Save** holds the live scene's name, every stat, `game.saves.data` and the state of each component that keeps some; a **Save Slot** holds one Save.
+
+```ts
+const game = new Game({ canvas, saves: { namespace: 'hero-quest', version: 1 } })
+game.registerSceneCatalog({ scenes, registry })
+// Continue from the autosave, or start on "main" without one.
+if (!(await game.saves.load())) game.loadSceneByName('main')
+
+game.saves.data.openedDoors = ['north'] // progress a stat cannot hold, as JSON
+game.saves.autosave() // the `auto` slot, without waiting
+const saved = await game.saves.save('slot-1') // true when the write succeeded
+const slots = await game.saves.slots() // ['auto', 'slot-1']
+const save = await game.saves.read('slot-1') // the Save, migrated, without applying it: for a load menu
+await game.saves.delete('slot-1')
+```
+
+- **What is saved.** The scene (by its catalog name), every stat, `data`, and the components that implement `saveState(): SaveValue | undefined` and `restoreState(state: SaveValue)`. Entity transforms, physics, timers, audio and the camera are not: a Save keeps progress, not a snapshot of the world. An entity destroyed since its scene loaded (a collected coin) comes back on load unless the game records it in `data`. A saved entity is named by `path`, its name from the scene root, so two entities with the same name and saved state keep only the first one's (a warning says so).
+- **What a load does.** It loads the Save's scene fresh, as `loadSceneByName` does (during a Simulation Step the swap waits for the next frame), resets the stats to their declared values and sets the saved ones, replaces `data`, and calls each saved component's `restoreState` once every entity of the scene is ready. A Save whose scene the game no longer has changes nothing and answers `false`.
+- **Components.** `Checkpoint` keeps whether it is the active one; restoring it makes it active and respawns the player there. With `autosave: true` (the inspector's *Save on touch*) touching it also calls `game.saves.autosave()`. A project component opts in the same way:
+
+  ```ts
+  class Lever extends Component {
+    static override componentName = 'Lever'
+    pulled = false
+    override saveState(): SaveValue | undefined {
+      return this.pulled ? { pulled: true } : undefined
+    }
+    override restoreState(state: SaveValue): void {
+      this.pulled = typeof state === 'object' && state !== null && !Array.isArray(state) && state['pulled'] === true
+    }
+  }
+  ```
+
+- **Slots.** 1 to 64 lowercase letters, digits, `-` and `_` (`isSaveSlot`). `AUTOSAVE_SLOT` (`'auto'`) is what `autosave()` writes and `save()`, `load()` and `read()` use without a slot.
+- **Versions.** `saves.version` (default 1) is written into every Save. Bump it when an update changes what a Save holds, and add `saves.migrations[n]`, which takes a version-n Save to n + 1: `migrations: { 1: (save) => ({ ...save, data: { ...save.data, keys: [] } }) }`. A load runs every step from the Save's version, in order; a missing step leaves it as it was. A Save from a newer version of the game, or from a newer engine (`waicaSave` above `SAVE_FORMAT`), is refused with a warning.
+- **Failures.** No method rejects. A failed write, an unreadable slot or a refused Save is a `[waica] saves:` console warning and a `false` (or `null`) answer. Backend calls run one at a time in call order, so a `load()` right after a `save()` reads it. `capture()` and `apply(save)` are the synchronous halves: the Game as a Save now, and a Save put back.
+- **Where slots live: `GameOptions.saves.backend`.** Absent, the Game picks memory in a Run Session (every page it loads starts with no Save and leaves none behind); the desktop shell's save folder in an exported app, one `<slot>.json` per slot in the app's user-data folder (see [the desktop export guide](../../docs/desktop-export.md)); and `localStorage` on the web, one key per slot under `waica-save:<namespace>:`. Pass a `namespace` (a new Project's `main.ts` passes its name): games on one origin, as every HTML game on itch.io is, share one `localStorage`. The editor's Play passes a fresh `MemorySaveBackend`, so every Play starts with no Save; a project's own tests do the same.

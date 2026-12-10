@@ -117,6 +117,19 @@ describe('createProject', () => {
     expect(main.indexOf('game.start()')).toBeGreaterThan(ready)
   })
 
+  it('names the saves after the project and boots from its autosave (issue #300)', async () => {
+    const parent = await tempDir()
+    roots.push(parent)
+    const target = path.join(parent, 'hero-quest')
+
+    await createProject(target, 'demo', 'third-person')
+
+    const main = await readFile(path.join(target, 'src/main.ts'), 'utf8')
+    expect(main).toContain('saves: { namespace: "hero-quest", version: 1 },')
+    expect(main).toContain("if (!(await game.saves.load())) game.loadSceneByName('main')")
+    expect(main).not.toContain('__SAVE_NAMESPACE__')
+  })
+
   it('blank start leaves the isometric music uri alone (no art is copied)', async () => {
     const parent = await tempDir()
     roots.push(parent)

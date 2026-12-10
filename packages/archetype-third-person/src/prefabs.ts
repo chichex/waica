@@ -150,7 +150,8 @@ export const THIRD_PERSON_PREFABS: Record<string, PrefabJson> = {
       gltfModel('waica:tp-banner'),
       // A wall banner: its origin on the wall, its sensor and spawn on the floor in front of the wall (local +z).
       { type: 'Collider', props: { shape: 'box', size: [2, 3, 2], offset: [0, 1.5, CHECKPOINT_REACH], sensor: true, layer: 'world' } },
-      { type: 'Checkpoint', props: { spawnOffset: [0, 0, CHECKPOINT_REACH] } },
+      // Touching it autosaves (issue #300): a new Project's main.ts boots from that save.
+      { type: 'Checkpoint', props: { spawnOffset: [0, 0, CHECKPOINT_REACH], autosave: true } },
     ],
   },
   'objects/goal-chest': {

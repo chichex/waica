@@ -131,7 +131,8 @@ export function projectFiles(
     '.gitignore': gitignore,
     'src/main.ts': mainTs
       .replaceAll('__ARCHETYPE_PACKAGE__', archetypePackage)
-      .replaceAll('__MUSIC_URI__', musicOverrideLiteral(start, archetype)),
+      .replaceAll('__MUSIC_URI__', musicOverrideLiteral(start, archetype))
+      .replaceAll('__SAVE_NAMESPACE__', JSON.stringify(name)),
     'src/controls.json': JSON.stringify(controls, null, 2) + '\n',
     'src/stats.json': statsJson,
     'src/game.json': JSON.stringify(game, null, 2) + '\n',

@@ -126,6 +126,14 @@ describe('projectFiles', () => {
     expect(main).not.toContain('__ARCHETYPE_PACKAGE__')
   })
 
+  it('names the saves after the project, as a string literal, and boots from the autosave (issue #300)', () => {
+    const main = projectFiles('hero-quest', 'demo', 'third-person')['src/main.ts'] ?? ''
+
+    expect(main).toContain('saves: { namespace: "hero-quest", version: 1 },')
+    expect(main).toContain("if (!(await game.saves.load())) game.loadSceneByName('main')")
+    expect(main).not.toContain('__SAVE_NAMESPACE__')
+  })
+
   it('substitutes the archetype package token everywhere it appears', () => {
     const files = projectFiles('my-game', 'demo', 'platformer')
 
