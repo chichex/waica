@@ -16,10 +16,11 @@ export interface Point3d {
  */
 export type QueryColliders3d = 'sensors' | 'all'
 
+/** A box or sphere `game.query.cast` sweeps through the solid colliders; a box may turn by `yaw` degrees about +y. */
+export type CastVolume3d = { shape: 'box'; center: Point3d; size: Point3d; yaw?: number } | { shape: 'sphere'; center: Point3d; radius: number }
+
 /** A volume `game.query.area` tests colliders against; a box may turn by `yaw` degrees about +y. */
-export type QueryVolume3d =
-  | { shape: 'box'; center: Point3d; size: Point3d; yaw?: number; colliders?: QueryColliders3d }
-  | { shape: 'sphere'; center: Point3d; radius: number; colliders?: QueryColliders3d }
+export type QueryVolume3d = CastVolume3d & { colliders?: QueryColliders3d }
 
 /** One collider a ray reaches: whose it is, how far, where and which way its surface faces. */
 export interface WorldRayHit {
@@ -30,9 +31,14 @@ export interface WorldRayHit {
 }
 
 /** The rotation of a box turned `yaw` degrees about +y (none for a sphere or an unturned box). */
-function rotationOf(volume: QueryVolume3d): { x: number; y: number; z: number; w: number } {
+function rotationOf(volume: CastVolume3d): { x: number; y: number; z: number; w: number } {
   const half = volume.shape === 'box' ? ((volume.yaw ?? 0) * Math.PI) / 360 : 0
   return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }
+}
+
+/** The Rapier shape of a query volume: a cuboid of half its size, or a ball. */
+function shapeOf(R: PhysicsWorld['R'], volume: CastVolume3d) {
+  return volume.shape === 'box' ? new R.Cuboid(volume.size.x / 2, volume.size.y / 2, volume.size.z / 2) : new R.Ball(volume.radius)
 }
 
 /**
@@ -87,18 +93,34 @@ export function worldRayHits(
   return hits.sort((a, b) => a.distance - b.distance)
 }
 
+/**
+ * The first collider whose record `accepts` that the volume meets when swept
+ * `maxDistance` along `direction`, a unit vector, so the distance is in world
+ * units: the point lies on that collider and the normal is its outward one
+ * there. A volume that starts inside a collider meets it at distance 0.
+ */
+export function worldShapeCast(
+  world: PhysicsWorld,
+  sweep: { volume: CastVolume3d; direction: Point3d; maxDistance: number },
+  accepts: (record: BodyRecord) => boolean,
+): WorldRayHit | null {
+  const { volume, direction, maxDistance } = sweep
+  const { raw, R } = world
+  const shape = shapeOf(R, volume)
+  const hit = raw.castShape(volume.center, rotationOf(volume), direction, shape, 0, maxDistance, true, undefined, undefined, undefined, undefined, accepting(world, accepts))
+  const record = hit ? world.recordOfCollider(hit.collider.handle) : undefined
+  if (!hit || !record) return null
+  const { witness1: point, normal1: normal } = hit
+  return { record, distance: hit.time_of_impact, point: { x: point.x, y: point.y, z: point.z }, normal: { x: normal.x, y: normal.y, z: normal.z } }
+}
+
 /** Every record whose collider `accepts` and that intersects the volume. */
 export function recordsInVolume(world: PhysicsWorld, volume: QueryVolume3d, accepts: (record: BodyRecord) => boolean): BodyRecord[] {
-  const { R, raw } = world
-  const shape =
-    volume.shape === 'box'
-      ? new R.Cuboid(volume.size.x / 2, volume.size.y / 2, volume.size.z / 2)
-      : new R.Ball(volume.radius)
   const found: BodyRecord[] = []
-  raw.intersectionsWithShape(
+  world.raw.intersectionsWithShape(
     volume.center,
     rotationOf(volume),
-    shape,
+    shapeOf(world.R, volume),
     (collider) => {
       const record = world.recordOfCollider(collider.handle)
       if (record) found.push(record)

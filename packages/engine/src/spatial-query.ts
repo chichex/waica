@@ -15,7 +15,7 @@ import {
   createHitboxBroadphase,
   createSolidBroadphase,
 } from './spatial-broadphase.js'
-import { SpatialQuery3d, type Point3d, type QueryVolume3d, type RayHit3d } from './spatial-query-3d.js'
+import { SpatialQuery3d, type CastVolume3d, type Point3d, type QueryVolume3d, type RayHit3d } from './spatial-query-3d.js'
 import {
   collisionBodyContainsPoint,
   collisionBodyRay,
@@ -188,6 +188,24 @@ export interface SpatialQuery {
     filter: SpatialQueryFilter<Classes>,
   ): RayHit3d<QueryEntity<Classes>> | null
   ray(origin: Point3d, direction: Point3d, maxDistance: number, filter?: SpatialQueryFilter): RayHit3d | null
+
+  /**
+   * 3D scenes only: the first solid collider a box or sphere meets when swept
+   * `maxDistance` along `direction` (sensors never block it), the volume's
+   * distance travelled, a point on that collider and its outward normal
+   * there; a volume that starts inside a collider meets it at distance 0.
+   */
+  cast<
+    Classes extends ComponentClasses = readonly [],
+    Narrowed extends QueryEntity<Classes> = QueryEntity<Classes>,
+  >(volume: CastVolume3d, direction: Point3d, maxDistance: number, filter: SpatialGuardFilter<Classes, Narrowed>): RayHit3d<Narrowed> | null
+  cast<Classes extends ComponentClasses = readonly []>(
+    volume: CastVolume3d,
+    direction: Point3d,
+    maxDistance: number,
+    filter: SpatialQueryFilter<Classes>,
+  ): RayHit3d<QueryEntity<Classes>> | null
+  cast(volume: CastVolume3d, direction: Point3d, maxDistance: number, filter?: SpatialQueryFilter): RayHit3d | null
 }
 
 export interface HitboxCandidate {
@@ -407,6 +425,7 @@ type Filter = SpatialQueryFilter<ComponentClasses>
 type NearestFilter = NearestSpatialQueryFilter<ComponentClasses>
 type Ray2dArgs = [x: number, y: number, dx: number, dy: number, maxDistance: number, filter?: Filter]
 type Ray3dArgs = [origin: Point3d, direction: Point3d, maxDistance: number, filter?: Filter]
+type Cast3dArgs = [volume: CastVolume3d, direction: Point3d, maxDistance: number, filter?: Filter]
 
 const isRay3d = (args: Ray2dArgs | Ray3dArgs): args is Ray3dArgs => typeof args[0] === 'object'
 
@@ -453,6 +472,10 @@ class SpaceSpatialQuery {
     }
     this.require('ray', '2d')
     return this.flat.ray(...args)
+  }
+
+  cast(...[volume, direction, maxDistance, filter]: Cast3dArgs): RayHit3d | null {
+    return this.in3d('cast').cast(volume, { direction, maxDistance }, filter)
   }
 
   private in3d(operation: string): SpatialQuery3d {
