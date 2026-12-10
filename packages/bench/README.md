@@ -73,6 +73,18 @@ shadow view over the 51 and 201 meshes, against 51 and 201 with shadows Off. The
 baselines were recorded with `pnpm bench --backend=webgl2 --update-baseline`, then
 `--check` matched every counter in a second run of the same commit.
 
+### Blended characters (issue #205)
+
+`blended-characters-{50,200}` reuse skinned-characters' scene (the same rig, shadows
+Off). Each Animator plays a 1D blend of the rig's idle, walk and jump clips on
+`speed` (points at 0, 1 and 2, no smoothing). The characters take speeds 0.5, 1 and
+1.5 in turn, set on the first step, so the blend mixes from step 2 on. Their counters
+are skinned-characters': 50 and 200 draw calls and meshes, one geometry and one
+material. The WebGL2 baselines were recorded on `chichex-linux` with
+`pnpm bench:remote --backend=webgl2 --update-baseline` at `e7c0f87` (Chrome
+150.0.7871.186, SwiftShader). With them the sweep has 35 scenarios: the 17
+historical, the 16 shadow cases and these two.
+
 ### Recorded WebGL2 run
 
 At `dd8cf9e`, Linux `chichex-linux`, eight CPUs, Chrome 150.0.7871.186,

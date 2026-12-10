@@ -101,7 +101,7 @@ function HomeCards({
       <button className="home-card" onClick={onOpenFolder} disabled={!canFS || busy}>
         <span className="home-card-icon">📂</span>
         <strong>Open project</strong>
-        <span>A folder with a waica project (created here or with npm create waica).</span>
+        <span>A folder with a waica project (created here or with the MCP's create_project).</span>
       </button>
       <button className="home-card" onClick={onDemo} disabled={busy}>
         <span className="home-card-icon">🎮</span>

@@ -1,5 +1,7 @@
 # 3D scenes simulate with Rapier
 
+> Amended by [ADR 0029](./0029-models-animate-through-an-animator-the-simulation-steps.md), [ADR 0030](./0030-the-editor-edits-3d-scenes-through-its-own-view-camera.md) and [ADR 0031](./0031-the-perspective-camera-orbits-a-followed-entity.md): skeletal animation, a 3D editor that edits the scene and draws each Collider's shape, and a follow camera have shipped, so the last sentence of Consequences is out of date for them. Navigation, joints, and trimesh and cylinder colliders are still later blocks. Everything else here stands.
+
 A 3D scene (ADR 0027) gets one Rapier world, `@dimforge/rapier3d-deterministic-compat` pinned at 0.21.0, stepped once per Simulation Step (ADR 0014) in a phase after every component's `onUpdate` and before the trigger dispatch. 2D is untouched: it keeps the hand-rolled solver, `Solid`, `DynamicBody` and `Hitbox`, and a 2D scene never creates a world.
 
 The deterministic build is the one whose cross-platform results are a promise of the package, not an accident. It cost 0.42 ms per step with 1000 stacked boxes on the maintainer's Mac and 0.33 ms on the Linux bench host, and a stacked-box scene produced the same position hash on both; the standard build produced the same hash too but does not promise it, and the SIMD build produced a different one. A test pins a 200-box hash that `pnpm test` computes on macOS and on CI's Linux.

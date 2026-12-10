@@ -70,7 +70,8 @@ config to check the severity.
 | L224 | MUST | `jsx-a11y/no-static-element-interactions` | `error` | `packages/editor/src/editor/Inspector.tsx` | |
 | L224 | MUST | `jsx-a11y/alt-text` | `error` | `packages/editor/src/editor/Inspector.tsx` | stands for the rest of the recommended preset |
 
-Size and complexity rules are `warn` in test code (`*.test.ts(x)`,
-`scripts/runtime-e2e.mjs`, `scripts/test-*.mjs`); type and promise rules keep
-their production severity there. `scripts/**/*.mjs` get JavaScript rules only,
+Size and complexity rules are `warn` in test code (`*.test.ts(x)`, their
+`test-*.ts(x)` support modules, `scripts/runtime-e2e.mjs`, `scripts/test-*.mjs`);
+type and promise rules keep their production severity there, except L99's
+`no-restricted-syntax`, which is off. `scripts/**/*.mjs` get JavaScript rules only,
 without type information.
