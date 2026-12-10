@@ -150,9 +150,10 @@ export class Route3d {
   }
 
   /**
-   * Where `entity` walks this step on its way to `goal`: a unit direction on
-   * xz, or null once nothing is left to walk (within ROUTE_ARRIVAL of the
-   * goal, or at the nearest point it can reach when the goal is out of reach).
+   * Where `entity` walks this step on its way to `goal`, the feet of the
+   * point it heads for (see `feetOf`): a unit direction on xz, or null once
+   * nothing is left to walk (within ROUTE_ARRIVAL of the goal, or at the
+   * nearest point it can reach when the goal is out of reach).
    */
   next(entity: Entity, goal: Point3d): PlanarVelocity | null {
     const to = { x: goal.x, y: goal.z }

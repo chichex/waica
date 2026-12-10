@@ -177,6 +177,23 @@ describe('a Chaser on its Route (issue #208)', () => {
   })
 })
 
+describe('a Chaser heads for the player’s feet (issue #208)', () => {
+  it('walks up to a player hugging a wall taller than its body: it reads the player’s feet, not its centre', async () => {
+    // A centred capsule stands half its height above its feet. Read as feet, that lifts the probe over the 2.2 wall, whose top becomes a cell nobody reaches.
+    const player = prey([0.1, 1.7])
+    const fixture = await arena([
+      walker('Ghoul', [0.1, 0], { type: 'Chaser', props: { range: 10, speed: 4 } }),
+      box('Wall', [0, 2], [6, 2.2, 0.2]),
+      { ...player, components: [...(player.components ?? []), { type: 'Collider', props: { shape: 'capsule', radius: 0.1, height: 1.8 } }, { type: 'RigidBody', props: { type: 'kinematic' } }] },
+    ])
+
+    const end = defined(track(fixture, 'Ghoul', 90).at(-1))
+
+    // Body against body at z 1.7 - 0.1 - 0.4; the nearest cell short of the wall would have stopped it near z 1.
+    expect(end.z).toBeGreaterThan(1.1)
+  })
+})
+
 describe('a Patrol on its Route (issue #208)', () => {
   it('walks around a column on its rail to the rail’s end', async () => {
     const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3, speed: 4 } }), box('Column', [1.5, 0], [1, 2, 1])])

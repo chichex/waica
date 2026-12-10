@@ -14,7 +14,7 @@ import { FLOOR, physicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import type { GridCell } from './navigation-grid.js'
 import { findPath } from './pathfinding.js'
-import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
+import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
 
 // Issue #208: the 3D Navigation Grid, sampled from the fixed level.
 
@@ -68,6 +68,19 @@ describe('navigationAgentOf (issue #208)', () => {
 
     expect(navigationAgentOf(defined(fixture.game.find('Wall')))).toBeNull()
     expect(navigationAgentOf(defined(fixture.game.find('Ghost')))).toBeNull()
+  })
+
+  it('puts the feet at the bottom of a solid Collider, and at the position without one', async () => {
+    const fixture = await physicsFixture([
+      { name: 'Centred', position: [1, 0.9, 2], components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } }] },
+      { name: 'Standing', position: [1, 0, 2], components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, offset: [0, 0.9, 0] } }] },
+      { name: 'Marker', position: [1, 0.9, 2] },
+    ])
+    const feet = (name: string): number => feetOf(defined(fixture.game.find(name))).y
+
+    expect(feet('Centred')).toBeCloseTo(0, 9)
+    expect(feet('Standing')).toBeCloseTo(0, 9)
+    expect(feet('Marker')).toBe(0.9)
   })
 })
 

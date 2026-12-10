@@ -1,6 +1,7 @@
 import { Component, type Entity, type RoleDefinition, type RoleGraph } from '@waica/engine'
 import { resolveChaserAxis } from './chaser-2d-body.js'
 import { drive3d } from './mover-3d.js'
+import { feetOf } from './navigation-grid-3d.js'
 import { isPlayer } from './player-identity.js'
 import { Route3d } from './route-3d.js'
 
@@ -69,7 +70,7 @@ export class Chaser extends Component {
   private step3d(dt: number): void {
     const target = this.inSight()
     if (!target) this.route.reset()
-    const way = target ? this.route.next(this.entity, target.position) : null
+    const way = target ? this.route.next(this.entity, feetOf(target)) : null
     drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
   }
 

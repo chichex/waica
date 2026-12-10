@@ -57,6 +57,11 @@ function bodyExtent(collider: Collider, scale: { x: number; y: number; z: number
   }
 }
 
+/** Where the bottom of a collider is, from its entity's position up, at the entity's scale. */
+function bottomOf(collider: Collider, scale: { x: number; y: number; z: number }, height: number): number {
+  return collider.offset[1] * Math.abs(scale.y) - height / 2
+}
+
 /**
  * The body a 3D mover walks with: its solid Collider and its RigidBody's
  * step and slope. Null without both, or with a collider of no finite size.
@@ -66,9 +71,23 @@ export function navigationAgentOf(entity: Entity): NavigationAgent3d | null {
   const rigid = entity.get(RigidBody)
   if (!collider || collider.sensor || !rigid) return null
   const { radius, height } = bodyExtent(collider, entity.scale)
-  const feet = collider.offset[1] * Math.abs(entity.scale.y) - height / 2
+  const feet = bottomOf(collider, entity.scale, height)
   const agent = { radius, height, feet, stepHeight: Math.max(0, rigid.stepHeight), maxSlope: rigid.maxSlope }
   return Object.values(agent).every(Number.isFinite) && radius > 0 && height > 0 ? agent : null
+}
+
+/**
+ * Where an entity's feet are: its position, lowered to the bottom of its
+ * solid Collider; its position itself without one. A Route's goal is a
+ * height of feet, and a centred capsule's position is half its height above
+ * them.
+ */
+export function feetOf(entity: Entity): Point3d {
+  const { x, y, z } = entity.position
+  const collider = entity.get(Collider)
+  if (!collider || collider.sensor) return { x, y, z }
+  const bottom = bottomOf(collider, entity.scale, bodyExtent(collider, entity.scale).height)
+  return { x, y: Number.isFinite(bottom) ? y + bottom : y, z }
 }
 
 /** The ground of a walkable cell: its height and how much it rises per unit across (the tangent of its slope). */
@@ -152,8 +171,9 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
 
 /**
  * The 3D Navigation Grid (issue #208, ADR 0036) a mover with `agent`'s body
- * plans over from `from` (its feet) to `to`: the square of cells around both
- * plus NAVIGATION_MARGIN_3D, on the lattice anchored at the world origin.
+ * plans over from `from` to `to`, both where feet stand (see `feetOf`): the
+ * square of cells around both plus NAVIGATION_MARGIN_3D, on the lattice
+ * anchored at the world origin.
  * Built fresh for every plan, like the 2D grid; each cell is sampled at most
  * once, when A* or a line test first asks about it.
  */

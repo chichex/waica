@@ -11,6 +11,7 @@ import {
 import { facingForInput } from './facing.js'
 import { knockbackVelocity, type PlanarVelocity } from './knockback-3d.js'
 import { drive3d } from './mover-3d.js'
+import { feetOf } from './navigation-grid-3d.js'
 import { Route3d } from './route-3d.js'
 
 export type PatrolAxis = 'horizontal' | 'vertical'
@@ -136,11 +137,12 @@ export class Patrol extends Component implements AnimationFacingProvider {
     return back
   }
 
-  /** The end of the rail it heads for, at the height it started. */
+  /** The end of the rail it heads for, at the height its feet started. */
   private railEnd(): { x: number; y: number; z: number } {
     const reach = this.dir * this.distance
     const vertical = this.axis === 'vertical'
-    return { x: this.originX + (vertical ? 0 : reach), y: this.originY, z: this.originZ + (vertical ? reach : 0) }
+    const feet = this.originY + feetOf(this.entity).y - this.entity.position.y
+    return { x: this.originX + (vertical ? 0 : reach), y: feet, z: this.originZ + (vertical ? reach : 0) }
   }
 
   private turnAround(): void {
