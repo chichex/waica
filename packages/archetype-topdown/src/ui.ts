@@ -23,6 +23,19 @@ export const TOPDOWN_UI: Record<string, string> = {
 </style>
 <div class="potion-counter">🧪 {{points}}</div>
 `,
+  'key-counter': `<style>
+  .key-counter {
+    position: absolute;
+    top: 40px;
+    left: 12px;
+    font: 600 20px system-ui, sans-serif;
+    color: #f2c14e;
+    text-shadow: 0 1px 3px #000a;
+    user-select: none;
+  }
+</style>
+<div class="key-counter">🔑 {{keys}}</div>
+`,
   ...INTERACTABLE_UI,
   ...HEALTH_UI,
 }

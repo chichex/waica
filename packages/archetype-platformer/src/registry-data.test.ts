@@ -220,6 +220,17 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Collectible: {
     value: 1,
     stat: 'points',
+    heal: 0,
+  },
+  Door: {
+    trigger: 'touch',
+    key: '',
+    cost: 1,
+    consume: true,
+    reach: 0.25,
+    openStat: '',
+    openSound: '',
+    lockedSound: '',
   },
   Patrol: {
     axis: 'horizontal',
@@ -273,7 +284,7 @@ describe('PLATFORMER_REGISTRY_DATA ui', () => {
 })
 
 describe('PLATFORMER_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 23 registered components', () => {
+  it('covers exactly the 28 registered components', () => {
     expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

@@ -234,6 +234,14 @@ _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death.
 _Avoid_: save point, spawn point (where a Respawnable started)
 
+**Inventory**:
+What the player carries: the Game stats its pickups add to (`keys`, `points`) and that a Door or other behavior reads or spends. Session-scoped like every stat, so it survives a scene change; an item is a name with a count, nothing more.
+_Avoid_: bag, items, inventory component
+
+**Door**:
+An authored barrier that blocks the way — its Solid in 2D, its solid Collider in 3D — until it opens: when the player touches it or interacts with it, holding the keys it asks for, if any. Opening destroys it. A stat it names remembers it is open across scene changes, and setting that stat opens it. Not a Scene Transition: it never changes scene.
+_Avoid_: gate (the demo's name for one), lock, barrier
+
 **Enemy role**:
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.
 _Avoid_: AI, mob, chaser (the 2D role)
