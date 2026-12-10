@@ -162,7 +162,7 @@ A 2D scene's movers collide with `Solid`s through `resolveSolidAxis`, one axis a
 - **`solidsUnderfoot({ entity, body, passThrough })`** names the nearest Solids right under a body's feet, empty in the air.
 - **`slopeRise(run, maxSlope)`** is how far a walkable surface rises over a run, judged over at least the 1/32 probe; `maxSlope` is clamped to 0 to 89 and anything not a number walks no slope.
 
-`PlatformerMotor` (`@waica/behaviors`) walks x with `walkSolidSlopes` while grounded and not rising, resolves y, and then snaps down by `slopeRise` of the run while it still walks, so walking down a slope never leaves the ground. Its hitbox stays a rectangle, so on a slope it rests on its uphill corner. `dropThrough()` starts a drop when every Solid under its feet is one-way, spending the jump press; the dropped Solids are ignored until its feet are below them or it lands.
+`PlatformerMotor` (`@waica/behaviors`) walks x with `walkSolidSlopes` while grounded and not rising, resolves y, and then snaps down by `slopeRise` of the run while it still walks, so walking down a slope never leaves the ground. Its hitbox stays a rectangle, so on a slope it rests on its uphill corner. `dropThrough()` starts a drop when every Solid under its feet is one-way, spending the jump press; the dropped Solids are ignored until its feet are below their bottom or back above their top, or it lands.
 
 ## Collision broadphase
 

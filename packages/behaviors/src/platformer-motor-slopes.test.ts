@@ -175,6 +175,25 @@ describe('PlatformerMotor dropping through one-way Solids (issue #286)', () => {
     expect(world.motor.entity.position.y).toBeCloseTo(2 + ON_FLOOR, 3)
   })
 
+  it('drops through a one-way ramp while it walks down the ramp', () => {
+    const world = makePlatformerWorld(8, 2 + ON_FLOOR)
+    world.addSolid({ x: 0, y: -0.5, width: 40, height: 1 })
+    world.addSolid({ x: 4, y: 1, width: 4, height: 2, points: RAMP_UP_RIGHT, oneWay: true })
+    world.addSolid({ x: 9, y: 1.75, width: 6, height: 0.5, oneWay: true })
+    world.run(2)
+    world.hold('left')
+    for (let frame = 0; frame < 120 && world.motor.entity.position.x > 4.5; frame++) world.run(1)
+    expect(world.motor.grounded).toBe(true)
+    expect(world.motor.entity.position.y).toBeGreaterThan(1 + ON_FLOOR)
+    let landedAt = Number.NaN
+
+    world.hold('down', 'jump')
+    world.run(60, () => {
+      if (Number.isNaN(landedAt) && world.motor.grounded) landedAt = world.motor.entity.position.y
+    })
+
+    expect(landedAt).toBeCloseTo(ON_FLOOR, 3)
+  })
 })
 
 describe('PlatformerMotor walking into one-way Solids (issue #286)', () => {

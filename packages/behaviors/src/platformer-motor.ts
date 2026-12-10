@@ -206,9 +206,11 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   }
 
   /**
-   * A dropped-through platform is forgotten once the feet are below its top
-   * (from then on the one-way rule lets the body out of it), and every one
-   * once it lands, so a bounce back above it lands on it again.
+   * A dropped-through platform is forgotten once the feet are below its
+   * bottom, where no fall can land on it again, or back above its top, so a
+   * bounce lands on it again; every one is forgotten once it lands. Between
+   * the two it stays ignored: the surface of a one-way slope lies below the
+   * slope's top, and walking down it outruns the start of the fall.
    */
   private forgetPassedDrops(): void {
     if (this.grounded) {
@@ -216,7 +218,9 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
       return
     }
     const feet = this.entity.position.y - this.hitboxHeight / 2
-    for (const solid of this.dropping) if (feet < solid.top) this.dropping.delete(solid)
+    for (const solid of this.dropping) {
+      if (feet < solid.bottom || feet >= solid.top) this.dropping.delete(solid)
+    }
   }
 
   private resolveVertical(previous: number): void {
