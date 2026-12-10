@@ -181,6 +181,13 @@ describe('Door: touch while locked', () => {
 })
 
 describe('Door: touch with the keys', () => {
+  it('opens on plain contact with reach 0: a player pushed flush against its Solid touches it', () => {
+    const harness = makeHarness({ keys: 1 })
+    const gate = harness.door({ key: 'keys', reach: 0 })
+    walkNorth(harness)
+    expect(gate.alive).toBe(false)
+  })
+
   it('opens when the player touches it holding the key, spends it and clears the way', () => {
     const harness = makeHarness({ keys: 1 })
     const gate = harness.door({ key: 'keys' })

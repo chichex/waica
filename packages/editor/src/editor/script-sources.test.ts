@@ -73,3 +73,16 @@ describe('scriptSource', () => {
     expect(script.source).toContain('export abstract class GridMotor')
   })
 })
+
+describe('scriptSource for the Collider centre shared by doors and swings (issue #201)', () => {
+  it.each([
+    ['Door', 'export class Door'],
+    ['MeleeAttack', 'export class MeleeAttack'],
+  ])('shows the colliderCentre helper %s uses, with no import of it left', (name, declaration) => {
+    const { source } = scriptSource(name)
+    expect(source).not.toContain("from './collider-centre.js'")
+    expect(source).not.toContain("from './door-reach.js'")
+    expect(source.indexOf('export function colliderCentre')).toBeGreaterThanOrEqual(0)
+    expect(source.indexOf('export function colliderCentre')).toBeLessThan(source.indexOf(declaration))
+  })
+})

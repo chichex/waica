@@ -88,11 +88,11 @@ A door without one warns once and nobody can touch it.
 
 | Param | Default | Meaning |
 |---|---|---|
-| `trigger` | `'touch'` | `'touch'`: opens when the player comes within `reach` of its Solid or Collider. `'interact'`: opens from the interact scan; needs a sibling `Interactable` (2D only). |
+| `trigger` | `'touch'` | `'touch'`: opens when the player comes within `reach` of its Solid or Collider. `'interact'`: opens from the interact scan; needs a sibling `Interactable`, and works only for the top-down and isometric players (see Limits). |
 | `key` | `''` | The stat that counts its keys. `''` needs no key. |
 | `cost` | `1` | How many keys it asks for. |
 | `consume` | `true` | Whether opening spends `cost` keys. |
-| `reach` | `0.25` | How close, in world units, the player must come to touch it. |
+| `reach` | `0.25` | How close, in world units, the player must come to touch it. `0` means contact. |
 | `openStat` | `''` | A boolean stat that remembers the door is open. |
 | `openSound` | `''` | Played where the door stood when it opens. |
 | `lockedSound` | `''` | Played at the door when it refuses. |
@@ -161,3 +161,7 @@ Limits:
   when that scene loads again.
 - In 3D a door reaches around the box that holds its Collider. Only its yaw
   turns that box: a pitched or rolled door reaches around the unturned box.
+- `trigger: 'interact'` needs the interact scan, which only the top-down
+  and isometric player roles run. The platformer and third-person players
+  never press it, so their doors use `'touch'`. In a 3D scene a door with
+  `'interact'` warns once.

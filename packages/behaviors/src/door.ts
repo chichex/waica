@@ -20,9 +20,12 @@ export interface DoorEvent {
  * door, so the way is clear. Not a Scene Transition: it never changes scene.
  *
  * With trigger:'touch' (the default) it opens when the player comes within
- * `reach` of its Solid or Collider. With trigger:'interact' it needs a
- * sibling Interactable and opens from the shared nearest-wins interact scan,
- * like SceneTransition; the Interactable's line is what a locked door says.
+ * `reach` of its Solid or Collider; reach 0 means contact. With
+ * trigger:'interact' it needs a sibling Interactable and opens from the
+ * shared nearest-wins interact scan, like SceneTransition; the
+ * Interactable's line is what a locked door says. Only the top-down and
+ * isometric player roles run that scan, so it works in their 2D scenes,
+ * not in the platformer nor in 3D.
  *
  * With a `key` it opens only while that stat holds at least `cost`, and
  * spends them when `consume` is on: a key is a Collectible that adds to the
@@ -137,13 +140,8 @@ export class Door extends Component {
 
   /** The player within `reach` of the door's Solid (2D) or solid Collider (3D), or null. */
   private touchingPlayer(): Entity | null {
-    const filter = { exclude: this.entity, where: isPlayer }
-    if (this.game.space === '3d') {
-      const area = reachArea3d(this.entity, this.reach)
-      return area ? (this.game.query.area(area, filter)[0] ?? null) : null
-    }
-    const area = reachArea2d(this.entity, this.reach)
-    return area ? (this.game.query.area(area, filter)[0] ?? null) : null
+    const area = this.game.space === '3d' ? reachArea3d(this.entity, this.reach) : reachArea2d(this.entity, this.reach)
+    return area ? (this.game.query.area(area, { exclude: this.entity, where: isPlayer })[0] ?? null) : null
   }
 
   private checkSiblings(): void {
@@ -152,7 +150,13 @@ export class Door extends Component {
     if (missing) {
       console.warn(`[waica] Door on "${this.entity.name}" has no ${missing}: it blocks nothing, and nobody can touch it.`)
     }
-    if (this.trigger === 'interact' && !this.entity.has(Interactable)) {
+    if (this.trigger !== 'interact') return
+    if (this.game.space === '3d') {
+      console.warn(
+        `[waica] Door on "${this.entity.name}" has trigger:"interact", which only the top-down and isometric ` +
+          'players use, in 2D scenes; it will never open. Use trigger:"touch".',
+      )
+    } else if (!this.entity.has(Interactable)) {
       console.warn(
         `[waica] Door on "${this.entity.name}" has trigger:"interact" but no sibling Interactable; ` +
           'it will never open.',

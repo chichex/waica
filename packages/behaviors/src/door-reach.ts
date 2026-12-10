@@ -2,6 +2,14 @@ import { Collider, Solid, type CollisionBody, type Entity, type QueryVolume3d, t
 import { colliderCentre } from './collider-centre.js'
 
 /**
+ * How far apart contact leaves a character and a solid Collider in 3D: the
+ * engine's character controller keeps a 0.01 skin, and this is a little
+ * more. A door's 3D reach counts from there, so reach 0 means contact, as
+ * a flush Hitbox does in 2D.
+ */
+const CONTACT_GAP_3D = 0.02
+
+/**
  * What blocks the way for a door in a scene of `space`, by name, when the
  * door lacks it: a Solid (2D) or a solid Collider (3D). Null when it has it.
  */
@@ -48,13 +56,14 @@ export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null
   const yaw = entity.node.rotation.y
   const [x, y, z] = colliderExtents(collider)
   const { scale } = entity
+  const grow = 2 * (reach + CONTACT_GAP_3D)
   return {
     shape: 'box',
     center: colliderCentre(entity, yaw),
     size: {
-      x: Math.abs(x * scale.x) + 2 * reach,
-      y: Math.abs(y * scale.y) + 2 * reach,
-      z: Math.abs(z * scale.z) + 2 * reach,
+      x: Math.abs(x * scale.x) + grow,
+      y: Math.abs(y * scale.y) + grow,
+      z: Math.abs(z * scale.z) + grow,
     },
     yaw: (yaw * 180) / Math.PI,
     colliders: 'all',

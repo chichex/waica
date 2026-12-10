@@ -81,6 +81,13 @@ it('stops the character while locked and opens with the key, spending it', async
   expect(playerX(fixture)).toBeGreaterThan(3)
 })
 
+it('opens on plain contact with reach 0: the character pushed against its Collider touches it', async () => {
+  const fixture = await course(gate({ key: 'keys', reach: 0 }), { keys: 1 })
+  const door = defined(fixture.game.find('Gate'))
+  walkEast(fixture)
+  expect(door.alive).toBe(false)
+})
+
 it('reaches around its Collider as placed: offset, scale and yaw', async () => {
   const fixture = await course({
     name: 'Gate',
@@ -93,10 +100,12 @@ it('reaches around its Collider as placed: offset, scale and yaw', async () => {
 
   expect(area).toMatchObject({ shape: 'box', colliders: 'all' })
   expect(area.shape === 'box' ? area.yaw : null).toBeCloseTo(90, 6)
-  // The offset's local +z turns to world +x; the scale doubles the local x extent.
+  // The offset's local +z turns to world +x; the scale doubles the local x
+  // extent. Each side grows by the reach plus the 0.02 contact gap.
   expect(area.center.x).toBeCloseTo(4, 6)
   expect(area.center.z).toBeCloseTo(0, 6)
-  expect(area.shape === 'box' ? area.size : null).toEqual({ x: 4.5, y: 2.5, z: expect.closeTo(0.9, 6) as number })
+  const size = area.shape === 'box' ? area.size : null
+  expect(size).toEqual({ x: expect.closeTo(4.54, 6) as number, y: expect.closeTo(2.54, 6) as number, z: expect.closeTo(0.94, 6) as number })
 })
 
 it('reaches no one without a solid Collider: a sensor blocks nothing', async () => {
@@ -108,4 +117,13 @@ it('stays shut with nobody in reach', async () => {
   const fixture = await course(gate({}))
   fixture.step(60)
   expect(defined(fixture.game.find('Gate')).alive).toBe(true)
+})
+
+it('warns that trigger:"interact" works only in 2D scenes', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const fixture = await course(gate({ trigger: 'interact' }))
+  fixture.step(1)
+  expect(warn.mock.calls).toEqual([
+    ['[waica] Door on "Gate" has trigger:"interact", which only the top-down and isometric players use, in 2D scenes; it will never open. Use trigger:"touch".'],
+  ])
 })
