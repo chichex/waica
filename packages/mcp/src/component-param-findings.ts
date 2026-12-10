@@ -7,8 +7,24 @@ import { checkModelShapeIgnored } from './model-reference-validation.js'
 import { characterMotorParamFindings, colliderParamFindings, rigidBodyParamFindings } from './physics-param-validation.js'
 import { sunParamFindings } from './sun-param-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
+import { platformerMotorParamFindings, solidParamFindings } from './solid-param-validation.js'
 import { spotParamFindings } from './spot-param-validation.js'
-import type { ValidationContext } from './validation-context.js'
+import type { ValidationContext, ValidationFinding } from './validation-context.js'
+
+type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
+
+/** The specialized param checks by component type, for authored components and instance overrides alike, in report order. */
+const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
+  ['Collider', colliderParamFindings],
+  ['RigidBody', rigidBodyParamFindings],
+  ['CharacterMotor', characterMotorParamFindings],
+  ['Checkpoint', checkpointParamFindings],
+  ['Solid', solidParamFindings],
+  ['PlatformerMotor', platformerMotorParamFindings],
+  ['Light', lightParamFindings],
+  ['Sun', sunParamFindings],
+  ['SpotLight', spotParamFindings],
+])
 
 /**
  * Validates specialized authored component data at the scene/prefab boundary,
@@ -22,13 +38,8 @@ export function checkComponentParams(
 ): void {
   const { file, ref } = where
   if (component.type === 'Hitbox') context.findings.push(...collisionCategoryFindings(component.props, file, ref))
-  if (component.type === 'Collider') context.findings.push(...colliderParamFindings(component.props, file, ref))
-  if (component.type === 'RigidBody') context.findings.push(...rigidBodyParamFindings(component.props, file, ref))
-  if (component.type === 'CharacterMotor') context.findings.push(...characterMotorParamFindings(component.props, file, ref))
-  if (component.type === 'Checkpoint') context.findings.push(...checkpointParamFindings(component.props, file, ref))
-  if (component.type === 'Light') context.findings.push(...lightParamFindings(component.props, file, ref))
-  if (component.type === 'Sun') context.findings.push(...sunParamFindings(component.props, file, ref))
-  if (component.type === 'SpotLight') context.findings.push(...spotParamFindings(component.props, file, ref))
+  const specialized = PARAM_FINDINGS.get(component.type)
+  if (specialized) context.findings.push(...specialized(component.props, file, ref))
   context.findings.push(...shadowParamFindings(component.type, component.props, where))
   checkModelShapeIgnored(component, where, context)
 }
@@ -37,13 +48,7 @@ export function checkComponentParams(
 export function overrideParamFindings(overrides: unknown, file: string, ref: string) {
   const byType = objectRecord(overrides)
   return [
-    ...colliderParamFindings(byType['Collider'], file, ref),
-    ...rigidBodyParamFindings(byType['RigidBody'], file, ref),
-    ...characterMotorParamFindings(byType['CharacterMotor'], file, ref),
-    ...checkpointParamFindings(byType['Checkpoint'], file, ref),
-    ...lightParamFindings(byType['Light'], file, ref),
-    ...sunParamFindings(byType['Sun'], file, ref),
-    ...spotParamFindings(byType['SpotLight'], file, ref),
+    ...[...PARAM_FINDINGS].flatMap(([type, findings]) => findings(byType[type], file, ref)),
     ...['Sun', 'PointLight', 'SpotLight', 'Model'].flatMap((type) => shadowParamFindings(type, byType[type], { file, ref })),
   ]
 }

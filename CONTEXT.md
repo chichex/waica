@@ -99,8 +99,16 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Static physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap.
+Static physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above.
 _Avoid_: Hitbox, sprite bounds
+
+**One-way Solid**:
+A Solid that stops only what comes down onto it from outside it: a body landing on its top, or a physical ray going down onto a face that looks up. Bodies pass through it moving up or sideways, and a body already inside it falls out. Any shape can be one-way, so a one-way slope is landed on along its top. A platformer player drops through the one-way Solids under its feet by holding down as it jumps.
+_Avoid_: platform (any Solid can be stood on), semisolid, pass-through platform
+
+**Walkable Slope**:
+A Solid surface no steeper than a platformer motor's max slope, in degrees: the motor walks up and down it at full speed and stays on the ground. Steepness is judged over a short fixed run, so it never depends on speed; a steeper surface stops the motor like a wall.
+_Avoid_: ramp (the demo's prefab is one shape of it), incline, step
 
 **Ray Hit**:
 The first contact between a physical ray and a Solid, recording its Logical Coordinates, traveled distance, outward normal, owning entity, and exact shape. A Tilemap-derived Solid is a point-in-time shape reference, not a durable cell identity.

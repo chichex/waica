@@ -1,0 +1,37 @@
+{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-ramp.png",
+        "width": 4,
+        "height": 2,
+        "pixelArt": true
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "shape": "polygon",
+        "width": 4,
+        "height": 2,
+        "points": [
+          [
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
+      }
+    }
+  ]
+}

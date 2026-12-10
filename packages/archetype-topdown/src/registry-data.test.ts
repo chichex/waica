@@ -194,6 +194,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     height: 1,
     offsetX: 0,
     offsetY: 0,
+    // Issue #286.
+    oneWay: false,
     points: RECTANGLE_TRIANGLE,
   },
   Hitbox: {
