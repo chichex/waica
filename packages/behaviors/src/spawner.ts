@@ -1,8 +1,5 @@
-import { Component, Entity, type PositionJson } from '@waica/engine'
+import { Component, Entity, SIMULATION_TIME_EPSILON, type PositionJson } from '@waica/engine'
 import { isPlayer } from './player-identity.js'
-
-/** How close to zero the timer counts as run out. */
-const TIMER_EPSILON = 1e-9
 
 /** What `spawn` carries on `game.events`. */
 export interface SpawnEvent {
@@ -29,6 +26,11 @@ export function isSpawnEvent(payload: unknown): payload is SpawnEvent {
  * Its timer runs only while it may spawn — room for one more, spawns left,
  * a player near when it has a range — so a freed place is filled `interval`
  * seconds later. The first spawn comes as soon as it may.
+ *
+ * A prefab it cannot spawn (none set, or not registered) warns once and is
+ * not tried again until `prefab` changes. The Spawners of its spawns never
+ * spawn a prefab up their line, so a prefab that spawns itself stops at its
+ * own spawns, and a loop through other prefabs once it comes round.
  */
 export class Spawner extends Component {
   static override componentName = 'Spawner'
@@ -41,7 +43,7 @@ export class Spawner extends Component {
     offset: { label: 'Spawn offset', kind: 'vector3' as const },
     spawnSound: { label: 'Spawn sound', ref: 'sound' as const },
   }
-  static override transient = ['remaining', 'count', 'live', 'warned']
+  static override transient = ['remaining', 'count', 'live', 'refused', 'lineage', 'warned']
 
   /** The prefab it spawns. */
   prefab = ''
@@ -62,15 +64,18 @@ export class Spawner extends Component {
   private remaining = 0
   /** How many it has spawned. */
   private count = 0
-  /** Its spawns still alive. */
+  /** Its spawns, alive when last pruned. */
   private live: Entity[] = []
-  /** Whether it already warned that it cannot spawn. */
-  private warned = false
+  /** The prefab it could not spawn: not tried again until `prefab` changes. */
+  private refused: string | null = null
+  /** The prefabs whose Spawners spawned this entity, oldest first: it never spawns one of them. */
+  private lineage: readonly string[] = []
+  /** The problems it already warned about. */
+  private readonly warned = new Set<string>()
 
-  /** Its spawns that are still alive, oldest first. */
+  /** Its spawns that are still alive, oldest first: a snapshot. */
   get spawns(): readonly Entity[] {
-    this.live = this.live.filter((entity) => entity.alive)
-    return this.live
+    return [...this.alive()]
   }
 
   /** How many it has spawned so far. */
@@ -82,22 +87,25 @@ export class Spawner extends Component {
     if (!this.entity.alive || !this.maySpawn()) return
     this.remaining -= dt
     // Steps of 1/60 s do not add up to a round interval exactly.
-    if (this.remaining > TIMER_EPSILON) return
+    if (this.remaining > SIMULATION_TIME_EPSILON) return
     this.spawn()
   }
 
   /** Spawns one now, whatever the timer and the limits, and restarts the timer. Returns it, or null (warning once) when the prefab cannot be spawned. */
   spawn(): Entity | null {
-    const spawned = this.prefab
+    if (this.prefab === this.refused) return null
+    const spawned = this.registered()
       ? this.game.spawnPrefab(this.prefab, { name: `${this.entity.name}-${this.count + 1}`, position: this.spawnPoint() })
       : null
     this.remaining = this.interval
     if (!spawned) {
-      this.warnOnce()
+      this.refused = this.prefab
+      this.warnOnce(this.prefab ? `there is no prefab "${this.prefab}", so it spawns nothing` : 'no prefab is set, so it spawns nothing')
       return null
     }
     this.count += 1
     this.live.push(spawned)
+    this.passLineage(spawned)
     const { x, y, z } = spawned.position
     if (this.spawnSound) this.game.audio.play(this.spawnSound, { at: { x, y, z } })
     const event: SpawnEvent = { spawner: this.entity, entity: spawned }
@@ -105,9 +113,10 @@ export class Spawner extends Component {
     return spawned
   }
 
-  /** Whether it may spawn now: room, spawns left, and a player near when it has a range. */
+  /** Whether it may spawn now: a prefab it can, none up its line, room, spawns left, and a player near when it has a range. */
   private maySpawn(): boolean {
-    if (this.spawns.length >= this.max) return false
+    if (this.prefab === this.refused || this.lineage.includes(this.prefab)) return false
+    if (this.alive().length >= this.max) return false
     if (this.total > 0 && this.count >= this.total) return false
     return this.range <= 0 || this.playerNear()
   }
@@ -125,10 +134,31 @@ export class Spawner extends Component {
     return this.game.space === '3d' ? [x + ox, y + oy, z + oz] : [x + ox, y + oy]
   }
 
-  private warnOnce(): void {
-    if (this.warned) return
-    this.warned = true
-    const problem = this.prefab ? `there is no prefab "${this.prefab}"` : 'no prefab is set'
-    console.warn(`[waica] Spawner on "${this.entity.name}": ${problem}, so it spawns nothing.`)
+  /** Its spawns still alive, pruned in place only when one has died. */
+  private alive(): Entity[] {
+    if (this.live.some((entity) => !entity.alive)) this.live = this.live.filter((entity) => entity.alive)
+    return this.live
+  }
+
+  /** Whether `prefab` is set and registered, checked before spawnPrefab so the engine does not warn on every try. */
+  private registered(): boolean {
+    const prefabs = this.game.registry?.prefabs
+    return this.prefab !== '' && (prefabs === undefined || Object.hasOwn(prefabs, this.prefab))
+  }
+
+  /** Hands this Spawner's line, plus its prefab, to the Spawners of `spawned`, warning when one would spawn a prefab up that line. */
+  private passLineage(spawned: Entity): void {
+    const lineage = [...this.lineage, this.prefab]
+    for (const component of spawned.components) {
+      if (!(component instanceof Spawner)) continue
+      component.lineage = lineage
+      if (lineage.includes(component.prefab)) this.warnOnce(`its spawns spawn "${component.prefab}" again, so theirs spawn nothing`)
+    }
+  }
+
+  private warnOnce(problem: string): void {
+    if (this.warned.has(problem)) return
+    this.warned.add(problem)
+    console.warn(`[waica] Spawner on "${this.entity.name}": ${problem}.`)
   }
 }

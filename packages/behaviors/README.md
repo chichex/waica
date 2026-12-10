@@ -76,9 +76,10 @@ game.events.on('spawn', (payload) => {
 ```
 
 From code, `spawner.spawn()` spawns one now, whatever the timer and the
-limits; `spawner.spawns` lists its spawns still alive and
+limits; `spawner.spawns` is a snapshot of its spawns still alive, and
 `spawner.spawned` counts them all. It warns once when it cannot spawn: no
-prefab set, or a prefab that does not exist. `validate_project` reports an
+prefab set, or a prefab that does not exist. It does not try that prefab
+again until `prefab` changes. `validate_project` reports an
 `offset` that is not three finite numbers, or a number outside the bounds
 the inspector allows (an `interval` under 0.1, a `max` under 1), as
 `invalid-spawner-param`.
@@ -103,5 +104,9 @@ Limits:
 - It spawns at one point. It does not check that the point is free, so keep
   the `offset` clear of walls and of its own `Solid`.
 - Spawns are the prefab as it is: no per-spawn overrides.
+- A prefab that spawns itself would multiply without end, so the
+  `Spawner`s of its spawns never spawn a prefab up their line. They warn
+  once and spawn nothing. A nest that spawns nests stops at its own
+  spawns. An egg that spawns hens that spawn eggs stops at the eggs.
 - Its counts live only while the scene runs. A scene loaded again starts
   them from zero.

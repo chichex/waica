@@ -54,8 +54,8 @@ interface World {
 
 const games: Game[] = []
 
-/** A real paused Game with `entities` loaded, driven through its Runtime Bridge. */
-function world(entities: SceneEntityJson[]): World {
+/** A real paused Game with `entities` loaded, and `prefabs` next to the blob, driven through its Runtime Bridge. */
+function world(entities: SceneEntityJson[], prefabs: Record<string, PrefabJson> = {}): World {
   const registered: RuntimeBridge[] = []
   const activation: RuntimeBridgeActivation = { protocolVersion: 1, register: (bridge) => registered.push(bridge), unregister: () => {} }
   Object.defineProperty(globalThis, RUNTIME_BRIDGE_SYMBOL, { configurable: true, value: activation })
@@ -65,7 +65,7 @@ function world(entities: SceneEntityJson[]): World {
   const game = new Game({ canvas, bindings: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'] } })
   games.push(game)
   const components = { Hitbox, StateMachine, Health, TopDownMotor, Spawner }
-  loadScene(game, { waicaScene: 3, entities }, { components, prefabs: { 'characters/blob': BLOB } })
+  loadScene(game, { waicaScene: 3, entities }, { components, prefabs: { 'characters/blob': BLOB, ...prefabs } })
   const events: SpawnEvent[] = []
   game.events.on('spawn', (payload) => {
     if (isSpawnEvent(payload)) events.push(payload)
@@ -150,9 +150,11 @@ describe('Spawner: the timer', () => {
     found(game, 'Nest-1').destroy()
     step(29)
     expect(spawned()).toEqual(['Nest-2'])
+    const before = defined(found(game, 'Nest').get(Spawner)).spawns
     step(1)
     expect(spawned()).toEqual(['Nest-2', 'Nest-3'])
     expect(defined(found(game, 'Nest').get(Spawner)).spawns.map((entity) => entity.name)).toEqual(['Nest-2', 'Nest-3'])
+    expect(before.map((entity) => entity.name)).toEqual(['Nest-2']) // a snapshot, not a live list
   })
 
   it('stops for good after `total`', () => {
@@ -200,12 +202,40 @@ describe('Spawner: authoring mistakes', () => {
   it.each([
     ['', 'no prefab is set'],
     ['characters/missing', 'there is no prefab "characters/missing"'],
-  ])('warns once when the prefab is %j', (prefab, problem) => {
+  ])('warns once, and only once in all, when the prefab is %j', (prefab, problem) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { step } = world([nest({ prefab, interval: 0.1 })])
     step(30)
-    expect(warn.mock.calls.filter(([message]) => String(message).startsWith('[waica] Spawner'))).toEqual([
-      [`[waica] Spawner on "Nest": ${problem}, so it spawns nothing.`],
+    expect(warn.mock.calls).toEqual([[`[waica] Spawner on "Nest": ${problem}, so it spawns nothing.`]])
+  })
+})
+
+/** A prefab whose Spawner spawns `prefab` every 0.1 s, two at a time. */
+const spawning = (prefab: string): PrefabJson => ({
+  waicaPrefab: 1,
+  type: 'object',
+  components: [{ type: 'Spawner', props: { prefab, interval: 0.1, max: 2 } }],
+})
+
+describe('Spawner: prefabs that spawn themselves', () => {
+  it('lets the Spawners of its own spawns spawn nothing, and warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { game, step } = world([{ name: 'Nest', prefab: 'objects/nest', position: [2, 3] }], { 'objects/nest': spawning('objects/nest') })
+    step(30)
+    expect(game.entities.map((entity) => entity.name)).toEqual(['Nest', 'Nest-1', 'Nest-2'])
+    expect(warn.mock.calls).toEqual([['[waica] Spawner on "Nest": its spawns spawn "objects/nest" again, so theirs spawn nothing.']])
+  })
+
+  it('stops a loop between two prefabs once it comes round', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const prefabs = { 'objects/egg': spawning('objects/hen'), 'objects/hen': spawning('objects/egg') }
+    const { game, step } = world([{ name: 'Egg', prefab: 'objects/egg', position: [2, 3] }], prefabs)
+    step(30)
+    // Egg spawns two hens; each hen spawns two eggs, whose Spawners would spawn hens again.
+    expect(game.entities.map((entity) => entity.name).sort()).toEqual(['Egg', 'Egg-1', 'Egg-1-1', 'Egg-1-2', 'Egg-2', 'Egg-2-1', 'Egg-2-2'])
+    expect(warn.mock.calls).toEqual([
+      ['[waica] Spawner on "Egg-1": its spawns spawn "objects/hen" again, so theirs spawn nothing.'],
+      ['[waica] Spawner on "Egg-2": its spawns spawn "objects/hen" again, so theirs spawn nothing.'],
     ])
   })
 })
