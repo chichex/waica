@@ -32,6 +32,7 @@ import {
   Patrol,
   Respawnable,
   SceneTransition,
+  Spawner,
   SwingSparks,
 } from '@waica/behaviors'
 import { ISOMETRIC_ART } from './art.js'
@@ -74,6 +75,7 @@ export const ISOMETRIC_REGISTRY_DATA: SceneRegistry = {
     Lifetime,
     ClickToMove,
     SceneTransition,
+    Spawner,
   },
   resolveAsset: (uri) => PACKAGE_ASSETS[uri] ?? uri,
   prefabs: ISOMETRIC_PREFABS,

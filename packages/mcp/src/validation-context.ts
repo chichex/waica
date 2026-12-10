@@ -47,6 +47,7 @@ export type FindingCode =
   | 'mover-without-body'
   | 'invalid-character-motor-param'
   | 'invalid-checkpoint-param'
+  | 'invalid-spawner-param'
   | 'invalid-light-param'
   | 'invalid-sun-param'
   | 'invalid-spot-param'

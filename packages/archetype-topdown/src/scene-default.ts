@@ -93,6 +93,8 @@ export const TOPDOWN_SCENE: SceneJson = {
       position: [-2, -4],
       overrides: { Patrol: { distance: 2.5, speed: 1.5 } },
     },
+    // Lets blobs out while the player comes near the north-east corner (issue #201).
+    { name: 'BlobPool', prefab: 'objects/blob-pool', position: [8.5, 5] },
     { name: 'Potion-1', prefab: 'objects/potion', position: [-3, 2] },
     { name: 'Potion-2', prefab: 'objects/potion', position: [7, 1] },
     { name: 'Potion-3', prefab: 'objects/potion', position: [-6, 1] },

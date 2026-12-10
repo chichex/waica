@@ -136,6 +136,21 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
       { type: 'Hazard', props: { stompable: false, contactDamage: 1 } },
     ],
   },
+  // A basin of slime that lets a blob out every 4 s, up to three at once,
+  // while the player is within 6 units (issue #201). They come out in
+  // front of it, below its Solid.
+  'objects/blob-pool': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:pool', width: 1, height: 1 } },
+      { type: 'Solid', props: { width: 1, height: 0.6 } },
+      {
+        type: 'Spawner',
+        props: { prefab: 'characters/blob', interval: 4, max: 3, range: 6, offset: [0, -1.2, 0] },
+      },
+    ],
+  },
   'objects/potion': {
     waicaPrefab: 1,
     type: 'object',

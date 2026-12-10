@@ -1,4 +1,4 @@
-import { CharacterMotor, type Checkpoint } from '@waica/behaviors'
+import { CharacterMotor, type Checkpoint, type Spawner } from '@waica/behaviors'
 import { authoringDefaults, Collider, RigidBody, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { colliderCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
@@ -39,7 +39,7 @@ function specProblem({ name, spec, numeric }: { name: string; spec: ParamSpec; n
 
 /** The authored params of `Class` (those its inspector declares) that break their own spec, in the spec's order. */
 export function specProblems(
-  Class: typeof Collider | typeof RigidBody | typeof CharacterMotor | typeof Checkpoint,
+  Class: typeof Collider | typeof RigidBody | typeof CharacterMotor | typeof Checkpoint | typeof Spawner,
   record: Record<string, unknown>,
   skip: readonly string[],
 ): Array<[string, string]> {

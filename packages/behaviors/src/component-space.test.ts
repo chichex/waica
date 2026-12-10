@@ -64,6 +64,7 @@ const NEUTRAL_BEHAVIORS = [
   'Patrol',
   'Respawnable',
   'SceneTransition',
+  'Spawner', // Issue #201: spawns at a position in either space.
 ]
 
 describe('behavior component space markers (CA-2)', () => {

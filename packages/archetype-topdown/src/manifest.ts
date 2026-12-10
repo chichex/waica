@@ -12,6 +12,7 @@ const TOPDOWN_ENTITY_ICONS: Readonly<Record<string, string>> = {
   Interactable: '💬',
   Collectible: '🧪',
   Hazard: '👾',
+  Spawner: '🫧',
 }
 
 /** Asset-import-free manifest for Node tooling. */

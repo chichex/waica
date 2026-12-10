@@ -293,6 +293,14 @@
       }
     },
     {
+      "name": "BlobPool",
+      "prefab": "objects/blob-pool",
+      "position": [
+        8.5,
+        5
+      ]
+    },
+    {
       "name": "Potion-1",
       "prefab": "objects/potion",
       "position": [

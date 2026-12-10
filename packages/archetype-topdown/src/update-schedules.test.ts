@@ -36,6 +36,7 @@ describe('shipped component update schedules', () => {
       'characters/player': ['ParticleEmitter', 'StateMachine', 'AnimatedSprite', 'Health'],
       'characters/villager': ['StateMachine', 'AnimatedSprite'],
       'characters/blob': ['StateMachine', 'AnimatedSprite'],
+      'objects/blob-pool': ['Spawner'],
       'objects/potion': ['AnimatedSprite'],
       'tiles/meadow': [],
       'tiles/grass': [],

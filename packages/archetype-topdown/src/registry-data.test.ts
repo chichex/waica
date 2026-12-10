@@ -266,6 +266,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     markerTexture: '',
   },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 
 describe('TOPDOWN_REGISTRY_DATA ui', () => {
@@ -277,7 +278,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 24 registered components', () => {
+  it('covers exactly the 25 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

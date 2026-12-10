@@ -30,6 +30,7 @@ import {
   PlatformerMotor,
   Respawnable,
   SceneTransition,
+  Spawner,
 } from '@waica/behaviors'
 import { PLATFORMER_ART } from './art.js'
 import { PLATFORMER_PREFABS } from './prefabs.js'
@@ -69,6 +70,7 @@ export const PLATFORMER_REGISTRY_DATA: SceneRegistry = {
     OutOfBounds,
     Lifetime,
     SceneTransition,
+    Spawner,
   },
   resolveAsset: (uri) => PACKAGE_ASSETS[uri] ?? uri,
   prefabs: PLATFORMER_PREFABS,
