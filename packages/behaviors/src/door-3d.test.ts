@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// The engine's own copy of three, by path: this package does not depend on three.
+vi.mock(
+  new URL('../../engine/node_modules/three/build/three.webgpu.js', import.meta.url).pathname,
+  async (importOriginal) =>
+    (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
+)
+
+import { installArchetype, StateMachine, type SceneEntityJson, type StatValue } from '@waica/engine'
+import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
+import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
+import { defined } from '../../engine/src/test-support.js'
+import { CharacterMotor } from './character-motor.js'
+import { CHARACTER_ROLE, CHARACTER_STATE_GRAPH } from './character-states.js'
+import { Door } from './door.js'
+import { reachArea3d } from './door-reach.js'
+
+// Issue #201: a Door in a 3D scene blocks with its solid Collider and opens
+// when the character comes within reach of it.
+
+use3dTestEnvironment()
+beforeEach(() => installArchetype({ roles: { player: CHARACTER_ROLE } }))
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const PLAYER: SceneEntityJson = {
+  name: 'Player',
+  position: [0, 0.9, 0],
+  components: [
+    { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } },
+    { type: 'RigidBody', props: { type: 'kinematic' } },
+    { type: 'CharacterMotor' },
+    { type: 'StateMachine', props: { role: 'player', ...CHARACTER_STATE_GRAPH } },
+  ],
+}
+
+/** A gate across the walk east: 0.4 thick, 2 tall, 4 wide. */
+const gate = (props: Partial<Door>): SceneEntityJson => ({
+  name: 'Gate',
+  position: [3, 1, 0],
+  components: [{ type: 'Collider', props: { size: [0.4, 2, 4] } }, { type: 'Door', props }],
+})
+
+async function course(door: SceneEntityJson, stats: Record<string, StatValue> = { keys: 0 }): Promise<PhysicsFixture> {
+  const fixture = await physicsFixture([FLOOR, PLAYER, door], {
+    components: { StateMachine, CharacterMotor, Door },
+    game: { bindings: { right: ['KeyD'], left: ['KeyA'], up: ['KeyW'], down: ['KeyS'] }, stats },
+  })
+  fixture.step(10)
+  return fixture
+}
+
+const playerX = (fixture: PhysicsFixture): number => defined(fixture.game.find('Player')).position.x
+
+function walkEast(fixture: PhysicsFixture, frames = 120): void {
+  fixture.bridge.control({ operation: 'hold', action: 'right' })
+  fixture.step(frames)
+  fixture.bridge.control({ operation: 'release', action: 'right' })
+  fixture.step(2)
+}
+
+it('stops the character while locked and opens with the key, spending it', async () => {
+  const fixture = await course(gate({ key: 'keys' }))
+  const door = defined(fixture.game.find('Gate'))
+  const locked = vi.fn()
+  fixture.game.events.on('door-locked', locked)
+
+  walkEast(fixture)
+  expect(door.alive).toBe(true)
+  expect(playerX(fixture)).toBeLessThan(3 - 0.2 - 0.4 + 0.05)
+  expect(locked).toHaveBeenCalledTimes(1)
+
+  fixture.game.stats.set('keys', 1)
+  walkEast(fixture)
+
+  expect(door.alive).toBe(false)
+  expect(fixture.game.stats.get('keys')).toBe(0)
+  expect(playerX(fixture)).toBeGreaterThan(3)
+})
+
+it('opens on plain contact with reach 0: the character pushed against its Collider touches it', async () => {
+  const fixture = await course(gate({ key: 'keys', reach: 0 }), { keys: 1 })
+  const door = defined(fixture.game.find('Gate'))
+  walkEast(fixture)
+  expect(door.alive).toBe(false)
+})
+
+it('reaches around its Collider as placed: offset, scale and yaw', async () => {
+  const fixture = await course({
+    name: 'Gate',
+    position: [3, 1, 0],
+    rotation: [0, 90, 0],
+    scale: [2, 1, 1],
+    components: [{ type: 'Collider', props: { size: [2, 2, 0.4], offset: [0, 0, 1] } }, { type: 'Door' }],
+  })
+  const area = defined(reachArea3d(defined(fixture.game.find('Gate')), 0.25))
+
+  expect(area).toMatchObject({ shape: 'box', colliders: 'all' })
+  expect(area.shape === 'box' ? area.yaw : null).toBeCloseTo(90, 6)
+  // The offset's local +z turns to world +x; the scale doubles the local x
+  // extent. Each side grows by the reach plus the 0.02 contact gap.
+  expect(area.center.x).toBeCloseTo(4, 6)
+  expect(area.center.z).toBeCloseTo(0, 6)
+  const size = area.shape === 'box' ? area.size : null
+  expect(size).toEqual({ x: expect.closeTo(4.54, 6) as number, y: expect.closeTo(2.54, 6) as number, z: expect.closeTo(0.94, 6) as number })
+})
+
+it('reaches no one without a solid Collider: a sensor blocks nothing', async () => {
+  const fixture = await course({ name: 'Gate', position: [3, 1, 0], components: [{ type: 'Collider', props: { sensor: true } }] })
+  expect(reachArea3d(defined(fixture.game.find('Gate')), 0.25)).toBeNull()
+})
+
+it('stays shut with nobody in reach', async () => {
+  const fixture = await course(gate({}))
+  fixture.step(60)
+  expect(defined(fixture.game.find('Gate')).alive).toBe(true)
+})
+
+it('warns that trigger:"interact" works only in 2D scenes', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const fixture = await course(gate({ trigger: 'interact' }))
+  fixture.step(1)
+  expect(warn.mock.calls).toEqual([
+    ['[waica] Door on "Gate" has trigger:"interact", which only the top-down and isometric players use, in 2D scenes; it will never open. Use trigger:"touch".'],
+  ])
+})

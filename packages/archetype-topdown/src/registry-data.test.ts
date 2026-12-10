@@ -229,6 +229,17 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Collectible: {
     value: 1,
     stat: 'points',
+    heal: 0,
+  },
+  Door: {
+    trigger: 'touch',
+    key: '',
+    cost: 1,
+    consume: true,
+    reach: 0.25,
+    openStat: '',
+    openSound: '',
+    lockedSound: '',
   },
   Patrol: {
     axis: 'horizontal',
@@ -279,7 +290,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 24 registered components', () => {
+  it('covers exactly the 25 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )
