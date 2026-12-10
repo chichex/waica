@@ -113,11 +113,11 @@ Known limits:
   SwiftShader: 148, 150, 158.0.8127.107 and 160 cannot (top-down leg, issue #262), 153,
   157 and 158.0.8127.88 can. On the Linux benchmark host the lighting leg also fails on
   some builds (issue #151). The WebGL2 leg passes on all of them. CI runs both legs on its
-  pinned Chrome, with two gaps. It never passes `--webgpu-shadows`, so shadow pixels are
+  pinned Chrome, with two gaps (issue #304). It never passes `--webgpu-shadows`, so shadow pixels are
   checked on WebGL2 only. On its Linux WebGPU leg frames can come out blank (issue #151):
   the lighting and Post Effect frames are asserted blank, so the leg fails once they
   render, and the third-person and editor 3D pixel checks are only reported or skipped.
-- There are no WebGPU benchmark baselines.
+- There are no WebGPU benchmark baselines (issue #304).
 - Game feel, art direction and anything on npm cannot be verified by a script.
 
 ## Code rules
