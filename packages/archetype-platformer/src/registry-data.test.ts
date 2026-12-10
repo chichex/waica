@@ -175,6 +175,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     height: 1,
     offsetX: 0,
     offsetY: 0,
+    // Issue #286.
+    oneWay: false,
     points: RECTANGLE_TRIANGLE,
   },
   Hitbox: {
@@ -213,6 +215,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     jumpBuffer: 0.12,
     jumpCutStrength: 2.5,
     runThreshold: 0.5,
+    // Issue #286.
+    maxSlope: 45,
     squashStretch: true,
     hitboxWidth: 0.9,
     hitboxHeight: 0.95,
@@ -220,6 +224,17 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Collectible: {
     value: 1,
     stat: 'points',
+    heal: 0,
+  },
+  Door: {
+    trigger: 'touch',
+    key: '',
+    cost: 1,
+    consume: true,
+    reach: 0.25,
+    openStat: '',
+    openSound: '',
+    lockedSound: '',
   },
   Patrol: {
     axis: 'horizontal',
@@ -288,7 +303,7 @@ describe('PLATFORMER_REGISTRY_DATA ui', () => {
 })
 
 describe('PLATFORMER_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 29 registered components', () => {
+  it('covers exactly the 30 registered components', () => {
     expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

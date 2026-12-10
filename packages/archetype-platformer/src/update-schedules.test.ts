@@ -40,6 +40,8 @@ describe('shipped component update schedules', () => {
       'objects/turret': ['Shooter'],
       'objects/cannonball': ['Projectile'],
       'tiles/platform': [],
+      'tiles/ledge': [],
+      'tiles/ramp': [],
       'tiles/block': [],
       'tiles/decor': [],
     }

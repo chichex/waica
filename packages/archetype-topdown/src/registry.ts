@@ -15,6 +15,8 @@ export const TOPDOWN_ART_URLS: Record<string, string> = {
   'waica-water.png': new URL('../assets/waica-water.png', import.meta.url).href,
   'waica-fence.png': new URL('../assets/waica-fence.png', import.meta.url).href,
   'waica-tree.png': new URL('../assets/waica-tree.png', import.meta.url).href,
+  'waica-key.png': new URL('../assets/waica-key.png', import.meta.url).href,
+  'waica-gate.png': new URL('../assets/waica-gate.png', import.meta.url).href,
 }
 
 const BUILTIN_ASSETS: Record<string, string> = Object.fromEntries(

@@ -4,6 +4,7 @@
 //   waica-dog.png   64×64 — the dog: idle ×4 / run ×4 / jump ×2 / fall ×2
 //   waica-coin.png  32×8  — spinning coin ×4
 //   waica-slime.png 64×16 — bouncing slime ×4
+//   waica-ramp.png  64×32 — a ramp rising to the right, in the block color
 //
 //   node scripts/generate-sprites.mjs
 
@@ -152,6 +153,29 @@ function slimeFrame(squash) {
 
 const SLIME_FRAMES = [slimeFrame(0), slimeFrame(1), slimeFrame(2), slimeFrame(1)]
 
+// ---------- the ramp (64×32, one frame) ----------
+// A right triangle from the bottom-left corner to the top-right one, the
+// shape of the `tiles/ramp` prefab's polygon Solid. A pixel is filled when
+// its center is under the slope, so the drawn edge follows the collision one.
+
+const RAMP_WIDTH = 64
+const RAMP_HEIGHT = 32
+const RAMP_COLOR = [38, 70, 83, 255] // the block tile's 0x264653
+
+function rampImage() {
+  const rgba = Buffer.alloc(RAMP_WIDTH * RAMP_HEIGHT * 4)
+  for (let y = 0; y < RAMP_HEIGHT; y++) {
+    for (let x = 0; x < RAMP_WIDTH; x++) {
+      const above = RAMP_HEIGHT - y - 0.5 // pixel center, measured up from the bottom
+      if (above >= ((x + 0.5) * RAMP_HEIGHT) / RAMP_WIDTH) continue
+      RAMP_COLOR.forEach((channel, index) => {
+        rgba[(y * RAMP_WIDTH + x) * 4 + index] = channel
+      })
+    }
+  }
+  return png(RAMP_WIDTH, RAMP_HEIGHT, rgba)
+}
+
 // ---------- minimal PNG writer (RGBA, no filters) ----------
 
 const CRC_TABLE = new Int32Array(256)
@@ -225,6 +249,7 @@ const OUTPUTS = [
   ['waica-dog.png', sheet(DOG_FRAMES, 16, 4)],
   ['waica-coin.png', sheet(COIN_FRAMES, 8, 4)],
   ['waica-slime.png', sheet(SLIME_FRAMES, 16, 4)],
+  ['waica-ramp.png', rampImage()],
 ]
 for (const [name, buf] of OUTPUTS) {
   writeFileSync(join(assets, name), buf)

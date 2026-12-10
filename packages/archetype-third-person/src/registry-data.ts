@@ -19,6 +19,7 @@ import {
   CharacterMotor,
   Chaser,
   Checkpoint,
+  Door,
   Health,
   MeleeAttack,
   OutOfBounds,
@@ -62,6 +63,8 @@ export const THIRD_PERSON_REGISTRY_DATA: SceneRegistry = {
     Patrol,
     Chaser,
     Checkpoint,
+    // Blocks with its solid Collider until the character, holding its keys, comes within reach (issue #201).
+    Door,
     GoalChest,
     HeartsHud,
     ControlsHint,

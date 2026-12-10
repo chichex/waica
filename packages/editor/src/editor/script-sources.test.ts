@@ -87,14 +87,17 @@ describe('scriptSource for the ranged attack (issue #201)', () => {
   })
 })
 
-describe('scriptSource for the helpers shots and swings share (issue #201)', () => {
+describe('scriptSource for the helpers doors, shots and swings share (issue #201)', () => {
   it.each([
+    ['Door', 'export class Door'],
     ['MeleeAttack', 'export class MeleeAttack'],
     ['Projectile', 'export class Projectile'],
     ['Shooter', 'export class Shooter'],
-  ])('shows the colliderCentre and facing helpers %s uses, with no import of them left', (name, declaration) => {
+  ])('shows the colliderCentre helper %s uses, with no shared import left', (name, declaration) => {
     const { source } = scriptSource(name)
-    for (const module of ['collider-centre', 'facing']) expect(source).not.toContain(`from './${module}.js'`)
+    for (const module of ['collider-centre', 'door-reach', 'facing', 'aim']) {
+      expect(source).not.toContain(`from './${module}.js'`)
+    }
     expect(source.indexOf('export function colliderCentre')).toBeGreaterThanOrEqual(0)
     expect(source.indexOf('export function colliderCentre')).toBeLessThan(source.indexOf(declaration))
   })

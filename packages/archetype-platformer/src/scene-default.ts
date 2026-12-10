@@ -53,12 +53,22 @@ export const PLATFORMER_SCENE: SceneJson = {
       overrides: { Sprite: { width: 4 }, Solid: { width: 4 } },
     },
     { name: 'Platform-2', prefab: 'tiles/platform', position: [9.5, -0.5] },
-    { name: 'Platform-3', prefab: 'tiles/platform', position: [-5.5, -1.5] },
+    // One-way: jump up through it from the ground, stand on it to reach
+    // Coin-1, and hold down while jumping to drop back through.
+    { name: 'Ledge-1', prefab: 'tiles/ledge', position: [-5.5, -2.125] },
     {
       name: 'Platform-4',
       prefab: 'tiles/block',
       position: [14, 1.5],
       overrides: { Sprite: { width: 3, height: 0.5 }, Solid: { width: 3, height: 0.5 } },
+    },
+    // A ramp up to a plateau at the right wall: walk up it and back down.
+    { name: 'Ramp-1', prefab: 'tiles/ramp', position: [18.5, -3] },
+    {
+      name: 'Plateau',
+      prefab: 'tiles/block',
+      position: [22.5, -3],
+      overrides: { Sprite: { width: 4 }, Solid: { width: 4 } },
     },
     {
       name: 'Wall-Left',
@@ -77,7 +87,7 @@ export const PLATFORMER_SCENE: SceneJson = {
     { name: 'Coin-3', prefab: 'objects/coin', position: [5, -1.7] },
     { name: 'Coin-4', prefab: 'objects/coin', position: [9.5, 0.3] },
     { name: 'Coin-5', prefab: 'objects/coin', position: [14, 2.3] },
-    { name: 'Coin-6', prefab: 'objects/coin', position: [19, -3.2] },
+    { name: 'Coin-6', prefab: 'objects/coin', position: [22.5, -1.2] },
     {
       name: 'Slime-1',
       prefab: 'characters/slime',
@@ -87,7 +97,7 @@ export const PLATFORMER_SCENE: SceneJson = {
     {
       name: 'Slime-2',
       prefab: 'characters/slime',
-      position: [17, -3.55],
+      position: [12.5, -3.55],
       overrides: { Patrol: { distance: 2.5, speed: 2.5 } },
     },
     // Fires west along the ground from the far end, past Coin-6 (issue #201).

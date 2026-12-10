@@ -156,6 +156,38 @@ export const PLATFORMER_PREFABS: Record<string, PrefabJson> = {
       { type: 'Solid', props: { width: 3, height: 0.5 } },
     ],
   },
+  // A platform you jump up through from below and stand on (ADR 0036):
+  // thinner and lighter than the solid one, so it reads as passable.
+  'tiles/ledge': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { width: 3, height: 0.25, color: 0x8ab17d } },
+      { type: 'Solid', props: { width: 3, height: 0.25, oneWay: true } },
+    ],
+  },
+  // A ramp rising to the right: a polygon Solid the player walks up and
+  // down, drawn in the block color so it joins a block at its top.
+  'tiles/ramp': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:ramp', width: 4, height: 2, pixelArt: true } },
+      {
+        type: 'Solid',
+        props: {
+          shape: 'polygon',
+          width: 4,
+          height: 2,
+          points: [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+          ],
+        },
+      },
+    ],
+  },
   'tiles/block': {
     waicaPrefab: 1,
     type: 'tile',

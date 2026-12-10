@@ -5,6 +5,8 @@
 import chaser from '../../../behaviors/src/chaser.ts?raw'
 import collectible from '../../../behaviors/src/collectible.ts?raw'
 import colliderCentre from '../../../behaviors/src/collider-centre.ts?raw'
+import door from '../../../behaviors/src/door.ts?raw'
+import doorReach from '../../../behaviors/src/door-reach.ts?raw'
 import facing from '../../../behaviors/src/facing.ts?raw'
 import hazard from '../../../behaviors/src/hazard.ts?raw'
 import gridMotor from '../../../behaviors/src/grid-motor.ts?raw'
@@ -34,8 +36,9 @@ export interface SharedSource {
 
 const GRID_MOTOR: SharedSource = { file: 'grid-motor.ts', source: gridMotor }
 const FACING: SharedSource = { file: 'facing.ts', source: facing }
-// A 3D entity's Collider centre, shared by MeleeAttack and the aim helpers (issue #201).
+// A 3D entity's Collider centre, shared by MeleeAttack, door-reach and the aim helpers (issue #201).
 const COLLIDER_CENTRE: SharedSource = { file: 'collider-centre.ts', source: colliderCentre }
+const DOOR_REACH: SharedSource = { file: 'door-reach.ts', source: doorReach }
 
 // Where shots point and leave from, shared by Projectile and Shooter (issue #201).
 const AIM: SharedSource = { file: 'aim.ts', source: aim }
@@ -64,6 +67,7 @@ export function inlineShared(file: string, source: string, shared: SharedSource[
 export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
   Chaser: { file: 'chaser.ts', source: chaser },
   Collectible: { file: 'collectible.ts', source: collectible },
+  Door: { file: 'door.ts', source: inlineShared('door.ts', door, [COLLIDER_CENTRE, DOOR_REACH]) },
   GridMotor: { file: 'grid-motor.ts', source: gridMotor },
   Hazard: { file: 'hazard.ts', source: hazard },
   Health: { file: 'health.ts', source: health },
