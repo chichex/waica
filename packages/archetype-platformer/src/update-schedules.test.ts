@@ -38,6 +38,8 @@ describe('shipped component update schedules', () => {
       'characters/slime': ['StateMachine', 'AnimatedSprite', 'Health'],
       'objects/coin': ['AnimatedSprite'],
       'tiles/platform': [],
+      'tiles/ledge': [],
+      'tiles/ramp': [],
       'tiles/block': [],
       'tiles/decor': [],
     }
