@@ -79,7 +79,7 @@ The square-grid world in which an isometric scene is authored and simulated; pre
 _Avoid_: screen coordinates, iso coordinates
 
 **Spatial Query**:
-A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate.
+A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate. A 3D scene asks the same questions of its Colliders (sensors for area and point, solid ones for rays and for a box or sphere swept by `cast`).
 _Avoid_: entity scan, render-space picking
 
 **Hitbox**:
@@ -115,8 +115,12 @@ The pointer-issued objective a grid player is currently pursuing: a logical poin
 _Avoid_: destination, waypoint
 
 **Navigation Grid**:
-The transient lattice of walkable logical cells rasterized from a scene's Solids (Tilemap cells included) that pathfinding plans over. Derived from the live scene, never authored.
+The transient lattice of walkable cells that pathfinding plans over, derived from the live scene and never authored. In a 2D scene it is rasterized from the Solids (Tilemap cells included) in Logical Coordinates; in a 3D scene it lies on the ground plane, each cell sampled from the fixed Colliders the first time a plan asks about it: walkable where the ground under it is within the mover's slope and its body fits above it, one step from a neighbour whose ground is within the mover's step height.
 _Avoid_: navmesh, pathfinding map
+
+**Route**:
+The way a 3D `Chaser` or `Patrol` walks to its goal over the Navigation Grid: straight at it while the line between them is clear, otherwise from corner to corner of an A* path, or only to the nearest point it can reach. It is planned again every quarter second, or at once when the goal moves more than a unit.
+_Avoid_: path (the cells A* returns), navmesh agent, steering
 
 **Session-scoped**:
 What belongs to a running Game rather than to the scene it is currently showing: stats, parameter overrides, input, pointer, renderer, and every subscription its host created. It survives a scene change. Its complement is **scene-scoped** — the entities a scene spawned and the UI pieces it declared or showed as its own — which is exactly what unloading a scene destroys. A Game shows one scene at a time; loading another replaces it.
@@ -235,7 +239,7 @@ A place the player comes back to: when the player overlaps its trigger it become
 _Avoid_: save point, spawn point (where a Respawnable started)
 
 **Enemy role**:
-The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.
+The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`. It patrols and chases along a Route, around the level's walls and up its steps.
 _Avoid_: AI, mob, chaser (the 2D role)
 
 **Light**:
