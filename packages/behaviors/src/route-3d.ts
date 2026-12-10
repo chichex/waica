@@ -1,4 +1,4 @@
-import type { Entity, Point3d } from '@waica/engine'
+import { SIMULATION_STEP, type Entity, type Point3d } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
 import type { GridCell, GridPoint } from './navigation-grid.js'
 import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationGrid3d } from './navigation-grid-3d.js'
@@ -134,15 +134,18 @@ function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity |
  * The way a 3D mover walks to a goal around the fixed level (issue #208, ADR
  * 0036): `Chaser` and `Patrol` each keep one. It plans over a fresh 3D
  * Navigation Grid every quarter second (every second while it can only get
- * near the goal), and at once when the goal moves more than a unit; between
- * plans it walks straight at the goal or from waypoint to waypoint. Plain
- * state counted in Simulation Steps, so a run replays exactly.
+ * near the goal), and at once when the goal moves more than a unit or when
+ * its mover comes back to it after steps away; between plans it walks
+ * straight at the goal or from waypoint to waypoint. Plain state counted in
+ * Simulation Steps, so a run replays exactly.
  */
 export class Route3d {
   private plan: RoutePlan = STRAIGHT
   /** Where the goal was (on xz) when the plan was made; null before any plan, or after `reset`. */
   private plannedFor: GridPoint | null = null
   private sincePlan = 0
+  /** The Simulation Step of the last `next`: a Route not followed every step plans afresh. */
+  private lastStep = -Infinity
 
   /** Forgets the plan: the next step plans afresh. */
   reset(): void {
@@ -160,6 +163,7 @@ export class Route3d {
    */
   next(entity: Entity, goal: Point3d, stride = 0): PlanarVelocity | null {
     const to = { x: goal.x, y: goal.z }
+    this.followEvery(entity)
     if (this.due(to)) this.replan(entity, goal)
     this.sincePlan += 1
     const at = { x: entity.position.x, y: entity.position.z }
@@ -173,6 +177,13 @@ export class Route3d {
     // At the goal's cell: the goal is in plain reach from here.
     this.plan = STRAIGHT
     return toward(at, to, arrival)
+  }
+
+  /** Forgets the plan when the last `next` was steps ago: a hurt, a strike or a chase may have moved the mover off it meanwhile. */
+  private followEvery(entity: Entity): void {
+    const step = Math.round(entity.game.time.now / SIMULATION_STEP)
+    if (step - this.lastStep > 1) this.reset()
+    this.lastStep = step
   }
 
   private due(to: GridPoint): boolean {

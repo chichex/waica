@@ -15,7 +15,7 @@ import { defined } from '../../engine/src/test-support.js'
 import { Chaser } from './chaser.js'
 import { buildNavigationGrid3d, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
 import { Patrol } from './patrol.js'
-import { lineIsClear, planRoute3d } from './route-3d.js'
+import { lineIsClear, planRoute3d, Route3d } from './route-3d.js'
 
 // Issue #208: how a 3D Chaser or Patrol walks to its goal around the fixed level.
 
@@ -254,5 +254,27 @@ describe('a fast Patrol on its Route (issue #208)', () => {
 
     expect(Math.max(...xs)).toBeGreaterThan(3)
     expect(Math.min(...xs)).toBeLessThan(-3)
+  })
+})
+
+describe('Route3d (issue #208)', () => {
+  it('plans afresh when its mover comes back to it after steps away (a hurt, a strike, a chase)', async () => {
+    const fixture = await arena([
+      { name: 'Ghoul', position: [0, 0.9, 0], components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } }, { type: 'RigidBody', props: { type: 'kinematic' } }] },
+      box('Wall', [0, 2], [6, 2, 0.2]),
+    ])
+    const ghoul = defined(fixture.game.find('Ghoul'))
+    const route = new Route3d()
+    const goal = { x: 0, y: 0, z: 5 }
+    // Around the wall's end, sideways first.
+    expect(Math.abs(defined(route.next(ghoul, goal)).x)).toBeGreaterThan(0.5)
+
+    // Five steps away from its Route, and pushed past the wall meanwhile.
+    fixture.step(5)
+    ghoul.position.set(0, 0.9, 3)
+    const way = defined(route.next(ghoul, goal))
+
+    expect(way.x).toBeCloseTo(0, 6)
+    expect(way.z).toBeCloseTo(1, 6)
   })
 })
