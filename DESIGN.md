@@ -10,21 +10,18 @@ One engine draws both kinds of scene: each scene declares its space, `2d` or `3d
 
 **2D: three archetypes** (platformer, top-down, isometric).
 - Shipped: batched sprites, directional animation contracts with mirroring, Tilemaps, y-sort, isometric logical coordinates, the engine's own collisions (`Solid`, `DynamicBody`, `Hitbox` with layers and a broadphase, spatial queries), 2D lights with Tilemap occlusion and Emissive drawables, camera follow, particles, grid pathfinding with click-to-move, and 2D editing (palette, marquee selection, tilemap brush).
-- Gaps with an issue, outside #213's order: #286 one-way platforms and slopes, #287 a pixel-perfect camera, #288 tall y-sorted tiles, #289 lights blocked by entities and not only Tilemap walls, #290 texture checks in `validate_project`, #291 the flip-screen archetype the editor lists as coming soon.
-- In #213's order: #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
+- Gaps with an issue: #286 one-way platforms and slopes, #287 a pixel-perfect camera, #288 tall y-sorted tiles, #289 lights blocked by entities and not only Tilemap walls, #290 texture checks in `validate_project`, #291 the flip-screen archetype the editor lists as coming soon, #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
 
 **3D: one archetype** (third person).
 - Shipped: a perspective camera with orbit and follow, glb `Model`s, the `Animator` (per-clip fades, 1D blends, `clip:end`), Rapier physics (loaded on demand, deterministic, with a kinematic character controller), 3D queries and sensor triggers, sun, point and spot lights with shadows, pointer raycasts, and 3D editing (view camera, picking, transform gizmos).
-- Gaps with an issue, outside #213's order: #293 3D particles, #294 fog, skybox and environment lighting, #295 compressed glTF (Draco, KTX2, Meshopt), #296 trimesh and cylinder colliders, more than one collider per entity and joints, #297 a 3D prefab stage in the editor, #292 the first-person archetype the editor lists as coming soon, #307 bloom, ambient occlusion and depth of field, #308 terrain and level of detail.
-- In #213's order: #207 root motion, #208 3D navigation, #212 glb parser, #206 retargeting, #211 3D editor extras.
+- Gaps with an issue: #293 3D particles, #294 fog, skybox and environment lighting, #295 compressed glTF (Draco, KTX2, Meshopt), #296 trimesh and cylinder colliders, more than one collider per entity and joints, #297 a 3D prefab stage in the editor, #292 the first-person archetype the editor lists as coming soon, #307 bloom, ambient occlusion and depth of field, #308 terrain and level of detail, #207 root motion, #208 3D navigation, #212 glb parser, #206 retargeting, #211 3D editor extras.
 
 **Both spaces.**
 - Shipped: keyboard, gamepad and mouse input, audio, timers and tweens, scene swaps, the HTML UI layer, camera effects, vignette and color-grade Post Effects, melee combat, and undo/redo in the editor.
-- Gaps with an issue, outside #213's order: #298 touch controls (a tap reaches the Pointer, but no Action reads touch), #299 entity parenting, #300 save and load, #304 WebGPU checked as well as WebGL2 (shadow pixels in CI, benchmark baselines).
+- Gaps with an issue: #298 touch controls (a tap reaches the Pointer, but no Action reads touch), #299 entity parenting, #300 save and load, #304 WebGPU checked as well as WebGL2 (shadow pixels in CI, benchmark baselines), #201 behavior library, #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
 - Product gaps with an issue: #302 a small game made and published with waica (dogfooding), #303 archetypes from third-party packages (ADR 0002's note), #305 the editor on Safari and Firefox, #306 a web build exported from the editor.
-- In #213's order: #201 behavior library, #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
 
-The order of the tracked work is issue #213 (§9 **Next**).
+Each open issue carries a priority label, `tier-1` to `tier-3` (§9 **Next**).
 
 ## 1. Vision
 
@@ -156,7 +153,7 @@ Status (2026-12-09): milestone 1 shipped in a changed shape. The playable platfo
 - **H3**: second archetype (**top-down**) → forces generalizing the archetype format (only with two examples do you know what to abstract). 4-direction animation contract with mirroring. *Status: done. ADR 0002's standard `ArchetypeManifest` came first (2026-08-04); the top-down foundations with the `n/s/e/w` directional contract, west mirrored from east, landed 2026-08-10 (#42), and `@waica/archetype-topdown` on 2026-08-15 (#45).*
 - **H4**: desktop export (Electron + steamworks.js), expanded behavior library, animation-contract tooling. *Status: desktop export done 2026-10-15 (#200, `waica export desktop`, see [docs/desktop-export.md](./docs/desktop-export.md)); the expanded behavior library (#201) and animation-contract tooling (#202) are open.*
 - **H5**: first 3D archetype (third person), glTF pipeline, 8-direction isometric. *Status: done. Isometric shipped 2026-08-22 (#52). The glTF pipeline came with the 3D trunk's `Model` (2026-10-09, #154) and the `Animator` (2026-10-12, #166). `@waica/archetype-third-person` shipped 2026-10-14 (#181). 3D shadows (#203), spot lights (#204) and per-clip fades with 1D clip blends (#205) followed.*
-- **Next** (issue #213's order as of 2026-12-09): #207 root motion → #208 3D navigation and pathfinding → #201 expanded behavior library → #212 unify the glb parser → #202 animation-contract tooling → #206 retargeting → #211 3D editor extras → #152 2D lighting follow-ups → #210 3D meshes in 2D scenes → #209 Rapier for 2D scenes. #151 (WebGPU blank on headless Linux CI) is watched, not grilled. Issue #213 is the record; if it changes, it wins.
+- **Next** (as of 2026-12-10): #302, a small 2D game made and published with waica, then #286 one-way platforms and slopes, which that game needs. After them, the tier label on each open issue sets the priority: `tier-1` blocks real games (#300 save and load, #201 behavior library, #208 3D navigation), `tier-2` is workable today but costs every time, `tier-3` is scale and polish. What the #302 game shows moves issues between tiers. #151 and #262, CI bugs on the WebGPU leg, are watched and carry no tier. The labels replace the grill order of issue #213 (closed 2026-12-10), whose first four items (#200, #203, #204, #205) were delivered.
 - **Ongoing**: living docs, templates, time-to-first-game < 5 min, an archetype community (archetypes from third-party packages are issue #303).
 
 Cross-cutting strategy: **every layer useful on its own** (the framework works without the editor; the overlay, meant to work without the full editor, was dropped, §8 status) and **dogfooding** — making real games with the engine at every milestone.
@@ -171,7 +168,7 @@ Cross-cutting strategy: **every layer useful on its own** (the framework works w
 
 ## 11. Pending
 
-Pending as of 2026-12-09 (v0.32.0): the next deliveries are issue #213's order (§9 **Next**). Also open: the gaps in *Where Waica stands* that have an issue but no place in #213's order (#286–#308), among them HTML export from the editor (#306) and the File System Access fallback for Safari/Firefox (H2, #305); and, with no issue yet, fully reactive Sprite props (an open box below) and the `waica` GitHub organization and the `waica.dev` domain (no date set). The checked boxes are a dated log of what got done.
+Pending as of 2026-12-10 (v0.32.0): the open issues, by tier label (§9 **Next**), among them HTML export from the editor (#306) and the File System Access fallback for Safari/Firefox (H2, #305); and, with no issue yet, fully reactive Sprite props (an open box below) and the `waica` GitHub organization and the `waica.dev` domain (no date set). The checked boxes are a dated log of what got done.
 
 - [x] **Project name**: Waica (2026-07-18).
 - [x] `git init` + public repo: `github.com/chichex/waica` (2026-07-18; migrate to the `waica` org once it's reserved).
