@@ -10,18 +10,18 @@ One engine draws both kinds of scene: each scene declares its space, `2d` or `3d
 
 **2D: three archetypes** (platformer, top-down, isometric).
 - Shipped: batched sprites, directional animation contracts with mirroring, Tilemaps, y-sort, isometric logical coordinates, the engine's own collisions (`Solid`, `DynamicBody`, `Hitbox` with layers and a broadphase, spatial queries), 2D lights with Tilemap occlusion and Emissive drawables, camera follow, particles, grid pathfinding with click-to-move, and 2D editing (palette, marquee selection, tilemap brush).
-- Gaps no issue tracks yet: a pixel-perfect camera, one-way platforms and slopes, tall y-sorted tiles, light blocked by anything but Tilemap walls, texture checks in `validate_project`, and the flip-screen archetype the editor lists as coming soon.
-- Tracked: #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
+- Gaps with an issue, outside #213's order: #286 one-way platforms and slopes, #287 a pixel-perfect camera, #288 tall y-sorted tiles, #289 lights blocked by entities and not only Tilemap walls, #290 texture checks in `validate_project`, #291 the flip-screen archetype the editor lists as coming soon.
+- In #213's order: #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
 
 **3D: one archetype** (third person).
 - Shipped: a perspective camera with orbit and follow, glb `Model`s, the `Animator` (per-clip fades, 1D blends, `clip:end`), Rapier physics (loaded on demand, deterministic, with a kinematic character controller), 3D queries and sensor triggers, sun, point and spot lights with shadows, pointer raycasts, and 3D editing (view camera, picking, transform gizmos).
-- Gaps no issue tracks yet: 3D particles, fog, skybox and environment lighting, compressed glTF (Draco, KTX2, Meshopt), trimesh and cylinder colliders, joints, more than one collider per entity, a 3D prefab stage in the editor, and the first-person archetype the editor lists as coming soon.
-- Tracked: #207 root motion, #208 3D navigation, #212 glb parser, #206 retargeting, #211 3D editor extras.
+- Gaps with an issue, outside #213's order: #293 3D particles, #294 fog, skybox and environment lighting, #295 compressed glTF (Draco, KTX2, Meshopt), #296 trimesh and cylinder colliders, more than one collider per entity and joints, #297 a 3D prefab stage in the editor, #292 the first-person archetype the editor lists as coming soon.
+- In #213's order: #207 root motion, #208 3D navigation, #212 glb parser, #206 retargeting, #211 3D editor extras.
 
 **Both spaces.**
 - Shipped: keyboard, gamepad and mouse input, audio, timers and tweens, scene swaps, the HTML UI layer, camera effects, vignette and color-grade Post Effects, melee combat, and undo/redo in the editor.
-- Gaps no issue tracks yet: touch controls (a tap reaches the Pointer, but no Action reads touch), entity parenting, and save/load.
-- Tracked: #201 behavior library, #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
+- Gaps with an issue, outside #213's order: #298 touch controls (a tap reaches the Pointer, but no Action reads touch), #299 entity parenting, #300 save and load.
+- In #213's order: #201 behavior library, #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
 
 The order of the tracked work is issue #213 (§9 **Next**).
 
@@ -110,7 +110,7 @@ Launch strategy: **2 excellent archetypes > 6 mediocre ones**. Each archetype is
 ## 7. Tech stack
 
 - **Language**: TypeScript everywhere (engine, editor, user games).
-- **Render**: three.js (WebGPU → automatic WebGL2). Sprites via instancing/batching + atlases; pixel-perfect with NearestFilter and snapping; 2D layers with renderOrder; SDF text (troika). Status (2026-12-09): pixel art samples with NearestFilter (a sprite's `pixelArt`), but the camera's position is never snapped to whole pixels (only a camera shake is, under a fixed `resolution`), so a pixel-perfect camera is still a gap (*Where Waica stands*). SDF text was set aside: entity-anchored text and UI are HTML over the game view (ADR 0018).
+- **Render**: three.js (WebGPU → automatic WebGL2). Sprites via instancing/batching + atlases; pixel-perfect with NearestFilter and snapping; 2D layers with renderOrder; SDF text (troika). Status (2026-12-09): pixel art samples with NearestFilter (a sprite's `pixelArt`), but the camera's position is never snapped to whole pixels (only a camera shake is, under a fixed `resolution`), so a pixel-perfect camera is still a gap (issue #287). SDF text was set aside: entity-anchored text and UI are HTML over the game view (ADR 0018).
 - **Physics**: Rapier (Rust→WASM, Apache-2.0) — 2D and 3D with the same API; character controller for the platformer. Status (2026-12-09, ADR 0028): only 3D scenes simulate with Rapier (`@dimforge/rapier3d-deterministic-compat`, loaded on demand, with its kinematic character controller). 2D scenes keep the engine's own `Solid`/`DynamicBody`/`Hitbox` solver, and the platformer moves through `PlatformerMotor`. Rapier for 2D scenes is issue #209.
 - **Audio**: Web Audio API behind a thin layer.
 - **Dev**: Vite (dev server + behavior HMR); the overlay persists changes to disk via a dev-server plugin (File System Access API arrives with the standalone editor). Status: the overlay and its plugin were dropped (§8 status); the editor reads and writes the project folder through the File System Access API (Chrome and Edge).
@@ -170,7 +170,7 @@ Cross-cutting strategy: **every layer useful on its own** (the framework works w
 
 ## 11. Pending
 
-Pending as of 2026-12-09 (v0.32.0): the next deliveries are issue #213's order (§9 **Next**). Also open, with no issue yet: the untracked gaps in *Where Waica stands*, the two open boxes below (HTML export from the editor, fully reactive Sprite props), the File System Access fallback for Safari/Firefox (H2), and the `waica` GitHub organization and the `waica.dev` domain (no date set). The checked boxes are a dated log of what got done.
+Pending as of 2026-12-09 (v0.32.0): the next deliveries are issue #213's order (§9 **Next**). Also open: the gaps in *Where Waica stands* that have an issue but no place in #213's order (#286–#300); and, with no issue yet, the two open boxes below (HTML export from the editor, fully reactive Sprite props), the File System Access fallback for Safari/Firefox (H2), and the `waica` GitHub organization and the `waica.dev` domain (no date set). The checked boxes are a dated log of what got done.
 
 - [x] **Project name**: Waica (2026-07-18).
 - [x] `git init` + public repo: `github.com/chichex/waica` (2026-07-18; migrate to the `waica` org once it's reserved).
