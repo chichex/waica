@@ -46,25 +46,36 @@ export interface SaveVersioning {
 }
 
 const SLOT = /^[a-z0-9][a-z0-9_-]{0,63}$/
+/** Device names Windows reserves whatever the extension: `nul.json` there is the NUL device, never a file. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
 
 /**
  * A Save Slot name: 1 to 64 lowercase letters, digits, `-` and `_`, starting
- * with a letter or a digit. Lowercase only, so two slots never share one file
- * on a case-insensitive disk (Windows, macOS).
+ * with a letter or a digit, and not a device name Windows reserves (`con`,
+ * `nul`, `com1`…). Lowercase only, so two slots never share one file on a
+ * case-insensitive disk (Windows, macOS).
  */
 export function isSaveSlot(slot: unknown): slot is string {
-  return typeof slot === 'string' && SLOT.test(slot)
+  return typeof slot === 'string' && SLOT.test(slot) && !WINDOWS_DEVICE.test(slot)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** An object literal's kind: JSON writes a Map, a Set or a class instance as something else, losing it. */
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/** Whether `value` reads back from JSON as it is: null, a string, a boolean, a finite number, or arrays and plain objects of those. */
 export function isSaveValue(value: unknown): value is SaveValue {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
   if (typeof value === 'number') return Number.isFinite(value)
   if (Array.isArray(value)) return value.every(isSaveValue)
-  return isRecord(value) && Object.values(value).every(isSaveValue)
+  return isPlainRecord(value) && Object.values(value).every(isSaveValue)
 }
 
 function isStatValue(value: unknown): value is StatValue {

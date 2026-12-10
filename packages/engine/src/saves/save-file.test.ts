@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSaveSlot, parseSave, SAVE_FORMAT, type SaveFile, type SaveMigration } from './save-file.js'
+import { isSaveSlot, isSaveValue, parseSave, SAVE_FORMAT, type SaveFile, type SaveMigration } from './save-file.js'
 
 // Issue #300: what a Save Slot's text must be, and how an older one is upgraded (ADR 0037).
 
@@ -24,6 +24,29 @@ describe('save slots', () => {
   it('refuses names a file system or another case could confuse', () => {
     for (const slot of ['', 'Auto', '-x', '_x', '../x', 'a/b', 'a.json', 'x'.repeat(65), 'café', 7, null]) {
       expect(isSaveSlot(slot)).toBe(false)
+    }
+  })
+
+  it('refuses the device names Windows reserves, which no <slot>.json file can have there (review of PR #310)', () => {
+    for (const slot of ['con', 'prn', 'aux', 'nul', 'com0', 'com1', 'com9', 'lpt0', 'lpt1', 'lpt9']) expect(isSaveSlot(slot)).toBe(false)
+    for (const slot of ['console', 'null', 'aux-1', 'com10', 'lpt', 'nul_2']) expect(isSaveSlot(slot)).toBe(true)
+  })
+})
+
+describe('save values (review of PR #310)', () => {
+  class Point {
+    x = 1
+  }
+
+  it('accepts JSON: plain objects, null-prototype ones, arrays and finite numbers', () => {
+    for (const value of [null, 'a', true, 2, [1, 'b'], { a: { b: [null] } }, Object.assign(Object.create(null) as object, { a: 1 })]) {
+      expect(isSaveValue(value)).toBe(true)
+    }
+  })
+
+  it('refuses objects JSON would turn into {} or a string, at the top or nested', () => {
+    for (const value of [new Map([['a', 1]]), new Set([1]), new Date(0), new Point(), { a: new Map() }, [new Set()], Number.NaN]) {
+      expect(isSaveValue(value)).toBe(false)
     }
   })
 })

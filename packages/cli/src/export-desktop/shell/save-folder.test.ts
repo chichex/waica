@@ -38,7 +38,7 @@ describe('what the save folder refuses', () => {
   it('refuses a slot that is not one, so no page can reach a file outside the folder', async () => {
     const { dir } = await started()
     const folder = saveFolder(path.join(dir, 'saves'))
-    for (const slot of ['../escape', 'Auto', 'a/b', '', 7, null]) {
+    for (const slot of ['../escape', 'Auto', 'a/b', '', 'nul', 'con', 'com1', 7, null]) {
       await expect(folder.write(slot, '{}')).rejects.toThrow('is not a save slot')
       await expect(folder.read(slot)).rejects.toThrow('is not a save slot')
       await expect(folder.remove(slot)).rejects.toThrow('is not a save slot')

@@ -156,3 +156,32 @@ describe("game.events 'sceneLoaded', which a load waits for", () => {
     expect(heard).toEqual([])
   })
 })
+
+describe('load() never rejects (review of PR #310)', () => {
+  it('answers false with a warning when putting the Save back throws, so a boot falls back to its first scene', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = makeGame()
+    game.loadSceneByName('main')
+    game.stats.set('coins', 7)
+    await game.saves.save()
+    game.stats.set('coins', 0)
+    game.stats.onChange('coins', () => {
+      throw new Error('a HUD bug')
+    })
+    await expect(game.saves.load()).resolves.toBe(false)
+    expect(warn).toHaveBeenCalledWith('[waica] saves: could not load "auto": a HUD bug')
+  })
+
+  it('leaves nothing waiting for the scene when its load throws', () => {
+    const game = makeGame()
+    game.loadSceneByName('main')
+    const save = saveOf(game, 'hall')
+    const placed = vi.spyOn(game, 'placeSceneCamera')
+    vi.spyOn(game, 'loadSceneByName').mockImplementationOnce(() => {
+      throw new Error('a broken scene')
+    })
+    expect(() => game.saves.apply(save)).toThrow('a broken scene')
+    game.loadSceneByName('hall')
+    expect(placed).not.toHaveBeenCalled()
+  })
+})

@@ -569,9 +569,9 @@ export class Game {
     this.setViewHeight(cam.zoom)
   }
 
-  /** Puts a following perspective camera on its orbit; loadScene calls it after the spawns, so the first frame is framed (issue #181). */
+  /** Frames the scene camera on what it follows (orbit or 2D center); loadScene calls it after the spawns (issue #181), a load after restoring (#300). */
   placeSceneCamera(): void {
-    this.cameraRig.placeOrbit(this.followHost)
+    this.cameraRig.place(this.sceneCamera, this.followHost)
   }
 
   start(): void {

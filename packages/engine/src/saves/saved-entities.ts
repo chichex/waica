@@ -33,31 +33,39 @@ function entityComponents(entity: Entity): Record<string, SaveValue> {
   return components
 }
 
+/** Whether an entity has a component that can keep state, whatever it holds now. */
+const canKeepState = (entity: Entity): boolean => entity.components.some((component) => component.saveState !== undefined)
+
 /**
  * Every live entity with at least one component that keeps state (ADR 0037),
- * in entity order. Entities without such a component are left out; of two
- * that share a name, only the first is saved, since a load could not tell
- * them apart.
+ * in entity order. Entities without such a component are left out. Of those
+ * that share a name and can keep state, only the first is saved, holding
+ * state or not, since a load finds that same one (see entityAt).
  */
 export function captureEntities(entities: readonly Entity[]): SavedEntity[] {
   const saved: SavedEntity[] = []
   const names = new Set<string>()
   for (const entity of entities) {
+    if (!canKeepState(entity)) continue
     const components = entityComponents(entity)
-    if (Object.keys(components).length === 0) continue
+    const empty = Object.keys(components).length === 0
     if (names.has(entity.name)) {
-      console.warn(`[waica] saves: two entities named "${entity.name}" keep state; only the first is saved`)
+      if (!empty) console.warn(`[waica] saves: two entities named "${entity.name}" keep state; only the first is saved`)
       continue
     }
     names.add(entity.name)
-    saved.push({ path: [entity.name], components })
+    if (!empty) saved.push({ path: [entity.name], components })
   }
   return saved
 }
 
-/** The live entity a saved path names: by name today, by its ancestors' names too once entities have parents (#299). */
+/**
+ * The live entity a saved path names: the first of that name that can keep
+ * state, the one capture saved; by its ancestors' names too once entities
+ * have parents (#299).
+ */
 function entityAt(entities: readonly Entity[], path: readonly string[]): Entity | undefined {
-  return path.length === 1 ? entities.find((entity) => entity.name === path[0]) : undefined
+  return path.length === 1 ? entities.find((entity) => entity.name === path[0] && canKeepState(entity)) : undefined
 }
 
 function restoreComponent(entity: Entity, component: Component, state: SaveValue): void {

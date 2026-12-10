@@ -8,9 +8,17 @@ import path from 'node:path'
 
 /** The engine's Save Slot rule (isSaveSlot): lowercase, so two slots never share a file on a case-insensitive disk. */
 const SLOT = /^[a-z0-9][a-z0-9_-]{0,63}$/
+/** Device names Windows reserves whatever the extension: `nul.json` there is the NUL device, never a file. */
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
 const EXTENSION = '.json'
 
-/** The largest save the shell writes: a page cannot fill the player's disk through the bridge. */
+const isSlot = (slot: unknown): slot is string => typeof slot === 'string' && SLOT.test(slot) && !WINDOWS_DEVICE.test(slot)
+
+/**
+ * The largest save the shell writes. It bounds one write, not the folder:
+ * slots have no count limit, and the only page that reaches the bridge is the
+ * game's own (app://game/).
+ */
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024
 
 /** What the IPC handlers call; every argument is unchecked page data. */
@@ -28,7 +36,7 @@ function isMissing(error: unknown): boolean {
 }
 
 function slotFile(dir: string, slot: unknown): string {
-  if (typeof slot !== 'string' || !SLOT.test(slot)) throw new Error(`"${String(slot)}" is not a save slot`)
+  if (!isSlot(slot)) throw new Error(`"${String(slot)}" is not a save slot`)
   return path.join(dir, `${slot}${EXTENSION}`)
 }
 
@@ -75,7 +83,7 @@ export function saveFolder(dir: string): SaveFolder {
         if (isMissing(error)) return []
         throw error
       }
-      return names.filter((name) => name.endsWith(EXTENSION)).map((name) => name.slice(0, -EXTENSION.length)).filter((slot) => SLOT.test(slot))
+      return names.filter((name) => name.endsWith(EXTENSION)).map((name) => name.slice(0, -EXTENSION.length)).filter(isSlot)
     },
   }
 }

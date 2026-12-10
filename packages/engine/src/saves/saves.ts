@@ -82,6 +82,8 @@ export class Saves {
    * progress, as when a scene is entered during play; then each saved
    * component gets its state. False, changing nothing, when the scene does
    * not load (the Game does not know it, or a swap already won this frame).
+   * Throws what a stat listener or the scene load throws; `load()` turns that
+   * into a warning and false.
    */
   apply(save: SaveFile): boolean {
     const before = { stats: Object.fromEntries(this.game.stats.entries()), data: this.data }
@@ -95,8 +97,13 @@ export class Saves {
       stopWaiting()
       if (name === save.scene) this.restoreEntities(save)
     })
-    if (this.game.loadSceneByName(save.scene)) return true
-    stopWaiting()
+    let loaded = false
+    try {
+      loaded = this.game.loadSceneByName(save.scene)
+    } finally {
+      if (!loaded) stopWaiting()
+    }
+    if (loaded) return true
     this.putProgress(before.stats, before.data)
     return false
   }
@@ -126,11 +133,19 @@ export class Saves {
 
   /**
    * Reads `slot` and applies it. False when the slot is empty or its save
-   * cannot be used (not a save, a newer version, an unknown scene).
+   * cannot be used (not a save, a newer version, an unknown scene), or
+   * putting it back threw (a warning says why).
    */
   async load(slot: string = AUTOSAVE_SLOT): Promise<boolean> {
     const save = await this.read(slot)
-    return save !== null && this.apply(save)
+    if (save === null) return false
+    try {
+      return this.apply(save)
+    } catch (error) {
+      // A stat listener or the scene load threw: the game's bug, reported, and the caller boots as without a Save.
+      console.warn(`[waica] saves: could not load "${slot}": ${messageOf(error)}`)
+      return false
+    }
   }
 
   /** The Save in `slot`, migrated to this build's version, without applying it; null when there is none it can use. */
