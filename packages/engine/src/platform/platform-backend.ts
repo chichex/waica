@@ -56,7 +56,7 @@ export interface DesktopBridge {
   setFullscreen(on: boolean): Promise<void>
   isFullscreen(): boolean
   achievements?: PlatformAchievements
-  /** The app's save folder, one file per Save Slot (ADR 0034); absent in a shell older than saves. */
+  /** The app's save folder, one file per Save Slot (ADR 0037); absent in a shell older than saves. */
   saves?: SaveBackend
 }
 

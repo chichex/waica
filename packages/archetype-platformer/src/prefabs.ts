@@ -117,7 +117,8 @@ export const PLATFORMER_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
       },
-      { type: 'Collectible', props: { value: 1 } },
+      // Collecting it autosaves and it stays collected (issue #300): a new Project's main.ts boots from that save.
+      { type: 'Collectible', props: { value: 1, autosave: true } },
     ],
   },
   'tiles/platform': {

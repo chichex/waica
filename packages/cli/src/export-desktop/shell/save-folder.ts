@@ -1,4 +1,4 @@
-// The game's saves in the shell's main process (issue #300, ADR 0034): one
+// The game's saves in the shell's main process (issue #300, ADR 0037): one
 // file per Save Slot, `<slot>.json`, in the app's user-data folder. Slot
 // names and texts arrive from the page, so they are checked here as well as
 // in the engine. Staged beside main.js: node: builtins only.

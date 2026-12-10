@@ -1,9 +1,10 @@
 import type { Game } from '../game.js'
+import type { StatValue } from '../stats.js'
 import { defaultSaveBackend, type SaveBackend } from './save-backend.js'
 import { isSaveSlot, parseSave, SAVE_FORMAT, type SaveFile, type SaveMigration, type SaveValue } from './save-file.js'
 import { captureEntities, restoreEntities } from './saved-entities.js'
 
-/** How a Game saves (ADR 0034); every field is optional. */
+/** How a Game saves (ADR 0037); every field is optional. */
 export interface SaveOptions {
   /**
    * Where saves are kept. Absent: memory in a Run Session, the desktop
@@ -31,7 +32,7 @@ export const AUTOSAVE_SLOT = 'auto'
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /**
- * Save and load (ADR 0034), session-scoped like the stats. A Save holds the
+ * Save and load (ADR 0037), session-scoped like the stats. A Save holds the
  * live scene's name, every stat, `data` and the state of each component that
  * keeps some (`saveState`/`restoreState`); a Save Slot holds one Save. No
  * method rejects: a failure warns and answers `false` or `null`.
@@ -74,26 +75,30 @@ export class Saves {
   }
 
   /**
-   * Puts a Save back: loads its scene fresh (as `loadSceneByName`, so during
-   * a Simulation Step the swap waits for the next frame), then sets the
-   * stats (declared values first, then the saved ones), replaces `data` and
-   * hands each saved component its state. False, changing nothing, when the
-   * Game does not know the scene.
+   * Puts a Save back. Its progress goes in first: every stat back to its
+   * declared value, then the saved ones, and `data` replaced. Then its scene
+   * loads fresh, as `loadSceneByName` (during a Simulation Step the swap
+   * waits for the next frame), so each component's onReady sees the Save's
+   * progress, as when a scene is entered during play; then each saved
+   * component gets its state. False, changing nothing, when the scene does
+   * not load (the Game does not know it, or a swap already won this frame).
    */
   apply(save: SaveFile): boolean {
-    const restore = (): void => {
-      this.game.stats.reset()
-      for (const [name, value] of Object.entries(save.stats)) this.game.stats.set(name, value)
-      this.data = structuredClone(save.data)
-      restoreEntities(this.game.entities, save.entities)
-      // A restored component may have moved what an orbit camera follows: frame it again.
-      this.game.placeSceneCamera()
-    }
+    const before = { stats: Object.fromEntries(this.game.stats.entries()), data: this.data }
+    this.putProgress(save.stats, structuredClone(save.data))
     if (save.scene === null) {
-      restore()
+      this.restoreEntities(save)
       return true
     }
-    return this.game.loadSceneByName(save.scene, restore)
+    // The next scene the Game loads is this one, unless a load that drops the queued swap gets there first.
+    const stopWaiting = this.game.events.on('sceneLoaded', (name) => {
+      stopWaiting()
+      if (name === save.scene) this.restoreEntities(save)
+    })
+    if (this.game.loadSceneByName(save.scene)) return true
+    stopWaiting()
+    this.putProgress(before.stats, before.data)
+    return false
   }
 
   /** Captures the Game and writes it to `slot`. Resolves whether the write succeeded. */
@@ -153,6 +158,20 @@ export class Saves {
       await this.backend.remove(slot)
       return true
     })
+  }
+
+  /** Hands each saved component its state, once every entity of the scene is ready. */
+  private restoreEntities(save: SaveFile): void {
+    restoreEntities(this.game.entities, save.entities)
+    // A restored component may have moved what an orbit camera follows: frame it again.
+    this.game.placeSceneCamera()
+  }
+
+  /** The session's progress: the stats (declared values first, then `stats`) and `data`. */
+  private putProgress(stats: Record<string, StatValue>, data: Record<string, SaveValue>): void {
+    this.game.stats.reset()
+    for (const [name, value] of Object.entries(stats)) this.game.stats.set(name, value)
+    this.data = data
   }
 
   /** Takes `unknown`: a game written in JavaScript can pass anything. */

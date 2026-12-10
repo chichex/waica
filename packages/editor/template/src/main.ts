@@ -115,7 +115,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
     bindings: controls.bindings,
     stats: stats.stats,
-    // Saves (ADR 0034): the namespace keeps this game's saves apart from
+    // Saves (ADR 0037): the namespace keeps this game's saves apart from
     // other games on the same site. Bump the version when an update changes
     // what a save holds, with a migration from the one before it, e.g.
     // migrations: { 1: (save) => ({ ...save, data: { ...save.data, keys: [] } }) }

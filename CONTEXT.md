@@ -131,7 +131,7 @@ An instance of a UI Piece that follows an entity across the screen and carries i
 _Avoid_: world label, nameplate, entity overlay, world-space text
 
 **Scene Transition**:
-An authored trigger that replaces the live scene with another of the Project's scenes, fired by walking into it or by interacting with it. It names only its destination: the incoming scene places its own player wherever that scene authored it. It may hide the swap behind a Fade that starts in the outgoing scene and clears in the incoming one.
+An authored trigger that replaces the live scene with another of the Project's scenes, fired by walking into it or by interacting with it. It names only its destination: the incoming scene places its own player wherever that scene authored it. It may hide the swap behind a Fade that starts in the outgoing scene and clears in the incoming one, and may autosave once the incoming scene loaded, so a load starts there.
 _Avoid_: door, portal, warp, level change
 
 **Camera Effect**:
@@ -235,7 +235,7 @@ A place the player comes back to: when the player overlaps its trigger it become
 _Avoid_: save point, spawn point (where a Respawnable started)
 
 **Save**:
-The progress a game keeps after the tab or the app closes: the live scene's name, every stat, the game's own data and the state of each component that keeps some (the active Checkpoint) — never a snapshot of every entity. Loading one rebuilds its scene fresh and puts that progress back on top. It carries the game's save version, and an older one is migrated step by step on load.
+The progress a game keeps after the tab or the app closes: the live scene's name, every stat, the game's own data (which pickups stay collected, among others) and the state of each component that keeps some (the active Checkpoint) — never a snapshot of every entity. Loading one puts that progress in place, then rebuilds its scene fresh, so the scene starts as if entered during play, and last gives each component its state back. It carries the game's save version, and an older one is migrated step by step on load.
 _Avoid_: save state, snapshot (the Runtime Snapshot is something else), savegame, persistence
 
 **Save Slot**:

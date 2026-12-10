@@ -219,7 +219,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   // Issue #181 CA-16, CA-17: height and knockbackSpeed are read only in a 3D scene.
   MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' },
   Interactable: { line: 'Hello, traveler!', radius: 1.5 },
-  Collectible: { value: 1, stat: 'points' },
+  Collectible: { value: 1, stat: 'points', remember: false, autosave: false },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: {
     mode: 'walker',
@@ -238,7 +238,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Lifetime: { seconds: 1 },
   SwingSparks: { state: 'attack', count: 14 },
   DamagePuff: { count: 10 },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   ClickToMove: {
     arrivalTolerance: 0.2,
     markerWidth: 0.5,

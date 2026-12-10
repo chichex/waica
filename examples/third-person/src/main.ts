@@ -120,7 +120,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
     bindings: controls.bindings,
     stats: stats.stats,
-    // Saves (ADR 0034): the courtyard's checkpoints autosave, and the
+    // Saves (ADR 0037): the courtyard's checkpoints autosave, and the
     // namespace keeps this example's saves apart on a shared localhost.
     saves: { namespace: 'waica-example-third-person', version: 1 },
   })

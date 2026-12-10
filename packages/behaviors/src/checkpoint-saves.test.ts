@@ -18,7 +18,7 @@ import { Checkpoint } from './checkpoint.js'
 import { Health } from './health.js'
 import { Respawnable } from './respawnable.js'
 
-// Issue #300: the active checkpoint is kept in a Save, and touching one can autosave (ADR 0034).
+// Issue #300: the active checkpoint is kept in a Save, and touching one can autosave (ADR 0037).
 
 use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: CHARACTER_ROLE } }))

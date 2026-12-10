@@ -584,7 +584,7 @@ const kills = await game.achievements.getStat('kills') // number | undefined
 
 ## game.saves: save and load
 
-A game keeps its progress after the tab or the desktop app closes through `game.saves` (ADR 0034). A **Save** holds the live scene's name, every stat, `game.saves.data` and the state of each component that keeps some; a **Save Slot** holds one Save.
+A game keeps its progress after the tab or the desktop app closes through `game.saves` (ADR 0037). A **Save** holds the live scene's name, every stat, `game.saves.data` and the state of each component that keeps some; a **Save Slot** holds one Save.
 
 ```ts
 const game = new Game({ canvas, saves: { namespace: 'hero-quest', version: 1 } })
@@ -600,9 +600,10 @@ const save = await game.saves.read('slot-1') // the Save, migrated, without appl
 await game.saves.delete('slot-1')
 ```
 
-- **What is saved.** The scene (by its catalog name), every stat, `data`, and the components that implement `saveState(): SaveValue | undefined` and `restoreState(state: SaveValue)`. Entity transforms, physics, timers, audio and the camera are not: a Save keeps progress, not a snapshot of the world. An entity destroyed since its scene loaded (a collected coin) comes back on load unless the game records it in `data`. A saved entity is named by `path`, its name from the scene root, so two entities with the same name and saved state keep only the first one's (a warning says so).
-- **What a load does.** It loads the Save's scene fresh, as `loadSceneByName` does (during a Simulation Step the swap waits for the next frame), resets the stats to their declared values and sets the saved ones, replaces `data`, and calls each saved component's `restoreState` once every entity of the scene is ready. A Save whose scene the game no longer has changes nothing and answers `false`.
-- **Components.** `Checkpoint` keeps whether it is the active one; restoring it makes it active and respawns the player there. With `autosave: true` (the inspector's *Save on touch*) touching it also calls `game.saves.autosave()`. A project component opts in the same way:
+- **What is saved.** The scene (by its catalog name), every stat, `data`, and the components that implement `saveState(): SaveValue | undefined` and `restoreState(state: SaveValue)`. Entity transforms, physics, timers, audio and the camera are not: a Save keeps progress, not a snapshot of the world. An entity destroyed since its scene loaded comes back on load unless the game records it in `data`, as a `Collectible` that stays collected does (below). A saved entity is named by `path`, its name from the scene root, so two entities with the same name and saved state keep only the first one's (a warning says so).
+- **What a load does.** It puts the progress in first: the stats back to their declared values, then the saved ones, and `data` replaced. Then it loads the Save's scene fresh, as `loadSceneByName` does (during a Simulation Step the swap waits for the next frame), so each component's `onReady` sees the Save's progress, as when a scene is entered during play, and what an `onReady` writes wins (a `Health` publishing its full health to its stat). Last, once every entity of the scene is ready, it calls each saved component's `restoreState`. A Save whose scene does not load (the game no longer has it, or another swap already won this frame) puts the previous progress back and answers `false`.
+- **`'sceneLoaded'`.** Once a scene loaded by name is ready, deferred or not, `game.events` emits `'sceneLoaded'` with its name. A load waits for it to restore components, and so can anything that needs a whole scene and its name.
+- **Components.** `Checkpoint` keeps whether it is the active one; restoring it makes it active and respawns the player there. With `autosave: true` (the inspector's *Save on touch*) touching it also calls `game.saves.autosave()`. `Collectible` with `remember: true` (*Stays collected*) records its name under its scene's name in `game.saves.data.collected` (`{ "main": ["Coin-1"] }`) when collected and, once its scene loaded, goes again if that record names it: neither a load nor entering the scene again brings it back. Its `autosave: true` (*Save on collect*) also autosaves, and remembers as well, since a Save that brought it back would count it twice. Give such pickups names unique in their scene. `SceneTransition` with `autosave: true` (*Save on arrival*) autosaves once its destination loaded, so a load starts in that room. A project component opts in the same way:
 
   ```ts
   class Lever extends Component {

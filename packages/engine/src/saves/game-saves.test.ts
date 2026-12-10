@@ -19,7 +19,7 @@ import {
 import { resetFakeRendering } from '../test-renderer.js'
 import { defined } from '../test-support.js'
 
-// Issue #300: game.saves captures the Game, writes it to a Save Slot and puts it back (ADR 0034).
+// Issue #300: game.saves captures the Game, writes it to a Save Slot and puts it back (ADR 0037).
 
 class ResizeObserverStub {
   observe(): void {}

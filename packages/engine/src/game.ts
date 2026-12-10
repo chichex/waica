@@ -115,7 +115,7 @@ export interface GameOptions {
    * tests pass a fake.
    */
   platform?: PlatformBackend
-  /** Where saves are kept, their namespace, the game's save version and its migrations (ADR 0034). */
+  /** Where saves are kept, their namespace, the game's save version and its migrations (ADR 0037). */
   saves?: SaveOptions
 }
 
@@ -175,7 +175,7 @@ export class Game {
   readonly post = new GamePost()
   /** The live 3D scene's Rapier world and bodies (ADR 0028); package-internal, read by the physics components and the Runtime Snapshot. */
   readonly physics: PhysicsHost
-  /** Save and load (ADR 0034): session-scoped, like the stats. */
+  /** Save and load (ADR 0037): session-scoped, like the stats. */
   readonly saves: Saves
   /** Registry retained by loadScene for runtime prefab spawning. */
   registry: SceneRegistry | null = null
@@ -461,9 +461,9 @@ export class Game {
    * Bridge's `scene` control operation) it applies synchronously and wins
    * over anything queued earlier this frame. A second mid-frame request
    * loses to the first and says so. Returns whether the load took effect.
-   * `onLoaded` runs right after the scene loads, deferred or not.
+   * Once it loaded, deferred or not, `events` emits 'sceneLoaded' with its name.
    */
-  loadSceneByName(name: string, onLoaded?: () => void): boolean {
+  loadSceneByName(name: string): boolean {
     const catalog = this.sceneCatalog
     const json = catalog ? registryEntry(catalog.scenes, name) : undefined
     if (!catalog || !json) {
@@ -473,7 +473,7 @@ export class Game {
     const apply = (): void => {
       loadScene(this, json, catalog.registry)
       this.liveSceneName = name
-      onLoaded?.()
+      this.events.emit('sceneLoaded', name)
     }
     if (!this.insideFrame) {
       // Authoritative: dropping the queue is the point. A swap a transition

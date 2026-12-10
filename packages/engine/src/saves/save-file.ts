@@ -3,7 +3,7 @@ import type { StatValue } from '../stats.js'
 /** A JSON value a Save can hold: what `saves.data` and a component's `saveState()` are made of. */
 export type SaveValue = null | boolean | number | string | SaveValue[] | { [key: string]: SaveValue }
 
-/** One entity's saved component state (ADR 0034). */
+/** One entity's saved component state (ADR 0037). */
 export interface SavedEntity {
   /**
    * The entity's name from the scene root: a single name while entities have

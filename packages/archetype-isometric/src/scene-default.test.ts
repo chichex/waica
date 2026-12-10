@@ -123,7 +123,7 @@ describe('ISOMETRIC_SCENE', () => {
     expect(doors[0]?.overrides).toBeUndefined()
     expect(defined(ISOMETRIC_PREFABS['objects/door']).components).toContainEqual({
       type: 'SceneTransition',
-      props: { scene: 'cave' },
+      props: { scene: 'cave', autosave: true },
     })
   })
 

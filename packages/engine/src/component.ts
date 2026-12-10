@@ -96,7 +96,7 @@ export abstract class Component {
   /** Replaces automatic runtime-state discovery for Runtime Snapshots. */
   inspectState?(): unknown
   /**
-   * What this component keeps in a Save (ADR 0034): any JSON value, or
+   * What this component keeps in a Save (ADR 0037): any JSON value, or
    * undefined to keep nothing this time. Called by `game.saves.capture()`.
    */
   saveState?(): SaveValue | undefined

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isSaveSlot, parseSave, SAVE_FORMAT, type SaveFile, type SaveMigration } from './save-file.js'
 
-// Issue #300: what a Save Slot's text must be, and how an older one is upgraded (ADR 0034).
+// Issue #300: what a Save Slot's text must be, and how an older one is upgraded (ADR 0037).
 
 const SAVE: SaveFile = {
   waicaSave: SAVE_FORMAT,

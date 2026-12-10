@@ -34,7 +34,7 @@ function entityComponents(entity: Entity): Record<string, SaveValue> {
 }
 
 /**
- * Every live entity with at least one component that keeps state (ADR 0034),
+ * Every live entity with at least one component that keeps state (ADR 0037),
  * in entity order. Entities without such a component are left out; of two
  * that share a name, only the first is saved, since a load could not tell
  * them apart.

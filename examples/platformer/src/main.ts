@@ -118,16 +118,20 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
     bindings: controls.bindings,
     stats: stats.stats,
+    // Saves (ADR 0037): a coin autosaves when collected and stays collected;
+    // the namespace keeps this example's saves apart on a shared localhost.
+    saves: { namespace: 'waica-example-platformer', version: 1 },
   })
 
   // Persisted parameter overrides (public/waica.params.json) beat the defaults.
   await game.loadParams('/waica.params.json')
 
   // The project's scenes live in src/scenes/*.scene.json — editable with the
-  // Waica editor. Boots on "main"; its "ui" list mounts the UI pieces it
-  // starts with (the counter).
+  // Waica editor. Boots where the autosave left off (collecting a coin
+  // writes it), or on "main" without one; a scene's "ui" list mounts the UI
+  // pieces it starts with (the counter).
   game.registerSceneCatalog({ scenes, registry })
-  game.loadSceneByName('main')
+  if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
   // textures are still arriving; wait for them before the first frame so
   // nothing pops in. A failed image is recorded, not thrown: this never

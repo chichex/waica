@@ -9,7 +9,7 @@ import { Respawnable } from './respawnable.js'
  * player's Respawnable respawns at this entity's position — moved by
  * `spawnOffset` in its local frame — from then on. Runs in both spaces.
  *
- * The active one is kept in a Save (issue #300, ADR 0034): loading it makes
+ * The active one is kept in a Save (issue #300, ADR 0037): loading it makes
  * this checkpoint active again and puts the player at its spawn point. With
  * `autosave`, touching it also saves the game to the autosave slot.
  */

@@ -26,7 +26,8 @@
     {
       "type": "Collectible",
       "props": {
-        "value": 1
+        "value": 1,
+        "autosave": true
       }
     }
   ]

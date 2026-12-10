@@ -220,6 +220,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Collectible: {
     value: 1,
     stat: 'points',
+    remember: false,
+    autosave: false,
   },
   Patrol: {
     axis: 'horizontal',
@@ -256,7 +258,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     seconds: 1,
   },
   DustPuffs: { jumpCount: 5, landCount: 12 },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
 }
 
 describe('PLATFORMER_REGISTRY_DATA ui', () => {

@@ -226,7 +226,8 @@ export const ISOMETRIC_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.6, height: 0.6 },
       },
-      { type: 'Collectible', props: { value: 1 } },
+      // Collecting it autosaves and it stays collected (issue #300): a new Project's main.ts boots from that save.
+      { type: 'Collectible', props: { value: 1, autosave: true } },
     ],
   },
   'objects/tree': {
@@ -289,7 +290,8 @@ export const ISOMETRIC_PREFABS: Record<string, PrefabJson> = {
           height: 0.8,
         },
       },
-      { type: 'SceneTransition', props: { scene: 'cave' } },
+      // Walking through autosaves once the next room loaded (issue #300): a load starts in that room.
+      { type: 'SceneTransition', props: { scene: 'cave', autosave: true } },
     ],
   },
   'tiles/ground': {

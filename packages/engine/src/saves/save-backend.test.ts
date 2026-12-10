@@ -9,7 +9,7 @@ import {
   type SaveBackend,
 } from './save-backend.js'
 
-// Issue #300: where saves are kept on each host (ADR 0034).
+// Issue #300: where saves are kept on each host (ADR 0037).
 
 beforeEach(() => localStorage.clear())
 afterEach(() => {

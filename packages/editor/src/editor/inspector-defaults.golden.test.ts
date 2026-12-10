@@ -167,7 +167,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     runThreshold: 0.5,
     squashStretch: true,
   },
-  Collectible: { value: 1, stat: 'points' },
+  Collectible: { value: 1, stat: 'points', remember: false, autosave: false },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: { mode: 'walker', range: 6, speed: 3, gravity: 42 },
   Hazard: { stompable: true, bounce: 10, stompDamage: 1, contactDamage: 1 },
@@ -176,7 +176,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   OutOfBounds: { minY: -12 },
   Lifetime: { seconds: 1 },
   DustPuffs: { jumpCount: 5, landCount: 12 },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
 }
 
 describe('Inspector component rows (golden, behavior preservation)', () => {

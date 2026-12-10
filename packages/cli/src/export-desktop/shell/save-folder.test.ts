@@ -1,5 +1,5 @@
 // Issue #300: the desktop shell keeps the game's saves as files in the app's
-// user-data folder (ADR 0034), reached from the page only through the preload.
+// user-data folder (ADR 0037), reached from the page only through the preload.
 import { existsSync } from 'node:fs'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'

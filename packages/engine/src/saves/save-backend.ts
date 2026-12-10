@@ -3,7 +3,7 @@ import { activeRuntimeBridgeHook } from '../runtime-bridge.js'
 import { isSaveSlot } from './save-file.js'
 
 /**
- * Where a Game's saves are kept (ADR 0034): one text per Save Slot. The
+ * Where a Game's saves are kept (ADR 0037): one text per Save Slot. The
  * engine hands it only valid slot names and calls it one operation at a time,
  * in order. Every method may reject; `game.saves` turns a rejection into a
  * warning and a `false` or `null` answer.
@@ -90,7 +90,7 @@ export class WebStorageSaveBackend implements SaveBackend {
 
 /**
  * The desktop shell's save folder, reached over the preload bridge (ADR
- * 0034). What the bridge answers is page-reachable data, so only a string (or
+ * 0037). What the bridge answers is page-reachable data, so only a string (or
  * null) counts as a read and only valid slot names as slots.
  */
 export class DesktopSaveBackend implements SaveBackend {
@@ -126,7 +126,7 @@ function webStorage(): Storage | null {
 }
 
 /**
- * The host's saves (ADR 0034): memory in a Run Session, so every page it
+ * The host's saves (ADR 0037): memory in a Run Session, so every page it
  * loads starts with none; the desktop shell's save folder when the shell's
  * bridge offers one; `localStorage` under `namespace` on the web; memory,
  * with a warning, where the browser refuses storage.

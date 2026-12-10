@@ -38,7 +38,7 @@ export function createViewportGame(canvas: HTMLCanvasElement, live: ViewportLive
     // The Game runs inside the editor's page: a game's setFullscreen(true)
     // fills the screen with the Viewport's surface, not the whole editor.
     platform: new WebPlatformBackend(() => canvas.parentElement ?? document.documentElement),
-    // Every Play starts with no saves and leaves none behind (ADR 0034): the
+    // Every Play starts with no saves and leaves none behind (ADR 0037): the
     // editor's own localStorage is shared by every project it opens.
     saves: { backend: new MemorySaveBackend() },
   })
