@@ -28,7 +28,8 @@ export async function assertAutosaves({ app, userData }, page, spec) {
 
 /** After a relaunch over the same user data: the saved banner is active and the Knight stands at its spawn point. */
 export async function resumedAtCheckpoint(page, spec) {
-  await page.waitForFunction(() => globalThis.__waica !== undefined, null, { timeout: 30_000 })
+  // The fixture hands the Game over before the boot's load(), a real read over IPC: wait until it put a scene on screen.
+  await page.waitForFunction(() => typeof globalThis.__waica?.game.sceneName === 'string', null, { timeout: 30_000 })
   const resumed = await page.evaluate((entityName) => {
     const { game } = globalThis.__waica
     const { x, z } = game.find('Player').position

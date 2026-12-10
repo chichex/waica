@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { isSaveSlot } from '../../../../engine/src/saves/save-file.js'
 import { createDesktopApi } from './desktop-bridge.js'
 import { MAX_SAVE_BYTES, saveFolder } from './save-folder.js'
 import { cleanupShellDirs, listener, rendererIpc, started } from './test-shell.js'
@@ -61,6 +62,22 @@ describe('what the save folder refuses', () => {
     await writeFile(path.join(folder.dir, 'notes.txt'), '')
     await writeFile(path.join(folder.dir, 'Upper.json'), '{}')
     expect(await folder.slots()).toEqual(['auto'])
+  })
+})
+
+describe('the slot rule (second review of PR #310)', () => {
+  // The shell stages with node: builtins only, so it keeps its own copy of the rule: this keeps the two from drifting.
+  it('is the engine’s isSaveSlot, name for name', async () => {
+    const { dir } = await started()
+    const folder = saveFolder(path.join(dir, 'saves'))
+    const names = ['auto', 'slot-1', '0_manual', 'a', 'x'.repeat(64), 'x'.repeat(65), 'Auto', '-x', '_x', 'a.json', 'a/b', '../x', 'café', '']
+    for (const name of [...names, 'con', 'prn', 'aux', 'nul', 'com0', 'com9', 'lpt1', 'com10', 'console', 'nul_2']) {
+      const written = await folder.write(name, '{}').then(
+        () => true,
+        () => false,
+      )
+      expect(written, name).toBe(isSaveSlot(name))
+    }
   })
 })
 

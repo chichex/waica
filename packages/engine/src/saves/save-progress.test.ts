@@ -35,11 +35,11 @@ const SCENES: Record<string, SceneJson> = {
   hall: { waicaScene: 3, entities: [{ name: 'Meter', components: [{ type: 'Meter' }] }] },
 }
 
-function makeGame(): Game {
+function makeGame(backend = new MemorySaveBackend()): Game {
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, { clientWidth: { value: 640 }, clientHeight: { value: 360 } })
   document.body.append(canvas)
-  const game = new Game({ canvas, stats: { coins: 0, lives: 3 }, saves: { backend: new MemorySaveBackend() } })
+  const game = new Game({ canvas, stats: { coins: 0, lives: 3 }, saves: { backend } })
   game.registerSceneCatalog({ scenes: SCENES, registry: { components: { Meter } } })
   return game
 }
@@ -183,5 +183,72 @@ describe('load() never rejects (review of PR #310)', () => {
     expect(() => game.saves.apply(save)).toThrow('a broken scene')
     game.loadSceneByName('hall')
     expect(placed).not.toHaveBeenCalled()
+  })
+})
+
+describe('a load that throws changes no progress (second review of PR #310)', () => {
+  /** A game in `main` with 3 coins, 2 lives and its own data, whose auto slot holds 7 coins, 1 life and the hall. */
+  async function playing(): Promise<Game> {
+    const backend = new MemorySaveBackend()
+    const game = makeGame(backend)
+    game.loadSceneByName('main')
+    await backend.write('auto', JSON.stringify(saveOf(game, 'hall')))
+    game.stats.set('coins', 3)
+    game.stats.set('lives', 2)
+    game.saves.data = { mine: true }
+    return game
+  }
+  const progress = (game: Game): unknown => ({ stats: Object.fromEntries(game.stats.entries()), data: game.saves.data })
+
+  it('puts every stat and data back when a stat listener throws, though it throws again on the way back', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await playing()
+    game.stats.onChange('lives', () => {
+      throw new Error('a HUD bug')
+    })
+    await expect(game.saves.load()).resolves.toBe(false)
+    expect(progress(game)).toEqual({ stats: { coins: 3, lives: 2 }, data: { mine: true } })
+    expect(game.sceneName).toBe('main')
+  })
+
+  it('puts the progress back when the scene load throws, so a boot starts its first scene fresh', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await playing()
+    vi.spyOn(game, 'loadSceneByName').mockImplementationOnce(() => {
+      throw new Error('a broken scene')
+    })
+    await expect(game.saves.load()).resolves.toBe(false)
+    expect(progress(game)).toEqual({ stats: { coins: 3, lives: 2 }, data: { mine: true } })
+  })
+})
+
+describe('a Save with no scene (second review of PR #310)', () => {
+  /** A backend whose auto slot holds 7 coins captured in a scene loaded without a name. */
+  async function nameless(): Promise<MemorySaveBackend> {
+    const played = makeGame()
+    loadScene(played, SCENES['main'] ?? { waicaScene: 3, entities: [] }, { components: { Meter } })
+    played.stats.set('coins', 7)
+    const backend = new MemorySaveBackend()
+    await backend.write('auto', JSON.stringify(played.saves.capture()))
+    return backend
+  }
+
+  it('is not one load() resumes with no scene live: it answers false and changes nothing, so a boot starts its first scene', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const booted = makeGame(await nameless())
+    await expect(booted.saves.load()).resolves.toBe(false)
+    expect(booted.stats.get('coins')).toBe(0)
+    expect(warn).toHaveBeenCalledWith('[waica] saves: the save in "auto" has no scene, and none is live to put it on')
+  })
+
+  it('goes onto the live scene, even one loaded without a name, through load() and apply()', async () => {
+    const game = makeGame(await nameless())
+    loadScene(game, SCENES['hall'] ?? { waicaScene: 3, entities: [] }, { components: { Meter } })
+    await expect(game.saves.load()).resolves.toBe(true)
+    expect([game.sceneName, game.stats.get('coins'), game.find('Meter') !== undefined]).toEqual([null, 7, true])
+
+    game.loadSceneByName('main')
+    expect(game.saves.apply({ ...saveOf(game, 'hall'), scene: null, stats: { coins: 2 } })).toBe(true)
+    expect([game.sceneName, game.stats.get('coins')]).toEqual(['main', 2])
   })
 })

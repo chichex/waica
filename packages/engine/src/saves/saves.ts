@@ -80,45 +80,44 @@ export class Saves {
    * loads fresh, as `loadSceneByName` (during a Simulation Step the swap
    * waits for the next frame), so each component's onReady sees the Save's
    * progress, as when a scene is entered during play; then each saved
-   * component gets its state. False, changing nothing, when the scene does
-   * not load (the Game does not know it, or a swap already won this frame).
-   * Throws what a stat listener or the scene load throws; `load()` turns that
-   * into a warning and false.
+   * component gets its state. A Save with no scene keeps the live one.
+   * False, changing nothing, when the scene does not load (the Game does not
+   * know it, or a swap already won this frame). A throw from a stat listener
+   * or the scene load puts the previous progress back too and is rethrown
+   * (the scene may have changed if loading it threw); `load()` turns it into
+   * a warning and false.
    */
   apply(save: SaveFile): boolean {
     const before = { stats: Object.fromEntries(this.game.stats.entries()), data: this.data }
-    this.putProgress(save.stats, structuredClone(save.data))
-    if (save.scene === null) {
-      this.restoreEntities(save)
-      return true
-    }
-    // The next scene the Game loads is this one, unless a load that drops the queued swap gets there first.
-    const stopWaiting = this.game.events.on('sceneLoaded', (name) => {
-      stopWaiting()
-      if (name === save.scene) this.restoreEntities(save)
-    })
-    let loaded = false
+    let stopWaiting = (): void => {}
     try {
-      loaded = this.game.loadSceneByName(save.scene)
-    } finally {
-      if (!loaded) stopWaiting()
+      this.putProgress(save.stats, structuredClone(save.data))
+      if (save.scene === null) {
+        this.restoreEntities(save)
+        return true
+      }
+      const scene = save.scene
+      // The next scene the Game loads is this one, unless a load that drops the queued swap gets there first.
+      stopWaiting = this.game.events.on('sceneLoaded', (name) => {
+        stopWaiting()
+        if (name === scene) this.restoreEntities(save)
+      })
+      if (this.game.loadSceneByName(scene)) return true
+    } catch (error) {
+      stopWaiting()
+      this.putProgressBack(before)
+      throw error
     }
-    if (loaded) return true
-    this.putProgress(before.stats, before.data)
+    stopWaiting()
+    this.putProgressBack(before)
     return false
   }
 
   /** Captures the Game and writes it to `slot`. Resolves whether the write succeeded. */
   save(slot: string = AUTOSAVE_SLOT): Promise<boolean> {
     if (!this.validSlot(slot)) return Promise.resolve(false)
-    let text: string
-    try {
-      text = JSON.stringify(this.capture())
-    } catch (error) {
-      // `data` holding something JSON cannot (a function, a cycle) is the game's bug: report it, keep running.
-      console.warn(`[waica] saves: could not save to "${slot}": ${messageOf(error)}`)
-      return Promise.resolve(false)
-    }
+    const text = this.captureText(slot)
+    if (text === null) return Promise.resolve(false)
     return this.enqueue(`save to "${slot}"`, false, async () => {
       await this.backend.write(slot, text)
       return true
@@ -133,12 +132,19 @@ export class Saves {
 
   /**
    * Reads `slot` and applies it. False when the slot is empty or its save
-   * cannot be used (not a save, a newer version, an unknown scene), or
-   * putting it back threw (a warning says why).
+   * cannot be used (not a save, a newer version, an unknown scene, or no
+   * scene while none is live: taken with no scene loaded by name, it has
+   * nothing to go onto at a boot), or putting it back threw (a warning says
+   * why).
    */
   async load(slot: string = AUTOSAVE_SLOT): Promise<boolean> {
     const save = await this.read(slot)
     if (save === null) return false
+    // The Game's registry is a live scene's (loadScene sets it, unloadScene clears it), named or not.
+    if (save.scene === null && this.game.registry === null) {
+      console.warn(`[waica] saves: the save in "${slot}" has no scene, and none is live to put it on`)
+      return false
+    }
     try {
       return this.apply(save)
     } catch (error) {
@@ -182,11 +188,50 @@ export class Saves {
     this.game.placeSceneCamera()
   }
 
-  /** The session's progress: the stats (declared values first, then `stats`) and `data`. */
+  /**
+   * The session's progress: `data`, then the stats (declared values first,
+   * then `stats`). Every value goes in even when a stat listener throws, since
+   * a stat changes before its listeners hear it; the first throw is rethrown.
+   */
   private putProgress(stats: Record<string, StatValue>, data: Record<string, SaveValue>): void {
-    this.game.stats.reset()
-    for (const [name, value] of Object.entries(stats)) this.game.stats.set(name, value)
     this.data = data
+    const failures: unknown[] = []
+    const change = (put: () => void): void => {
+      try {
+        put()
+      } catch (error) {
+        failures.push(error)
+      }
+    }
+    change(() => this.game.stats.reset())
+    for (const [name, value] of Object.entries(stats)) change(() => this.game.stats.set(name, value))
+    if (failures.length > 0) throw failures[0]
+  }
+
+  /** The progress taken before a load that did not happen, back in place. */
+  private putProgressBack(before: { stats: Record<string, StatValue>; data: Record<string, SaveValue> }): void {
+    try {
+      this.putProgress(before.stats, before.data)
+    } catch {
+      // The listener that broke the load, throwing again: every value is back all the same, and the first throw is the one reported.
+    }
+  }
+
+  /** The Game as the text `save()` writes, or null (with a warning) when JSON cannot hold it or a load would refuse it. */
+  private captureText(slot: string): string | null {
+    let text: string
+    try {
+      text = JSON.stringify(this.capture())
+    } catch (error) {
+      // `data` holding something JSON cannot (a function, a cycle) is the game's bug: report it, keep running.
+      console.warn(`[waica] saves: could not save to "${slot}": ${messageOf(error)}`)
+      return null
+    }
+    // Read back as a load would: JSON writes a NaN or Infinity stat as null, and a Save no load takes must not replace the slot's.
+    const readBack = parseSave(text, { version: this.version, migrations: {} })
+    if (readBack.ok) return text
+    console.warn(`[waica] saves: could not save to "${slot}": ${readBack.reason}`)
+    return null
   }
 
   /** Takes `unknown`: a game written in JavaScript can pass anything. */

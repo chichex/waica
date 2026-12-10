@@ -306,3 +306,20 @@ describe('apply during a Simulation Step', () => {
     expect(lever(game, 'Door').pulled).toBe(true)
   })
 })
+
+describe('what save() never writes (second review of PR #310)', () => {
+  it('a Save a load would refuse: a stat JSON writes as null (NaN, Infinity) answers false and keeps the slot’s Save', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = makeGame()
+    game.loadSceneByName('main')
+    game.stats.set('coins', 4)
+    expect(await game.saves.save()).toBe(true)
+    for (const broken of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      game.stats.set('coins', broken)
+      expect(await game.saves.save()).toBe(false)
+      game.saves.autosave()
+    }
+    expect((await game.saves.read())?.stats).toEqual({ coins: 4, lives: 3 })
+    expect(warn).toHaveBeenCalledWith('[waica] saves: could not save to "auto": its stats are not numbers, strings or booleans')
+  })
+})
