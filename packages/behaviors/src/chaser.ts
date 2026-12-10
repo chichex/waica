@@ -2,6 +2,7 @@ import { Component, type Entity, type RoleDefinition, type RoleGraph } from '@wa
 import { resolveChaserAxis } from './chaser-2d-body.js'
 import { drive3d } from './mover-3d.js'
 import { isPlayer } from './player-identity.js'
+import { Route3d } from './route-3d.js'
 
 export type ChaserMode = 'walker' | 'ghost' | 'flyer'
 
@@ -10,9 +11,11 @@ export type ChaserMode = 'walker' | 'ghost' | 'flyer'
  * one of three modes: a walker paces the ground (X only, gravity, blocked by
  * Solids), a ghost floats straight at them through everything, a flyer
  * floats straight at them but walls and ceilings stop it. In 3D (issue #181),
- * with a kinematic RigidBody, it walks straight at them on the ground plane
- * through the body's desired velocity, whatever its mode: gravity, steps and
- * walls are the character controller's.
+ * with a kinematic RigidBody, it walks to them on the ground plane through
+ * the body's desired velocity, whatever its mode: straight while the way is
+ * clear, around the fixed level along a Route when it is not (issue #208),
+ * up to the nearest point it can reach when they are out of reach. Gravity,
+ * steps and walls are the character controller's.
  * Passive like a motor: no onUpdate of its own — the 'chaser' logic set's
  * chase state calls step(dt), so the StateMachine stays the single owner
  * of the frame.
@@ -26,7 +29,7 @@ export class Chaser extends Component {
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     gravity: { label: 'Gravity (walker)', min: 5, max: 120, step: 1 },
   }
-  static override transient = ['vy', 'target']
+  static override transient = ['vy', 'target', 'route']
 
   mode: ChaserMode = 'walker'
   range = 6
@@ -35,6 +38,8 @@ export class Chaser extends Component {
 
   private vy = 0
   private target: Entity | undefined
+  /** How a 3D chase walks around the level (issue #208). */
+  private readonly route = new Route3d()
 
   /** The player is the live entity whose StateMachine declares that role. */
   private findTarget(): Entity | undefined {
@@ -44,7 +49,7 @@ export class Chaser extends Component {
     return this.target
   }
 
-  /** One chase step in the current mode, flipping the sprite toward prey; in 3D, a straight walk on xz. */
+  /** One chase step in the current mode, flipping the sprite toward prey; in 3D, a walk on xz along its Route. */
   step(dt: number): void {
     if (this.game.space === '3d') this.step3d(dt)
     else if (this.mode === 'walker') this.stepWalker(dt)
@@ -60,14 +65,12 @@ export class Chaser extends Component {
     return Math.hypot(dx, dz) <= this.range ? target : undefined
   }
 
-  /** 3D pursuit: straight at the player on xz while in sight, still otherwise (and within 0.1 of it). */
+  /** 3D pursuit: along its Route to the player on xz while in sight, still otherwise (and within 0.1 of it). */
   private step3d(dt: number): void {
     const target = this.inSight()
-    const dx = target ? target.position.x - this.entity.position.x : 0
-    const dz = target ? target.position.z - this.entity.position.z : 0
-    const distance = Math.hypot(dx, dz)
-    const speed = distance < 0.1 ? 0 : this.speed / distance
-    drive3d(this.entity, { x: dx * speed, z: dz * speed }, dt)
+    if (!target) this.route.reset()
+    const way = target ? this.route.next(this.entity, target.position) : null
+    drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
   }
 
   /** Ground pursuit: chase on X when in sight; gravity and Solids always rule. */

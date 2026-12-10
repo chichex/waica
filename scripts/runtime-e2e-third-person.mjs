@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, expectsBlankLighting, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
-import { exerciseCombat, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { exerciseChase, exerciseCombat, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
@@ -285,7 +285,7 @@ async function lookAround(context) {
 /** The leg's parts in the order the whole leg runs them; CI runs each as a group of its own (runtime-e2e-policy.mjs). */
 const PARTS = {
   look: lookAround,
-  combat: async (context) => ({ combat: await exerciseCombat(context) }),
+  combat: async (context) => ({ combat: await exerciseCombat(context), chase: await exerciseChase(context) }),
   respawn: async (context) => ({ respawn: await exerciseRespawn(context) }),
 }
 

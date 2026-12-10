@@ -16,23 +16,26 @@ function key(cell: GridCell): string {
   return `${cell.column},${cell.row}`
 }
 
+/** Whether a mover may walk from `cell` onto its walkable neighbor `next` (the grid's step rule, if it has one). */
+function enters(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
+  return grid.isWalkable(next) && (grid.canStep?.(cell, next) ?? true)
+}
+
 /**
- * Walkable neighbors of a cell, corner-cutting forbidden: a diagonal step is
- * only offered when both adjacent cardinal cells are walkable too (CA-3).
+ * Whether a mover may walk from `cell` onto `next`, one of its eight
+ * neighbors, as A* moves: onto a walkable cell, corner-cutting forbidden (a
+ * diagonal step needs both cardinal cells beside it walkable too, CA-3) and,
+ * on a grid with a step rule, each of them reachable from `cell` (issue #208).
  */
+export function walksOnto(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
+  if (!enters(grid, cell, next)) return false
+  if (next.column === cell.column || next.row === cell.row) return true
+  return enters(grid, cell, { column: next.column, row: cell.row }) && enters(grid, cell, { column: cell.column, row: next.row })
+}
+
+/** The neighbors of a cell a mover may walk onto, in NEIGHBORS order. */
 function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
-  const result: GridCell[] = []
-  for (const [dc, dr] of NEIGHBORS) {
-    const next = { column: cell.column + dc, row: cell.row + dr }
-    if (!grid.isWalkable(next)) continue
-    if (dc !== 0 && dr !== 0) {
-      const cardinalA = { column: cell.column + dc, row: cell.row }
-      const cardinalB = { column: cell.column, row: cell.row + dr }
-      if (!grid.isWalkable(cardinalA) || !grid.isWalkable(cardinalB)) continue
-    }
-    result.push(next)
-  }
-  return result
+  return NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr })).filter((next) => walksOnto(grid, cell, next))
 }
 
 function stepCost(dc: number, dr: number): number {

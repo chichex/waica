@@ -1,0 +1,185 @@
+import {
+  cellAt as gridCellAt,
+  cellBounds as gridCellBounds,
+  Collider,
+  RigidBody,
+  type CastVolume3d,
+  type Entity,
+  type Game,
+  type Point3d,
+  type SpatialQueryFilter,
+  type TilemapGridSpec,
+} from '@waica/engine'
+import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
+
+/** The side of a 3D Navigation Grid's square cells on the ground plane, in world units. */
+export const NAVIGATION_CELL_3D = 0.5
+
+/** How far past the mover and its goal a 3D Navigation Grid reaches, in world units: the room a detour has. */
+export const NAVIGATION_MARGIN_3D = 6
+
+/** Half the thickness of the slabs the grid sweeps down to find the ground and to clear a body. */
+const SLAB = 0.01
+/** Slack on a height comparison, for the float error of the sweeps. */
+const HEIGHT_SLACK = 1e-3
+const DOWN = { x: 0, y: -1, z: 0 }
+const DEGREES = Math.PI / 180
+/** What a cell stands on: the fixed level only. Moving bodies (characters, crates) are not ground, and a cast never reads sensors. */
+const LEVEL: SpatialQueryFilter = { without: [RigidBody] }
+
+/** What a 3D mover's body asks of the ground it walks on. */
+export interface NavigationAgent3d {
+  /** Half the width of its footprint on xz. */
+  radius: number
+  /** From its feet to its top. */
+  height: number
+  /** Where its feet are, from its entity's position up (negative below it). */
+  feet: number
+  /** The tallest step it climbs without jumping (its RigidBody's). */
+  stepHeight: number
+  /** The steepest slope it stands on, in degrees (its RigidBody's). */
+  maxSlope: number
+}
+
+/** The footprint radius and height of a collider shape at the entity's scale, as the engine builds it. */
+function bodyExtent(collider: Collider, scale: { x: number; y: number; z: number }): { radius: number; height: number } {
+  const [sx, sy, sz] = [Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)]
+  switch (collider.shape) {
+    case 'capsule':
+      return { radius: collider.radius * Math.max(sx, sz), height: collider.height * sy }
+    case 'sphere': {
+      const radius = collider.radius * Math.max(sx, sy, sz)
+      return { radius, height: 2 * radius }
+    }
+    case 'box':
+      return { radius: Math.max(collider.size[0] * sx, collider.size[2] * sz) / 2, height: collider.size[1] * sy }
+  }
+}
+
+/**
+ * The body a 3D mover walks with: its solid Collider and its RigidBody's
+ * step and slope. Null without both, or with a collider of no finite size.
+ */
+export function navigationAgentOf(entity: Entity): NavigationAgent3d | null {
+  const collider = entity.get(Collider)
+  const rigid = entity.get(RigidBody)
+  if (!collider || collider.sensor || !rigid) return null
+  const { radius, height } = bodyExtent(collider, entity.scale)
+  const feet = collider.offset[1] * Math.abs(entity.scale.y) - height / 2
+  const agent = { radius, height, feet, stepHeight: Math.max(0, rigid.stepHeight), maxSlope: rigid.maxSlope }
+  return Object.values(agent).every(Number.isFinite) && radius > 0 && height > 0 ? agent : null
+}
+
+/** The ground of a walkable cell: its height and how much it rises per unit across (the tangent of its slope). */
+interface Ground {
+  y: number
+  rise: number
+}
+
+/** Where the grid looks for ground: from `top` (the higher end's feet plus a body) down `depth`. */
+interface Probe {
+  agent: NavigationAgent3d
+  top: number
+  depth: number
+}
+
+/**
+ * A Navigation Grid over a 3D scene's ground plane, `x` and `z` as a 2D
+ * grid's `x` and `y` (issue #208, ADR 0036). Its cells are sampled from the
+ * fixed level the first time something asks about them, and only then.
+ */
+export interface NavigationGrid3d extends NavigationGrid {
+  readonly agent: NavigationAgent3d
+  /** The height of a walkable cell's ground; null for a cell that is not walkable or outside the grid. */
+  groundOf(cell: GridCell): number | null
+  /** Whether a mover whose feet are at `y` beside the cell may step onto it: walkable, and within a step (plus its slope's rise) of `y`. */
+  supports(cell: GridCell, y: number): boolean
+  canStep(from: GridCell, to: GridCell): boolean
+}
+
+/** The square of cells, on the lattice anchored at the world origin, covering both ends plus the margin. */
+function windowSpec(from: Point3d, to: Point3d): TilemapGridSpec {
+  const cell = NAVIGATION_CELL_3D
+  const column = (x: number): number => Math.floor(x / cell)
+  const firstColumn = column(Math.min(from.x, to.x) - NAVIGATION_MARGIN_3D)
+  const firstRow = column(Math.min(from.z, to.z) - NAVIGATION_MARGIN_3D)
+  const mapWidth = column(Math.max(from.x, to.x) + NAVIGATION_MARGIN_3D) - firstColumn + 1
+  const mapHeight = column(Math.max(from.z, to.z) + NAVIGATION_MARGIN_3D) - firstRow + 1
+  return { mapWidth, mapHeight, cellSize: cell, originX: firstColumn * cell, originY: firstRow * cell }
+}
+
+/** A thin square slab of side `side` whose bottom face lies at `bottom`, centred over `at` on xz. */
+function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
+  return { shape: 'box', center: { x: at.x, y: bottom + SLAB, z: at.y }, size: { x: side, y: 2 * SLAB, z: side } }
+}
+
+/**
+ * Samples one cell (ADR 0036): its ground is the highest fixed surface under
+ * the cell's square below the probe's top, standable within `maxSlope`; the
+ * cell is walkable when the mover's body, from a step above that ground to
+ * its top, clears the fixed level over the mover's footprint.
+ */
+function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Ground | null {
+  const floor = game.query.cast(slab(at, top, NAVIGATION_CELL_3D), DOWN, depth, LEVEL)
+  // Nothing under it within reach is a pit; a sweep that starts inside the level is under something taller than the probe.
+  if (!floor || floor.distance === 0 || floor.normal.y < Math.cos(agent.maxSlope * DEGREES)) return null
+  const y = top - floor.distance
+  const clearance = agent.height - agent.stepHeight - HEIGHT_SLACK
+  if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, LEVEL)) return null
+  const tilt = Math.max(floor.normal.y, Number.EPSILON)
+  return { y, rise: Math.sqrt(Math.max(0, 1 - tilt * tilt)) / tilt }
+}
+
+/** Each cell's ground within `spec`, sampled the first time it is asked for and remembered for the grid's life. */
+function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: GridCell) => Ground | null {
+  const sampled = new Map<number, Ground | null>()
+  return (cell) => {
+    const bounds = gridCellBounds(spec, cell.column, cell.row)
+    if (!bounds) return null
+    const key = cell.row * spec.mapWidth + cell.column
+    if (!sampled.has(key)) sampled.set(key, sampleCell(game, { x: bounds.centerX, y: bounds.centerY }, probe))
+    return sampled.get(key) ?? null
+  }
+}
+
+/**
+ * The 3D Navigation Grid (issue #208, ADR 0036) a mover with `agent`'s body
+ * plans over from `from` (its feet) to `to`: the square of cells around both
+ * plus NAVIGATION_MARGIN_3D, on the lattice anchored at the world origin.
+ * Built fresh for every plan, like the 2D grid; each cell is sampled at most
+ * once, when A* or a line test first asks about it.
+ */
+export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Point3d }, agent: NavigationAgent3d): NavigationGrid3d {
+  const { from, to } = ends
+  const spec = windowSpec(from, to)
+  const top = Math.max(from.y, to.y) + agent.height
+  const groundAt = groundSampler(game, spec, { agent, top, depth: top - (Math.min(from.y, to.y) - agent.height) })
+  const reach = (ground: Ground, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  return {
+    spec,
+    columns: spec.mapWidth,
+    rows: spec.mapHeight,
+    agent,
+    isWalkable: (cell) => groundAt(cell) !== null,
+    groundOf: (cell) => groundAt(cell)?.y ?? null,
+    cellAt(point) {
+      const cell = gridCellAt(spec, point.x, point.y)
+      return cell ? { column: cell.column, row: cell.row } : null
+    },
+    cellCenter(cell) {
+      const bounds = gridCellBounds(spec, cell.column, cell.row)
+      return bounds ? { x: bounds.centerX, y: bounds.centerY } : null
+    },
+    supports(cell, y) {
+      const ground = groundAt(cell)
+      return ground !== null && Math.abs(ground.y - y) <= reach(ground, NAVIGATION_CELL_3D)
+    },
+    canStep(fromCell, toCell) {
+      const a = groundAt(fromCell)
+      const b = groundAt(toCell)
+      if (!a || !b) return false
+      const distance = Math.hypot(toCell.column - fromCell.column, toCell.row - fromCell.row) * NAVIGATION_CELL_3D
+      return Math.abs(a.y - b.y) <= reach(a.rise > b.rise ? a : b, distance)
+    },
+  }
+}
