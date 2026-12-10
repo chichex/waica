@@ -2,7 +2,7 @@
 // files in its user-data folder, and boots from the autosave after a relaunch.
 // The touch is the banner's own onCollide, so the check needs no walking.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 
 /** The auto slot's Save as the engine writes it after the Knight touched `name`. */
@@ -19,7 +19,8 @@ export async function assertAutosaves({ app, userData }, page, spec) {
   }, spec.checkpoint.name)
   assert.deepEqual(saved, { slots: ['auto'], entities: touched(spec.checkpoint.name) }, 'touching an autosaving checkpoint must write the auto slot')
   const mainUserData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-  assert.equal(mainUserData, userData, 'the app must keep its user data where --user-data-dir points')
+  // Real paths: on macOS the temporary folder is under /var, a link to /private/var, and Electron answers the resolved one.
+  assert.equal(await realpath(mainUserData), await realpath(userData), 'the app must keep its user data where --user-data-dir points')
   const file = path.join(userData, 'saves', 'auto.json')
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).entities, touched(spec.checkpoint.name), 'the save must be a file in <userData>/saves')
   return { slots: saved.slots, file: path.relative(userData, file) }
