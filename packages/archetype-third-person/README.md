@@ -26,7 +26,8 @@ npx @waica/cli            # New project → 3D → Third person
   attack and the dodge fade in over 0.05 s, the death over 0.3 s.
 - **Combat.** `MeleeAttack` strikes a box in front of the Knight's yaw;
   skeletons (the `enemy` role) patrol, chase, wind up, strike, flinch and
-  die. Hits push back, blink the model and shake the camera.
+  die. Hits push back and blink the model; a hit on the Knight also shakes
+  the camera (`HitShake`).
 - **Checkpoints.** Touch a banner hung on a wall to make it your respawn
   point; dying fades out and back in on the floor in front of it with full
   health (the Checkpoint's `spawnOffset`).
@@ -49,7 +50,7 @@ shadow-free image/cost. Existing 3D scenes change; 2D projects do not.
 Sun follows the active camera within finite reach. Torch shadows use the smaller
 of lighting distance and shadow reach, without shortening illumination. The
 courtyard spot (`Courtyard Spot`, 5 above the yard's centre, shining straight
-down in a 35° cone, distance 12, shadows at their defaults) shades the floor it
+down in a cone of 35° half-angle, distance 12, shadows at their defaults) shades the floor it
 lights and whoever crosses it; its shadow reaches 12 along its axis, the whole
 way to the floor. Each PointLight can add six views and the spot one, hence 25
 for four torches plus Sun, 26 with the spot. No FPS-based

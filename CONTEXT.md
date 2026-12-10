@@ -9,10 +9,10 @@ A genre + camera choice (platformer, top-down, …) packaged as a living declara
 _Avoid_: template, genre pack
 
 **Archetype Manifest**:
-The standard object every archetype package exports as `ARCHETYPE`: id, label, default scenes, registry, palette, prefabs, art, entity icons, bindings, action labels and bundle. Browser entries enrich it with art URLs; Node tooling uses an asset-import-free entry whose registry points at package-relative assets.
+The standard object every archetype package exports as `ARCHETYPE`: id, label, default scenes, registry, palette, prefabs, art, entity icons, bindings, action labels and bundle, plus, when the archetype has them, a directional animation contract and a music bed. Browser entries enrich it with art URLs; Node tooling uses an asset-import-free entry whose registry points at package-relative assets.
 
 **Action**:
-A semantic input name an archetype declares (`left`, `jump`, `attack`) that behaviors read instead of any device. Every source bound to it — a key, a gamepad button, one half of a stick — contributes a value from 0 to 1; the action is held while any of its sources holds it, so letting go of one device never releases what another still holds.
+A semantic input name an archetype declares (`left`, `jump`, `attack`) that behaviors read instead of any device. Every source bound to it — a key, a mouse button, a gamepad button, one half of a stick — contributes a value from 0 to 1; the action is held while any of its sources holds it, so letting go of one device never releases what another still holds.
 _Avoid_: key, button, control
 
 **Animation Contract**:
@@ -50,7 +50,7 @@ _Avoid_: State dump, save state
 The TS a user writes inside their project (`src/components`, `src/roles`, `src/states`) extending the archetype baseline. The game executes it, and `validate_project` evaluates it for deep metadata validation; other MCP introspection keeps it distinct from installed package code.
 
 **Role**:
-A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, or project-owned ones in `src/roles/`.
+A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, `npc`, `enemy`, or project-owned ones in `src/roles/`. The third-person archetype registers the 3D `character` role under the name `player`.
 
 **Simulation Step**:
 The fixed slice of game time — 1/60 s — by which the engine advances every component update, however often the display refreshes. A frame runs as many whole steps as its elapsed time contains, never a fraction of one.
@@ -143,7 +143,7 @@ An entity-owned source of short-lived 2D visual particles, produced continuously
 _Avoid_: Emitter, Particle System
 
 **Art**:
-Any asset file an archetype ships for its demo — sprite sheets, tiles and sounds alike — declared as a file, the `waica:*` URI that resolves to it, and which kind of asset it is. One catalog and one emission path into a project's `src/art/`; the kind travels as data, so a picker, a validator or an agent tells a sound from a sprite without parsing file names.
+Any asset file an archetype ships for its demo — sprite sheets, tiles, sounds and glTF models alike — declared as a file, the `waica:*` URI that resolves to it, and which kind of asset it is. One catalog and one emission path into a project's `src/art/`; the kind travels as data, so a picker, a validator or an agent tells a sound from a sprite without parsing file names.
 _Avoid_: images, textures, sprites, graphics
 
 **Audio Channel**:
@@ -245,3 +245,7 @@ _Avoid_: lamp, glow (in a 3D scene the counterparts are a **Point Light** and a 
 **Post Effect**:
 A screen-wide pass over the finished game frame — a vignette darkening the edges, or a color grade shifting tint, contrast and saturation. Every one is off by default; a scene that uses none draws exactly as one without them. Camera Effects sit above it and are never altered by it.
 _Avoid_: filter, shader, post-processing, Camera Effect
+
+**Host Platform**:
+What a Game runs inside: the browser, or the desktop shell `waica export desktop` packages it into. The Game reaches it through one replaceable seam (`GameOptions.platform`) to quit, go fullscreen and record achievements, and gets an honest answer on either. On the web `game.canQuit` and `game.achievements.available` are false; in the desktop shell `quit()` closes the app, and achievements are available only in a build exported with Steam while a Steam client runs. The page never touches Node: the shell's main process answers each call over IPC.
+_Avoid_: Electron API, Steam API (the seam names neither)

@@ -1,8 +1,29 @@
 # Waica — Archetype-driven web game engine
 
-> Status: **living draft**. Decisions made on 2026-07-18 in the initial design session.
+> Status: **living draft**, last updated 2026-12-09. Decisions made on 2026-07-18 in the initial design session. Status notes, as of 2026-12-09 unless dated otherwise, mark where the shipped engine departed from the plan; the plan itself is kept as history.
 > Name: **Waica**, after Ayrton's childhood dog — she's the engine's natural mascot (logo).
 > Handles verified 2026-07-18: `waica` and `create-waica` free on npm (`@waica` scope with no packages), `waica` org free on GitHub, `waica.dev` / `.io` / `.games` unregistered (`waica.org` taken by an unrelated third party). The `@waica` npm scope now holds the published packages. A `waica` GitHub organization and the `waica.dev` domain were not registered: they remain a future plan, with no date set; the repository lives at `github.com/chichex/waica`.
+
+## Where Waica stands (2026-12-09, v0.32.0)
+
+One engine draws both kinds of scene: each scene declares its space, `2d` or `3d` (ADR 0027), and a game shows one scene at a time (ADR 0011).
+
+**2D: three archetypes** (platformer, top-down, isometric).
+- Shipped: batched sprites, directional animation contracts with mirroring, Tilemaps, y-sort, isometric logical coordinates, the engine's own collisions (`Solid`, `DynamicBody`, `Hitbox` with layers and a broadphase, spatial queries), 2D lights with Tilemap occlusion and Emissive drawables, camera follow, particles, grid pathfinding with click-to-move, and 2D editing (palette, marquee selection, tilemap brush).
+- Gaps no issue tracks yet: a pixel-perfect camera, one-way platforms and slopes, tall y-sorted tiles, light blocked by anything but Tilemap walls, texture checks in `validate_project`, and the flip-screen archetype the editor lists as coming soon.
+- Tracked: #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
+
+**3D: one archetype** (third person).
+- Shipped: a perspective camera with orbit and follow, glb `Model`s, the `Animator` (per-clip fades, 1D blends, `clip:end`), Rapier physics (loaded on demand, deterministic, with a kinematic character controller), 3D queries and sensor triggers, sun, point and spot lights with shadows, pointer raycasts, and 3D editing (view camera, picking, transform gizmos).
+- Gaps no issue tracks yet: 3D particles, fog, skybox and environment lighting, compressed glTF (Draco, KTX2, Meshopt), trimesh and cylinder colliders, joints, more than one collider per entity, a 3D prefab stage in the editor, and the first-person archetype the editor lists as coming soon.
+- Tracked: #207 root motion, #208 3D navigation, #212 glb parser, #206 retargeting, #211 3D editor extras.
+
+**Both spaces.**
+- Shipped: keyboard, gamepad and mouse input, audio, timers and tweens, scene swaps, the HTML UI layer, camera effects, vignette and color-grade Post Effects, melee combat, and undo/redo in the editor.
+- Gaps no issue tracks yet: touch controls (a tap reaches the Pointer, but no Action reads touch), entity parenting, and save/load.
+- Tracked: #201 behavior library, #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
+
+The order of the tracked work is issue #213 (§9 **Next**).
 
 ## 1. Vision
 
@@ -21,7 +42,7 @@ The creation flow defines the product:
 Examples of the cascade effect:
 
 - **Isometric** → 8-direction movement → the engine asks you for 8-direction animations (and mirrors NE→NW when the asset is missing).
-- **Top-down** → 4-direction movement → `idle/walk × N/S/E/W` animations, tile collision, no gravity.
+- **Top-down** → 4-direction movement → `idle/walk × N/S/E/W` animations, tile collision, no gravity. *Status 2026-12-09: the shipped top-down moves in 8 directions and faces 4, with west mirrored from east.*
 - **Platformer** → left/right with automatic flip → `idle/run/jump/fall` clips, tuned gravity, camera with deadzone and lookahead.
 - **Flip screen** → camera cuts at the screen edge (NES Zelda style).
 
@@ -53,6 +74,8 @@ An archetype is a declarative (npm) package containing:
 
 The format is open so the community can publish archetypes of their own (shoot 'em up, roguelike deckbuilder, point & click, …).
 
+Status (2026-12-09): the shipped format is ADR 0002's `ArchetypeManifest` (scenes, registry, palette, prefabs, art, entity icons, bindings, action labels, bundle, an optional directional animation contract and music). The project template lives in the editor (`packages/editor/template/`), filled from the archetype's demo or blank scene. The editor specializes itself from the manifest (palette, entity icons, action labels, default controls and the registry's components); there are no archetype-specific wizards or animated mini-demos yet (the new-project picker has the same two steps for every archetype). The editor flags a character's missing clips by state name (`missing clips: …`), not per direction, so it does not say "you're missing walk-NW"; `validate_project` checks a clip against every declared direction, and per-direction checks in the editor are part of #202. A community archetype does not plug in yet: the editor resolves a fixed list of the four shipped archetypes (`packages/editor/src/project/archetype.ts`; an unknown id throws), and the MCP's `create_project` and bundling know the same four (`packages/mcp/src/known-archetypes.ts`), so a new archetype needs a row in each.
+
 Launch strategy: **2 excellent archetypes > 6 mediocre ones**. Each archetype is curated game design, not just code.
 
 ## 5. Competitive map and the gap (July 2026)
@@ -74,26 +97,26 @@ Launch strategy: **2 excellent archetypes > 6 mediocre ones**. Each archetype is
 | # | Decision | Choice | Why |
 |---|---|---|---|
 | 1 | Editor strategy | Browser-first, local-first; packageable to desktop later | Market gap; "open a link and edit" |
-| 2 | Render base | three.js — WebGPU with WebGL2 fallback, **a single 2D+3D pipeline** | 2D = quads + orthographic camera (like Unity: Hollow Knight/Cuphead); avoids maintaining 2 renderers like GDevelop; lights/post/2D+3D mixing for free; three stays an implementation detail behind the engine API (reversible) |
+| 2 | Render base | three.js — WebGPU with WebGL2 fallback, **a single 2D+3D pipeline** | 2D = quads + orthographic camera (like Unity: Hollow Knight/Cuphead); avoids maintaining 2 renderers like GDevelop; lights/post/2D+3D mixing for free (as of 2026-12-09 a scene is either 2D or 3D, ADR 0027; 3D meshes inside 2D scenes are issue #210); three stays an implementation detail behind the engine API (reversible) |
 | 3 | User scripting | First-class TypeScript + parameterizable behaviors | Covers beginner to pro; 80% of visual scripting's value at 20% of its cost; AI-friendly |
 | 4 | Initial scope | Unified 2D+3D core; first polish on 2D | Avoids the "2D first, 3D impossible later" rewrite |
 | 5 | Product thesis | **Archetype-driven engine** ("rails with the hood open") | See §2 |
 | 6 | Object model | Entity + Components (Unity-like) | Archetype = entities with plugged-in behaviors; maps 1:1 to the inspector; familiar |
 | 7 | License | MIT | The niche's norm (three, Phaser, GB Studio); maximum adoption |
 | 8 | First archetype | **Platformer** | The "my first game" genre; cheap assets (2 directions + flip); where game feel shines brightest |
-| 9 | Milestone 1 shape | Game + **inspector overlay** (not the full editor yet) | Validates the play-tweak-save magic without the editor's cost |
+| 9 | Milestone 1 shape | Game + **inspector overlay** (not the full editor yet). *Superseded: the editor was pulled forward on 2026-07-18, before milestone 1 closed, and the overlay was dropped on 2026-07-29 (§8 status).* | Validates the play-tweak-save magic without the editor's cost |
 | 10 | Name | **Waica** | Short, pronounceable in Spanish and English, with a real story behind it and a mascot included; npm/GitHub/domain handles free |
 
 ## 7. Tech stack
 
 - **Language**: TypeScript everywhere (engine, editor, user games).
-- **Render**: three.js (WebGPU → automatic WebGL2). Sprites via instancing/batching + atlases; pixel-perfect with NearestFilter and snapping; 2D layers with renderOrder; SDF text (troika).
-- **Physics**: Rapier (Rust→WASM, Apache-2.0) — 2D and 3D with the same API; character controller for the platformer.
+- **Render**: three.js (WebGPU → automatic WebGL2). Sprites via instancing/batching + atlases; pixel-perfect with NearestFilter and snapping; 2D layers with renderOrder; SDF text (troika). Status (2026-12-09): pixel art samples with NearestFilter (a sprite's `pixelArt`), but the camera's position is never snapped to whole pixels (only a camera shake is, under a fixed `resolution`), so a pixel-perfect camera is still a gap (*Where Waica stands*). SDF text was set aside: entity-anchored text and UI are HTML over the game view (ADR 0018).
+- **Physics**: Rapier (Rust→WASM, Apache-2.0) — 2D and 3D with the same API; character controller for the platformer. Status (2026-12-09, ADR 0028): only 3D scenes simulate with Rapier (`@dimforge/rapier3d-deterministic-compat`, loaded on demand, with its kinematic character controller). 2D scenes keep the engine's own `Solid`/`DynamicBody`/`Hitbox` solver, and the platformer moves through `PlatformerMotor`. Rapier for 2D scenes is issue #209.
 - **Audio**: Web Audio API behind a thin layer.
-- **Dev**: Vite (dev server + behavior HMR); the overlay persists changes to disk via a dev-server plugin (File System Access API arrives with the standalone editor).
+- **Dev**: Vite (dev server + behavior HMR); the overlay persists changes to disk via a dev-server plugin (File System Access API arrives with the standalone editor). Status: the overlay and its plugin were dropped (§8 status); the editor reads and writes the project folder through the File System Access API (Chrome and Edge).
 - **Project format**: JSON/plain text, git-friendly, clean diffs.
 - **Export**: HTML = static bundle. Steam/Epic = Electron + steamworks.js. Mobile (future) = Capacitor.
-- **Repo**: pnpm monorepo + Vitest + Playwright; changesets for versioning.
+- **Repo**: pnpm monorepo + Vitest + Playwright; changesets for versioning. Status: Playwright is `playwright-core` driving Chrome and the exported Electron app, with no Playwright test runner. There are no changesets: the seven published packages move in lockstep on one version, released by pushing a `vX.Y.Z` tag.
 
 Target monorepo structure (milestone 1 can start with fewer packages and split when it hurts):
 
@@ -110,6 +133,8 @@ examples/            # includes a 3D smoke test of the unified core
 docs/                # living docs with runnable examples
 ```
 
+Actual structure (2026-12-09): `overlay/` and `create/` (as `create-waica`) were dropped (§8 status), and `exporter-html/` was never created, since a project's `npm run build` is its static export. `packages/` holds `engine`, `behaviors`, the four `archetype-*` packages (platformer, top-down, isometric, third person), `editor` (which owns the project template), `mcp`, `cli` (the `waica` binary, including `waica export desktop`), `lint` and `bench`. `lint` and `bench` are never published; `editor` and `mcp` are private too, but ship inside the CLI. `examples/` has one example per archetype, with `examples/third-person` in place of the 3D smoke test. `docs/` holds the ADRs, the coding policies and the desktop-export guide. [AGENTS.md](./AGENTS.md) keeps the current table.
+
 ## 8. Milestone 1 — "Platformer end to end" (definition of done)
 
 1. `npm create waica` → wizard: name, archetype (platformer; the rest "coming soon"), pixel art? → generated project.
@@ -121,39 +146,44 @@ docs/                # living docs with runnable examples
 
 Out of milestone 1 (explicit): visual level editing (template levels ship as JSON assets; Tiled import as a bridge for technical users). Visual editing arrives with the editor.
 
+Status (2026-12-09): milestone 1 shipped in a changed shape. The playable platformer (2) and the static build (5: the project template's `npm run build` is `vite build`) shipped. The editor was pulled forward on 2026-07-18 ("the app first", §11). The `create-waica` wizard (1) and the overlay (3) were built on 2026-07-18 and dropped on 2026-07-29 as unused: the editor's new-project flow (2D or 3D, archetype, name, demo or blank start) took over the template, and the MCP's `create_project` creates projects too. `create-waica` was never published to npm. User TypeScript (4) runs in the editor since 2026-07-28 ("Play runs your code", §11). The 3D smoke test (6) shipped as `examples/smoke-3d` on 2026-10-08 and gave way to `examples/third-person` on 2026-10-13. Visual level editing arrived with the editor; no Tiled import was built.
+
 ## 9. Roadmap
 
-- **H1**: platformer end to end (§8).
-- **H2**: local-first web editor — the game as viewport, hierarchy, a real inspector, level/tilemap editing, play-in-editor; File System Access API (fallback for Safari/Firefox).
-- **H3**: second archetype (**top-down**) → forces generalizing the archetype format (only with two examples do you know what to abstract). 4-direction animation contract with mirroring.
-- **H4**: desktop export (Electron + steamworks.js), expanded behavior library, animation-contract tooling.
-- **H5**: first 3D archetype (third person), glTF pipeline, 8-direction isometric.
+- **H1**: platformer end to end (§8). *Status 2026-12-09: delivered in a changed shape (§8 status); fully reactive Sprite props remain open (§11).*
+- **H2**: local-first web editor — the game as viewport, hierarchy, a real inspector, level/tilemap editing, play-in-editor; File System Access API (fallback for Safari/Firefox). *Status: done, pulled forward before H1 closed (Editor v0 on 2026-07-18; tilemap brush 2026-08-22, #51; 3D scene editing 2026-10-13, #173). The Safari/Firefox fallback was not built: without the API the editor offers only the in-memory demo.*
+- **H3**: second archetype (**top-down**) → forces generalizing the archetype format (only with two examples do you know what to abstract). 4-direction animation contract with mirroring. *Status: done. ADR 0002's standard `ArchetypeManifest` came first (2026-08-04); the top-down foundations with the `n/s/e/w` directional contract, west mirrored from east, landed 2026-08-10 (#42), and `@waica/archetype-topdown` on 2026-08-15 (#45).*
+- **H4**: desktop export (Electron + steamworks.js), expanded behavior library, animation-contract tooling. *Status: desktop export done 2026-10-15 (#200, `waica export desktop`, see [docs/desktop-export.md](./docs/desktop-export.md)); the expanded behavior library (#201) and animation-contract tooling (#202) are open.*
+- **H5**: first 3D archetype (third person), glTF pipeline, 8-direction isometric. *Status: done. Isometric shipped 2026-08-22 (#52). The glTF pipeline came with the 3D trunk's `Model` (2026-10-09, #154) and the `Animator` (2026-10-12, #166). `@waica/archetype-third-person` shipped 2026-10-14 (#181). 3D shadows (#203), spot lights (#204) and per-clip fades with 1D clip blends (#205) followed.*
+- **Next** (issue #213's order as of 2026-12-09): #207 root motion → #208 3D navigation and pathfinding → #201 expanded behavior library → #212 unify the glb parser → #202 animation-contract tooling → #206 retargeting → #211 3D editor extras → #152 2D lighting follow-ups → #210 3D meshes in 2D scenes → #209 Rapier for 2D scenes. #151 (WebGPU blank on headless Linux CI) is watched, not grilled. Issue #213 is the record; if it changes, it wins.
 - **Ongoing**: living docs, templates, time-to-first-game < 5 min, an archetype community.
 
-Cross-cutting strategy: **every layer useful on its own** (the framework works without the editor; the overlay works without the full editor) and **dogfooding** — making real games with the engine at every milestone.
+Cross-cutting strategy: **every layer useful on its own** (the framework works without the editor; the overlay, meant to work without the full editor, was dropped, §8 status) and **dogfooding** — making real games with the engine at every milestone.
 
 ## 10. Honest limits / non-goals
 
 - **Consoles**: Switch/PlayStation have no official path for web tech; Xbox is possible via UWP/WebView2 with limitations. We promise: web, Steam, Epic, Itch, mobile. Not consoles.
 - **Performance**: JS + WebGPU covers ~95% of indie games; AAA is not the target.
 - **v1 does not include**: visual scripting (to evaluate post-editor), multiplayer, an asset store.
-- The full editor is ~80% of the total effort: hence the order runtime → overlay → editor.
+- The full editor is ~80% of the total effort: hence the planned order runtime → overlay → editor (in practice the runtime, the overlay and the editor were all built on 2026-07-18, in that order, and the overlay was dropped on 2026-07-29, §8 status).
 - Adoption is won by templates, docs and time-to-first-game — not by the technical core.
 
 ## 11. Pending
 
+Pending as of 2026-12-09 (v0.32.0): the next deliveries are issue #213's order (§9 **Next**). Also open, with no issue yet: the untracked gaps in *Where Waica stands*, the two open boxes below (HTML export from the editor, fully reactive Sprite props), the File System Access fallback for Safari/Firefox (H2), and the `waica` GitHub organization and the `waica.dev` domain (no date set). The checked boxes are a dated log of what got done.
+
 - [x] **Project name**: Waica (2026-07-18).
 - [x] `git init` + public repo: `github.com/chichex/waica` (2026-07-18; migrate to the `waica` org once it's reserved).
 - [x] Monorepo bootstrap (2026-07-18): `engine` (loop, Entity+Components, input, Sprite, Solid), `behaviors` (`PlatformerMovement` with coyote/buffer/jump-cut/squash, `CameraFollow`), `archetype-platformer`, `overlay` (in-game inspector with persistence; round-trip verified with a real browser).
-- [x] **Publish to npm** (2026-08-05): `@waica` org created on npmjs; `@waica/engine`, `@waica/behaviors` and `@waica/archetype-platformer` hand-published at 0.3.0 to bootstrap their Trusted Publisher config, and the CLI renamed from `@chichex/waica` to `@waica/cli` so everything lives under the org. Releases now go out through a `vX.Y.Z` tag, all four packages in lockstep on one version. `@waica/editor` and `@waica/mcp` stay private — they ship inside the CLI. Still open: `waica` org on GitHub, and registering `waica.dev` (optionally `.io`/`.games`).
-- [x] Animation contract v0 (2026-07-18): `AnimationContract` + `resolveClip`/`missingClips` with fallbacks, `AnimatedSprite` (grid spritesheet, pixel-perfect), `PlatformerAnimator` (state→clip) and the mascot's placeholder spritesheet generated by script (`scripts/generate-dog-sheet.mjs`). Vitest running (14 tests). Verified e2e with a browser: idle→jump→fall→idle cycle and automatic flip.
+- [x] **Publish to npm** (2026-08-05): `@waica` org created on npmjs; `@waica/engine`, `@waica/behaviors` and `@waica/archetype-platformer` hand-published at 0.3.0 to bootstrap their Trusted Publisher config, and the CLI renamed from `@chichex/waica` to `@waica/cli` so everything lives under the org. Releases now go out through a `vX.Y.Z` tag, all four packages in lockstep on one version (seven since the top-down, isometric and third-person archetypes were first published to npm on 2026-08-21, 2026-08-22 and 2026-10-14). `@waica/editor` and `@waica/mcp` stay private — they ship inside the CLI. Still open: `waica` org on GitHub, and registering `waica.dev` (optionally `.io`/`.games`).
+- [x] Animation contract v0 (2026-07-18): `AnimationContract` + `resolveClip`/`missingClips` with fallbacks, `AnimatedSprite` (grid spritesheet, pixel-perfect), `PlatformerAnimator` (state→clip) and the mascot's placeholder spritesheet generated by script (`scripts/generate-dog-sheet.mjs`, since replaced by `scripts/generate-sprites.mjs`). Vitest running (14 tests). Verified e2e with a browser: idle→jump→fall→idle cycle and automatic flip.
 - [x] Full archetype gameplay (2026-07-18): trigger system (`Hitbox` + `onCollide` hook in the core), `Collectible`/`Patrol`/`Hazard` (Mario-style stomp)/`Respawnable` behaviors, a level with a pit, coins and slimes (script-generated sprites), coin HUD. 22 unit tests; verified e2e: collecting, side damage→respawn, stomp and death by falling.
-- [x] `create-waica` wizard (2026-07-18): CLI with @clack/prompts (bare = interactive; `create-waica <dir>` = power-user), full template, and the packages converted to **publishable** (tsc build to dist/ + d.ts, dual dev/publish exports via publishConfig, v0.1.0). Verified e2e with `pnpm pack` tarballs: the generated project installs, typechecks, builds and runs with the overlay. Manual pending: walk through the interactive flow once in a real terminal (rendering is verified; expect couldn't automate clack).
+- [x] `create-waica` wizard (2026-07-18): CLI with @clack/prompts (bare = interactive; `create-waica <dir>` = power-user), full template, and the packages converted to **publishable** (tsc build to dist/ + d.ts, dual dev/publish exports via publishConfig, v0.1.0). Verified e2e with `pnpm pack` tarballs: the generated project installs, typechecks, builds and runs with the overlay. Manual pending: walk through the interactive flow once in a real terminal (rendering is verified; expect couldn't automate clack). Moot: `create-waica` was dropped unpublished on 2026-07-29 (§8 status).
 - [x] **Editor v0 — H2 kicked off** (2026-07-18, priority redefined by Ayrton: the app first): scenes serialized to JSON (`loadScene` + registry in the engine; `src/scenes/main.scene.json` as each project's source of truth), and the `@waica/editor` app (React + Monaco): create a project in a real folder (File System Access) / open / in-memory demo, file tree, entity hierarchy, viewport with selection + drag + pan + zoom + gizmo, draggable palette, full inspector (props, add/remove components, rename, delete), play-in-editor with a restoring Stop, autosave, and the Monaco code editor. Verified e2e with a browser: dragging persists to the JSON, dropping creates entities, play collects the created coin (🪙 1), Monaco shows the updated JSON. Manual test pending: the real-folder flow (the picker isn't automatable headless).
 - [x] **Character FSM v1 — runtime** (2026-07-21): `StateMachine` component in the engine as the single owner of a character's frame (states + transitions as prefab data; triggers `input:`/`timer:`/`signal:`, `'*'` wildcard, chained same-frame transitions; entering a state plays the clip of its name with per-state override). State code lives in named logic sets (`defineStates`, merging = extending), with per-instance `fsm.on()` as escape hatch and did-you-mean errors for unknown sets. `PlatformerMovement`+`PlatformerAnimator` replaced by the passive `PlatformerMotor` (same game feel, now methods states call; coyote/buffer tick in the set's `'*'` always-hook) + the `platformer` set (idle/run/jump/fall sharing one body update that reports signals). Projects register states from `src/states/*.ts` (glob in main.ts). Verified e2e in a real browser: idle→run→dashing (KeyE, `vx=30`, gravity off)→run, jump→fall→land, hazard hurt→respawn — zero console warnings. 182 tests green.
 - [x] **Character FSM v1 — editor** (2026-07-21): StateMachine card in the inspector (logic as dropdown of registered sets + custom, initial picker, state list with plain-language ⚠/ⓘ tooltips: missing clip, broken transition, where the code runs) and a state modal (rename with graph-wide retarget, clip override, transitions as three dropdowns — key press from the project's actions / after-seconds / signal). "Create code file" scaffolds a working starter into `src/states/<state>.ts` (platformer template uses the motor); the Explorer Components panel gained a State logic group that opens those files in editable Monaco; the Controls editor gained add/remove custom actions with key capture. The slime joined the system: `Patrol` became passive (`step(dt)`) driven by the new `patroller` set, so every shipped character now runs through a StateMachine. Adding a state auto-opens its modal — the warnings are the user's checklist. Verified e2e in a real browser (demo project): create `dashing` from the card, pick clip/timer via dropdowns, scaffold the code file, add the `dash` action bound to E, wire `key press: dash → dashing` on idle, play-in-editor clean. 195 tests green.
 - [x] **Character roles — the behavior remodel** (2026-07-24): a character's behavior is now one answer to "what is this character?" — its **Role**. The FSM's opaque `logic` dropdown (a genre name pointing at invisible code that secretly needed a hand-added Motor) became a role registry in the engine: `defineRole(name, { description, driver, graph, states })`, with `platformer`→**`player`** renamed at every level (UI, prefab JSON `role:`, `defineStates('player')`, scaffolds). Characters are **born whole** — the creation flow asks the role (preselects `player` until the project has one) and installs graph + driver together; switching role swaps the full package behind a confirm that spells out exactly what changes (Cancel = nothing). Each role explains itself: descriptions show in the creation picker, the Role card and the switch confirm. The driver card renders nested under the Role card — one visible package. Custom roles are the level-3 exit: scaffold `src/roles/<name>.ts` from the Role dropdown (self-registers in the game; the editor lists it after TS hot reload lands). `missingDriver` demoted from assembly instructions to a hand-edited-JSON safety net. The registry is N roles : 1 driver by design — next roles it already supports: **walker** (goomba: shares PlatformerMotor with player, AI intentions instead of input), **chaser**, **flyer**.
-- [ ] **Editor next**: hot reload of user TS behaviors in the viewport (esbuild-wasm), user assets (folder PNGs as textures), HTML export from the editor, undo/redo, multi-selection.
-- [ ] **Milestone 1 remaining**: reactive Sprite props; the 3D smoke test of the unified core. (The migration to WebGPURenderer with a WebGL2 fallback is done: see ADR 0025.)
-- [ ] Define v0 of the archetype manifest format (born with `archetype-platformer`, generalized in H3).
-- [ ] Pick the CC0 placeholder set (candidate: Kenney) and the animation-contract naming convention.
+- [ ] **Editor next**: HTML export from the editor. Today a project builds its static bundle with `npm run build`, and the toolbar's only export is **Export desktop**, which shows the `npx @waica/cli export desktop .` command to run. Done since this list was written: undo/redo and multi-selection (2026-07-21); user assets (project art import 2026-07-20, packed-sheet slicing 2026-07-24, later `.ogg` sounds and `.glb`/`.gltf` models); and user code in the editor ("Play runs your code", 2026-07-28: the Monaco TS worker the editor already ships transpiles it, not esbuild-wasm; components re-run after a save and rebuild the viewport, states and roles run on each Play).
+- [ ] **Milestone 1 remaining**: fully reactive Sprite props (size, color and offset update the live quad; a texture change still needs a rebuild, the `TODO(H1)` in `packages/engine/src/components/sprite.ts`). Done: the 3D smoke test of the unified core (§8 status) and the migration to WebGPURenderer with a WebGL2 fallback (ADR 0025).
+- [x] Define v0 of the archetype manifest format (born with `archetype-platformer`, generalized in H3). Done 2026-08-04 (ADR 0002): every `@waica/archetype-*` package exports a standard `ArchetypeManifest` as `ARCHETYPE`, generalized through top-down in H3, then isometric and third person.
+- [x] Pick the CC0 placeholder set (candidate: Kenney) and the animation-contract naming convention. Done: the platformer keeps its own script-generated pixel art (`scripts/generate-sprites.mjs`); top-down uses CC0 Kenney packs (2026-08-10), isometric CC0 Puny Characters and other CC0 kits (2026-08-22), third person CC0 KayKit (2026-10-13), each credited in its package's `assets/ATTRIBUTION.md`; directional clips are named `<state>-<dir>` (top-down foundations, #42, 2026-08-10).

@@ -1,5 +1,7 @@
 # Assets Ready is a promise beside a synchronous scene load
 
+> Amended by issue #154 and [ADR 0028](./0028-3d-scenes-simulate-with-rapier.md): Assets Ready also waits for every glTF model requested through `game.assets` and, in a 3D scene, for the physics module while it loads. The Runtime Bridge's `assets` numbers count them too. Everything else here stands.
+
 `loadScene` keeps spawning synchronously, and `game.assets.ready()` is a separate promise that resolves once every texture requested so far has loaded or has failed and been recorded; a host awaits it before its first frame, and a Run Session waits for it before reporting ready, after a `scene` operation and before every screenshot. We decided this so a scene load stays a plain, frame-exact operation (ADR 0006, ADR 0011) while pop-in becomes something a host or an agent opts out of instead of something they work around.
 
 ## Considered Options
