@@ -100,6 +100,7 @@ The only commands are `mcp`, `export web` and `export desktop`; a folder named l
 
 - **Already running?** If the selected port belongs to another Waica editor, an interactive process can stop and replace it. Without a TTY it reuses that editor, unless this one was given a folder, which the running one cannot serve: then it takes the next free port. A port held by another application falls back to the next free port.
 - **The folder's files stay on this computer.** The server listens on `127.0.0.1` only, and its file API (under `/__waica/project`) answers only the editor pages it served: a request must come from `localhost:<port>` or `127.0.0.1:<port>`, carry the editor's own header, and never come from another origin, so a web page cannot read or write the folder through it. Every path stays inside the folder: `..`, absolute paths, `.git`, `node_modules` and symbolic links that lead out are refused. Without a folder there is no file API.
+- **Open the editor at the address the CLI prints.** The file API answers only `localhost:<port>` and `127.0.0.1:<port>` on the port it listens on; that is what stops a DNS-rebound page. Through a forwarded port under another number or name (an SSH tunnel to another port, a Codespaces URL), the editor shows only the demo; forward the same port number instead (`ssh -L 5178:localhost:5178`).
 - **Updates.** Startup performs a short, offline-tolerant npm version check. Interactive global installs can update in place; npx and non-interactive runs print the update command instead.
 
 ## What's in the box
