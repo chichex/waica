@@ -107,6 +107,14 @@ export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<D
   return lists.flat()
 }
 
+/**
+ * Whether a texture picker may offer this item. Not `public/`: the built game
+ * resolves `src/art` only, and validate_project reports a "public/..." texture.
+ */
+export function isPickableImage(item: ArtItem): boolean {
+  return item.kind === 'image' && !item.path.startsWith('public/')
+}
+
 function findDir(nodes: TreeNode[] | undefined, name: string): TreeNode | undefined {
   return nodes?.find((n) => n.kind === 'dir' && n.name === name)
 }

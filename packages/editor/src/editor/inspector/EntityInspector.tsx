@@ -10,6 +10,7 @@ import { BehavioursSection, type MachineCardContext } from './BehavioursSection'
 import { CollisionSection, InlineCollisionSection } from './CollisionSection'
 import { EntityIdentityRows, InstanceChip } from './EntityIdentity'
 import { useKnownClips } from '../glb-clips'
+import { isPickableImage } from '../use-project-art'
 import { characterClipsWarning, driverWarning } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { UpdateScheduleContext, UpdateScheduleError, updateScheduleFor } from './update-schedule'
@@ -236,7 +237,7 @@ export function EntityInspector(props: EntityInspectorProps) {
   const archetype = useArchetype()
   const { entity, prefabs } = props
   // Appearance/Tilemap pick a texture, never a sound.
-  const imageArt = props.art.filter((item) => item.kind === 'image')
+  const imageArt = props.art.filter(isPickableImage)
   const components = resolveComponents(entity, prefabs)
   const prefab = entity.prefab ? prefabs[entity.prefab] : undefined
   const split = splitComponents(components)

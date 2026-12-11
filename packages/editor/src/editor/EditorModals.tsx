@@ -11,6 +11,7 @@ import { useKnownClips } from './glb-clips'
 import type { AnimTarget } from './Inspector'
 import { saveAnimationClips, saveStateMachinePatch } from './modal-commands'
 import { spawnPrefab, suggestedIdentity } from './prefab-commands'
+import { isPickableImage } from './use-project-art'
 import { RolePickerModal, StateEditorModal, type StateTarget } from './StateMachinePanel'
 
 /** The editor's modals: the clip editor, the state editor, the new-character role picker and the export. */
@@ -81,7 +82,7 @@ function AnimationModal({ core, target }: { core: EditorCore; target: AnimTarget
       initial={toAnimatedProps(comp.props)}
       contract={required.length ? { required, fallbacks: {} } : undefined}
       // The frame/sheet picker chooses a texture, never a sound.
-      art={core.art.art.filter((item) => item.kind === 'image')}
+      art={core.art.art.filter(isPickableImage)}
       urlFor={core.art.urlFor}
       onImportArt={core.art.importArt}
       onSave={(next) => saveAnimationClips(core, next)}

@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { clipNamesOf, parseGlbDocument, skinsOf } from './glb-document.js'
+import { gltfClipNames, parseGlbDocument } from '@waica/engine'
+import { skinsOf } from './glb-document.js'
 import { defined } from '../../engine/src/test-support.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -35,7 +36,7 @@ describe('packages/engine/fixtures/rig.glb (issue #166 CA-5)', () => {
     const skin = (document.skins as Array<{ joints: number[] }>)[0]
     expect(defined(skin).joints.map((joint) => nodes[joint]?.name)).toEqual(['root', 'leg.L', 'leg.R'])
     expect(nodes.filter((node) => node.mesh !== undefined && node.skin !== undefined)).toHaveLength(1)
-    expect(clipNamesOf(document)).toEqual(['idle', 'walk', 'jump'])
+    expect(gltfClipNames(document)).toEqual(['idle', 'walk', 'jump'])
     const uris = [...(document.buffers as Array<{ uri?: string }>), ...((document.images as Array<{ uri?: string }> | undefined) ?? [])]
     expect(uris.every((entry) => entry.uri === undefined)).toBe(true)
   })

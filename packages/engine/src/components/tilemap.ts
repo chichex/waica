@@ -28,6 +28,7 @@ export class Tilemap extends Component implements SolidSource {
   static override componentName = 'Tilemap'
   static override space: ComponentSpace = '2d'
   static override params = {
+    texture: { label: 'tileset', kind: 'texture' as const },
     color: { label: 'color' },
     cols: { label: 'tileset columns', min: 1, step: 1 },
     rows: { label: 'tileset rows', min: 1, step: 1 },

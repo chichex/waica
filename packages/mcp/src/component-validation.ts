@@ -7,6 +7,7 @@ import {
 import { classDefaults, objectRecord } from './component-metadata.js'
 import { checkModelParam } from './model-reference-validation.js'
 import { resolveParamReference } from './param-reference-resolution.js'
+import { checkTextureParams } from './texture-reference-validation.js'
 import { add, type ComponentMetadata, type ValidationContext } from './validation-context.js'
 
 export function checkComponent(
@@ -95,6 +96,7 @@ export function validateParamReferences(
     const metadata = context.componentMetadata.get(component.type)
     if (!metadata) continue
     const props = objectRecord(component.props)
+    checkTextureParams({ component, params: metadata.params, defaults: metadata.defaults, only, file }, context)
     for (const [param, spec] of Object.entries(metadata.params)) {
       if (only && !only.has(param)) continue
       const value = Object.hasOwn(props, param) ? props[param] : metadata.defaults[param]

@@ -36,6 +36,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     anchorY: { label: 'y anchor', min: 0, max: 1, step: 0.25 },
     layer: { label: 'layer', min: -5, max: 5, step: 1 },
     emissive: { label: 'emissive' },
+    texture: { label: 'texture', kind: 'texture' as const },
   }
   static override transient = [
     'current',
