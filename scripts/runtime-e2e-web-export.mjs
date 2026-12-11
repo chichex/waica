@@ -60,17 +60,14 @@ async function installProject({ root, project, archetype, helpers }) {
   await symlink(await findPackageRoot(requireFromEditor.resolve('vite'), 'vite'), path.join(project, 'node_modules/vite'), 'dir')
 }
 
-/** Moves a demo art file into src/art/pickups/ and points its prefab there; validate_project must resolve it. */
-async function nestArt({ mcp }, project, { file, prefab }) {
+/** Moves a demo art file into src/art/pickups/ and points its prefab there. */
+async function nestArt(project, { file, prefab }) {
   await mkdir(path.join(project, 'src/art/pickups'), { recursive: true })
   await rename(path.join(project, 'src/art', file), path.join(project, 'src/art/pickups', file))
   const json = path.join(project, prefab)
   const source = await readFile(json, 'utf8')
   assert.ok(source.includes(`src/art/${file}`), `${prefab} must use src/art/${file}`)
   await writeFile(json, source.replaceAll(`src/art/${file}`, `src/art/pickups/${file}`))
-  const validated = await mcp.call(mcp.client, 'validate_project', { project_path: project })
-  assert.equal(validated.isError, undefined, `validate_project failed: ${JSON.stringify(validated)}`)
-  assert.ok(!JSON.stringify(validated).includes('missing-texture'), `art in a subfolder must validate: ${JSON.stringify(validated)}`)
 }
 
 /** A demo Project whose main.ts hands its Game to the probes, with a params override and an editor file. */
@@ -79,7 +76,7 @@ async function makeProject({ root, mcp, helpers }, spec) {
   const created = await mcp.call(mcp.client, 'create_project', { project_path: project, start: 'demo', archetype: spec.archetype })
   assert.equal(created.isError, undefined, `create_project(${spec.archetype}) failed: ${JSON.stringify(created)}`)
   await installProject({ root, project, archetype: spec.archetype, helpers })
-  if (spec.nestedArt) await nestArt({ mcp }, project, spec.nestedArt)
+  if (spec.nestedArt) await nestArt(project, spec.nestedArt)
   const main = path.join(project, 'src/main.ts')
   const source = await readFile(main, 'utf8')
   const anchor = '  game.registerSceneCatalog({ scenes, registry })'

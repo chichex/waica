@@ -1,6 +1,8 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
-import { cleanup, makeProject } from './test-helpers.js'
+import { cleanup, createAndValidateDemo, makeProject } from './test-helpers.js'
 import { validateProject, type ValidationFinding } from './validation.js'
 
 // Same guard as param-reference-validation.test.ts: the package sources compile
@@ -66,4 +68,17 @@ it('reports art in subfolders and names the glob to change when src/main.ts glob
     expect(finding.message).toContain("change that glob to './art/**/*'")
   }
   expect(findings.find(({ file }) => file === 'src/objects/d.object.json')?.message).not.toContain('./art/**/*')
+})
+
+it('resolves demo art moved into a subfolder of a Project create_project made', async () => {
+  const { project } = await createAndValidateDemo('platformer', roots)
+  const prefabFile = path.join(project, 'src/objects/coin.object.json')
+  await mkdir(path.join(project, 'src/art/pickups'))
+  await rename(path.join(project, 'src/art/waica-coin.png'), path.join(project, 'src/art/pickups/waica-coin.png'))
+  const coin = await readFile(prefabFile, 'utf8')
+  await writeFile(prefabFile, coin.replaceAll('src/art/waica-coin.png', 'src/art/pickups/waica-coin.png'))
+
+  const { findings } = await validateProject(project)
+
+  expect(findings.filter((finding) => CODES.has(finding.code))).toEqual([])
 })
