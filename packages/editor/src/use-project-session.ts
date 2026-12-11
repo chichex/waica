@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RealFS, SCENE_PATH, type ProjectFS } from './fs/project-fs'
 import { ensurePermission, saveRecent } from './fs/recents'
+import { findServedProject, ServedFS, type ServedProject } from './fs/served-fs'
 import { clearSession, loadSession, saveSession, type StoredSession } from './fs/session'
 import { reportRejection } from './report-rejection'
 
@@ -9,6 +10,8 @@ export interface ProjectSession {
   project: ProjectFS | null
   /** Last session that still needs a click to re-grant folder access. */
   resume: StoredSession | null
+  /** The folder the waica CLI serves this page with (ADR 0048), or null. */
+  served: ServedProject | null
   /** Home would flash before an auto-reopen: false until the session check lands. */
   checked: boolean
   open: (fs: ProjectFS) => void
@@ -18,29 +21,40 @@ export interface ProjectSession {
   resumeLast: () => Promise<void>
 }
 
-export function useProjectSession(): ProjectSession {
-  const [project, setProject] = useState<ProjectFS | null>(null)
-  const [resume, setResume] = useState<StoredSession | null>(null)
+/**
+ * The editor's first load (`reopenOnLoad`), run once: the Served Folder it
+ * found, and whether it settled, since Home would flash before an auto-reopen.
+ */
+function useFirstLoad(
+  reopen: (fs: ProjectFS) => void,
+  offer: (session: StoredSession) => void,
+): { served: ServedProject | null; checked: boolean } {
+  const [served, setServed] = useState<ServedProject | null>(null)
   const [checked, setChecked] = useState(false)
-
-  // Reopens the last project — straight away when the browser kept the folder
-  // permission, via the Home "continue" card when it needs a user gesture.
   useEffect(() => {
     let stale = false
-    const reopen = async (): Promise<void> => {
-      await reopenLastSession(() => stale, { reopen: setProject, offer: setResume })
+    const load = reopenOnLoad(() => stale, { reopen, offer, served: setServed })
+    const settled = load.then(() => {
       if (!stale) setChecked(true)
-    }
-    reportRejection(reopen(), 'reopen last project')
+    })
+    reportRejection(settled, 'reopen last project')
     return () => {
       stale = true
     }
-  }, [])
+  }, [reopen, offer])
+  return { served, checked }
+}
+
+export function useProjectSession(): ProjectSession {
+  const [project, setProject] = useState<ProjectFS | null>(null)
+  const [resume, setResume] = useState<StoredSession | null>(null)
+  const { served, checked } = useFirstLoad(setProject, setResume)
 
   const open = (fs: ProjectFS): void => {
     setResume(null)
     setProject(fs)
-    // Demo projects are in-memory: there is nothing to come back to.
+    // Only a picked folder is stored: the demo lives in memory, and a Served
+    // Folder comes back whenever its CLI serves the page again.
     if (fs instanceof RealFS) reportRejection(saveSession(fs.name, fs.handle), 'save session')
   }
 
@@ -52,6 +66,7 @@ export function useProjectSession(): ProjectSession {
   return {
     project,
     resume,
+    served,
     checked,
     open,
     close: () => {
@@ -66,6 +81,47 @@ export function useProjectSession(): ProjectSession {
     },
     resumeLast: () => resumeSession(resume, { open, dropResume }),
   }
+}
+
+/** What the first load found: a project to open, a stored session to offer, the Served Folder. */
+interface LoadFindings {
+  reopen: (fs: ProjectFS) => void
+  offer: (session: StoredSession) => void
+  served: (served: ServedProject | null) => void
+}
+
+/**
+ * A page `waica <dir>` serves opens that folder's project straight away: the
+ * folder is what the CLI was started for. While it holds none, Home offers
+ * it, and the last project only on its "continue" card, never reopened over
+ * it. Without a Served Folder the editor reopens the last project — straight
+ * away when the browser kept the folder permission, via the "continue" card
+ * when it needs a user gesture.
+ */
+async function reopenOnLoad(isStale: () => boolean, apply: LoadFindings): Promise<void> {
+  const served = await findServedProject()
+  if (isStale()) return
+  apply.served(served)
+  if (served === null) {
+    await reopenLastSession(isStale, apply)
+    return
+  }
+  if (await openServedFolder(served, isStale, apply.reopen)) return
+  const session = await loadSession()
+  if (session && !isStale()) apply.offer(session)
+}
+
+/** Opens the Served Folder when it holds a project; false when it holds none (Home offers it then). */
+async function openServedFolder(
+  served: ServedProject,
+  isStale: () => boolean,
+  reopen: (fs: ProjectFS) => void,
+): Promise<boolean> {
+  const fs = new ServedFS(served)
+  const scene = await fs.readText(SCENE_PATH).catch(() => null)
+  if (scene === null || isStale()) return false
+  reopen(fs)
+  return true
 }
 
 /** Reopens the stored session when its folder is still allowed; offers it otherwise. */

@@ -32,7 +32,7 @@ shape every choice:
 | `--text` | `#e8e8f0` | Primary text. Not pure white, so it does not glare on the dark chrome. |
 | `--text-dim` | `#9a9ab0` | Labels, hints, section heads, secondary metadata. |
 | `--accent` | `#ffb703` | Amber: primary actions (Play, primary buttons), focus and selection outlines, and the scene/instance context. |
-| `--accent-2` | `#8ecae6` | Sky blue: hover outlines on secondary controls, component and role heads, the demo chip and the export modal's copy and guide links. Information and secondary actions, never the primary one. |
+| `--accent-2` | `#8ecae6` | Sky blue: hover outlines on secondary controls, component and role heads, the storage-mode chip and the export modal's copy and guide links. Information and secondary actions, never the primary one. |
 | `--gold` | `#ffd166` | Text on amber-tinted fills (selected rows, warning cards), where `--accent` would vibrate. |
 | `--danger` | `#e63946` | Destructive actions and errors. |
 | `--ctx-prefab` | `#8d79f0` | Violet: editing a prefab, whose changes reach every instance. |
@@ -64,7 +64,7 @@ meaning" over whatever surface it sits on.
 | `--accent-marquee` | `rgba(255, 183, 3, 0.08)` | The viewport's marquee selection. |
 | `--accent-warn-bg`, `--accent-warn-line` | `rgba(255, 183, 3, 0.09)`, `rgba(255, 183, 3, 0.5)` | Playability warning cards: a card that asks to be seen without being an error. |
 | `--accent-cell-hover`, `--accent-cell-on`, `--accent-cell-drawing` | `rgba(255, 183, 3, 0.18)`, `0.28`, `0.12` | Sprite sheet cells: hover, picked, and the rect being drawn. |
-| `--accent-2-tint` | `#8ecae622` | The demo chip. |
+| `--accent-2-tint` | `#8ecae622` | The storage-mode chip (where the open project saves: your folder, a folder via the waica CLI, or the in-memory demo). |
 | `--ctx-prefab-tint`, `--ctx-prefab-frame`, `--ctx-prefab-edge` | `#8d79f022`, `#8d79f055`, `#8d79f0aa` | Prefab context: badge and chip fill, the stage's inner frame, the breadcrumb underline. |
 | `--ctx-ui-tint`, `--ctx-ui-edge` | `#06d6a022`, `#06d6a066` | UI context: badge fill and breadcrumb underline. |
 | `--danger-tint`, `--danger-line` | `#e6394611`, `#e6394655` | Destructive hover fill and the danger button's outline. |

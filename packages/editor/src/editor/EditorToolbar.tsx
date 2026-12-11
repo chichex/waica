@@ -1,3 +1,4 @@
+import type { ProjectFS, StorageMode } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
 import type { EditorCore } from './editor-commits'
 import { sceneLabel } from './icons'
@@ -8,6 +9,33 @@ const SAVE_LABELS: Record<SaveState, string> = {
   saved: 'saved ✓',
   saving: 'saving…',
   error: 'error ✗',
+}
+
+/** What the toolbar's chip says for each Storage Mode (ADR 0048): where every save goes. */
+export const STORAGE_MODE_LABELS: Record<StorageMode, string> = {
+  picked: 'your folder',
+  served: 'folder via waica CLI',
+  memory: 'in-memory demo',
+}
+
+function storageModeDetail(fs: Pick<ProjectFS, 'kind' | 'diskPath'>): string {
+  switch (fs.kind) {
+    case 'picked':
+      return "Saved to the folder you picked, through the browser's File System Access API."
+    case 'served':
+      return `Saved to ${fs.diskPath ?? 'the folder'} by the waica CLI that serves this page: keep it running.`
+    case 'memory':
+      return 'Nothing is saved to disk: closing the tab loses this project.'
+  }
+}
+
+/** Where the open project's files live: the toolbar's chip, with the details on hover. */
+function StorageModeChip({ fs }: { fs: Pick<ProjectFS, 'kind' | 'diskPath'> }) {
+  return (
+    <em className={`ed-mode-chip is-${fs.kind}`} title={storageModeDetail(fs)}>
+      {STORAGE_MODE_LABELS[fs.kind]}
+    </em>
+  )
 }
 
 /** The top bar: project name, the scene to play, Play/Stop, save status and the way out. */
@@ -21,7 +49,7 @@ export function EditorToolbar({ core, onClose }: { core: EditorCore; onClose: ()
       <span className="ed-brand">🐕 waica</span>
       <span className="ed-project">
         {fs.name}
-        {fs.kind === 'memory' && <em className="ed-demo-chip">in-memory demo</em>}
+        <StorageModeChip fs={fs} />
       </span>
       <span className="ed-spacer" />
       <ScenePicker core={core} />

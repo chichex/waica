@@ -1,5 +1,6 @@
 import { MemFS, RealFS, SCENE_PATH, type ProjectFS } from '../fs/project-fs'
 import { saveRecent } from '../fs/recents'
+import type { ServedFS } from '../fs/served-fs'
 import { resolveArchetype } from '../project/archetype'
 import { GAME_PATH, parseGameSettings } from '../project/game'
 import { projectArtFiles, projectFiles, type ProjectStart } from '../project/template'
@@ -46,10 +47,57 @@ function reportPickerError(err: unknown): void {
   )
 }
 
+/** Writes a new project's files, its art included, into `fs`. */
+async function scaffold(fs: ProjectFS, { name, start, archetypeId }: NewProject): Promise<void> {
+  for (const [path, content] of Object.entries(projectFiles(name, start, archetypeId))) {
+    await fs.writeText(path, content)
+  }
+  await writeArtFiles(fs, start, archetypeId)
+}
+
+/** A Served Folder the CLI stopped serving, or a write it refused: the user hears why. */
+function reportServedError(err: unknown): void {
+  console.error(err)
+  const message = err instanceof Error ? err.message : String(err)
+  alert(`The waica CLI could not do that: ${message}\n\nIs the \`waica <folder>\` that opened this page still running?`)
+}
+
+/**
+ * Scaffolds a new project straight into the Served Folder (ADR 0048), which
+ * Home offers only while it is empty, then opens it.
+ */
+export async function createServedProject(fs: ServedFS, project: NewProject, sink: ProjectSink): Promise<void> {
+  try {
+    // Something may have landed in the folder since Home looked: never write over it.
+    if ((await fs.tree()).length > 0) {
+      alert(`"${fs.name}" is no longer empty — open it instead, or start the CLI on an empty folder.`)
+      return
+    }
+    sink.setBusy('creating project…')
+    await scaffold(fs, project)
+    sink.onOpen(fs)
+  } catch (err) {
+    reportServedError(err)
+  } finally {
+    sink.setBusy(null)
+  }
+}
+
+/** Opens the Served Folder, offering an empty scene when it has none, as a picked folder. */
+export async function openServedProject(fs: ServedFS, onOpen: (fs: ProjectFS) => void): Promise<void> {
+  try {
+    const scene = await fs.readText(SCENE_PATH)
+    if (scene == null && !(await addEmptyScene(fs, fs.name))) return
+    onOpen(fs)
+  } catch (err) {
+    reportServedError(err)
+  }
+}
+
 /** Scaffolds a new project in a folder the user picks, then opens it. */
 export async function createProject(project: NewProject, sink: ProjectSink): Promise<void> {
   if (!window.showDirectoryPicker) return
-  const { name, start, archetypeId } = project
+  const { name } = project
   try {
     const parent = await window.showDirectoryPicker({ mode: 'readwrite', id: 'waica-new' })
     for await (const [entryName, entry] of parent.entries()) {
@@ -63,10 +111,7 @@ export async function createProject(project: NewProject, sink: ProjectSink): Pro
     sink.setBusy('creating project…')
     const dir = await parent.getDirectoryHandle(name, { create: true })
     const fs = new RealFS(name, dir)
-    for (const [path, content] of Object.entries(projectFiles(name, start, archetypeId))) {
-      await fs.writeText(path, content)
-    }
-    await writeArtFiles(fs, start, archetypeId)
+    await scaffold(fs, project)
     await saveRecent(name, dir)
     sink.onOpen(fs)
   } catch (err) {

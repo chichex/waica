@@ -123,7 +123,7 @@ describe('Home characterization: without the folder API', () => {
 
     expect(screen.getByRole('button', { name: /Create project/ })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: /Open project/ })).toHaveProperty('disabled', true)
-    expect(screen.getByText(/requires Chrome or Edge/)).toBeDefined()
+    expect(screen.getByText(/only in Chrome and Edge/).textContent).toContain('npx @waica/cli my-game')
     await user.click(screen.getByRole('button', { name: /Try the demo/ }))
 
     await vi.waitFor(() => expect(onOpen).toHaveBeenCalledOnce())

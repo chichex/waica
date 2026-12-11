@@ -872,6 +872,8 @@ try {
     includePixelPerfect: false,
     includeThirdPerson: false,
     includeEditor3d: false,
+    // The editor's Safari and Firefox fallback runs in the `editor` e2e group.
+    includeEditorFallback: false,
     includeSceneFade: false,
     // The web export has its own e2e group, on a pinned Render Backend.
     includeWebExport: false,

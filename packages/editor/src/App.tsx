@@ -14,6 +14,7 @@ export function App() {
     <Home
       onOpen={session.open}
       resume={session.resume}
+      served={session.served}
       onResume={() => reportRejection(session.resumeLast(), 'resume last project')}
       onDeleted={session.forgetDeleted}
     />
