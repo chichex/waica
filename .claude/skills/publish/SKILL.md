@@ -152,6 +152,7 @@ and forbids pushing to `main` directly:
    in it:
 
    ```sh
+   set -e   # a failure stops here, before the next command can scroll it away
    git fetch origin
    git worktree add --detach ~/waica-gate-vX.Y.Z <merge-commit>
    cd ~/waica-gate-vX.Y.Z && pnpm install --frozen-lockfile
@@ -159,8 +160,12 @@ and forbids pushing to `main` directly:
    VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows
    # Counters against the webgl2-- and webgpu-- baselines, on the NVIDIA RTX 5070 Ti.
    pnpm bench --backend=both --gpu --check
+   # Only once both passed: a failed gate keeps its worktree for the fix.
    cd - && git worktree remove ~/waica-gate-vX.Y.Z
    ```
+
+   Run the block in a subshell (`bash -c '…'`) or a fresh terminal, so that
+   `set -e` ends the gate, not the shell you work in.
 
    Both must pass. The e2e runs on the host's integrated AMD GPU because
    NVIDIA's driver cannot composite a headless page: a WebGPU canvas drawn on
@@ -168,7 +173,8 @@ and forbids pushing to `main` directly:
    The benchmark reads no pixels and runs on the NVIDIA. `--gpu` is not a best
    effort: before any Run Session, each e2e leg draws red on its backend and
    must see it in a page capture on a hardware renderer, or it fails and says
-   which driver to select; the benchmark rejects a backend fallback. Benchmark
+   which driver to select; the benchmark rejects a backend fallback and, with
+   `--gpu`, a scenario that drew on a software or unnamed renderer. Benchmark
    timings are informational (other work may load the host); counters are the
    gate. From another machine, the benchmark half runs
    there with `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=both

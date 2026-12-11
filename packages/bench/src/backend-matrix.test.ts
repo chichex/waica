@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { assertPageReport, assertResultMatrix, assertShadowResourceSweep, runBackendMatrix } from './backend-matrix.ts'
+import { assertPageReport, assertResultMatrix, assertShadowResourceSweep, isSoftwareRenderer, runBackendMatrix } from './backend-matrix.ts'
 import { SCENARIOS, type ScenarioResult } from './results.ts'
 
 it('rejects transported sweeps without the actual same-backend resource report', () => {
@@ -12,8 +14,8 @@ it('requires complete before-disposal GPU resource evidence on the designated sh
     scenario: 'shadows-sun-on-50' as const, backend: 'webgl2' as const, renderer: 'GPU', frameMs: [1],
     counters: { drawCalls: 1, meshes: 1, visibleMeshes: 1, materials: 1, geometries: 1, textures: 0, textureSources: 0, entitiesSpawned: 1, entitiesDestroyed: 0, materialsCreated: 1, geometriesCreated: 1 },
   }
-  expect(() => assertPageReport(report, { scenario: report.scenario, backend: 'webgl2', errors: [] })).toThrow(/resource evidence/)
-  expect(() => assertPageReport({ ...report, resources: { passed: true } as never }, { scenario: report.scenario, backend: 'webgl2', errors: [] })).toThrow(/resource evidence/)
+  expect(() => assertPageReport(report, { scenario: report.scenario, backend: 'webgl2', errors: [], gpu: false })).toThrow(/resource evidence/)
+  expect(() => assertPageReport({ ...report, resources: { passed: true } as never }, { scenario: report.scenario, backend: 'webgl2', errors: [], gpu: false })).toThrow(/resource evidence/)
 })
 
 const SHADOW_CASES = [
@@ -102,21 +104,51 @@ it('rejects a wrong backend immediately after a page, including fallback, and ch
     scenario: 'static-sprites-1000' as const, backend: 'webgl2' as const,
     renderer: 'SwiftShader', counters: sample.counters, frameMs: [1, 2],
   }
-  expect(() => assertPageReport(report, { scenario: 'static-sprites-1000', backend: 'webgl2', errors: [] })).not.toThrow()
-  expect(() => assertPageReport(report, { scenario: 'static-sprites-1000', backend: 'webgpu', errors: [] })).toThrow(/backend.*webgpu.*webgl2/)
-  expect(() => assertPageReport(report, { scenario: 'spawn-churn-10', backend: undefined, errors: [] })).toThrow(/scenario/)
+  expect(() => assertPageReport(report, { scenario: 'static-sprites-1000', backend: 'webgl2', errors: [], gpu: false })).not.toThrow()
+  expect(() => assertPageReport(report, { scenario: 'static-sprites-1000', backend: 'webgpu', errors: [], gpu: false })).toThrow(/backend.*webgpu.*webgl2/)
+  expect(() => assertPageReport(report, { scenario: 'spawn-churn-10', backend: undefined, errors: [], gpu: false })).toThrow(/scenario/)
 })
 
 it('does not accept rendering failures as a valid zero-draw benchmark', () => {
   const [sample] = leg('webgl2')
   if (!sample) throw new Error('fixture needs a scenario')
   const report = { ...sample, renderer: 'SwiftShader', counters: { ...sample.counters, drawCalls: 0 }, frameMs: [1] }
-  const expected = { scenario: sample.scenario, backend: sample.backend, errors: ['console: shader compilation failed'] }
+  const expected = { scenario: sample.scenario, backend: sample.backend, errors: ['console: shader compilation failed'], gpu: false }
   expect(() => assertPageReport(report, expected)).toThrow(/shader compilation failed/)
-  expect(() => assertPageReport({ ...report, frameMs: [] }, { ...expected, errors: [] })).toThrow(/frames/)
+  expect(() => assertPageReport({ ...report, frameMs: [] }, { ...expected, errors: [], gpu: false })).toThrow(/frames/)
 })
 
 it('rejects swapped or incomplete backend legs before accepting an apparently complete combined matrix', async () => {
   await expect(runBackendMatrix('both', (backend) => Promise.resolve(leg(backend === 'webgl2' ? 'webgpu' : 'webgl2')))).rejects.toThrow(/backend/)
   await expect(runBackendMatrix('webgl2', () => Promise.resolve(leg('webgl2').slice(1)))).rejects.toThrow(/missing/)
+})
+
+// Issue #304 review: counters do not depend on the renderer, so a --gpu run that landed
+// on SwiftShader would match every baseline. It must fail instead, as the e2e's --gpu does.
+it('rejects a software or unidentified renderer when the run asked for the host GPU', () => {
+  const [sample] = leg('webgpu')
+  if (!sample) throw new Error('fixture needs a scenario')
+  const expected = { scenario: sample.scenario, backend: sample.backend, errors: [], gpu: true }
+  const on = (renderer: string) => () => assertPageReport({ ...sample, renderer, frameMs: [1] }, expected)
+  expect(on('WebGPU: nvidia blackwell')).not.toThrow()
+  expect(on('ANGLE (NVIDIA, Vulkan 1.4.351 (NVIDIA NVIDIA GeForce RTX 5070 Ti (0x00002C05)), NVIDIA)')).not.toThrow()
+  expect(on('WebGPU: google swiftshader')).toThrow(/--gpu.*host GPU.*swiftshader/)
+  expect(on('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)')).toThrow(/--gpu/)
+  expect(on('WebGPU: unknown adapter')).toThrow(/--gpu/)
+  expect(on('WebKit WebGL')).toThrow(/--gpu/)
+  expect(() => assertPageReport({ ...sample, renderer: 'WebGPU: google swiftshader', frameMs: [1] }, { ...expected, gpu: false })).not.toThrow()
+})
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
+
+it('calls the same renderers software as the browser e2e\'s --gpu preflight', () => {
+  const identities = ['WebGPU: google swiftshader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', 'llvmpipe (LLVM 19.1.7, 256 bits)', 'WebGPU: mesa lavapipe', 'WebGPU: nvidia blackwell', 'WebGPU: amd rdna-2']
+  const script = `
+    import { isSoftwareRenderer } from './scripts/runtime-e2e-render-legs.mjs';
+    console.log(JSON.stringify(${JSON.stringify(identities)}.map(isSoftwareRenderer)));
+  `
+  const e2e = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
+  })) as unknown
+  expect(identities.map(isSoftwareRenderer)).toEqual(e2e)
 })

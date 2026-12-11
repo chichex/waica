@@ -141,13 +141,13 @@ async function exerciseCameraRelative({ control, look }) {
  * the attack's fade, the jump clip) and the camera-relative movement, on the
  * demo with no skeleton to interfere.
  */
-export async function exerciseSimulation(context, { gravity, inspector, renderBackend, keep, idleDuration }) {
+export async function exerciseSimulation(context, { gravity, inspector, keep, idleDuration }) {
   return withSession(context, withoutSkeletons, async (run) => {
     const player = await run.look('Player')
     assert.equal(player.physics?.state, 'ready', `the physics world must be ready; ${JSON.stringify(player.physics)}`)
     assert.deepEqual(player.physics.gravity, gravity, 'the snapshot reports the scene gravity')
     await run.control('step', { frames: 20 })
-    const idle = await exerciseIdle(run, { inspector, renderBackend, keep, idleDuration })
+    const idle = await exerciseIdle(run, { inspector, keep, idleDuration })
     const walk = await exerciseWalk(run)
     const running = await exerciseRun(run)
     const attack = await exerciseAttack(run)

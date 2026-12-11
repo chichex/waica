@@ -67,8 +67,8 @@ function selectionOf(value: unknown): Selection {
  */
 function probe(argsLists: ReadonlyArray<readonly string[]>): Probe {
   const script = `
-    import { RUNTIME_E2E_GROUPS, runtimeE2eRunOptions, selectedSubLegs } from './scripts/runtime-e2e-policy.mjs';
-    import { RENDER_BACKEND_LEGS, RUNTIME_E2E_SUB_LEGS, runRuntimeE2e } from './scripts/runtime-e2e.mjs';
+    import { RUNTIME_E2E_GROUPS, runtimeE2eRenderLegs, runtimeE2eRunOptions, selectedSubLegs } from './scripts/runtime-e2e-policy.mjs';
+    import { RUNTIME_E2E_SUB_LEGS, runRuntimeE2e } from './scripts/runtime-e2e.mjs';
     const source = runRuntimeE2e.toString();
     const parameters = [...new Set(source.slice(0, source.indexOf(') {')).match(/\\binclude[A-Z]\\w*/g))];
     const legOn = (backend, args) => {
@@ -77,7 +77,7 @@ function probe(argsLists: ReadonlyArray<readonly string[]>): Probe {
     };
     const select = (args) => {
       try {
-        return { legs: RENDER_BACKEND_LEGS.map(({ backend }) => legOn(backend, args)) };
+        return { legs: runtimeE2eRenderLegs([], 'linux', {}).map(({ backend }) => legOn(backend, args)) };
       } catch (error) {
         return { error: error.message };
       }

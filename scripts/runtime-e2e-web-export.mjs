@@ -11,7 +11,8 @@
 // subfolder of src/art first, so the build must carry it (issue #322, ADR
 // 0049). Played again on a touch screen (issue #298, ADR 0045), the platformer
 // shows its Touch Controls: the stick moves the Player and A makes it jump.
-// Logical state only, never pixels (#151).
+// It checks logical state, not pixels: the pixel-perfect and third-person legs
+// check the pixels of the same two demos.
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'

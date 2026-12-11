@@ -59,8 +59,6 @@ function legSwitches(gpu, platform) {
   return { webgl2: [], webgpu: platform === 'linux' ? SWIFTSHADER_VULKAN_SWITCHES : [] }
 }
 
-export const RENDER_BACKEND_LEGS = Object.freeze(renderBackendLegs({ env: {} }))
-
 /** Whether a renderer identity names a CPU renderer rather than a GPU. */
 export function isSoftwareRenderer(identity) {
   return /swiftshader|llvmpipe|lavapipe|software|fallback/i.test(identity)
@@ -73,8 +71,9 @@ async function drawRedWebgl2() {
   if (!gl) return 'no WebGL2 context'
   gl.clearColor(1, 0, 0, 1)
   gl.clear(gl.COLOR_BUFFER_BIT)
+  // Without the extension the string is masked ("WebKit WebGL"), which names no device: fail closed.
   const info = gl.getExtension('WEBGL_debug_renderer_info')
-  return `WebGL2: ${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`
+  return info ? `WebGL2: ${gl.getParameter(info.UNMASKED_RENDERER_WEBGL)}` : 'no WebGL2 renderer info'
 }
 
 /** Runs in the page (self-contained): clears the canvas red with WebGPU and names the adapter. */
@@ -92,7 +91,9 @@ async function drawRedWebgpu() {
   device.queue.submit([encoder.finish()])
   await device.queue.onSubmittedWorkDone()
   const { vendor, architecture, description, isFallbackAdapter } = adapter.info
-  return `WebGPU: ${[vendor, architecture, description].filter(Boolean).join(' ')}${isFallbackAdapter ? ' (fallback adapter)' : ''}`
+  const name = [vendor, architecture, description].filter(Boolean).join(' ')
+  if (!name) return 'no WebGPU adapter info'
+  return `WebGPU: ${name}${isFallbackAdapter ? ' (fallback adapter)' : ''}`
 }
 
 /** Runs in a page: the RGBA of a one-pixel PNG. */
@@ -116,10 +117,11 @@ async function drawAndCapture({ playwright, executablePath, renderLeg }) {
     response.end(PREFLIGHT_PAGE)
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const browser = await playwright.chromium.launch({
-    executablePath, headless: true, args: renderLeg.chromeArgs, env: { ...process.env, ...renderLeg.env },
-  })
+  let browser
   try {
+    browser = await playwright.chromium.launch({
+      executablePath, headless: true, args: renderLeg.chromeArgs, env: { ...process.env, ...renderLeg.env },
+    })
     const page = await browser.newPage({ viewport: { width: 128, height: 128 } })
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
     const identity = await page.evaluate(renderLeg.backend === 'webgpu' ? drawRedWebgpu : drawRedWebgl2)
@@ -128,7 +130,7 @@ async function drawAndCapture({ playwright, executablePath, renderLeg }) {
     const pixel = await page.evaluate(pixelOf, shot.toString('base64'))
     return { identity, pixel }
   } finally {
-    await browser.close()
+    await browser?.close()
     server.close()
   }
 }

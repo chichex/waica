@@ -5,7 +5,7 @@ A Game draws through WebGPU first (ADR 0025), but CI has no GPU: its WebGPU leg 
 - `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows`: every e2e group, both Render Backends, on the host's AMD GPU (Mesa RADV).
 - `pnpm bench --backend=both --gpu --check`: every benchmark counter, both backends, on its NVIDIA RTX 5070 Ti.
 
-Both fail rather than skip. Before any Run Session, each `--gpu` e2e leg draws red on its backend and must see it in a page capture on a hardware renderer; the benchmark rejects a backend fallback. The publish skill holds the steps.
+Both fail rather than skip. Before any Run Session, each `--gpu` e2e leg draws red on its backend and must see it in a page capture on a hardware renderer; the benchmark rejects a backend fallback and, with `--gpu`, any scenario that drew on a software renderer or one it cannot name. Counters do not depend on the renderer, so without that check a benchmark that landed on SwiftShader would match every baseline. The publish skill holds the steps.
 
 The e2e and the benchmark use different GPUs of the same host because headless Chrome composites a page on a Vulkan headless surface. Mesa's RADV can present to one; NVIDIA's driver cannot, so Chrome falls back to software compositing and a WebGPU canvas drawn on the NVIDIA never reaches the compositor: a capture of it is white, while WebGL2 on the NVIDIA still shows. The benchmark reads no pixels, so it runs on the NVIDIA.
 

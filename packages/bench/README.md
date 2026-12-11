@@ -14,7 +14,10 @@ pnpm bench --backend=both --check
 
 Without a selector, browser backend selection remains automatic. `--gpu` chooses
 hardware access through ANGLE/Vulkan; it is **not** a backend selector. A requested
-backend must match the actual renderer, never a fallback. macOS needs `--local`.
+backend must match the actual renderer, never a fallback. With `--gpu`, a scenario
+that drew on a software renderer (SwiftShader, llvmpipe) or on one the page cannot
+name fails the run: counters do not depend on the renderer, so it would otherwise
+match every baseline. macOS needs `--local`.
 `pnpm bench --backend=both --gpu --check` on `chichex-linux` is half of the WebGPU
 Release Gate (ADR 0053; the publish skill has the steps).
 Remote runs forward backend selection:

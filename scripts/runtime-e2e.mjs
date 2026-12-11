@@ -325,9 +325,8 @@ export async function call(client, name, args, timeout = 60_000) {
   return result
 }
 
-// Issue #140 (CA-9, ADR 0025): each leg's switches leave Chrome exactly one Render Backend.
-export { RENDER_BACKEND_LEGS } from './runtime-e2e-render-legs.mjs'
-
+// Issue #140 (CA-9, ADR 0025): each leg's switches leave Chrome exactly one Render Backend
+// (scripts/runtime-e2e-render-legs.mjs); every Run Session of a leg must report that one.
 const legBackends = new WeakMap()
 
 function assertLegBackend(client, started) {
@@ -2208,7 +2207,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
         })
       : {}
     // The platformer demo, pixel-perfect under a fixed resolution (issue #287, ADR 0040).
@@ -2223,7 +2221,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
         })
       : {}
     // The third-person demo (issue #181 CA-35, CA-36): the 3D invariants of the former smoke leg, then the demo played.
@@ -2240,7 +2237,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
           includeShadows,
           parts: thirdPersonParts,
         })
