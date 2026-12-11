@@ -263,3 +263,23 @@ it('sorts by where its entity stands', async () => {
   expect(tilemap.ySortEntries()).toEqual([{ layer: 1, y: 11.5 }])
   game.dispose()
 })
+
+it('treats a tallLayer that is not a finite number as 0, so the sprites around it keep their depth', async () => {
+  const game = await readyGame()
+  game.setSceneRender({ sort: 'y', batch: false })
+  // The sprite's band is the lower one: its width is the gap to the Tall Tiles' layer above.
+  spawnSprite(game, 'Hero', [1.25, 2.25])
+  const tilemap = spawnWallMap(game, { tallLayer: 'front' })
+  await flush()
+  renderFrame(game)
+
+  const depths = [defined(defined(game.find('Hero')).node.children[0]), ...tallQuads(game)].map((mesh) => mesh.position.z)
+  expect(depths.every(Number.isFinite), String(depths)).toBe(true)
+  expect(tilemap.tallLayer).toBe(0)
+  expect(tilemap.ySortEntries()).toEqual([{ layer: 0, y: 1.5 }])
+  for (const value of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    tilemap.tallLayer = value
+    expect(tilemap.tallLayer).toBe(0)
+  }
+  game.dispose()
+})

@@ -214,13 +214,17 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.rebuildGeometry()
   }
 
-  /** The layer band the Tall Tiles stand and y-sort in, beside the sprites around them. */
+  /**
+   * The layer band the Tall Tiles stand and y-sort in, beside the sprites
+   * around them. Anything but a finite number is 0: a NaN band would give
+   * every y-sort entry of the band below it a NaN z.
+   */
   private _tallLayer = 0
   get tallLayer(): number {
     return this._tallLayer
   }
   set tallLayer(value: number) {
-    this._tallLayer = value
+    this._tallLayer = Number.isFinite(value) ? value : 0
     this.rebuildTallTiles()
   }
 
