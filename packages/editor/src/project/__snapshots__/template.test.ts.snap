@@ -20,7 +20,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -96,30 +96,35 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:LeftStickUp",
-      "Gamepad:DPadUp"
+      "Gamepad:DPadUp",
+      "Touch:StickUp"
     ],
     "down": [
       "ArrowDown",
       "KeyS",
       "Gamepad:LeftStickDown",
-      "Gamepad:DPadDown"
+      "Gamepad:DPadDown",
+      "Touch:StickDown"
     ],
     "left": [
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "interact": [
       "KeyE",
       "Space",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ]
   }
 }
@@ -377,7 +382,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -812,30 +817,35 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:LeftStickUp",
-      "Gamepad:DPadUp"
+      "Gamepad:DPadUp",
+      "Touch:StickUp"
     ],
     "down": [
       "ArrowDown",
       "KeyS",
       "Gamepad:LeftStickDown",
-      "Gamepad:DPadDown"
+      "Gamepad:DPadDown",
+      "Touch:StickDown"
     ],
     "left": [
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "interact": [
       "KeyE",
       "Space",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ]
   }
 }
@@ -1979,7 +1989,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -2055,35 +2065,41 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:LeftStickUp",
-      "Gamepad:DPadUp"
+      "Gamepad:DPadUp",
+      "Touch:StickUp"
     ],
     "down": [
       "ArrowDown",
       "KeyS",
       "Gamepad:LeftStickDown",
-      "Gamepad:DPadDown"
+      "Gamepad:DPadDown",
+      "Touch:StickDown"
     ],
     "left": [
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "interact": [
       "KeyE",
       "Space",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ],
     "attack": [
       "KeyX",
       "KeyJ",
-      "Gamepad:X"
+      "Gamepad:X",
+      "Touch:B"
     ]
   }
 }
@@ -2353,7 +2369,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -3326,35 +3342,41 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowUp",
       "KeyW",
       "Gamepad:LeftStickUp",
-      "Gamepad:DPadUp"
+      "Gamepad:DPadUp",
+      "Touch:StickUp"
     ],
     "down": [
       "ArrowDown",
       "KeyS",
       "Gamepad:LeftStickDown",
-      "Gamepad:DPadDown"
+      "Gamepad:DPadDown",
+      "Touch:StickDown"
     ],
     "left": [
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "interact": [
       "KeyE",
       "Space",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ],
     "attack": [
       "KeyX",
       "KeyJ",
-      "Gamepad:X"
+      "Gamepad:X",
+      "Touch:B"
     ]
   }
 }
@@ -5048,7 +5070,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -5124,19 +5146,22 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "jump": [
       "Space",
       "ArrowUp",
       "KeyW",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ],
     "down": [
       "ArrowDown",
@@ -5400,7 +5425,7 @@ npm install
 npm run dev
 \`\`\`
 
-- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in \`src/controls.json\`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the \`Touch:\` codes it binds; \`src/ui/touch-controls.html\` restyles them.
 - Parameter overrides live in \`public/waica.params.json\` — tweak them there to beat the component defaults.
 - Characters are prefab files in \`src/characters/\`, and art lives in \`src/art/\`. To swap a character's art, keep the clip names its states play.
 
@@ -5756,19 +5781,22 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       "ArrowLeft",
       "KeyA",
       "Gamepad:LeftStickLeft",
-      "Gamepad:DPadLeft"
+      "Gamepad:DPadLeft",
+      "Touch:StickLeft"
     ],
     "right": [
       "ArrowRight",
       "KeyD",
       "Gamepad:LeftStickRight",
-      "Gamepad:DPadRight"
+      "Gamepad:DPadRight",
+      "Touch:StickRight"
     ],
     "jump": [
       "Space",
       "ArrowUp",
       "KeyW",
-      "Gamepad:A"
+      "Gamepad:A",
+      "Touch:A"
     ],
     "down": [
       "ArrowDown",

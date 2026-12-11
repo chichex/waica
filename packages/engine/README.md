@@ -57,6 +57,17 @@ A 2D `Solid` can move and carry the player (issue #315, ADR 0042). Every scene f
 - **`MovingPlatform`** (new, `@waica/behaviors`, 2D) moves its entity along `path`, a list of `[x, y]` offsets from where it starts, at `speed`, pausing `pause` seconds at each point it reaches, back the way it came or, with `loop`, round again; a body it squashes takes lethal damage. `validate_project` reports a broken `path`, `speed`, `pause` or `loop` as `invalid-moving-platform-param`.
 - **`@waica/archetype-platformer`** adds the `tiles/shuttle` (a solid platform four units right and back) and `tiles/lift` (a one-way platform four units up and down) prefabs, and its demo scene a shuttle over the pit in place of the still platform there and a lift by the left wall up to a new coin. A project created earlier keeps its own scene and prefabs.
 
+## Migrating to 0.33.0: touch controls
+
+A game can be played on a phone or a tablet (issue #298, ADR 0045). A project whose `src/controls.json` binds no `Touch:` code shows and plays exactly as before; what changes:
+
+- **`Touch:` binding codes** (new) are the on-screen stick's halves (`Touch:StickLeft`, `Touch:StickRight`, `Touch:StickUp`, `Touch:StickDown`) and its buttons (`Touch:A`, `Touch:B`, `Touch:X`, `Touch:Y`), declared beside keys, `Gamepad:` and `Mouse:` codes. See [Touch controls](#touch-controls).
+- **`GameOptions.touchControls`** (new, default `'auto'`) and **`game.ui.touchControls`** (new: `mode`, `visible`) decide when they show. **`GameUi`**'s constructor takes a third, optional argument, `GameUiOptions` (`input`, `touchControls`); without an `input` its touch controls never show.
+- **`game.ui.names()`** lists `touch-controls` once the controls have shown, since the engine defines its default piece then.
+- **The audio unlock** listens on the canvas's parent, where the UI overlay mounts, instead of on the canvas alone, and a touch or a pen unlocks when it lifts rather than when it lands, as browsers let audio start only then.
+- **New exports**: `TOUCH_CODES`, `TOUCH_CODE_PREFIX`, `TouchControls`, `TOUCH_CONTROLS_PIECE`, `TouchControlsMode` and `GameUiOptions`.
+- **`@waica/archetype-platformer`**, **`@waica/archetype-topdown`** and **`@waica/archetype-isometric`** bind `Touch:` codes (the stick, A, and in isometric B). A project created earlier keeps its own `src/controls.json` and adds them there, by hand or with the editor's **+ touch** picker, to show the controls.
+
 ## Migrating to 0.33.0: animation-contract checks
 
 A character's clips are checked against its archetype's directional Animation Contract facing by facing (issue #202, ADR 0047). Nothing changes at run time; what changes:
@@ -542,9 +553,9 @@ class PathFinder extends Component {
 
 The return value still passes through the bounded safe projector; it is not serialized with arbitrary `toJSON()`. The package root exports the Runtime Snapshot, projection marker, metadata, control and activation types plus `RUNTIME_BRIDGE_PROTOCOL_VERSION` and `RUNTIME_PROJECTION_LIMITS`.
 
-## game.input: Actions from keys, gamepads and the mouse
+## game.input: Actions from keys, gamepads, the mouse and touch
 
-Every `Game` owns an `input: Input`. Code reads named Actions from it, never keys, pad controls or mouse buttons (ADR 0023). Only the mouse's movement and wheel come raw. `GameOptions.bindings` maps each Action to its source codes, such as `jump: ['Space', 'Gamepad:A']`; a project passes the `bindings` of its `src/controls.json`. `DEFAULT_BINDINGS` is empty, so an Action that no binding names reads 0.
+Every `Game` owns an `input: Input`. Code reads named Actions from it, never keys, pad controls, mouse buttons or touch controls (ADR 0023, ADR 0045). Only the mouse's movement and wheel come raw. `GameOptions.bindings` maps each Action to its source codes, such as `jump: ['Space', 'Gamepad:A']`; a project passes the `bindings` of its `src/controls.json`. `DEFAULT_BINDINGS` is empty, so an Action that no binding names reads 0.
 
 ```ts
 game.input.held('run')            // some source at 0.5 or above
@@ -553,10 +564,26 @@ game.input.value('right')         // 0..1, the largest of its sources
 game.input.axis('left', 'right')  // value('right') − value('left')
 ```
 
-- **Sources.** Keys by `KeyboardEvent.code` (`KeyW`, `Space`, `ShiftLeft`). Player 1's pad as `Gamepad:` codes: the first connected pad with the W3C `standard` mapping, kept until it disconnects; any other pad is ignored. Its buttons are `A`, `B`, `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `Back`, `Start`, `LeftStick`, `RightStick`, `DPadUp`, `DPadDown`, `DPadLeft`, `DPadRight` and `Home`; its stick halves are `LeftStickLeft`, `LeftStickRight`, `LeftStickUp`, `LeftStickDown` and the four `RightStick…` ones. `Mouse:Left` and `Mouse:Right` are pressed on the canvas; touch and pen never press them. An unknown `Gamepad:` or `Mouse:` code warns once and never matches.
-- **Values.** A key that is down is 1, a pad button its analog value, a stick half its component after a radial dead zone (`GameOptions.gamepadDeadZone`, default 0.2): a shorter stick reads centred, a longer one is rescaled to `(m − d) / (1 − d)`. An Action's value is the largest of its sources, and it is held at `ACTION_HELD_THRESHOLD` (0.5) or above, so letting go of one device never releases what another still holds.
+- **Sources.** Keys by `KeyboardEvent.code` (`KeyW`, `Space`, `ShiftLeft`). Player 1's pad as `Gamepad:` codes: the first connected pad with the W3C `standard` mapping, kept until it disconnects; any other pad is ignored. Its buttons are `A`, `B`, `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `Back`, `Start`, `LeftStick`, `RightStick`, `DPadUp`, `DPadDown`, `DPadLeft`, `DPadRight` and `Home`; its stick halves are `LeftStickLeft`, `LeftStickRight`, `LeftStickUp`, `LeftStickDown` and the four `RightStick…` ones. `Mouse:Left` and `Mouse:Right` are pressed on the canvas; touch and pen never press them. The on-screen [touch controls](#touch-controls) as `Touch:` codes: the stick halves `StickLeft`, `StickRight`, `StickUp` and `StickDown` and the buttons `A`, `B`, `X` and `Y` (`TOUCH_CODES`). An unknown `Gamepad:`, `Mouse:` or `Touch:` code warns once and never matches.
+- **Values.** A key that is down is 1, a pad button its analog value, a stick half its component after a radial dead zone (`GameOptions.gamepadDeadZone`, default 0.2): a shorter stick reads centred, a longer one is rescaled to `(m − d) / (1 − d)`. A touch button is pressed as a key is; a touch stick half is the thumb's travel over the stick's radius, clamped to 1, through the same dead zone at 0.2. An Action's value is the largest of its sources, and it is held at `ACTION_HELD_THRESHOLD` (0.5) or above, so letting go of one device never releases what another still holds.
 - **Step-exact.** The pad and the mouse are read once per Simulation Step, before `game.time` and the component updates, and the step's presses end with it. `consume(action)` marks the step's press as spent for whoever checks `consumed(action)`; a `StateMachine`'s `input:<action>` transition does both. `mouseMovement()` is the step's movement while the pointer is locked to the canvas and `wheelDelta()` the step's wheel over the canvas (the Orbit Camera reads both). `requestPointerLock()` and `pointerLocked` reach the Pointer Lock API.
 - **Injection.** `injectAction(action, 'press' | 'hold' | 'release', value?)` adds a source by name and returns `false` for an Action no binding names. Only `hold` takes a value, in (0, 1] (default 1); below 0.5 it moves the Action without holding it. A value outside that range, or any value on `press` or `release`, throws a `RangeError` before anything changes. The Runtime Bridge's `press`, `hold` and `release` go through it, and every control result reports `heldActions` and their `actionValues`.
+
+### Touch controls
+
+On a phone or a tablet a game shows an on-screen stick and buttons (ADR 0045). They are the UI Piece `touch-controls` over the game view, and each control is one more source of the Actions that bind its `Touch:` code, so behaviors, motors and state machines need nothing new.
+
+```ts
+new Game({ canvas, bindings: { right: ['ArrowRight', 'Touch:StickRight'], jump: ['Space', 'Touch:A'] } })
+game.ui.touchControls.mode = 'always' // or 'never', or back to 'auto'
+game.ui.touchControls.visible         // shown right now (they draw while the game simulates)
+```
+
+- **When they show.** `GameOptions.touchControls` (and `game.ui.touchControls.mode`, read on the next frame) is `'auto'` (the default), `'always'` or `'never'`. `'auto'` shows them where the primary pointer is coarse (`(pointer: coarse)`: a phone, a tablet) and, anywhere else, from the first touch on the page on. Nothing shows while no Action binds a `Touch:` code, and, like every piece, they hide while the game does not simulate.
+- **The default piece.** A stick in the bottom-left corner and the buttons around the bottom-right one (A in the corner, B to its left, X above it, Y between them), inside the safe area. A control no Action binds is hidden, and each button shows the name of the first Action that binds it (`jump` as "Jump").
+- **A piece of your own.** `src/ui/touch-controls.html` replaces the default, even when the first scene loads after the game started: new HTML for the piece mounts it again on the next frame. The engine shows and hides it, so leave it out of a scene's `ui` list. The engine wires it by attribute: `data-touch="stick"` is the stick (its centre and half its width are the stick's centre and travel) with a `data-touch="knob"` inside that follows the thumb by a CSS `transform`, kept inside the stick; `data-touch="A"` to `"Y"` are the buttons, which carry `data-held` while pressed; a `data-touch-label` inside a button gets the Action's name. Give the parts `pointer-events: auto` and `touch-action: none`; the overlay lets every other tap through.
+- **Pointers.** Each control follows its own pointer, so a thumb on the stick and others on buttons work at once. A button is held while any pointer that went down on it is down; a tap that starts and ends between two Simulation Steps still counts as a press. The stick lets go when its pointer lifts or is cancelled. Every control lets go when the page loses focus or hides, as keys do, and a finger still down presses again by touching again. A mouse presses them too, for a game that shows them on a desktop.
+- **Taps on the world.** A tap on the game view, not on a control, reaches the `Pointer` as a click (ADR 0010), so click-to-move works by touch; a press on a control never does.
 
 ## game.audio: sounds, channels and positional audio
 

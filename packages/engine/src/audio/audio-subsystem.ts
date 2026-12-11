@@ -5,7 +5,7 @@ import { WebAudioBackend } from './web-audio-backend.js'
 import type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundHandle } from './types.js'
 
 export interface AudioSubsystemOptions {
-  /** The game's canvas — the audio unlock listens for a pointerdown on it (CA-6). */
+  /** The game's canvas: a press on it, or on what draws over it in its parent (the UI overlay, the touch controls), unlocks audio (CA-6, ADR 0045). */
   canvas: HTMLCanvasElement
   /** Replaces the real WebAudio implementation (ADR 0013); defaults to it. */
   backend?: AudioBackend
@@ -95,7 +95,9 @@ export class AudioSubsystem {
     this.resolveAsset = options.resolveAsset ?? ((uri) => uri)
     for (const name of FACTORY_CHANNELS) this.channelsMap.set(name, { volume: 1, muted: false })
     window.addEventListener('keydown', this.handleUnlockEvent)
-    this.canvas.addEventListener('pointerdown', this.handleUnlockEvent)
+    // Capture: a press that never bubbles still passes through the window on its way down.
+    window.addEventListener('pointerdown', this.handlePress, true)
+    window.addEventListener('pointerup', this.handlePress, true)
   }
 
   /**
@@ -256,8 +258,7 @@ export class AudioSubsystem {
 
   /** Stops every live sound — including session-scoped ones — and closes the backend (CA-10). */
   dispose(): void {
-    window.removeEventListener('keydown', this.handleUnlockEvent)
-    this.canvas.removeEventListener('pointerdown', this.handleUnlockEvent)
+    this.stopListening()
     for (const sound of [...this.live]) {
       sound.ended = true
       sound.backendHandle?.stop()
@@ -396,6 +397,26 @@ export class AudioSubsystem {
   }
 
   /**
+   * A press unlocks only when the browser counts it as a gesture that lets
+   * audio start (HTML's activation-triggering events): a mouse button on its
+   * way down, a touch or a pen on its way up (ADR 0045). Only a press on the
+   * canvas or over it counts: inside the canvas's parent, where the UI
+   * overlay mounts, read at the press, as the canvas may join the page after
+   * the Game is made.
+   */
+  private handlePress = (event: PointerEvent): void => {
+    if (!event.composedPath().includes(this.canvas.parentElement ?? this.canvas)) return
+    const lifts = event.pointerType === 'touch' || event.pointerType === 'pen'
+    if ((event.type === 'pointerup') === lifts) this.handleUnlockEvent()
+  }
+
+  private stopListening(): void {
+    window.removeEventListener('keydown', this.handleUnlockEvent)
+    window.removeEventListener('pointerdown', this.handlePress, true)
+    window.removeEventListener('pointerup', this.handlePress, true)
+  }
+
+  /**
    * Flips the one-way unlock latch, detaches the DOM listeners, and releases
    * every loop that was retained while locked (the boot-music-bed fix) —
    * without syncing output. Callers decide when to sync so a silencing
@@ -406,8 +427,7 @@ export class AudioSubsystem {
   private markUnlocked(): void {
     if (this.unlocked) return
     this.unlocked = true
-    window.removeEventListener('keydown', this.handleUnlockEvent)
-    this.canvas.removeEventListener('pointerdown', this.handleUnlockEvent)
+    this.stopListening()
     const pending = [...this.pendingUnlock]
     this.pendingUnlock.clear()
     for (const sound of pending) {

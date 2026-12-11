@@ -1,4 +1,4 @@
-import { DEFAULT_BINDINGS, GAMEPAD_CODE_PREFIX, gamepadControl, type InputBindings } from '@waica/engine'
+import { DEFAULT_BINDINGS, GAMEPAD_CODE_PREFIX, gamepadControl, TOUCH_CODE_PREFIX, TOUCH_CODES, type InputBindings } from '@waica/engine'
 import { isJsonObject, readJsonObject } from '../json-object'
 
 /**
@@ -66,10 +66,22 @@ function padLabel(code: string): string | undefined {
   return `Gamepad ${name}`
 }
 
-/** Friendly name for a binding code ("KeyA" → "A", "ArrowLeft" → "←", "Gamepad:A" → "Gamepad A"). */
+/**
+ * Friendly name for an on-screen touch control's code (ADR 0045):
+ * "Touch:A" → "Touch A", "Touch:StickLeft" → "Touch stick ←"; undefined
+ * for a code the engine does not know, which then shows as written.
+ */
+function touchLabel(code: string): string | undefined {
+  if (!TOUCH_CODES.includes(code)) return undefined
+  const name = code.slice(TOUCH_CODE_PREFIX.length)
+  const stick = /^Stick(Up|Down|Left|Right)$/.exec(name)
+  return stick ? `Touch stick ${DIRECTION_ARROWS[stick[1] ?? '']}` : `Touch ${name}`
+}
+
+/** Friendly name for a binding code ("KeyA" → "A", "ArrowLeft" → "←", "Gamepad:A" → "Gamepad A", "Touch:A" → "Touch A"). */
 export function keyLabel(code: string): string {
-  const pad = padLabel(code)
-  if (pad) return pad
+  const device = padLabel(code) ?? touchLabel(code)
+  if (device) return device
   const named = KEY_LABELS[code]
   if (named) return named
   if (code.startsWith('Key')) return code.slice(3)

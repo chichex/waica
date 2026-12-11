@@ -1,6 +1,8 @@
 import { AnchoredPieces, type AnchoredPieceHandle, type AttachOptions } from './anchored-pieces.js'
 import type { Entity } from './entity.js'
+import type { Input } from './input.js'
 import type { Stats } from './stats.js'
+import { TOUCH_CONTROLS_PIECE, TouchControls, type TouchControlsMode } from './touch-controls.js'
 import { placeholders, renderStat } from './ui-bindings.js'
 
 /**
@@ -24,7 +26,9 @@ const ANCHORED = Symbol('waica.ui.anchored')
  *
  * Screen pieces are singletons by name (show/hide). An Anchored Piece is
  * one more instance of a piece that follows an entity (attach), in a layer
- * below every screen piece — see ADR 0018.
+ * below every screen piece — see ADR 0018. The on-screen touch controls
+ * are one more screen piece, `touch-controls`, that the layer shows itself
+ * (ADR 0045).
  */
 export class GameUi {
   private readonly sources = new Map<string, string>()
@@ -32,22 +36,33 @@ export class GameUi {
   private readonly anchored: AnchoredPieces
   private overlay?: HTMLDivElement
   private active = true
+  /** The on-screen stick and buttons, and when they show (ADR 0045). */
+  readonly touchControls: TouchControls
 
   constructor(
     private readonly stats: Stats,
     /** Resolved lazily: the canvas may not be in the DOM at construction. */
     private readonly host: () => HTMLElement,
+    options: GameUiOptions = {},
   ) {
     this.anchored = new AnchoredPieces({
       stats,
       source: (name) => this.sources.get(name),
       overlay: () => this.mountOverlay(),
     })
+    this.touchControls = new TouchControls({ ui: this, input: options.input, mode: options.touchControls })
   }
 
-  /** Registers a piece's HTML source. Re-defining an unmounted name wins. */
+  /**
+   * Registers a piece's HTML source. Re-defining an unmounted name wins. New
+   * HTML for the touch controls unmounts theirs too, which they mount again
+   * on their next frame, so a project's piece defined after they first showed
+   * still replaces the default (ADR 0045).
+   */
   define(name: string, html: string): void {
+    const replaced = this.sources.has(name) && this.sources.get(name) !== html
     this.sources.set(name, html)
+    if (replaced && name === TOUCH_CONTROLS_PIECE) this.unmount(name)
   }
 
   defineAll(pieces: Record<string, string>): void {
@@ -114,8 +129,9 @@ export class GameUi {
     return this.anchored.attach(piece, entity, options)
   }
 
-  /** Called by the game loop: the overlay only draws while simulating. */
+  /** Called by the game loop, once a frame: the overlay only draws while simulating, and the touch controls follow their mode. */
   setActive(active: boolean): void {
+    this.touchControls.sync()
     if (this.active === active) return
     this.active = active
     this.sync()
@@ -123,6 +139,7 @@ export class GameUi {
 
   /** Unmounts every piece and Anchored Piece and removes the overlay (Game.dispose). */
   dispose(): void {
+    this.touchControls.dispose()
     for (const piece of this.pieces.values()) {
       for (const off of piece.unsubs) off()
     }
@@ -142,10 +159,7 @@ export class GameUi {
   unloadScene(): void {
     this.anchored.clear()
     for (const [name, piece] of this.pieces) {
-      if (piece.scope !== 'scene') continue
-      for (const off of piece.unsubs) off()
-      piece.shell.remove()
-      this.pieces.delete(name)
+      if (piece.scope === 'scene') this.unmount(name)
     }
     this.sync()
   }
@@ -153,6 +167,14 @@ export class GameUi {
   /** Engine-internal: see anchoredPiecesOf. */
   [ANCHORED](): AnchoredPieces {
     return this.anchored
+  }
+
+  private unmount(name: string): void {
+    const piece = this.pieces.get(name)
+    if (!piece) return
+    for (const off of piece.unsubs) off()
+    piece.shell.remove()
+    this.pieces.delete(name)
   }
 
   private mount(name: string): Piece | null {
@@ -222,6 +244,13 @@ interface Piece {
   /** 'scene': dies on Game.unloadScene(). Undefined: outlives the scene. */
   scope: 'scene' | undefined
   unsubs: Array<() => void>
+}
+
+export interface GameUiOptions {
+  /** The Input the touch controls press; without one they never show. */
+  input?: Input
+  /** When the touch controls show; absent means `'auto'`. */
+  touchControls?: TouchControlsMode
 }
 
 export interface ShowOptions {
