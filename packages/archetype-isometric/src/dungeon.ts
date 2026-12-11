@@ -59,6 +59,11 @@ export const ISOMETRIC_WALLS_PREFAB: PrefabJson = {
   ],
 }
 
+/**
+ * A torch (issue #78; art "Animated Pixel Torch" by XLIVE99, CC0): six 32×32
+ * frames, Emissive so the flame stays bright whatever the Ambient Light, and
+ * a warm Light that the walls stop — a pool of light, not the whole room.
+ */
 export const ISOMETRIC_TORCH_PREFAB: PrefabJson = {
   waicaPrefab: 1,
   type: 'object',
