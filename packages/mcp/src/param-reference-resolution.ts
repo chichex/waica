@@ -161,10 +161,9 @@ const SOUND_FILE_RE = /\.ogg$/i
  * *shipped* project's resolveAsset — the one create_project and every
  * example's main.ts actually run — only maps `src/art/*`; a `public/*` uri
  * falls through unresolved and 404s once the project is exported or built,
- * so flagging it here is correct. This is a pre-existing gap one level up
- * (the same picker already offers unreachable `public/*` images for
- * texture props, entirely unvalidated — there is no `ref: 'texture'`
- * check), not something this validator should paper over.
+ * so flagging it here is correct. The picker offering `public/*` is a
+ * pre-existing gap one level up, not something this validator should paper
+ * over; texture params get the same answer (texture-reference-validation.ts).
  */
 export async function projectSoundRefs(
   projectPath: string,

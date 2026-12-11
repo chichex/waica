@@ -8,7 +8,7 @@ import { COMPONENT_SPACES, type ComponentSpace } from '@waica/engine'
 
 export const PROJECT_COMPONENT_PROTOCOL_VERSION = 1
 
-const REF_KINDS = new Set(['prefab', 'clip', 'action', 'stat', 'sound', 'ui'])
+const REF_KINDS = new Set(['prefab', 'clip', 'action', 'stat', 'sound', 'ui', 'texture'])
 const SPACES = new Set<string>(COMPONENT_SPACES)
 
 export type ComponentLoadFailureCode =
@@ -23,7 +23,8 @@ export interface ComponentLoadFailure {
 
 export interface ComponentParamRow {
   name: string
-  ref: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** The param's `ref`, or `texture` for a param declaring `kind: 'texture'`. */
+  ref: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui' | 'texture'
   hasOptions: boolean
   default?: string
 }

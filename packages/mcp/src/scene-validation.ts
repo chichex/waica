@@ -22,6 +22,7 @@ import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { validateStateMachines } from './state-machine-validation.js'
+import { holdsTexture } from './texture-reference-validation.js'
 import { add, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /** One scene file and the Project-wide facts its entities are checked against. */
@@ -301,13 +302,13 @@ function scopeOverriddenReferences(
       scope.context.findings.push(...collisionCategoryFindings(patch, scope.file, composition.ref))
     }
     if (inlineTypes.has(type)) continue
+    const params = scope.context.componentMetadata.get(type)?.params ?? {}
     const changedRefParams = new Set(
-      Object.entries(scope.context.componentMetadata.get(type)?.params ?? {})
-        .filter(
-          ([param, spec]) =>
-            spec.ref !== undefined && spec.options === undefined && Object.hasOwn(patch, param),
-        )
-        .map(([param]) => param),
+      Object.keys(patch).filter((param) => {
+        const spec = Object.hasOwn(params, param) ? params[param] : undefined
+        if (spec?.kind === 'model' || holdsTexture(type, param, spec)) return true
+        return spec?.ref !== undefined && spec.options === undefined
+      }),
     )
     if (changedRefParams.size === 0) continue
     const effective = composition.effective().find((component) => component.type === type)

@@ -126,6 +126,20 @@ When the Clip Target is an `Animator` (a 3D model, ADR 0029; blends, ADR 0033), 
 
 `validate_project` reports an error-severity `missing-sound` finding — symmetric with `broken-prefab-ref` — when a component param declared `ref: 'sound'` (e.g. `MeleeAttack.swingSound`, `Health.hurtSound`) names a uri that resolves to neither the active archetype's own declared sound art nor a `.ogg` file sitting **directly** in the project's `src/art/`. Both constraints are deliberate and match what the runtime can actually reach: the hosts glob `./art/*`, which never crosses a `/`, so a sound nested in a subfolder resolves to nothing and 404s; and a non-`.ogg` file would never decode as one. Validation refuses to bless either. An unset prop reports nothing. `describe_archetype`'s `art` entries each carry a `kind: 'image' | 'sound' | 'model'`, so a caller can tell which of an archetype's stock-art uris are valid sound refs, or glTF models, without inspecting file extensions.
 
+## Texture path validation
+
+`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset or `ParticleEmitter` texture, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
+
+A value is valid when it is:
+
+- empty (the flat color);
+- one of the active archetype's `image` art uris, such as `waica:coin`;
+- `src/art/<file>`: an image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.svg`) sitting **directly** in `src/art/`, for the reason sounds are (see above);
+- the path Vite serves an image under `public/` at: `/img/logo.png` or `img/logo.png` for `public/img/logo.png`. `public/img/logo.png` itself does not load and is reported;
+- an `http:`, `https:`, protocol-relative or `data:` url. It leaves the Project, so it is not checked.
+
+The match is case-sensitive on every operating system, because the published game's server is: `src/art/hero.png` for a file named `Hero.png` is reported and the message names the real file. `public/waica.params.json` overrides are not checked.
+
 ## UI piece reference validation
 
 `validate_project` reports a warning-severity `unknown-ui-piece` finding — the same code and severity as an unknown entry in a scene's `ui` list — when a component param declared `ref: 'ui'` (e.g. `Health.damageNumber`, `Health.healthBar`) names a piece with no `src/ui/<name>.html` file. An unset prop reports nothing. A piece that some prefab or scene component names this way is attached to an entity as an Anchored Piece, whose `{{bindings}}` may be the instance's own values rather than Game stats, so its bindings are not reported as `undeclared-stat`. The same holds for the stock Anchored Pieces that `@waica/behaviors` lists in `ANCHORED_UI_PIECES` (`npc-bubble`, `interact-prompt`, `damage-number`, `health-bar`), read from the project's installed copy, even when nothing names them: `Interactable` attaches the first two by name. Every other piece's bindings are still reported, including the `npc-line` screen piece's `{{npcLine}}`.

@@ -25,6 +25,7 @@ export class Sprite extends Component implements YSortParticipant {
     anchorY: { label: 'y anchor', min: 0, max: 1, step: 0.25 },
     layer: { label: 'layer', min: -5, max: 5, step: 1 },
     emissive: { label: 'emissive' },
+    texture: { label: 'texture', kind: 'texture' as const },
   }
   static override transient = ['mesh']
   // Size, color and offset are reactive so inspector edits update the live quad.
@@ -103,8 +104,8 @@ export class Sprite extends Component implements YSortParticipant {
     if (this.mesh) setEmissive(this.mesh, this._emissive)
   }
 
-  /** Optional texture URL; with pixelArt on it filters in nearest. */
-  texture?: string
+  /** Texture URL, empty for the flat color; with pixelArt on it filters in nearest. */
+  texture = ''
   pixelArt = false
 
   // Draw order among sprites: higher layers render in front. Same-layer
