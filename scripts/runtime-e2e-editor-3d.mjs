@@ -133,6 +133,12 @@ async function selectKnight(page) {
 
 /** The page points of the gizmo's X arrow handle and of a point 100 px further along the drawn X axis. */
 async function xArrow(page) {
+  // The gizmo attaches to the selection, in the toolbar's mode, once per frame: on a slow
+  // leg (WebGPU on SwiftShader in CI) no frame may have run since the click and the W yet.
+  await page.waitForFunction(() => {
+    const helper = globalThis.__waicaEditor.viewportGame()?.scene.children.find((child) => child.name === 'waica:editor-gizmo')
+    return helper?.controls.object !== undefined && helper.controls.mode === 'translate'
+  }, undefined, { timeout: 10_000 })
   const world = await page.evaluate(() => {
     const game = globalThis.__waicaEditor.viewportGame()
     const helper = game.scene.children.find((child) => child.name === 'waica:editor-gizmo')
