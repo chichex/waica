@@ -146,7 +146,6 @@ describe('a pixel-perfect scene draws from whole frame pixels (ADR 0040)', () =>
     const again = play(await readyGame({ resolution: RESOLUTION }), followScene({ pixelPerfect: true }))
     expect(again).toEqual(first)
   })
-
 })
 
 describe('the drawn camera of a pixel-perfect scene, filling the canvas, shaken or in 3D (ADR 0040)', () => {
@@ -187,6 +186,36 @@ describe('the drawn camera of a pixel-perfect scene, filling the canvas, shaken 
   })
 })
 
+describe('the drawn camera at a fractional pixel ratio, and on a still frame (ADR 0040)', () => {
+  // At a fractional device pixel ratio the drawing buffer is floored on each axis, so a buffer pixel is not as wide
+  // as it is tall in world units: each axis snaps to its own (1093×615 CSS px at 1.25 is a 1366×768 buffer).
+  it('snaps each axis to its own drawing-buffer pixel at a fractional device pixel ratio', async () => {
+    const ratio = window.devicePixelRatio
+    Object.defineProperty(window, 'devicePixelRatio', { value: 1.25, configurable: true })
+    try {
+      const game = await readyGame({}, { width: 1093, height: 615 })
+      const [at] = play(game, followScene({ pixelPerfect: true }, { follow: '', position: [123.4567, -45.678] }), 1)
+      const camera = game.camera as THREE.OrthographicCamera
+      const width = camera.right - camera.left
+      const height = camera.top - camera.bottom
+      expect(offGrid(defined(at).drawn.x - width / 2, width / 1366)).toBeLessThan(1e-6)
+      expect(offGrid(defined(at).drawn.y - height / 2, height / 768)).toBeLessThan(1e-6)
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: ratio, configurable: true })
+    }
+  })
+
+  // The 2D camera is drawn every frame: a frame that neither shakes nor snaps moves nothing and allocates nothing.
+  it('computes no drawn center on a frame that neither shakes nor snaps', async () => {
+    const game = await readyGame({ resolution: RESOLUTION })
+    game.registerSceneCatalog({ scenes: { main: followScene() }, registry: { components: {} } })
+    game.loadSceneByName('main')
+    const drawnCenter = vi.spyOn(game.cameraRig, 'drawnCenter')
+    frame(game, 3)
+    expect(drawnCenter).not.toHaveBeenCalled()
+  })
+})
+
 describe('a pixel-perfect frame under a fixed resolution (ADR 0040)', () => {
   it('draws the scene into a target the size of the resolution without MSAA, then scales it onto the canvas', async () => {
     const game = await readyGame({ resolution: RESOLUTION }, { width: 1366, height: 768 })
@@ -219,7 +248,6 @@ describe('a pixel-perfect frame under a fixed resolution (ADR 0040)', () => {
     expect(fakeRendering.draws.at(-1)?.target).toBeNull()
     expect(isFrameQuad(fakeRendering.draws.at(-1)?.scene)).toBe(false)
   })
-
 })
 
 describe('the whole-scale viewport of a pixel-perfect frame (ADR 0040)', () => {

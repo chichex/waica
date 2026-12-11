@@ -9,6 +9,12 @@ export interface PixelFrameRenderer {
   getDrawingBufferSize(target: THREE.Vector2): THREE.Vector2
 }
 
+/** A frame's size in Frame Pixels (ADR 0040). */
+export interface FramePixels {
+  width: number
+  height: number
+}
+
 /**
  * Where a view's center is drawn from so that its edge lands on a whole
  * frame pixel (ADR 0040): the view's low edge (`center - half`) rounded to a
@@ -96,12 +102,16 @@ export class PixelFrame {
     return whole ?? gameViewport(width, height, this.resolution)
   }
 
-  /** One frame pixel in world units for a view `viewHeight` tall while the scene is pixel-perfect; null otherwise. */
-  pixel(viewHeight: number): number | null {
+  /**
+   * How many Frame Pixels the frame has across and down while the scene is
+   * pixel-perfect: the fixed resolution's, or the drawing buffer's; null
+   * otherwise. The view divided by them is one Frame Pixel on each axis,
+   * which differ when a fractional device pixel ratio floors the buffer.
+   */
+  pixels(): FramePixels | null {
     if (!this.on) return null
-    const rows = this.resolution
-      ? Math.round(this.resolution.height)
-      : this.renderer.getDrawingBufferSize(this.buffer).y
-    return rows > 0 ? viewHeight / rows : null
+    const { width, height } = this.resolution ?? this.renderer.getDrawingBufferSize(this.buffer)
+    const size = { width: Math.round(width), height: Math.round(height) }
+    return size.width > 0 && size.height > 0 ? size : null
   }
 }

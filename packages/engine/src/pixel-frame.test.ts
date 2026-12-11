@@ -70,7 +70,7 @@ describe('PixelFrame (ADR 0040)', () => {
   it('is off until a scene turns it on, and reports when the switch flips', () => {
     const frame = new PixelFrame(rendererOf(640, 360), null)
     expect(frame.active).toBe(false)
-    expect(frame.pixel(12)).toBeNull()
+    expect(frame.pixels()).toBeNull()
     expect(frame.adopt(true)).toBe(true)
     expect(frame.adopt(true)).toBe(false)
     expect(frame.active).toBe(true)
@@ -80,14 +80,18 @@ describe('PixelFrame (ADR 0040)', () => {
   it('takes one pixel of the fixed resolution as the frame pixel', () => {
     const frame = new PixelFrame(rendererOf(1920, 1080), { width: 320, height: 180 })
     frame.adopt(true)
-    expect(frame.pixel(11.25)).toBe(11.25 / 180)
+    expect(frame.pixels()).toEqual({ width: 320, height: 180 })
     expect(frame.lowResolution).toBe(true)
   })
 
   it('takes one drawing-buffer pixel as the frame pixel without a fixed resolution', () => {
     const frame = new PixelFrame(rendererOf(800, 450, 2), null)
     frame.adopt(true)
-    expect(frame.pixel(12)).toBe(12 / 900)
+    expect(frame.pixels()).toEqual({ width: 1600, height: 900 })
+    // A fractional ratio floors each axis on its own: 1093×615 CSS px at 1.25 is 1366×768, not 1366.25×768.75.
+    const fractional = new PixelFrame(rendererOf(1093, 615, 1.25), null)
+    fractional.adopt(true)
+    expect(fractional.pixels()).toEqual({ width: 1366, height: 768 })
     expect(frame.lowResolution).toBe(false)
   })
 

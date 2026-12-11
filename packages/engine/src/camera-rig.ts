@@ -11,7 +11,7 @@ import type { GameCamera } from './camera-projection.js'
 import type { Component } from './component.js'
 import type { Entity } from './entity.js'
 import { OrbitCamera, type OrbitHost, type OrbitView } from './orbit-camera.js'
-import { snapViewCenter } from './pixel-frame.js'
+import { snapViewCenter, type FramePixels } from './pixel-frame.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
 import { placePerspectiveCamera, resolvePerspectiveCamera, type PerspectiveSceneCameraJson } from './scene-camera-3d.js'
 import type { SceneSpace } from './scene-space.js'
@@ -166,31 +166,36 @@ export class CameraRig {
 
   /**
    * Where the orthographic camera is drawn from: its simulated center plus
-   * a shake `offset`, with its view's edges on whole frame pixels when
-   * `pixel` (world units) is given, as in a pixel-perfect scene (ADR 0040).
+   * a shake `offset`, with its view's edges on whole Frame Pixels when the
+   * `frame`'s size in them is given, as in a pixel-perfect scene (ADR 0040).
+   * Each axis snaps to its own pixel: the view's width over the frame's,
+   * its height over the frame's.
    */
-  drawnCenter(offset: { x: number; y: number }, pixel: number | null): { x: number; y: number } {
+  drawnCenter(offset: { x: number; y: number }, frame: FramePixels | null): { x: number; y: number } {
     const { position, left, right, top, bottom } = this.orthographic
     const x = position.x + offset.x
     const y = position.y + offset.y
-    if (!pixel) return { x, y }
-    return { x: snapViewCenter(x, (right - left) / 2, pixel), y: snapViewCenter(y, (top - bottom) / 2, pixel) }
+    if (!frame) return { x, y }
+    const width = right - left
+    const height = top - bottom
+    return { x: snapViewCenter(x, width / 2, width / frame.width), y: snapViewCenter(y, height / 2, height / frame.height) }
   }
 
   /**
    * Moves the scene camera to where this frame is drawn from and returns how
    * to put it back: by a Camera Effects shake `offset` (ADR 0020) and, in a
-   * pixel-perfect scene, onto whole frame pixels `pixel` world units wide
-   * (ADR 0040). The orthographic camera goes to its drawnCenter; a
+   * pixel-perfect scene, onto whole pixels of a `frame` that many Frame
+   * Pixels in size (ADR 0040). The orthographic camera goes to its drawnCenter; a
    * perspective one (issue #181 CA-11) moves along its own right and up,
    * scaled so the look point's image moves as far on screen as it would
    * under an orthographic camera `viewHeight` tall.
    */
-  shake(offset: { x: number; y: number }, viewHeight: number, pixel: number | null = null): () => void {
+  shake(offset: { x: number; y: number }, viewHeight: number, frame: FramePixels | null = null): () => void {
+    // Most frames neither shake nor snap: nothing to move, nothing to allocate.
+    const still = offset.x === 0 && offset.y === 0
     const camera = this.current === this.perspective ? this.perspective : null
-    if (!camera) return this.drawFlat(this.drawnCenter(offset, pixel))
-    // Most frames do not shake: nothing to move, nothing to allocate.
-    if (offset.x === 0 && offset.y === 0) return noShake
+    if (!camera) return still && !frame ? noShake : this.drawFlat(this.drawnCenter(offset, frame))
+    if (still) return noShake
     const base = camera.position.clone()
     camera.updateMatrixWorld()
     const perUnit = (2 * this.distance * Math.tan((camera.fov * Math.PI) / 360)) / viewHeight

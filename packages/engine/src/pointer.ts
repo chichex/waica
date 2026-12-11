@@ -1,3 +1,4 @@
+import { gameViewport } from './anchored-pieces.js'
 import { isPerspectiveCamera, type ViewCamera } from './camera-projection.js'
 import type { Entity } from './entity.js'
 import { raycastPick, type ViewportFraction } from './pointer-raycast.js'
@@ -173,14 +174,8 @@ export class Pointer {
   }
 
   private letterboxRect(w: number, h: number): LetterboxRect {
-    const drawn = this.deps.viewport?.(w, h)
-    if (drawn) return { vx: drawn.x, vy: drawn.y, vw: drawn.width, vh: drawn.height }
-    const resolution = this.deps.resolution
-    if (!resolution) return { vx: 0, vy: 0, vw: w, vh: h }
-    const aspect = resolution.width / resolution.height
-    const vw = Math.min(w, h * aspect)
-    const vh = vw / aspect
-    return { vx: (w - vw) / 2, vy: (h - vh) / 2, vw, vh }
+    const drawn = this.deps.viewport?.(w, h) ?? gameViewport(w, h, this.deps.resolution ?? null)
+    return { vx: drawn.x, vy: drawn.y, vw: drawn.width, vh: drawn.height }
   }
 
   private toRenderPoint(logicalX: number, logicalY: number): ProjectedPoint {

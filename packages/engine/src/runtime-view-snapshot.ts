@@ -31,9 +31,9 @@ function vector(value: THREE.Vector3): Vec3Json {
 
 function orthographicView(game: Game, position: { x: number; y: number }): OrthographicView {
   const view: OrthographicView = { kind: 'orthographic', position: [clean(position.x), clean(position.y)], zoom: game.view }
-  const pixel = game.pixelFrame.pixel(game.view)
-  if (!pixel) return view
-  const drawn = game.cameraRig.drawnCenter(game.cameraEffects.state.shake, pixel)
+  const frame = game.pixelFrame.pixels()
+  if (!frame) return view
+  const drawn = game.cameraRig.drawnCenter(game.cameraEffects.state.shake, frame)
   return { ...view, drawn: [clean(drawn.x), clean(drawn.y)] }
 }
 

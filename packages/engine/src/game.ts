@@ -29,6 +29,7 @@ import { PhysicsHost } from './physics-3d/physics-host.js'
 import type { PhysicsBackend } from './physics-3d/rapier-module.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
+import { PixelFrame } from './pixel-frame.js'
 import { Pointer } from './pointer.js'
 import { Saves, type SaveOptions } from './saves/saves.js'
 import { GamePost } from './post-effects.js'
@@ -58,7 +59,6 @@ import { GameLighting } from './scene-lighting.js'
 import { runSimulationPhases } from './simulation-phases.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
-import { PixelFrame } from './pixel-frame.js'
 import { Stats, type StatValue } from './stats.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import { componentClassOf } from './component-registry.js'
@@ -660,7 +660,9 @@ export class Game {
    * Where a logical point falls on the canvas, in CSS px from its top-left
    * corner inside the letterbox; null when a perspective camera cannot see it
    * (behind its near plane). The one projection Anchored Pieces, spatial
-   * audio and the editor share (CA-6).
+   * audio and the editor share (CA-6). It reads the camera where it is: while
+   * a frame is drawn (Anchored Pieces), from a shaken or pixel-perfect
+   * camera's drawn center (ADR 0020, ADR 0040); otherwise the simulated one.
    */
   worldToScreen(point: WorldPoint): { x: number; y: number } | null {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement
@@ -876,7 +878,7 @@ export class Game {
     // The shake offset and the pixel snap exist only while drawing (ADR 0020, ADR 0040): Anchored Pieces
     // and the render see the drawn center, then the base comes back exactly,
     // so follow smoothing never starts from its own jitter or rounding.
-    const restoreBase = this.cameraRig.shake(this.cameraEffects.state.shake, this.viewHeight, this.pixelFrame.pixel(this.viewHeight))
+    const restoreBase = this.cameraRig.shake(this.cameraEffects.state.shake, this.viewHeight, this.pixelFrame.pixels())
     try {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.
