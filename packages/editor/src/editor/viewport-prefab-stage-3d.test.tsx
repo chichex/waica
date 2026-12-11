@@ -119,7 +119,6 @@ describe('the 3D Prefab Stage (issue #297)', () => {
     expect(screen.queryByTitle("Go to the scene camera's pose")).toBeNull()
     expect(screen.getByTitle('Frame selection (F)')).toBeDefined()
   })
-
 })
 
 describe('the 3D Prefab Stage’s lighting (issue #297)', () => {
@@ -142,7 +141,6 @@ describe('the 3D Prefab Stage’s lighting (issue #297)', () => {
     expect(shown(game, 'waica:editor-icon')).toHaveLength(1)
     expect(shown(game, 'waica:editor-light-range')).toHaveLength(1)
   })
-
 })
 
 describe('the 3D Prefab Stage’s framing (issue #297)', () => {
@@ -183,7 +181,6 @@ describe('the 3D Prefab Stage’s framing (issue #297)', () => {
 
     expect(round(perspectiveOf(liveGame(mounted).camera).position.toArray())).toEqual(navigated)
   })
-
 })
 
 describe('the previews on the 3D Prefab Stage (issue #297)', () => {

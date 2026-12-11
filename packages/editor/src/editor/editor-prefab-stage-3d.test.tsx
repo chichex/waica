@@ -103,11 +103,13 @@ describe('the clip preview on the Prefab Stage (issue #297)', () => {
     expect(clipSelect().value).toBe('')
   })
 
-  it('is off, saying why, on a 2D archetype’s stage', async () => {
+  it('is not offered on a 2D archetype’s stage, where the blend card alone says why', async () => {
     await openHeroStage('platformer')
+    // The glb's clips are known (the initial clip's select lists them), so the row would show by now.
+    await vi.waitFor(() => expect(screen.getAllByRole('option', { name: 'walk' }).length).toBeGreaterThan(0))
 
-    expect(await vi.waitFor(() => clipSelect())).toHaveProperty('disabled', true)
-    expect(screen.getAllByText('A 2D prefab stage has no live Animator to preview on.').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('combobox', { name: 'Preview clip' })).toBeNull()
+    expect(screen.getByText('A 2D prefab stage has no live Animator to preview on.')).toBeDefined()
   })
 })
 

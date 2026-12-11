@@ -127,6 +127,21 @@ describe('the 3D grid drawn cell by cell (issue #297)', () => {
     }
     expect([...lengths]).toEqual([1])
   })
+
+  it('builds its vertices once: every Game draws its grid from the same arrays (review of PR #333)', async () => {
+    const arrays = (game: Game): unknown[] => {
+      const geometry = defined(overlaysOf(game, 'waica:editor-grid-3d')[0] as THREE.LineSegments | undefined, 'grid').geometry
+      return [geometry.getAttribute('position').array, geometry.getAttribute('color').array]
+    }
+    const first = await mount()
+    const second = await mount()
+
+    expect(second.game).not.toBe(first.game)
+    const [positions, colors] = arrays(first.game)
+    const [samePositions, sameColors] = arrays(second.game)
+    // Identity, not equality: the same typed arrays, never a copy (and a short failure message).
+    expect(samePositions === positions && sameColors === colors).toBe(true)
+  })
 })
 
 describe('the 3D grid (issue #173 CA-16)', () => {

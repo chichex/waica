@@ -3,10 +3,10 @@ import type { SceneSpace } from '@waica/engine'
 import { archetypeSpace } from '../project/chassis'
 import type { EditorCore } from './editor-commits'
 import { stageEpoch } from './editor-state'
+import { refBase } from './Explorer'
 import type { BlendPreview } from './inspector/blend-preview'
 import type { InspectorSelection } from './Inspector'
 import { inspectorSelection } from './inspector-selection'
-import { refBase } from './PrefabPanels'
 import type { ViewportAccess } from './use-viewport-handle'
 
 /** Why the open view cannot preview a blend on the stage, or null when it can. */
