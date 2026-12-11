@@ -30,12 +30,12 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `Shooter` | Fires a projectile prefab on an Action press, or on its own at a player in range. See [Ranged attacks](#ranged-attacks). | both |
 | `Projectile` | Flies straight on its own and hurts what it hits; a wall or its range ends it. | both |
 | `Hazard` | Hurts what touches it; stompable from above. | 2d |
-| `Collectible` | A pickup: adds to a stat, heals, then disappears. See [Pickups and the inventory](#pickups-and-the-inventory). | both |
+| `Collectible` | A pickup: adds to a stat, heals, then disappears; it can stay taken through a load and save the game. See [Pickups and the inventory](#pickups-and-the-inventory). | both |
 | `Door` | Blocks the way until it opens, with or without a key. See [Doors and keys](#doors-and-keys). | both |
 | `Interactable` | A line the player triggers with the interact Action. | 2d |
 | `Dialogue` | A conversation on an `Interactable`: one line per interact press. See [Dialogue](#dialogue). | 2d |
-| `SceneTransition` | Replaces the scene on overlap or interact, with an optional fade. | both |
-| `Checkpoint` | The player respawns here after touching it. | both |
+| `SceneTransition` | Replaces the scene on overlap or interact, with an optional fade; with `autosave` it saves the game once the next scene loaded. | both |
+| `Checkpoint` | The player respawns here after touching it. A Save keeps the active one, and with `autosave` touching it saves the game. | both |
 | `Respawnable` | Remembers where its entity spawned and puts it back. | both |
 | `OutOfBounds` | Kills or removes what falls below a height. | both |
 | `Lifetime` | Destroys its entity after some seconds. | both |
@@ -168,13 +168,16 @@ the player picked up survives a scene change.
 1. adds `value` to `stat` (`''` counts nothing),
 2. heals the collector by `heal` when the collector has a `Health`,
 3. emits `collect` with the value on `game.events`,
-4. destroys itself.
+4. records its name when it stays taken (below),
+5. destroys itself, and saves the game with `autosave`.
 
 | Param | Default | Meaning |
 |---|---|---|
 | `value` | `1` | How much it adds to `stat`. |
 | `stat` | `'points'` | The stat it adds to. |
 | `heal` | `0` | Health it gives back to the collector, capped at its max. |
+| `remember` | `false` | Stays taken: neither a load nor entering its scene again brings it back. |
+| `autosave` | `false` | Saves the game to the `auto` slot when taken; it stays taken too. |
 
 Examples, as prefab components:
 
@@ -189,6 +192,13 @@ a heart back. The third is a key. Declare each stat in `src/stats.json`
 (`"keys": 0`) and bind it in a UI piece (`🔑 {{keys}}`).
 `validate_project` warns about a stat that is not declared
 (`undeclared-stat`).
+
+With `remember` (or `autosave`) a pickup stays taken (ADR 0037): its name is
+recorded under its scene's name in `game.saves.data.collected`, which a Save
+keeps, and once its scene loaded it goes again if the record names it. Only a
+pickup its scene loaded with is recorded, so give such pickups names unique
+in their scene; a spawned one (loot) never comes back anyway. The demos'
+coins, potions, crates and the top-down key autosave and stay taken.
 
 ## Doors and keys
 
@@ -230,7 +240,8 @@ does the same from code, spending no key.
 door comes back with it. With an `openStat`, a door that finds the stat
 `true` when it spawns is gone on its first step, without a sound or an
 event. A door that sees it turn `true` later opens. So a lever, a puzzle or a
-boss's death opens a door by setting its stat.
+boss's death opens a door by setting its stat. A Save keeps every stat, so
+such a door also stays open after a load: the top-down gate uses `gateOpen`.
 
 Both events carry `{ entity, by }`: the door, and the player who opened it
 or was refused (absent when code or the stat opened it).
@@ -274,8 +285,9 @@ A 3D gate that opens when the character walks into it holding a key:
 
 Limits:
 
-- A `Collectible` does not remember it was taken. A key in a scene comes back
-  when that scene loads again.
+- Without `remember` or `autosave`, a `Collectible` does not remember it was
+  taken. A key in a scene comes back when that scene loads again, or a Save
+  does.
 - In 3D a door reaches around the box that holds its Collider. Only its yaw
   turns that box: a pitched or rolled door reaches around the unturned box.
 - `trigger: 'interact'` needs the interact scan, which only the top-down

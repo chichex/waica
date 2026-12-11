@@ -21,6 +21,13 @@ export interface DesktopApi {
     setStat(id: string, value: number): void
     getStat(id: string): Promise<number | undefined>
   }
+  /** The app's save folder, one file per Save Slot (issue #300): the engine's SaveBackend shape. */
+  saves: {
+    read(slot: string): Promise<string | null>
+    write(slot: string, text: string): Promise<void>
+    remove(slot: string): Promise<void>
+    slots(): Promise<string[]>
+  }
 }
 
 /** Builds `window.waicaDesktop` over the renderer's IPC; every call reaches the main process. */
@@ -35,6 +42,13 @@ export function createDesktopApi(ipc: BridgeIpc): DesktopApi {
       unlock: (id) => ipc.send('waica:achievement-unlock', String(id)),
       setStat: (id, value) => ipc.send('waica:stat-set', String(id), Number(value)),
       getStat: (id) => ipc.invoke('waica:stat-get', String(id)).then((value) => (typeof value === 'number' ? value : undefined)),
+    },
+    saves: {
+      read: (slot) => ipc.invoke('waica:save-read', String(slot)).then((text) => (typeof text === 'string' ? text : null)),
+      write: (slot, text) => ipc.invoke('waica:save-write', String(slot), String(text)).then(() => undefined),
+      remove: (slot) => ipc.invoke('waica:save-remove', String(slot)).then(() => undefined),
+      slots: () =>
+        ipc.invoke('waica:save-slots').then((slots) => (Array.isArray(slots) ? slots.filter((slot): slot is string => typeof slot === 'string') : [])),
     },
   }
 }

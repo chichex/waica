@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { DesktopShellConfig, SteamSettings } from '../desktop-config.js'
 import { APP_ORIGIN, APP_SCHEME, APP_SCHEME_PRIVILEGES, resolveAppRequest } from './app-protocol.js'
+import { saveFolder, type SaveFolder } from './save-folder.js'
 import { startSteam, type SteamBridge } from './steam.js'
 import { keepOnGame, sentByGame, setGameMenu, type GuardedContents, type IpcEvent, type ShellMenu } from './window-guards.js'
 import { fullscreenShortcut, windowOptions, type ShortcutInput, type WorkArea } from './window-options.js'
@@ -35,6 +36,8 @@ export interface ShellElectron {
     whenReady(): Promise<unknown>
     quit(): void
     on(event: 'window-all-closed', listener: () => void): unknown
+    /** The app's own folder in the player's profile: where its saves go. */
+    getPath(name: 'userData'): string
   }
   protocol: {
     registerSchemesAsPrivileged(schemes: { scheme: string; privileges: typeof APP_SCHEME_PRIVILEGES }[]): void
@@ -136,6 +139,18 @@ function wireSteam(electron: ShellElectron, steam: SteamBridge): void {
   electron.ipcMain.handle('waica:stat-get', (event, id) => Promise.resolve(sentByGame(event) ? steam.getStat(id) : undefined))
 }
 
+/**
+ * The preload's saves (issue #300): only the game's own page reaches the
+ * folder; any other sender reads nothing and writes nothing.
+ */
+function wireSaves(electron: ShellElectron, folder: SaveFolder): void {
+  const { ipcMain } = electron
+  ipcMain.handle('waica:save-read', (event, slot) => (sentByGame(event) ? folder.read(slot) : Promise.resolve(null)))
+  ipcMain.handle('waica:save-write', (event, slot, text) => (sentByGame(event) ? folder.write(slot, text) : Promise.resolve()))
+  ipcMain.handle('waica:save-remove', (event, slot) => (sentByGame(event) ? folder.remove(slot) : Promise.resolve()))
+  ipcMain.handle('waica:save-slots', (event) => (sentByGame(event) ? folder.slots() : Promise.resolve([])))
+}
+
 function wireWindow(electron: ShellElectron, window: ShellWindow, host: ShellHost): void {
   setGameMenu(electron.Menu, window, host.platform)
   keepOnGame(window.webContents, (url) => electron.shell.openExternal(url), host.warn)
@@ -167,6 +182,7 @@ export async function startShell(electron: ShellElectron, host: ShellHost): Prom
   const config = parseShellConfig(readFileSync(configFile, 'utf8'), configFile)
   wireSteam(electron, startSteam(config.steam, host.loadSteamworks, host.warn))
   await electron.app.whenReady()
+  wireSaves(electron, saveFolder(path.join(electron.app.getPath('userData'), 'saves')))
   const dist = path.join(host.appDir, 'dist')
   electron.protocol.handle(APP_SCHEME, (request) => serveApp(dist, request))
   electron.app.on('window-all-closed', () => electron.app.quit())

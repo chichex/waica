@@ -171,7 +171,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     maxSlope: 45,
     squashStretch: true,
   },
-  Collectible: { value: 1, stat: 'points', heal: 0 },
+  Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: { mode: 'walker', range: 6, speed: 3, gravity: 42 },
@@ -183,7 +183,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   DustPuffs: { jumpCount: 5, landCount: 12 },
   Projectile: { speed: 12, damage: 1, range: 12, hitSound: '' },
   Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 

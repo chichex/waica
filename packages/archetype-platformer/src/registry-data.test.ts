@@ -225,6 +225,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     value: 1,
     stat: 'points',
     heal: 0,
+    remember: false,
+    autosave: false,
   },
   Door: {
     trigger: 'touch',
@@ -286,7 +288,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     shotSound: '',
   },
   DustPuffs: { jumpCount: 5, landCount: 12 },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 

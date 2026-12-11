@@ -26,7 +26,8 @@
     {
       "type": "SceneTransition",
       "props": {
-        "scene": "cave"
+        "scene": "cave",
+        "autosave": true
       }
     }
   ]

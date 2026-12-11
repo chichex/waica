@@ -227,11 +227,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     radius: 1.5,
   },
   Dialogue: { lines: [], after: 'restart' },
-  Collectible: {
-    value: 1,
-    stat: 'points',
-    heal: 0,
-  },
+  Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: {
     trigger: 'touch',
     key: '',
@@ -289,7 +285,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     markerColor: 0xffffff,
     markerTexture: '',
   },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 

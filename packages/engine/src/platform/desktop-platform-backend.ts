@@ -22,11 +22,18 @@ function isAchievements(value: unknown): value is PlatformAchievements {
 
 const BRIDGE_METHODS = ['quit', 'setFullscreen', 'isFullscreen'] as const
 
+const SAVE_METHODS = ['read', 'write', 'remove', 'slots'] as const
+
+function isSaveFolder(value: unknown): boolean {
+  return isObject(value) && SAVE_METHODS.every((name) => typeof value[name] === 'function')
+}
+
 /** The members a `window.waicaDesktop` lacks (or has with the wrong type) to be the shell's bridge. */
 function bridgeGaps(value: unknown): string[] {
   if (!isObject(value)) return ['every member']
   const gaps: string[] = BRIDGE_METHODS.filter((name) => typeof value[name] !== 'function')
   if (value['achievements'] !== undefined && !isAchievements(value['achievements'])) gaps.push('achievements')
+  if (value['saves'] !== undefined && !isSaveFolder(value['saves'])) gaps.push('saves')
   return gaps
 }
 
@@ -108,7 +115,7 @@ export function defaultPlatformBackend(): PlatformBackend {
   if (isDesktopBridge(candidate)) return new DesktopPlatformBackend(candidate)
   if (candidate !== undefined) {
     console.warn(
-      `[waica] window.waicaDesktop is not the desktop shell's bridge (${bridgeGaps(candidate).join(', ')} missing or wrong): the game runs without quit, native fullscreen or achievements`,
+      `[waica] window.waicaDesktop is not the desktop shell's bridge (${bridgeGaps(candidate).join(', ')} missing or wrong): the game runs without quit, native fullscreen, achievements or the app's save folder`,
     )
   }
   return new WebPlatformBackend()

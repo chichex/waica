@@ -90,6 +90,13 @@ describe('a window.waicaDesktop of another shape (review of #214)', () => {
     expect(warn.mock.calls[0]?.[0]).toMatch(/waicaDesktop.*setFullscreen, isFullscreen/)
   })
 
+  it('counts a saves member without read, write, remove and slots as a gap (issue #300)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal('waicaDesktop', { quit: () => {}, setFullscreen: () => Promise.resolve(), isFullscreen: () => false, saves: { read: () => null } })
+    expect(makeGame().canQuit).toBe(false)
+    expect(warn.mock.calls[0]?.[0]).toMatch(/waicaDesktop.*\(saves missing or wrong\)/)
+  })
+
   it('says nothing on a plain web page', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     makeGame()

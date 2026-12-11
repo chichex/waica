@@ -18,6 +18,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { assertAutosaves, resumedAtCheckpoint } from './runtime-e2e-desktop-saves.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const cliPath = path.join(root, 'packages/cli/dist/cli.js')
@@ -37,7 +38,8 @@ const LAYOUT = {
 /** A Project per archetype, each with a params override the packaged game must load through app://. */
 const PROJECTS = [
   { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false },
-  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true },
+  // Issue #300: the demo's banners autosave; the East one respawns the Knight at (8.5, 0, 4), in front of the wall.
+  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, checkpoint: { name: 'Checkpoint East', spawn: { x: 8.5, z: 4 } } },
 ]
 
 /** SwiftShader's WebGL2 (the engine's fallback, ADR 0025) on a Linux host without a GPU. */
@@ -217,13 +219,20 @@ async function assertQuits(app, page) {
   return outcome
 }
 
+/** Launches an exported app with its own user-data folder, so its saves never touch the host's profile or another run's. */
+function launchApp({ folder, name, userData }, display) {
+  const args = [...display.switches, `--user-data-dir=${userData}`]
+  return electron.launch({ executablePath: path.join(folder, LAYOUT[process.platform].executable(name)), args, env: display.env, timeout: 60_000 })
+}
+
 /** Exports one Project for this host and launches its binary; `flags` go to the export. */
 async function launchExport({ client, parent, display }, spec, flags = []) {
   const { project, name } = await makeProject(client, parent, spec)
   await exportProject(project, [process.platform], { flags })
   const folder = exportedFolder(project, name, process.platform)
-  const app = await electron.launch({ executablePath: path.join(folder, LAYOUT[process.platform].executable(name)), args: display.switches, env: display.env, timeout: 60_000 })
-  return { app, folder, name }
+  const userData = await mkdtemp(path.join(parent, 'user-data-'))
+  const app = await launchApp({ folder, name, userData }, display)
+  return { app, folder, name, userData }
 }
 
 /** Runs `checks` on a launched app's window, closing the app if one fails. */
@@ -236,14 +245,23 @@ async function withWindow(app, checks) {
   }
 }
 
-/** Every CA-15 check on one Project exported for this host. */
+/** Issue #300: the app relaunched over the same user data boots from the autosave. */
+async function assertResumes(display, launched, spec) {
+  const app = await launchApp(launched, display)
+  return withWindow(app, async (page) => ({ ...(await resumedAtCheckpoint(page, spec)), quit: await assertQuits(app, page) }))
+}
+
+/** Every CA-15 check on one Project exported for this host, and for one with checkpoints, saves across a relaunch (issue #300). */
 async function smokeProject(context, spec) {
-  const { app } = await launchExport(context, spec)
-  return withWindow(app, async (page) => {
+  const launched = await launchExport(context, spec)
+  const { app, userData } = launched
+  const smoke = await withWindow(app, async (page) => {
     const plays = await assertPlays(page, spec)
+    const saves = spec.checkpoint ? await assertAutosaves({ app, userData }, page, spec) : 'n/a (no checkpoint)'
     const platform = await assertPlatform(page)
-    return { archetype: spec.archetype, ...plays, ...platform, quit: await assertQuits(app, page) }
+    return { archetype: spec.archetype, ...plays, ...platform, saves, quit: await assertQuits(app, page) }
   })
+  return spec.checkpoint ? { ...smoke, resumed: await assertResumes(context.display, launched, spec) } : smoke
 }
 
 /**

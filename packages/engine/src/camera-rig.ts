@@ -144,13 +144,23 @@ export class CameraRig {
   }
 
   /**
-   * Puts a following perspective camera on its orbit without input, so the
-   * first frame and snapshot of a loaded scene are framed (issue #181);
-   * loadScene calls it once the followed entity has spawned.
+   * Frames the scene camera on what it follows, without input or easing: a
+   * following perspective camera goes onto its orbit, so the first frame and
+   * snapshot of a loaded scene are framed (issue #181; loadScene calls it once
+   * the followed entity has spawned), and the orthographic one centers on
+   * `cam`'s target, as a scene load starts it (issue #300: a Save's restore
+   * may have moved the target since).
    */
-  placeOrbit(host: CameraFollowHost): void {
-    if (!this.orbit || !this.perspective || this.current !== this.perspective) return
-    if (this.orbit.place(this.perspective, host)) this.distance = this.orbit.distanceActual
+  place(cam: ResolvedSceneCamera | null, host: CameraFollowHost): void {
+    if (this.orbit && this.perspective && this.current === this.perspective) {
+      if (this.orbit.place(this.perspective, host)) this.distance = this.orbit.distanceActual
+      return
+    }
+    const followed = cam?.follow ? host.find(cam.follow) : undefined
+    if (!followed || this.current !== this.orthographic) return
+    const center = host.renderPoint(followed.position.x, followed.position.y)
+    this.orthographic.position.x = center.x
+    this.orthographic.position.y = center.y
   }
 
   /**

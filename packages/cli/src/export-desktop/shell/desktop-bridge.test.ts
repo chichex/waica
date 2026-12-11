@@ -74,3 +74,21 @@ describe('the preload bridge (issue #200 CA-2, CA-3, CA-8)', () => {
     expect(sent).toEqual([['sendSync', 'waica:steam-available'], ['send', 'waica:quit']])
   })
 })
+
+describe('the preload bridge’s saves (issue #300)', () => {
+  it('invokes the save channels by slot and keeps only text, null and string slots from the answers', async () => {
+    const { ipc, sent } = fakeIpc({ 'waica:save-read': 42, 'waica:save-slots': ['auto', 7] })
+    const api = createDesktopApi(ipc)
+    await expect(api.saves.read('auto')).resolves.toBeNull()
+    await expect(api.saves.write('auto', '{}')).resolves.toBeUndefined()
+    await expect(api.saves.remove('auto')).resolves.toBeUndefined()
+    await expect(api.saves.slots()).resolves.toEqual(['auto'])
+    await expect(createDesktopApi(fakeIpc({ 'waica:save-slots': 'auto' }).ipc).saves.slots()).resolves.toEqual([])
+    expect(sent.slice(1)).toEqual([
+      ['invoke', 'waica:save-read', 'auto'],
+      ['invoke', 'waica:save-write', 'auto', '{}'],
+      ['invoke', 'waica:save-remove', 'auto'],
+      ['invoke', 'waica:save-slots'],
+    ])
+  })
+})

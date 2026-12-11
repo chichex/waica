@@ -10,7 +10,9 @@ vi.mock(
 )
 
 import { Game, loadScene, type GameOptions } from '@waica/engine'
-import { startFailureMessage } from './viewport-game'
+import { createViewportGame, startFailureMessage } from './viewport-game'
+import type { ViewportLive } from './viewport-live'
+import { DEFAULT_EDITOR_SETTINGS } from '../project/editor-settings'
 
 class ResizeObserverStub {
   observe(): void {}
@@ -49,5 +51,35 @@ describe('what the editor logs when a Game cannot start (PR #161 review)', () =>
     loadScene(game, { waicaScene: 3, entities: [{ name: 'Lone' }] }, { components: {} })
 
     expect(startFailureMessage(game)).toBe('[waica] the viewport cannot draw')
+  })
+})
+
+describe('saves in the editor’s Play (issue #300)', () => {
+  const live = (): ViewportLive => ({
+    scene: { waicaScene: 3, entities: [{ name: 'Lone' }] },
+    registry: { components: {} },
+    selected: null,
+    mode: 'play',
+    grid: DEFAULT_EDITOR_SETTINGS.grid,
+    componentVisibility: { appearance: true, collision: false },
+  })
+
+  function playGame(): Game {
+    const canvas = document.createElement('canvas')
+    document.body.append(canvas)
+    return createViewportGame(canvas, live(), { mode: 'play', background: 0, viewHeight: 10 })
+  }
+
+  it('starts every Play with no saves and leaves the editor’s localStorage alone', async () => {
+    localStorage.clear()
+    const first = playGame()
+    expect(await first.saves.save()).toBe(true)
+    first.dispose()
+
+    const second = playGame()
+    expect(await second.saves.slots()).toEqual([])
+    expect(await second.saves.load()).toBe(false)
+    expect(localStorage.length).toBe(0)
+    second.dispose()
   })
 })

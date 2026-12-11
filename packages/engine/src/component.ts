@@ -1,6 +1,7 @@
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import type { Solid } from './components/solid.js'
+import type { SaveValue } from './saves/save-file.js'
 
 /** Metadata for a parameter editable from the inspector. */
 export interface ParamSpec {
@@ -94,6 +95,13 @@ export abstract class Component {
 
   /** Replaces automatic runtime-state discovery for Runtime Snapshots. */
   inspectState?(): unknown
+  /**
+   * What this component keeps in a Save (ADR 0037): any JSON value, or
+   * undefined to keep nothing this time. Called by `game.saves.capture()`.
+   */
+  saveState?(): SaveValue | undefined
+  /** Puts back what `saveState()` returned, once a load has rebuilt the scene and every entity is ready. */
+  restoreState?(state: SaveValue): void
 
   /** Runs once the component is mounted on its entity. */
   onReady?(): void

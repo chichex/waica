@@ -120,16 +120,20 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
     bindings: controls.bindings,
     stats: stats.stats,
+    // Saves (ADR 0037): the courtyard's checkpoints autosave, and the
+    // namespace keeps this example's saves apart on a shared localhost.
+    saves: { namespace: 'waica-example-third-person', version: 1 },
   })
 
   // Persisted parameter overrides (public/waica.params.json) beat the defaults.
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots on "main"; its "ui" list mounts the UI pieces it starts
-  // with (the hearts and the controls hint).
+  // JSON. Boots where the autosave left off (touching a checkpoint banner
+  // writes it), or on "main" without one; a scene's "ui" list mounts the UI
+  // pieces it starts with (the hearts and the controls hint).
   game.registerSceneCatalog({ scenes, registry })
-  game.loadSceneByName('main')
+  if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
   // glbs and the Rapier module are still arriving; wait for them before the
   // first frame so nothing pops in. A failed load is recorded, not thrown:

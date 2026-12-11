@@ -171,8 +171,8 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
       },
-      // Drinking one counts it and gives a heart back (issue #201).
-      { type: 'Collectible', props: { value: 1, heal: 1 } },
+      // Drinking one counts it and gives a heart back (issue #201); it autosaves and stays collected (issue #300).
+      { type: 'Collectible', props: { value: 1, heal: 1, autosave: true } },
     ],
   },
   'objects/key': {
@@ -195,8 +195,8 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
       },
-      // The player carries keys as a stat (ADR 0034): a gate spends them.
-      { type: 'Collectible', props: { value: 1, stat: 'keys' } },
+      // The player carries keys as a stat (ADR 0034): a gate spends them. It autosaves and stays taken (issue #300).
+      { type: 'Collectible', props: { value: 1, stat: 'keys', autosave: true } },
     ],
   },
   'objects/gate': {
@@ -208,7 +208,8 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
       { type: 'Solid', props: { width: 1, height: 0.6 } },
       // What a locked gate says; once the key opens it, the gate is gone.
       { type: 'Interactable', props: { line: 'Locked. It needs a key.', radius: 1.2 } },
-      { type: 'Door', props: { trigger: 'interact', key: 'keys' } },
+      // Once open it stays open: the gateOpen stat remembers it, and a Save keeps the stats (issue #300).
+      { type: 'Door', props: { trigger: 'interact', key: 'keys', openStat: 'gateOpen' } },
     ],
   },
   'tiles/meadow': {

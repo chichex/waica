@@ -115,16 +115,24 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
     bindings: controls.bindings,
     stats: stats.stats,
+    // Saves (ADR 0037): the namespace keeps this game's saves apart from
+    // other games on the same site. Bump the version when an update changes
+    // what a save holds, with a migration from the one before it, e.g.
+    // migrations: { 1: (save) => ({ ...save, data: { ...save.data, keys: [] } }) }
+    saves: { namespace: __SAVE_NAMESPACE__, version: 1 },
   })
 
   // Persisted parameter overrides (public/waica.params.json) beat the defaults.
   await game.loadParams('/waica.params.json')
 
   // Your scenes: edit them with the Waica editor or by hand — they're just
-  // JSON. Boots on "main"; its "ui" list mounts the UI pieces it starts
-  // with (the coin counter).
+  // JSON. Boots where the autosave left off (a Checkpoint, pickup or scene
+  // transition that saves writes it), or on "main" without one; a scene's
+  // "ui" list mounts the UI pieces it starts with (the coin counter). To
+  // start over, delete the autosave: `await game.saves.delete('auto')`, or
+  // the `waica-save:<namespace>:auto` key in the browser's local storage.
   game.registerSceneCatalog({ scenes, registry })
-  game.loadSceneByName('main')
+  if (!(await game.saves.load())) game.loadSceneByName('main')
   // Assets Ready (ADR 0019): the scene above spawned synchronously and its
   // textures are still arriving; wait for them before the first frame so
   // nothing pops in. A failed image is recorded, not thrown: this never

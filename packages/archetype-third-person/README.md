@@ -31,7 +31,9 @@ npx @waica/cli            # New project → 3D → Third person
   the model; a hit on the Knight also shakes the camera (`HitShake`).
 - **Checkpoints.** Touch a banner hung on a wall to make it your respawn
   point; dying fades out and back in on the floor in front of it with full
-  health (the Checkpoint's `spawnOffset`).
+  health (the Checkpoint's `spawnOffset`). Touching one also autosaves
+  (`autosave: true`, ADR 0037): reload the page or reopen the desktop app
+  and the Knight starts at that banner, with it active.
 - **The demo.** A walled courtyard with columns, wall torches (Point
   Lights), a spot light hanging over its centre, three skeletons, two checkpoint banners on the side walls and the
   goal chest on a raised platform: reach it to win. The blank start is a

@@ -91,7 +91,7 @@ export interface FakeScreen {
   workAreaSize: { width: number; height: number }
 }
 
-export function fakeElectron(screen: FakeScreen = { workAreaSize: { width: 1920, height: 1080 } }) {
+export function fakeElectron(screen: FakeScreen = { workAreaSize: { width: 1920, height: 1080 } }, userData = path.join(os.tmpdir(), 'waica-shell-user-data')) {
   const calls: unknown[][] = []
   const ipc = new Map<string, Listener>()
   let ready: () => void = () => {}
@@ -105,6 +105,7 @@ export function fakeElectron(screen: FakeScreen = { workAreaSize: { width: 1920,
       whenReady: () => whenReady,
       quit: () => calls.push(['app.quit']),
       on: (event, listener) => ipc.set(`app:${event}`, listener),
+      getPath: () => userData,
     },
     protocol: {
       registerSchemesAsPrivileged: (schemes) => calls.push(['registerSchemesAsPrivileged', schemes]),
@@ -160,8 +161,9 @@ export interface StartOptions {
 
 /** A started shell over the fake Electron: its window, IPC and warnings. */
 export async function started(options: StartOptions = {}) {
-  const fake = fakeElectron(options.screen)
   const dir = await appDir(options.config)
+  // Each started shell gets its own user-data folder inside its app dir, removed with it.
+  const fake = fakeElectron(options.screen, path.join(dir, 'user-data'))
   const warnings: string[] = []
   const running = startShell(fake.electron, {
     appDir: dir,

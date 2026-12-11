@@ -437,12 +437,13 @@ describe('SceneTransition with a fade (issue #74 CA-15)', () => {
 
 describe('SceneTransition params reach tooling (issue #74 CA-16)', () => {
   it('lists fadeSeconds and fadeColor with their defaults', () => {
-    expect(Object.keys(SceneTransition.params)).toEqual(['scene', 'trigger', 'fadeSeconds', 'fadeColor'])
+    expect(Object.keys(SceneTransition.params)).toEqual(['scene', 'trigger', 'fadeSeconds', 'fadeColor', 'autosave'])
     expect(authoringDefaults(SceneTransition)).toEqual({
       scene: '',
       trigger: 'overlap',
       fadeSeconds: 0,
       fadeColor: 'black',
+      autosave: false,
     })
   })
 })

@@ -222,7 +222,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' },
   Interactable: { line: 'Hello, traveler!', radius: 1.5 },
   Dialogue: { lines: [], after: 'restart' },
-  Collectible: { value: 1, stat: 'points', heal: 0 },
+  Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
   Chaser: {
@@ -244,7 +244,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
   SwingSparks: { state: 'attack', count: 14 },
   DamagePuff: { count: 10 },
-  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   ClickToMove: {
     arrivalTolerance: 0.2,
     markerWidth: 0.5,

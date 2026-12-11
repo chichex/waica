@@ -29,6 +29,7 @@ export class SceneTransition extends Component {
     trigger: { label: 'Trigger', options: ['overlap', 'interact'] },
     fadeSeconds: { label: 'Fade seconds', min: 0, max: 5, step: 0.05 },
     fadeColor: { label: 'Fade color' },
+    autosave: { label: 'Save on arrival' },
   }
 
   /** Destination scene name. */
@@ -38,6 +39,8 @@ export class SceneTransition extends Component {
   fadeSeconds = 0
   /** `'black'`, `'white'` or `'#rrggbb'`. */
   fadeColor: CameraEffectColor = 'black'
+  /** Saves the game to the autosave slot once the destination loaded (issue #300), so a load starts there. */
+  autosave = false
   /** True while the outgoing fade runs: further triggers do nothing. */
   private _fadingOut = false
 
@@ -62,7 +65,7 @@ export class SceneTransition extends Component {
 
   private fire(): void {
     if (!(this.fadeSeconds > 0)) {
-      this.game.loadSceneByName(this.scene)
+      this.swap()
       return
     }
     if (this._fadingOut) return
@@ -112,7 +115,7 @@ export class SceneTransition extends Component {
           return
         }
         if (this.entity.alive && game.sceneName === sceneAtFadeStart) {
-          game.loadSceneByName(this.scene)
+          this.swap()
         }
         // `_fadingOut` stays true here (PR #98 review): loadSceneByName
         // above only *queues* the swap mid-frame, it doesn't apply it until
@@ -135,5 +138,19 @@ export class SceneTransition extends Component {
       },
       { scope: 'session' },
     )
+  }
+
+  /** Loads the destination, and with `autosave` saves once it loaded (deferred or not). */
+  private swap(): void {
+    const { game, scene } = this
+    if (!this.autosave) {
+      game.loadSceneByName(scene)
+      return
+    }
+    const stopWaiting = game.events.on('sceneLoaded', (name) => {
+      stopWaiting()
+      if (name === scene) game.saves.autosave()
+    })
+    if (!game.loadSceneByName(scene)) stopWaiting()
   }
 }

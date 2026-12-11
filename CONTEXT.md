@@ -147,7 +147,7 @@ A conversation on an Interactable: each interact press shows its next line in th
 _Avoid_: cutscene, dialogue tree (it has no choices), quest
 
 **Scene Transition**:
-An authored trigger that replaces the live scene with another of the Project's scenes, fired by walking into it or by interacting with it. It names only its destination: the incoming scene places its own player wherever that scene authored it. It may hide the swap behind a Fade that starts in the outgoing scene and clears in the incoming one.
+An authored trigger that replaces the live scene with another of the Project's scenes, fired by walking into it or by interacting with it. It names only its destination: the incoming scene places its own player wherever that scene authored it. It may hide the swap behind a Fade that starts in the outgoing scene and clears in the incoming one, and may autosave once the incoming scene loaded, so a load starts there.
 _Avoid_: door, portal, warp, level change
 
 **Camera Effect**:
@@ -251,8 +251,16 @@ An entity that spawns a prefab every few seconds while it may: while fewer than 
 _Avoid_: spawn point (where a Respawnable started), wave, generator
 
 **Checkpoint**:
-A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death.
+A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death. The active one is kept in a **Save**, and one that autosaves writes the autosave slot when touched.
 _Avoid_: save point, spawn point (where a Respawnable started)
+
+**Save**:
+The progress a game keeps after the tab or the app closes: the live scene's name, every stat, the game's own data (which pickups stay collected, among others) and the state of each component that keeps some (the active Checkpoint) — never a snapshot of every entity. Loading one puts that progress in place, then rebuilds its scene fresh, so the scene starts as if entered during play, and last gives each component its state back. It carries the game's save version, and an older one is migrated step by step on load.
+_Avoid_: save state, snapshot (the Runtime Snapshot is something else), savegame, persistence
+
+**Save Slot**:
+A named place that holds one Save — `auto` for the autosave, any other lowercase name for a game's own slots. Where slots live depends on the host: a file per slot in the desktop app's user-data folder, `localStorage` under the game's namespace on the web, memory in a Run Session or the editor's Play.
+_Avoid_: save file (on the web it is no file), profile
 
 **Inventory**:
 What the player carries: the Game stats its pickups add to (`keys`, `points`) and that a Door or other behavior reads or spends. Session-scoped like every stat, so it survives a scene change; an item is a name with a count, nothing more.
