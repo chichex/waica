@@ -68,7 +68,8 @@ Practical notes:
   file or secret. `import.meta.env.DEV` (from Vite) is the only environment lookup.
 - **Browser.** `pnpm test:e2e` and the browser leg of `pnpm test:dist` need a system
   Google Chrome or Chromium from the fixed macOS/Linux list in
-  `scripts/runtime-e2e.mjs`; `playwright-core` downloads none.
+  `scripts/runtime-e2e.mjs`; `playwright-core` downloads none. The `web-export` group
+  also unpacks its zips with the system `unzip`.
   CI's `test:e2e` jobs drive a pinned Chrome for Testing (158.0.8127.88) through
   `WAICA_E2E_CHROME`, because Chrome 158.0.8127.107 and 160.0.8195.19 cannot create
   mapped GPU buffers on the SwiftShader WebGPU adapter and fail the WebGPU leg on every

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanupTemp, tempDir, writeTree } from '../export/test-project.js'
-import { ITCH_LIMITS, itchLimitWarnings, listWebBuild, rootParamsWarnings, type BuiltFile } from './build-checks.js'
+import { ITCH_LIMITS, itchLimitWarnings, listWebBuild, rootUrlWarnings, type BuiltFile } from './build-checks.js'
 
 afterEach(cleanupTemp)
 
@@ -55,11 +55,11 @@ describe("itchLimitWarnings: itch.io's limits on an HTML game's zip", () => {
   })
 })
 
-describe("rootParamsWarnings: '/waica.params.json' from the root of the site", () => {
+describe("rootUrlWarnings: '/waica.params.json' from the root of the site", () => {
   it.each(['`/waica.params.json`', "'/waica.params.json'", '"/waica.params.json"'])('finds %s in a built script', async (literal) => {
     const dir = await tempDir()
     await writeTree(dir, { 'index.html': '<html>', 'assets/index.js': `n.loadParams(${literal})` })
-    const warnings = await rootParamsWarnings(dir, await listWebBuild(dir))
+    const warnings = await rootUrlWarnings(dir, await listWebBuild(dir))
     expect(warnings).toEqual([
       "assets/index.js loads '/waica.params.json' from the root of the site, so on a host that serves the game from a folder, " +
         'as itch.io does, it starts without its params: in src/main.ts, load `${import.meta.env.BASE_URL}waica.params.json` instead',
@@ -73,13 +73,42 @@ describe("rootParamsWarnings: '/waica.params.json' from the root of the site", (
       'assets/index.js': 'n.loadParams(`./waica.params.json`); fetch("/api/waica.params.json")',
       'notes.json': '{"params": "/waica.params.json"}',
     })
-    expect(await rootParamsWarnings(dir, await listWebBuild(dir))).toEqual([])
+    expect(await rootUrlWarnings(dir, await listWebBuild(dir))).toEqual([])
   })
 
-  it('finds it in a built page too', async () => {
+})
+
+describe("rootUrlWarnings: public/'s files asked for from the root of the site", () => {
+  it("finds any file of the build asked for from the root of the site, as a game asks for public/'s files", async () => {
+    const dir = await tempDir()
+    await writeTree(dir, {
+      'index.html': '<html>',
+      'levels/1.json': '{}',
+      'music.ogg': 'ogg',
+      'assets/index.js': 'fetch("/levels/1.json"); new Audio(`/music.ogg`); fetch("/levels/1.json")',
+    })
+    expect(await rootUrlWarnings(dir, await listWebBuild(dir))).toEqual([
+      "assets/index.js asks for '/levels/1.json' from the root of the site, so on a host that serves the game from a folder, " +
+        'as itch.io does, that request fails: ask for `${import.meta.env.BASE_URL}levels/1.json` instead',
+      "assets/index.js asks for '/music.ogg' from the root of the site, so on a host that serves the game from a folder, " +
+        'as itch.io does, that request fails: ask for `${import.meta.env.BASE_URL}music.ogg` instead',
+    ])
+  })
+
+  it('says nothing of a root URL that names no file of the build, or of a protocol-relative one', async () => {
+    const dir = await tempDir()
+    await writeTree(dir, {
+      'index.html': '<html>',
+      'music.ogg': 'ogg',
+      'assets/index.js': 'fetch("/api/scores"); load("//cdn.example.com/music.ogg"); go("/")',
+    })
+    expect(await rootUrlWarnings(dir, await listWebBuild(dir))).toEqual([])
+  })
+
+  it('finds one in a built page too', async () => {
     const dir = await tempDir()
     await writeTree(dir, { 'index.html': "<script>fetch('/waica.params.json')</script>" })
-    const warnings = await rootParamsWarnings(dir, await listWebBuild(dir))
+    const warnings = await rootUrlWarnings(dir, await listWebBuild(dir))
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatch(/^index\.html loads/)
   })

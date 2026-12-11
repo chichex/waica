@@ -69,24 +69,41 @@ export function itchLimitWarnings(files: readonly BuiltFile[], limits: ItchLimit
   return warnings
 }
 
-/** The params file as a string literal that names the site's root, in any of the quotes a minifier writes. */
-const ROOT_PARAMS = /[`'"]\/waica\.params\.json[`'"]/
+/** A string literal holding a path from the site's root, in any of the quotes a minifier writes; `//host/…` is not one. */
+const ROOT_LITERAL = /[`'"]\/([^`'"\s/][^`'"\s]*)[`'"]/g
+
+/** The engine's params file: a Project made before ADR 0039 asks for it from the root even when public/ has none yet. */
+const PARAMS_FILE = 'waica.params.json'
+
+function rootUrlWarning(page: string, url: string): string {
+  if (url === PARAMS_FILE) {
+    return (
+      `${page} loads '/${PARAMS_FILE}' from the root of the site, so on a host that serves the game from a folder, ` +
+      `as itch.io does, it starts without its params: in src/main.ts, load \`\${import.meta.env.BASE_URL}${PARAMS_FILE}\` instead`
+    )
+  }
+  return (
+    `${page} asks for '/${url}' from the root of the site, so on a host that serves the game from a folder, ` +
+    `as itch.io does, that request fails: ask for \`\${import.meta.env.BASE_URL}${url}\` instead`
+  )
+}
 
 /**
- * A Project made before ADR 0039 loads `'/waica.params.json'`, from the root
- * of the site. A host that serves the build from a folder, as itch.io does,
- * answers 404 there, and `game.loadParams` then keeps the defaults without a
- * word. One warning per built script or page that still does.
+ * A file of the build asked for by a URL from the root of the site, as a game
+ * asks for a file of its public/ folder with `'/levels/1.json'`, or as a
+ * Project made before ADR 0039 loads `'/waica.params.json'`. A host that serves
+ * the build from a folder, as itch.io does, answers 404 there, and
+ * `game.loadParams` then keeps the defaults without a word. One warning per
+ * built script or page and file it names.
  */
-export async function rootParamsWarnings(dir: string, files: readonly BuiltFile[]): Promise<string[]> {
+export async function rootUrlWarnings(dir: string, files: readonly BuiltFile[]): Promise<string[]> {
+  const served = new Set([PARAMS_FILE, ...files.map((file) => file.path)])
   const warnings: string[] = []
   for (const file of files) {
     if (!/\.(js|html)$/.test(file.path)) continue
-    if (!ROOT_PARAMS.test(await readFile(path.join(dir, file.path), 'utf8'))) continue
-    warnings.push(
-      `${file.path} loads '/waica.params.json' from the root of the site, so on a host that serves the game from a folder, ` +
-        'as itch.io does, it starts without its params: in src/main.ts, load `${import.meta.env.BASE_URL}waica.params.json` instead',
-    )
+    const text = await readFile(path.join(dir, file.path), 'utf8')
+    const named = new Set([...text.matchAll(ROOT_LITERAL)].flatMap(([, url]) => (url !== undefined && served.has(url) ? [url] : [])))
+    for (const url of [...named].sort()) warnings.push(rootUrlWarning(file.path, url))
   }
   return warnings
 }

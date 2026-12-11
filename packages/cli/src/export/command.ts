@@ -1,7 +1,5 @@
-import { parseExportArgs } from '../export-desktop/args.js'
-import { exportDesktop, type ExportDeps } from '../export-desktop/export.js'
-import { parseWebExportArgs } from '../export-web/args.js'
-import { exportWeb, type WebExportDeps } from '../export-web/export.js'
+import type { ExportDeps } from '../export-desktop/export.js'
+import type { WebExportDeps } from '../export-web/export.js'
 import { HELP } from '../help.js'
 
 /** The boundaries each target runs against; a target left out uses its real ones. Tests pass fakes. */
@@ -14,13 +12,16 @@ function oneLine(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Each target's modules load on demand: `export web` never loads the desktop packager's icon converter or Electron staging. */
 async function runTarget(target: 'desktop' | 'web', argv: string[], deps: ExportCommandDeps): Promise<void> {
   if (target === 'desktop') {
+    const [{ parseExportArgs }, { exportDesktop }] = await Promise.all([import('../export-desktop/args.js'), import('../export-desktop/export.js')])
     const args = parseExportArgs(argv)
     if (args.help) console.log(HELP)
     else await exportDesktop(args, deps.desktop)
     return
   }
+  const [{ parseWebExportArgs }, { exportWeb }] = await Promise.all([import('../export-web/args.js'), import('../export-web/export.js')])
   const args = parseWebExportArgs(argv)
   if (args.help) console.log(HELP)
   else await exportWeb(args, deps.web)

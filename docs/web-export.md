@@ -25,7 +25,18 @@ The build is the Project's own `vite build`, the one `npm run build` runs, with 
 The export prints a line starting with `!` for anything itch.io would refuse, and still writes the build, which other hosts take:
 
 - more than 1,000 files, more than 500 MB in all, a file over 200 MB or a path longer than 240 characters (itch.io's limits for an HTML game's zip);
+- a script or page that asks for a file of the build by a URL from the root of the site, such as `'/levels/1.json'` (see [Files in public/](#files-in-public) below);
 - a game that loads `'/waica.params.json'` from the root of the site. A Project made before `waica export web` existed does. On itch.io that request fails and the game starts without its parameter overrides. In `src/main.ts`, replace `await game.loadParams('/waica.params.json')` with ``await game.loadParams(`${import.meta.env.BASE_URL}waica.params.json`)``, as new Projects have it.
+
+## Files in public/
+
+Vite copies the Project's `public/` folder to the root of the build as it is, so `public/levels/1.json` becomes `levels/1.json` beside `index.html`. Ask for such a file from `import.meta.env.BASE_URL`, never from `/`:
+
+```ts
+const level = await fetch(`${import.meta.env.BASE_URL}levels/1.json`).then((response) => response.json())
+```
+
+`import.meta.env.BASE_URL` is `/` under the dev server, `npm run build` and the desktop export, and `./` in a web export, so the same line works everywhere. `fetch('/levels/1.json')` works under the dev server but fails on itch.io, which serves the game from a folder: the export warns of it when the URL is written whole in the code. It cannot see one the code puts together at run time, such as `` `/levels/${n}.json` ``. Art under `src/art/` needs none of this: Vite bundles it into `assets/` with relative URLs.
 
 ## Check it locally
 

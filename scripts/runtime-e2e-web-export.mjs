@@ -94,7 +94,9 @@ async function exportAndUnzip({ cliPath, project, name, site }) {
   assert.ok(existsSync(path.join(project, 'export', `${name}-web`, 'index.html')), 'the export must write the build folder')
   const folder = path.join(site, ...FOLDER.split('/').filter(Boolean))
   await mkdir(folder, { recursive: true })
-  await execFileAsync('unzip', ['-q', zip, '-d', folder])
+  await execFileAsync('unzip', ['-q', zip, '-d', folder]).catch((error) => {
+    throw new Error(error.code === 'ENOENT' ? 'the web-export leg unpacks the zip with the system `unzip`: install it' : `unzip failed: ${error.message}`, { cause: error })
+  })
   assert.ok(existsSync(path.join(folder, 'index.html')), "the zip's index.html must sit at its root")
   const files = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
   for (const entry of files) {
@@ -110,11 +112,19 @@ function embeddingPage(port) {
   return `<!doctype html><body style="margin:0"><iframe id="game" src="${game}" width="960" height="540" allow="autoplay; fullscreen"></iframe></body>`
 }
 
-/** The built file a path under FOLDER names, or null for any other path. */
+/** The built file a path under FOLDER names, or null for any other path, a malformed one included. */
 function servedFile(folder, pathname) {
   if (!pathname.startsWith(FOLDER)) return null
-  const file = path.join(folder, decodeURIComponent(pathname).slice(FOLDER.length))
-  return file.startsWith(folder) && statSync(file, { throwIfNoEntry: false })?.isFile() ? file : null
+  let relative
+  try {
+    relative = decodeURIComponent(pathname.slice(FOLDER.length))
+  } catch {
+    return null
+  }
+  const file = path.join(folder, relative)
+  const inside = path.relative(folder, file)
+  if (inside.startsWith('..') || path.isAbsolute(inside)) return null
+  return statSync(file, { throwIfNoEntry: false })?.isFile() ? file : null
 }
 
 /**

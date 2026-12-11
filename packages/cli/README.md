@@ -62,7 +62,7 @@ cd my-game
 npx @waica/cli export web .
 ```
 
-It installs the Project's dependencies first when it has no `node_modules` (`--no-install` stops instead), then runs the Project's own `vite build` with relative URLs (`--base ./`), so the game runs from whatever folder its host serves it from, and writes `export/<name>-web/` and `export/<name>-web.zip` into the Project (or `--out <dir>`). The zip holds the same files with `index.html` at its root, the shape itch.io takes. Re-exporting replaces both. It warns, and still exports, when the build goes over itch.io's limits (1,000 files, 500 MB, 200 MB per file, 240 characters per path), or when the game loads `'/waica.params.json'` from the root of the site, as Projects made before this command did. Upload steps: [the web export guide](https://github.com/chichex/waica/blob/main/docs/web-export.md).
+It installs the Project's dependencies first when it has no `node_modules` (`--no-install` stops instead), then runs the Project's own `vite build` with relative URLs (`--base ./`), so the game runs from whatever folder its host serves it from, and writes `export/<name>-web/` and `export/<name>-web.zip` into the Project (or `--out <dir>`). The zip holds the same files with `index.html` at its root, the shape itch.io takes. Re-exporting replaces both. It warns, and still exports, when the build goes over itch.io's limits (1,000 files, 500 MB, 200 MB per file, 240 characters per path), or when the game asks for one of its files (`'/waica.params.json'` in a Project made before this command, or a file of `public/`) by a URL from the root of the site, which a folder on itch.io does not serve. Upload steps: [the web export guide](https://github.com/chichex/waica/blob/main/docs/web-export.md).
 
 ## Desktop export
 
