@@ -1,6 +1,6 @@
 # Waica — Archetype-driven web game engine
 
-> Status: **living draft**, last updated 2026-12-10. Decisions made on 2026-07-18 in the initial design session. Status notes, as of 2026-12-09 unless dated otherwise, mark where the shipped engine departed from the plan; the plan itself is kept as history.
+> Status: **living draft**, last updated 2026-12-11. Decisions made on 2026-07-18 in the initial design session. Status notes, as of 2026-12-09 unless dated otherwise, mark where the shipped engine departed from the plan; the plan itself is kept as history.
 > Name: **Waica**, after Ayrton's childhood dog — she's the engine's natural mascot (logo).
 > Handles verified 2026-07-18: `waica` and `create-waica` free on npm (`@waica` scope with no packages), `waica` org free on GitHub, `waica.dev` / `.io` / `.games` unregistered (`waica.org` taken by an unrelated third party). The `@waica` npm scope now holds the published packages. A `waica` GitHub organization and the `waica.dev` domain were not registered: they remain a future plan, with no date set; the repository lives at `github.com/chichex/waica`.
 
@@ -17,8 +17,8 @@ One engine draws both kinds of scene: each scene declares its space, `2d` or `3d
 - Gaps with an issue: #293 3D particles, #294 fog, skybox and environment lighting, #295 compressed glTF (Draco, KTX2, Meshopt), #296 trimesh and cylinder colliders, more than one collider per entity and joints, #297 a 3D prefab stage in the editor, #292 the first-person archetype the editor lists as coming soon, #307 bloom, ambient occlusion and depth of field, #308 terrain and level of detail, #207 root motion, #212 glb parser, #206 retargeting, #211 3D editor extras.
 
 **Both spaces.**
-- Shipped: keyboard, gamepad and mouse input, audio, timers and tweens, scene swaps, the HTML UI layer, camera effects, vignette and color-grade Post Effects, melee and ranged combat (ADR 0035), doors and keys (ADR 0034), save and load (Save Slots in `localStorage` on the web and in files in the desktop app, versioned and migrated, with checkpoints, pickups and room changes that autosave in every archetype's demo; ADR 0037), undo/redo in the editor, and a web export for itch.io or any static host (`waica export web`, from the editor's Export button; ADR 0039).
-- Gaps with an issue: #298 touch controls (a tap reaches the Pointer, but no Action reads touch), #299 entity parenting, #304 WebGPU checked as well as WebGL2 (shadow pixels in CI, benchmark baselines), #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
+- Shipped: keyboard, gamepad, mouse and touch input (on-screen Touch Controls on phones and tablets for the three 2D archetypes; the third person has no touch layout yet, ADR 0045), audio, timers and tweens, scene swaps, the HTML UI layer, camera effects, vignette and color-grade Post Effects, melee and ranged combat (ADR 0035), doors and keys (ADR 0034), save and load (Save Slots in `localStorage` on the web and in files in the desktop app, versioned and migrated, with checkpoints, pickups and room changes that autosave in every archetype's demo; ADR 0037), undo/redo in the editor, and a web export for itch.io or any static host (`waica export web`, from the editor's Export button; ADR 0039).
+- Gaps with an issue: #299 entity parenting, #304 WebGPU checked as well as WebGL2 (shadow pixels in CI, benchmark baselines), #202 animation-contract tooling (its scope includes per-direction clip checks in the editor).
 - Product gaps with an issue: #302 a small game made and published with waica (dogfooding), #303 archetypes from third-party packages (ADR 0002's note), #305 the editor on Safari and Firefox.
 
 Each open issue carries a priority label, `tier-1` to `tier-3` (§9 **Next**).
@@ -113,7 +113,7 @@ Launch strategy: **2 excellent archetypes > 6 mediocre ones**. Each archetype is
 - **Audio**: Web Audio API behind a thin layer.
 - **Dev**: Vite (dev server + behavior HMR); the overlay persists changes to disk via a dev-server plugin (File System Access API arrives with the standalone editor). Status: the overlay and its plugin were dropped (§8 status); the editor reads and writes the project folder through the File System Access API (Chrome and Edge).
 - **Project format**: JSON/plain text, git-friendly, clean diffs.
-- **Export**: HTML = static bundle. Steam/Epic = Electron + steamworks.js. Mobile (future) = Capacitor.
+- **Export**: HTML = static bundle. Steam/Epic = Electron + steamworks.js. Mobile (future) = Capacitor. Status (2026-12-11): the web build plays on phones and tablets with on-screen Touch Controls (ADR 0045), which a Capacitor app would show as well; the Capacitor export itself is still future.
 - **Repo**: pnpm monorepo + Vitest + Playwright; changesets for versioning. Status: Playwright is `playwright-core` driving Chrome and the exported Electron app, with no Playwright test runner. There are no changesets: the seven published packages move in lockstep on one version, released by pushing a `vX.Y.Z` tag.
 
 Target monorepo structure (milestone 1 can start with fewer packages and split when it hurts):

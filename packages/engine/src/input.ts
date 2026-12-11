@@ -8,11 +8,12 @@ import {
   resolveGamepadDeadZone,
 } from './gamepad.js'
 import { isUnknownMouseCode, MouseInput, type MouseInputOptions, type MouseMovement } from './input-mouse.js'
+import { isUnknownTouchCode, type TouchSink } from './input-touch.js'
 
 export type ActionName = string
 export type InjectedActionOperation = 'press' | 'hold' | 'release'
 
-/** Action → source codes: `KeyboardEvent.code` values, `Gamepad:<control>` codes (ADR 0023) and `Mouse:Left`/`Mouse:Right`. */
+/** Action → source codes: `KeyboardEvent.code` values, `Gamepad:<control>` codes (ADR 0023), `Mouse:Left`/`Mouse:Right` and `Touch:` codes (ADR 0045). */
 export type InputBindings = Record<string, string[]>
 
 /** Neutral engine baseline; archetypes own their action vocabulary. */
@@ -40,11 +41,19 @@ export interface InputOptions extends MouseInputOptions {
 }
 
 /**
+ * Module-private key for the touch sink. Not exported, so `input[TOUCH]()`
+ * cannot be spelled outside this file: `touchSinkOf` (exported, but not
+ * from the package entry) is the touch controls' only way in.
+ */
+const TOUCH = Symbol('waica.input.touch')
+
+/**
  * Action-based input with archetype default bindings. Sources are keys,
- * player 1's standard gamepad (ADR 0023) and the mouse buttons on the game
- * canvas; every Action has a 0..1 value, the max across its sources, and is
- * held at 0.5 or above. The mouse also reports its locked movement and the
- * wheel per Simulation Step (issue #181). Touch is still TODO.
+ * player 1's standard gamepad (ADR 0023), the mouse buttons on the game
+ * canvas and the on-screen touch controls (ADR 0045); every Action has a
+ * 0..1 value, the max across its sources, and is held at 0.5 or above. The
+ * mouse also reports its locked movement and the wheel per Simulation Step
+ * (issue #181).
  */
 export class Input {
   private readonly bindings = new Map<string, Set<string>>()
@@ -64,6 +73,9 @@ export class Input {
   private heldAtStepEnd = new Set<ActionName>()
   /** Mouse buttons press `Mouse:` codes into the same sets keys use, so they behave exactly as keys. */
   private readonly mouse: MouseInput
+  /** The on-screen stick's halves by `Touch:` code; touch buttons press `down` as keys do. */
+  private readonly touchValues = new Map<string, number>()
+  private readonly touchSink: TouchSink
 
   /** Installs exactly the action map supplied by the active archetype/project. */
   constructor(bindings: Readonly<InputBindings> = DEFAULT_BINDINGS, options: InputOptions = {}) {
@@ -81,6 +93,11 @@ export class Input {
       binds: (code: string) => [...this.bindings.values()].some((codes) => codes.has(code)),
     }
     this.mouse = new MouseInput(keyLike, options)
+    this.touchSink = {
+      press: keyLike.press,
+      release: keyLike.release,
+      setValue: (code, value) => (value > 0 ? this.touchValues.set(code, value) : this.touchValues.delete(code)),
+    }
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     window.addEventListener('blur', this.releaseAll)
@@ -117,7 +134,7 @@ export class Input {
     let value = this.injectedPresses.has(action) ? 1 : (this.injectedHolds.get(action) ?? 0)
     for (const code of codes) {
       if (this.down.has(code)) return 1
-      value = Math.max(value, this.padValues.get(code) ?? 0)
+      value = Math.max(value, this.padValues.get(code) ?? 0, this.touchValues.get(code) ?? 0)
     }
     return value
   }
@@ -268,6 +285,11 @@ export class Input {
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
   }
 
+  /** Engine-internal: see touchSinkOf. */
+  [TOUCH](): TouchSink {
+    return this.touchSink
+  }
+
   private isActive(action: ActionName, set: Set<string>): boolean {
     const codes = this.bindings.get(action)
     if (!codes) return false
@@ -286,6 +308,7 @@ export class Input {
   private releaseAll = (): void => {
     this.down.clear()
     this.justDown.clear()
+    this.touchValues.clear()
     this.releasePad()
   }
 
@@ -309,11 +332,26 @@ export class Input {
   }
 }
 
-/** An unknown `Gamepad:` or `Mouse:` code never matches; it is reported once per code per Input. */
+/**
+ * Engine-internal: what the on-screen touch controls press in `input`
+ * (ADR 0045). Exported for `TouchControls`, never from the package entry.
+ */
+export function touchSinkOf(input: Input): TouchSink {
+  return input[TOUCH]()
+}
+
+/** The device an unknown prefixed code names, or null for a known one or a key. */
+function unknownDevice(code: string): string | null {
+  if (code.startsWith(GAMEPAD_CODE_PREFIX) && !gamepadControl(code)) return 'gamepad'
+  if (isUnknownMouseCode(code)) return 'mouse'
+  return isUnknownTouchCode(code) ? 'touch' : null
+}
+
+/** An unknown `Gamepad:`, `Mouse:` or `Touch:` code never matches; it is reported once per code per Input. */
 function warnUnknownCode(code: string, warned: Set<string>): void {
   if (warned.has(code)) return
-  const unknownPad = code.startsWith(GAMEPAD_CODE_PREFIX) && !gamepadControl(code)
-  if (!unknownPad && !isUnknownMouseCode(code)) return
+  const device = unknownDevice(code)
+  if (!device) return
   warned.add(code)
-  console.warn(`[waica] unknown ${unknownPad ? 'gamepad' : 'mouse'} binding "${code}": it never matches.`)
+  console.warn(`[waica] unknown ${device} binding "${code}": it never matches.`)
 }

@@ -299,6 +299,34 @@ describe('CA-6 — autoplay unlock', () => {
     expect(backend.playCalls).toHaveLength(1)
   })
 
+  it('unlocks on a press over the canvas too: a touch control or a button of the UI overlay (ADR 0045)', () => {
+    const { backend, canvas } = makeSubsystem()
+    const overlay = document.createElement('div')
+    defined(canvas.parentElement).append(overlay)
+
+    overlay.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }))
+    expect(backend.resumeCalls).toBe(1)
+  })
+
+  it('waits for a touch or a pen to lift, as the browser lets audio start only then (ADR 0045)', () => {
+    for (const pointerType of ['touch', 'pen']) {
+      document.body.innerHTML = ''
+      const { backend, canvas } = makeSubsystem()
+
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true }))
+      expect(backend.resumeCalls, pointerType).toBe(0)
+      canvas.dispatchEvent(new PointerEvent('pointerup', { pointerType, bubbles: true }))
+      expect(backend.resumeCalls, pointerType).toBe(1)
+    }
+  })
+
+  it('never unlocks on a mouse button let go: its press already did', () => {
+    const { backend, canvas } = makeSubsystem()
+
+    canvas.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', bubbles: true }))
+    expect(backend.resumeCalls).toBe(0)
+  })
+
   describe('retained looping sounds (a music bed requested before unlock)', () => {
     it(
       'retains a loop requested with zero prior gestures: nothing reaches the backend until unlock, ' +

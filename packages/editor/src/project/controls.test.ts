@@ -45,7 +45,7 @@ describe('parseControls', () => {
   it('never shares arrays with the archetype defaults', () => {
     const parsed = parseControls(null, PLATFORMER_BINDINGS)
     parsed.jump?.push('KeyZ')
-    expect(PLATFORMER_BINDINGS.jump).toEqual(['Space', 'ArrowUp', 'KeyW', 'Gamepad:A'])
+    expect(PLATFORMER_BINDINGS.jump).toEqual(['Space', 'ArrowUp', 'KeyW', 'Gamepad:A', 'Touch:A'])
   })
 })
 
@@ -160,5 +160,13 @@ describe('keyLabel', () => {
 
   it('shows an unknown pad code as written', () => {
     expect(keyLabel('Gamepad:Turbo')).toBe('Gamepad:Turbo')
+  })
+
+  it('names the on-screen touch controls readably, and an unknown one as written (ADR 0045)', () => {
+    expect(keyLabel('Touch:A')).toBe('Touch A')
+    expect(keyLabel('Touch:Y')).toBe('Touch Y')
+    expect(keyLabel('Touch:StickLeft')).toBe('Touch stick ←')
+    expect(keyLabel('Touch:StickUp')).toBe('Touch stick ↑')
+    expect(keyLabel('Touch:Z')).toBe('Touch:Z')
   })
 })

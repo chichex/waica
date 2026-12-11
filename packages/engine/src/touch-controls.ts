@@ -1,0 +1,143 @@
+import { touchSinkOf, type Input } from './input.js'
+import { TOUCH_CODES } from './input-touch.js'
+import { DEFAULT_TOUCH_CONTROLS_PIECE } from './touch-controls-piece.js'
+import { TouchPad } from './touch-pad.js'
+
+/** When the on-screen touch controls show: on a touch screen (`'auto'`), `'always'` or `'never'`. */
+export type TouchControlsMode = 'auto' | 'always' | 'never'
+
+const MODES: ReadonlySet<string> = new Set<TouchControlsMode>(['auto', 'always', 'never'])
+
+/** The UI Piece the controls are: the engine's default unless the project defines its own. */
+export const TOUCH_CONTROLS_PIECE = 'touch-controls'
+
+/** The slice of `GameUi` the controls mount through. */
+export interface TouchControlsUi {
+  has(name: string): boolean
+  define(name: string, html: string): void
+  show(name: string): void
+  hide(name: string): void
+  element(name: string): HTMLElement | null
+}
+
+export interface TouchControlsOptions {
+  ui: TouchControlsUi
+  /** The Input the controls press; without one nothing is bound and they never show. */
+  input?: Input
+  /** Absent means `'auto'`. */
+  mode?: TouchControlsMode
+}
+
+function isMode(value: unknown): value is TouchControlsMode {
+  return typeof value === 'string' && MODES.has(value)
+}
+
+/** `value` if it is a mode; otherwise warns and gives null. */
+function checkedMode(value: unknown): TouchControlsMode | null {
+  if (isMode(value)) return value
+  console.warn(`[waica] touchControls must be 'auto', 'always' or 'never'; got ${JSON.stringify(value)}.`)
+  return null
+}
+
+/** Each `Touch:` code some Action binds → the first such Action, in `availableActions()` order. */
+function boundTouchCodes(input: Input | undefined): Map<string, string> {
+  const bound = new Map<string, string>()
+  for (const action of input?.availableActions() ?? []) {
+    for (const code of input?.bindingsFor(action) ?? []) {
+      if (TOUCH_CODES.includes(code) && !bound.has(code)) bound.set(code, action)
+    }
+  }
+  return bound
+}
+
+/** Is the device's primary pointer coarse (a phone or a tablet)? False where `matchMedia` is missing. */
+function primaryPointerIsCoarse(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+}
+
+/**
+ * The on-screen touch controls (ADR 0045): the `touch-controls` UI Piece
+ * over the game view, whose stick and buttons press `Touch:` codes in the
+ * Input. They show when some Action binds a `Touch:` code and the mode
+ * says so: `'always'`, `'never'`, or `'auto'` on a device whose primary
+ * pointer is coarse and, on any other, from its first touch on the page.
+ * Like every piece they draw only while the game simulates. The piece is
+ * mounted the first time they show, so a project's own
+ * `src/ui/touch-controls.html`, defined when its scene loads, wins.
+ */
+export class TouchControls {
+  private chosen: TouchControlsMode
+  private readonly bound: ReadonlyMap<string, string>
+  private readonly coarse = primaryPointerIsCoarse()
+  private touched = false
+  private shown = false
+  private pad: TouchPad | null = null
+
+  constructor(private readonly options: TouchControlsOptions) {
+    this.chosen = options.mode === undefined ? 'auto' : (checkedMode(options.mode) ?? 'auto')
+    this.bound = boundTouchCodes(options.input)
+    if (this.bound.size > 0 && !this.coarse) window.addEventListener('pointerdown', this.onFirstTouch, true)
+  }
+
+  /** The mode; setting it takes effect on the next frame, and an unknown one warns and changes nothing. */
+  get mode(): TouchControlsMode {
+    return this.chosen
+  }
+
+  set mode(mode: TouchControlsMode) {
+    this.chosen = checkedMode(mode) ?? this.chosen
+  }
+
+  /** Are the controls shown (they draw while the game simulates)? Updated once a frame. */
+  get visible(): boolean {
+    return this.shown
+  }
+
+  /** The game loop, once a frame: shows or hides the controls as their mode, the device and the bindings say. */
+  sync(): void {
+    const wanted = this.wanted()
+    if (wanted === this.shown) return
+    this.shown = wanted
+    if (wanted) this.mount()
+    else this.unmount()
+  }
+
+  /** Lets go of every control and stops listening (the Game goes away). */
+  dispose(): void {
+    window.removeEventListener('pointerdown', this.onFirstTouch, true)
+    this.pad?.dispose()
+    this.pad = null
+    this.shown = false
+  }
+
+  private wanted(): boolean {
+    if (this.bound.size === 0) return false
+    switch (this.chosen) {
+      case 'always':
+        return true
+      case 'never':
+        return false
+      case 'auto':
+        return this.coarse || this.touched
+    }
+  }
+
+  private mount(): void {
+    const { ui, input } = this.options
+    if (!ui.has(TOUCH_CONTROLS_PIECE)) ui.define(TOUCH_CONTROLS_PIECE, DEFAULT_TOUCH_CONTROLS_PIECE)
+    ui.show(TOUCH_CONTROLS_PIECE)
+    const root = ui.element(TOUCH_CONTROLS_PIECE)
+    if (root && input && !this.pad) this.pad = new TouchPad({ root, sink: touchSinkOf(input), bound: this.bound })
+  }
+
+  private unmount(): void {
+    this.pad?.release()
+    this.options.ui.hide(TOUCH_CONTROLS_PIECE)
+  }
+
+  private onFirstTouch = (event: PointerEvent): void => {
+    if (event.pointerType !== 'touch') return
+    this.touched = true
+    window.removeEventListener('pointerdown', this.onFirstTouch, true)
+  }
+}

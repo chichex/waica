@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { StatValue } from '@waica/engine'
+import { TOUCH_CODES, type StatValue } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import {
   actionLabel,
@@ -99,6 +99,7 @@ function ActionRow({ action, controls, listening, onChange, onToggleCapture }: A
         <button className={`ed-key-add ${listening ? 'is-listening' : ''}`} onClick={onToggleCapture}>
           {listening ? 'press a key or pad control… (Esc cancels)' : '+ key or pad'}
         </button>
+        <TouchCodePicker codes={codes} onAdd={(code) => onChange(withKey(controls, action, code))} />
         {!(action in archetype.bindings) && (
           <button
             className="ed-mini"
@@ -111,6 +112,33 @@ function ActionRow({ action, controls, listening, onChange, onToggleCapture }: A
       </div>
       {codes.length === 0 && <div className="ed-hint ed-warn">no keys — this action can't fire</div>}
     </div>
+  )
+}
+
+/**
+ * Binds an on-screen touch control (ADR 0045) to an action: a picker of the
+ * `Touch:` codes it does not bind yet, since a touch control cannot be
+ * pressed in the editor to capture it. Nothing when it binds them all.
+ */
+function TouchCodePicker({ codes, onAdd }: { codes: readonly string[]; onAdd: (code: string) => void }) {
+  const free = TOUCH_CODES.filter((code) => !codes.includes(code))
+  if (free.length === 0) return null
+  return (
+    <select
+      className="ed-key-add"
+      aria-label="Add a touch control"
+      value=""
+      onChange={(e) => {
+        if (e.target.value) onAdd(e.target.value)
+      }}
+    >
+      <option value="">+ touch</option>
+      {free.map((code) => (
+        <option key={code} value={code}>
+          {keyLabel(code)}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -152,6 +180,12 @@ function NewActionRow({
 }
 
 /** The controls without one key on one action. */
+/** The controls with one more code bound to an action. */
+function withKey(controls: ProjectControls, action: string, code: string): ProjectControls {
+  const { bindings, labels } = controls
+  return { bindings: { ...bindings, [action]: [...(bindings[action] ?? []), code] }, labels }
+}
+
 function withoutKey(controls: ProjectControls, action: string, code: string): ProjectControls {
   const { bindings, labels } = controls
   return {
@@ -197,7 +231,7 @@ export function ControlsEditor({ controls, onChange }: ControlsEditorProps) {
   return (
     <>
       <div className="ed-section">
-        <header className="ed-sec-head">Keyboard &amp; gamepad</header>
+        <header className="ed-sec-head">Keyboard, gamepad &amp; touch</header>
         {Object.keys(bindings).map((action) => (
           <ActionRow
             key={action}
