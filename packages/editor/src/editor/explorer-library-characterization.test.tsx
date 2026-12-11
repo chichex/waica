@@ -28,7 +28,7 @@ function explorerSpies() {
     onRefreshArt: spy(), onOpenScene: spy(), onSelectEntity: spy(), onToggleEntity: spy(),
     onRangeEntities: spy(), onClearSelection: spy(), onSelectCamera: spy(), onAddEntity: spy(),
     onCreateScene: spy(), onCreateFolder: spy(), onRenameFolder: spy(), onDissolveFolder: spy(),
-    onDeleteFolder: spy(), onReorderEntity: spy(), onReorderFolder: spy(), onOpenPrefab: spy(),
+    onDeleteFolder: spy(), onReorderEntity: spy(), onParentEntity: spy(), onReorderFolder: spy(), onOpenPrefab: spy(),
     onOpenScript: spy(), onCreateComponent: spy(), onOpenComponentFile: spy(), onOpenStateFile: spy(),
     onOpenArt: spy(), onOpenControls: spy(), onOpenStats: spy(), onOpenGame: spy(), onDuplicateScene: spy(),
     onDeleteScene: spy(), onDuplicateEntity: spy(), onDeleteEntity: spy(), onRenameEntity: spy(),

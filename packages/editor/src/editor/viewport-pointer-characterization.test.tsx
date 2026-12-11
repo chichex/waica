@@ -74,6 +74,31 @@ describe('Viewport entity selection and drag', () => {
   })
 })
 
+describe('Viewport drag of a child (issue #299, ADR 0050)', () => {
+  const SHIP: SceneJson = { waicaScene: 3, entities: [{ name: 'Ship', position: [10, 0] }, { name: 'Mast', parent: 'Ship', position: [0, 3] }] }
+
+  it('drags the child in the world and commits its position in its parent’s frame', () => {
+    const onMoved = vi.fn()
+    const mounted = mountViewport({ scene: SHIP, onMoved })
+
+    drag(mounted.canvas, { from: [10, 3], to: [11, 5] })
+
+    expect(defined(liveGame(mounted).find('Mast')).position.toArray()).toEqual([11, 5, 0])
+    expect(onMoved).toHaveBeenCalledWith('Mast', [1, 5])
+  })
+
+  it('leaves a selected child to its selected parent: only the parent moves by the drag', () => {
+    const onMoved = vi.fn()
+    const onMovedMany = vi.fn()
+    const mounted = mountViewport({ scene: SHIP, multiSelected: ['Ship', 'Mast'], onMoved, onMovedMany })
+
+    drag(mounted.canvas, { from: [10, 0], to: [10, 1] })
+
+    expect(onMoved).toHaveBeenCalledWith('Ship', [10, 1])
+    expect(onMovedMany).not.toHaveBeenCalled()
+  })
+})
+
 describe('Viewport marquee selection', () => {
   it('selects the entities inside a Shift-drag rectangle', () => {
     const onRangeSelect = vi.fn()

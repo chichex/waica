@@ -94,7 +94,7 @@ async function projectPrefabs(project: string): Promise<Record<string, PrefabJso
 
 /** CA-16: check the materialized JSON on the same Project CA-29 generates and validates. */
 async function expectProjectShadows(project: string, start: 'demo' | 'blank'): Promise<void> {
-  const modelCount = start === 'demo' ? 60 : 2
+  const modelCount = start === 'demo' ? 62 : 2
   const torches = start === 'demo' ? ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'] : []
   const scene = parseSceneJson(await readFile(path.join(project, 'src/scenes/main.scene.json'), 'utf8'))
   const prefabs = await projectPrefabs(project)

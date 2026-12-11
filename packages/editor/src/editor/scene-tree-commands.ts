@@ -1,3 +1,4 @@
+import { setEntityParent } from '../scene/nesting'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import { duplicateEntities } from './scene-entity-commands'
@@ -46,6 +47,14 @@ export function deleteFolder(core: EditorCore, name: string): void {
 export function reorderEntity(core: EditorCore, name: string, target: ops.DropTarget): void {
   const { scene } = core.scenes
   if (scene) core.commit(ops.reorderEntity(scene, name, target), true)
+}
+
+/** Hangs `name` from `parent` where it stands, or makes it a root with null (ADR 0050): structural, the stage rebuilds the hierarchy. */
+export function parentEntity(core: EditorCore, name: string, parent: string | null): void {
+  const { scene } = core.scenes
+  if (!scene) return
+  const next = setEntityParent(scene, name, parent)
+  if (next !== scene) core.commit(next, true)
 }
 
 export function reorderFolder(

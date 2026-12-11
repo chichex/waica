@@ -1584,16 +1584,34 @@ button.ed-crumb:hover {
 }
 
 .ed-x-subtree .ed-x-item {
-  margin-left: var(--space-28);
-  width: calc(100% - 36px);
+  --depth-indent: 0px;
+  margin-left: calc(var(--space-28) + var(--depth-indent));
+  width: calc(100% - 36px - var(--depth-indent));
   padding: var(--space-3) var(--space-8);
   font-size: var(--font-size-12-5);
 }
 
 /* entities grouped in a folder: one more indent step */
 .ed-x-subtree .ed-x-item.is-in-folder {
-  margin-left: var(--space-44);
-  width: calc(100% - 52px);
+  margin-left: calc(var(--space-44) + var(--depth-indent));
+  width: calc(100% - 52px - var(--depth-indent));
+}
+
+/* a child entity (ADR 0050): one more step per level it hangs, up to four */
+.ed-x-subtree .ed-x-item.is-depth-1 {
+  --depth-indent: 14px;
+}
+
+.ed-x-subtree .ed-x-item.is-depth-2 {
+  --depth-indent: 28px;
+}
+
+.ed-x-subtree .ed-x-item.is-depth-3 {
+  --depth-indent: 42px;
+}
+
+.ed-x-subtree .ed-x-item.is-depth-4 {
+  --depth-indent: 56px;
 }
 
 /* member count at a folder row's right edge */

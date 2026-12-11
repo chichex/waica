@@ -173,3 +173,32 @@ describe('the component picker offers only what runs in the scene’s space (mai
     expect(in2d).not.toContain('Collider')
   })
 })
+
+describe('what an entity hangs from (issue #299, ADR 0050)', () => {
+  const parentSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'parent' })
+
+  it('offers the scene’s other entities as parents; a pick and "none" go through onParent', () => {
+    const props = renderInspector({ kind: 'entity', entity: { name: 'Lamp', position: [1, 2] }, sceneName: 'main', parents: ['Shuttle', 'Hero'] })
+    expect(within(parentSelect()).getAllByRole('option').map((option) => option.textContent)).toEqual(['none — a root', 'Shuttle', 'Hero'])
+    fireEvent.change(parentSelect(), { target: { value: 'Shuttle' } })
+    expect(props.onParent).toHaveBeenLastCalledWith('Lamp', 'Shuttle')
+    expect(screen.queryByRole('textbox', { name: 'bone' })).toBeNull()
+  })
+
+  it('shows a 3D child’s bone, and writes or clears it on blur', () => {
+    const sword: SceneEntityJson = { name: 'Sword', parent: 'Hero', bone: 'handslot.r' }
+    const props = renderInspector({ kind: 'entity', entity: sword, sceneName: 'main', space: '3d', parents: ['Hero'] })
+    expect(parentSelect().value).toBe('Hero')
+    const bone = screen.getByRole<HTMLInputElement>('textbox', { name: 'bone' })
+    expect(bone.value).toBe('handslot.r')
+    fireEvent.blur(bone, { target: { value: 'handslot.l' } })
+    expect(props.onBone).toHaveBeenLastCalledWith('Sword', 'handslot.l')
+    fireEvent.blur(bone, { target: { value: ' ' } })
+    expect(props.onBone).toHaveBeenLastCalledWith('Sword', null)
+  })
+
+  it('shows no parent row when no other entity can be one', () => {
+    renderInspector({ kind: 'entity', entity: { name: 'Alone' }, sceneName: 'main', parents: [] })
+    expect(screen.queryByRole('combobox', { name: 'parent' })).toBeNull()
+  })
+})

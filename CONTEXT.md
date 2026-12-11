@@ -59,7 +59,7 @@ The temporary control boundary through which a Run Session observes and controls
 _Avoid_: Inspection handle, live editor bridge
 
 **Runtime Snapshot**:
-A read-only, point-in-time view of a Run Session's game stats and live entities, transforms and component state. It can be filtered for focused observation without changing the Game.
+A read-only, point-in-time view of a Run Session's game stats and live entities, transforms (world ones, a Child's Parent beside it) and component state. It can be filtered for focused observation without changing the Game.
 _Avoid_: State dump, save state
 
 **Project-owned code**:
@@ -94,6 +94,18 @@ A component-owned declaration that its per-frame update occurs after named sibli
 The square-grid world in which an isometric scene is authored and simulated; presentation projects it onto the screen while persisted positions remain logical.
 _Avoid_: screen coordinates, iso coordinates
 
+**Child**:
+An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier.
+_Avoid_: attachment, nested entity, sub-entity
+
+**Local Transform**:
+A Child's position, rotation and scale in its Parent's frame, or its Bone's: what its scene entry declares and what the editor writes for it. Writing the Child's world position changes it the same way.
+_Avoid_: relative position, offset
+
+**Bone**:
+A node of a 3D Model's glTF file, by the name the file gives it, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
+_Avoid_: socket, attach point, slot (a glb may name its node so)
+
 **Spatial Query**:
 A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate. A 3D scene asks the same questions of its Colliders (sensors for area and point, solid ones for rays and for a box or sphere swept by `cast`).
 _Avoid_: entity scan, render-space picking
@@ -115,7 +127,7 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders.
+Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders, and so does a Parent moving a Child that has one.
 _Avoid_: Hitbox, sprite bounds
 
 **One-way Solid**:

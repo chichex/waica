@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { SceneJson } from '@waica/engine'
 import type { ComponentProps } from 'react'
@@ -25,7 +25,7 @@ function explorerSpies() {
     onRefreshArt: spy(), onOpenScene: spy(), onSelectEntity: spy(), onToggleEntity: spy(),
     onRangeEntities: spy(), onClearSelection: spy(), onSelectCamera: spy(), onAddEntity: spy(),
     onCreateScene: spy(), onCreateFolder: spy(), onRenameFolder: spy(), onDissolveFolder: spy(),
-    onDeleteFolder: spy(), onReorderEntity: spy(), onReorderFolder: spy(), onOpenPrefab: spy(),
+    onDeleteFolder: spy(), onReorderEntity: spy(), onParentEntity: spy(), onReorderFolder: spy(), onOpenPrefab: spy(),
     onOpenScript: spy(), onCreateComponent: spy(), onOpenComponentFile: spy(), onOpenStateFile: spy(),
     onOpenArt: spy(), onOpenControls: spy(), onOpenStats: spy(), onOpenGame: spy(), onDuplicateScene: spy(),
     onDeleteScene: spy(), onDuplicateEntity: spy(), onDeleteEntity: spy(), onRenameEntity: spy(),
@@ -278,5 +278,43 @@ describe('Explorer scenes panel (characterization): drag and drop', () => {
     fireEvent.dragOver(row('▢ coin1'), { dataTransfer: transfer, clientY: 0 })
     fireEvent.drop(row('▢ coin1'), { dataTransfer: transfer })
     expect(spies.onReorderEntities).toHaveBeenCalledWith(['hero', 'wall'], { afterEntity: 'coin1' })
+  })
+})
+
+describe('Explorer scenes panel: entities hanging from others (issue #299, ADR 0050)', () => {
+  const NESTED: SceneJson = {
+    waicaScene: 3,
+    entities: [{ name: 'Mast', parent: 'Deck' }, { name: 'Ship' }, { name: 'Deck', parent: 'Ship' }, { name: 'Buoy' }],
+  }
+
+  it('lists each child under its parent, one indent step per level, and offers to detach it', async () => {
+    const spies = renderExplorer({ scene: NESTED })
+    const names = screen.getAllByRole('button', { name: /^▢ / }).map((button) => button.textContent)
+    expect(names).toEqual(['▢Ship', '▢Deck', '▢Mast', '▢Buoy'])
+    expect(row('▢ Mast').className).toContain('is-depth-2')
+    expect(row('▢ Ship').className).not.toContain('is-depth')
+    await menuItem(row('▢ Deck'), /Detach from Ship/)
+    expect(spies.onParentEntity).toHaveBeenCalledWith('Deck', null)
+  })
+
+  it('hangs an entity dropped on the middle of another row from it; the row’s edges still reorder', () => {
+    const spies = renderExplorer({ scene: NESTED })
+    const target = row('▢ Buoy')
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 100, width: 200, height: 20 }))
+    const drop = (clientY: number): void => {
+      const transfer = dataTransfer()
+      fireEvent.dragStart(row('▢ Ship'), { dataTransfer: transfer })
+      // The test DOM's drag events carry no pointer position: it is set by hand.
+      const over = createEvent.dragOver(target, { dataTransfer: transfer })
+      Object.defineProperty(over, 'clientY', { value: clientY })
+      fireEvent(target, over)
+      fireEvent.drop(target, { dataTransfer: transfer })
+      fireEvent.dragEnd(row('▢ Ship'), { dataTransfer: transfer })
+    }
+    drop(110)
+    expect(spies.onParentEntity).toHaveBeenCalledWith('Ship', 'Buoy')
+    drop(101)
+    expect(spies.onReorderEntity).toHaveBeenLastCalledWith('Ship', { beforeEntity: 'Buoy' })
+    expect(spies.onParentEntity).toHaveBeenCalledTimes(1)
   })
 })

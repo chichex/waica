@@ -68,6 +68,12 @@ export type FindingCode =
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
   | 'unknown-achievement-id'
+  | 'missing-parent'
+  | 'ambiguous-parent'
+  | 'parent-cycle'
+  | 'unknown-bone'
+  | 'bone-without-parent'
+  | 'parented-rigid-body'
   | 'archetype-package-undeclared'
 
 export interface ValidationFinding {
@@ -110,6 +116,8 @@ export interface ValidationContext {
   modelRefs: ReadonlySet<string>
   /** The clip names of every readable model file under src/art, by its project path, and of the archetype's own, by uri — see projectModelClips. */
   modelClips: ReadonlyMap<string, readonly string[]>
+  /** The node names of the same model files, as three keeps them, by the same keys — see projectModelNodes. */
+  modelNodes: ReadonlyMap<string, readonly string[]>
   uiPieces: ReadonlySet<string>
   /** The stock Anchored Pieces, plus pieces a component names through a `ref: 'ui'` param. */
   anchoredPieces: Set<string>

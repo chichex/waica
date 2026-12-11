@@ -24,6 +24,8 @@ export interface ReorderHandlers {
   onReorderEntity: (name: string, target: DropTarget) => void
   onReorderEntities: (names: string[], target: DropTarget) => void
   onReorderFolder: (name: string, target: Exclude<DropTarget, { into: string }>) => void
+  /** Hangs the dragged entity from the one it was dropped into (ADR 0050). */
+  onParentEntity: (name: string, parent: string) => void
   /** Opens a folder the user just put something into, so it doesn't vanish. */
   openFolder: (name: string) => void
 }
@@ -47,8 +49,18 @@ function dropTargetOf(slot: DropHint): DropTarget {
   return slot.pos === 'before' ? { beforeFolder: name } : { afterFolder: name }
 }
 
+/** Applies a drop: one entity dropped into another hangs from it; anything else is a reorder. */
+function applyDrop(data: DataTransfer, slot: DropHint, handlers: ReorderHandlers): void {
+  const entityName = data.getData('waica/scene-entity')
+  if (slot.key.startsWith('e:') && slot.pos === 'into') {
+    if (entityName) handlers.onParentEntity(entityName, slot.key.slice(2))
+    return
+  }
+  applyReorder(data, dropTargetOf(slot), handlers)
+}
+
 /** Reorders what the drop's payload carries: a group of entities, one entity or a folder. */
-function applyDrop(data: DataTransfer, target: DropTarget, handlers: ReorderHandlers): void {
+function applyReorder(data: DataTransfer, target: DropTarget, handlers: ReorderHandlers): void {
   const groupJson = data.getData('waica/scene-entities')
   const entityName = data.getData('waica/scene-entity')
   const folderName = data.getData('waica/scene-folder')
@@ -68,6 +80,15 @@ function applyDrop(data: DataTransfer, target: DropTarget, handlers: ReorderHand
 export function edgeOf(e: DragEvent): 'before' | 'after' {
   const r = e.currentTarget.getBoundingClientRect()
   return e.clientY < r.top + r.height / 2 ? 'before' : 'after'
+}
+
+/** Over an entity row while one entity is dragged: its top quarter is before, its bottom quarter after, the middle hangs the dragged entity from it. */
+export function entitySlotOf(e: DragEvent, drag: TreeDrag | null): DropHint['pos'] {
+  if (drag?.kind !== 'entity') return edgeOf(e)
+  const r = e.currentTarget.getBoundingClientRect()
+  const [top, bottom] = [r.top + r.height / 4, r.top + (r.height * 3) / 4]
+  if (e.clientY < top) return 'before'
+  return e.clientY >= top && e.clientY < bottom ? 'into' : 'after'
 }
 
 /** The scene tree's drag state, the slot it would drop into, and the drop itself. */
@@ -99,7 +120,7 @@ export function useSceneTreeDrag(handlers: ReorderHandlers) {
       e.stopPropagation()
       const slot = hint
       endDrag()
-      if (slot) applyDrop(e.dataTransfer, dropTargetOf(slot), handlers)
+      if (slot) applyDrop(e.dataTransfer, slot, handlers)
     },
   }
 }

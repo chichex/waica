@@ -1,11 +1,25 @@
 import * as THREE from 'three/webgpu'
 import type { Component, ComponentClass } from './component.js'
 import { ShadowLight } from './components/shadow-light.js'
+import {
+  attachEntity,
+  boneOf,
+  childrenOf,
+  localOf,
+  parentOf,
+  releaseEntity,
+  type EntityAttachOptions,
+  type LocalTransform,
+} from './entity-hierarchy.js'
 import type { Game } from './game.js'
+
+export type { EntityAttachOptions, LocalTransform } from './entity-hierarchy.js'
 
 /**
  * A live scene node: a transform (three Group) + components.
- * Created with `game.spawn(name)`.
+ * Created with `game.spawn(name)`. It may hang from another entity (ADR
+ * 0050): its `position`, rotation and scale stay its world ones, resolved
+ * from its parent's and its `local` transform.
  */
 export class Entity {
   readonly node = new THREE.Group()
@@ -42,6 +56,46 @@ export class Entity {
     return this.node.scale
   }
 
+  /** The entity this one hangs from, or null for a root (ADR 0050). */
+  get parent(): Entity | null {
+    return parentOf(this)
+  }
+
+  /** The entities hanging from this one, in the order they were attached. */
+  get children(): readonly Entity[] {
+    return childrenOf(this)
+  }
+
+  /** The bone of the parent's Model this one hangs from, or null. */
+  get bone(): string | null {
+    return boneOf(this)
+  }
+
+  /**
+   * A child's position, rotation and scale in its parent's frame, the ones a
+   * scene declares for it; null for a root. Writing it, or the world
+   * `position`, moves the child; the engine places it again after the step's
+   * component updates, after its physics and before each frame is drawn.
+   */
+  get local(): LocalTransform | null {
+    return localOf(this)
+  }
+
+  /**
+   * Hangs this entity from `parent`, or from a bone of its Model, and places
+   * it at once; by default it stays where it is. `null` makes it a root
+   * again. Returns false, and warns, when it cannot: either one destroyed,
+   * another Game's, or `parent` hanging from this one.
+   */
+  attach(parent: Entity | null, options?: EntityAttachOptions): boolean {
+    return attachEntity(this, parent, options)
+  }
+
+  /** Makes this entity a root again, where it is. */
+  detach(): void {
+    attachEntity(this, null)
+  }
+
   add<T extends Component>(Class: ComponentClass<T>, props?: Partial<T>): T {
     const component = new Class()
     component.entity = this
@@ -69,8 +123,11 @@ export class Entity {
     // (ADR 0017, CA-5) — `alive` is already false by the time any of this
     // entity's own timers/tweens could observe it.
     this.game.time.cancelOwnedBy(this)
+    // Its children go with it, before its own components hear of it (ADR 0050).
+    for (const child of [...this.children]) child.destroy()
     for (const c of [...this.components]) c.onDestroy?.()
     this.components.length = 0
+    releaseEntity(this)
     this.node.removeFromParent()
     this.game.removeEntity(this)
   }

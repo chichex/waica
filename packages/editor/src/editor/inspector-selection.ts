@@ -1,4 +1,5 @@
 import { resolveSceneSpace, type SceneJson } from '@waica/engine'
+import { parentCandidates } from '../scene/nesting'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import type { ExplorerView } from './Explorer'
@@ -45,7 +46,7 @@ function entitySelection(scene: SceneJson, name: string, sceneName: string): Ins
   const entity = scene.entities.find((e) => e.name === name)
   if (!entity) return null
   const space = resolveSceneSpace(scene.render)
-  return { kind: 'entity', entity, sceneName, ...(space === '3d' ? { space } : {}) }
+  return { kind: 'entity', entity, sceneName, parents: parentCandidates(scene, name), ...(space === '3d' ? { space } : {}) }
 }
 
 /** The camera, a multi-selection, one entity, or — nothing picked — the scene itself. */
