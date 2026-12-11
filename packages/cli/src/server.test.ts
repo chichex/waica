@@ -20,8 +20,8 @@ import {
 } from './server.js'
 
 describe('parseArgs', () => {
-  it('defaults to the standard port, opening the browser', () => {
-    expect(parseArgs([])).toEqual({ port: DEFAULT_PORT, open: true, help: false, version: false })
+  it('defaults to the standard port, opening the browser, with no project folder', () => {
+    expect(parseArgs([])).toEqual({ port: DEFAULT_PORT, open: true, help: false, version: false, project: null })
   })
 
   it('accepts --port and --no-open', () => {
@@ -30,7 +30,17 @@ describe('parseArgs', () => {
       open: false,
       help: false,
       version: false,
+      project: null,
     })
+  })
+
+  it('takes one project folder, before or after the options', () => {
+    expect(parseArgs(['./my-game']).project).toBe('./my-game')
+    expect(parseArgs(['--no-open', 'my-game', '--port', '4000'])).toMatchObject({ project: 'my-game', port: 4000, open: false })
+  })
+
+  it('rejects a second project folder', () => {
+    expect(() => parseArgs(['one', 'two'])).toThrow(/one project folder at a time/)
   })
 
   it('recognizes --help and --version', () => {

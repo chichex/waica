@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import type { Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline/promises'
@@ -9,6 +10,7 @@ import {
   type CliArgs,
   compareVersions,
   createEditorServer,
+  EDITOR_HOST,
   fetchLatestVersion,
   listenOnFreePort,
   listenWithRetry,
@@ -17,10 +19,10 @@ import {
   selfUpdateInstall,
 } from './server.js'
 import { HELP } from './help.js'
+import { ProjectFolder } from './project-folder.js'
 import { runCli } from './run-cli.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const HOST = '127.0.0.1'
 
 interface Pkg {
   name: string
@@ -110,25 +112,26 @@ async function maybeSelfUpdate(pkg: Pkg): Promise<void> {
 
 /**
  * Binds the preferred port. If another waica holds it, offers to stop that
- * instance and take its place; declining (or no TTY) reuses the running one.
- * A port held by anything else falls back to walking forward, as before.
+ * instance and take its place; declining (or no TTY) reuses the running one,
+ * unless this one serves a project folder, which the running one cannot:
+ * then it walks forward to a free port. A port held by anything else falls
+ * back to walking forward, as before.
  */
 async function startServer(
-  editorRoot: string,
-  pkg: Pkg,
+  server: Server,
   args: CliArgs,
+  servesFolder: boolean,
 ): Promise<{ port: number } | null> {
-  const server = createEditorServer(editorRoot, pkg.version)
   try {
-    await listenWithRetry(server, args.port, HOST, 1, 0)
+    await listenWithRetry(server, args.port, EDITOR_HOST, 1, 0)
     return { port: args.port }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
   }
 
-  const running = await probeWaica(HOST, args.port, 1000)
+  const running = await probeWaica(EDITOR_HOST, args.port, 1000)
   if (running === null) {
-    const port = await listenOnFreePort(server, args.port + 1, HOST)
+    const port = await listenOnFreePort(server, args.port + 1, EDITOR_HOST)
     return { port }
   }
 
@@ -140,8 +143,12 @@ async function startServer(
     } catch {
       console.error(`waica: could not signal pid ${running.pid} — is it yours?`)
     }
-    await listenWithRetry(server, args.port, HOST, 30, 100)
+    await listenWithRetry(server, args.port, EDITOR_HOST, 30, 100)
     return { port: args.port }
+  }
+  if (servesFolder) {
+    console.log('  it cannot serve this folder: starting another editor on the next free port')
+    return { port: await listenOnFreePort(server, args.port + 1, EDITOR_HOST) }
   }
   console.log('  using the already-running editor')
   if (args.open) openBrowser(url)
@@ -217,15 +224,20 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
+  // Checked before the update prompt: a mistyped folder fails at once.
+  const project = args.project === null ? null : await ProjectFolder.open(args.project)
+
   console.log()
   await maybeSelfUpdate(pkg)
 
-  const started = await startServer(editorRoot, pkg, args)
+  const server = createEditorServer(editorRoot, pkg.version, project)
+  const started = await startServer(server, args, project !== null)
   if (started === null) return
 
   const url = `http://localhost:${started.port}`
   console.log(`  waica editor v${pkg.version}`)
   console.log(`  ➜ ${url}`)
+  if (project !== null) console.log(`  ➜ project folder: ${project.root} (read and written by this process)`)
   console.log()
   if (args.open) openBrowser(url)
 }

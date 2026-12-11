@@ -19,7 +19,7 @@ export const RUNTIME_E2E_GROUPS = Object.freeze({
   'third-person-combat': Object.freeze(['ThirdPersonCombat']),
   'third-person-respawn': Object.freeze(['ThirdPersonRespawn']),
   shadows: Object.freeze(['ShadowLeg']),
-  editor: Object.freeze(['Editor3d']),
+  editor: Object.freeze(['Editor3d', 'EditorFallback']),
   'web-export': Object.freeze(['WebExport']),
 })
 

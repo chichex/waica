@@ -19,7 +19,7 @@ four under `examples/`.
 | `packages/archetype-{platformer,topdown,isometric,third-person}` | The four archetypes: manifest, prefabs, controls, art and demo scene. |
 | `packages/editor` | The browser editor (React 19, Vite, Monaco). Owns the project template. |
 | `packages/mcp` | A stdio MCP server: file tools (create, introspect, validate, scaffold, configure desktop) and browser-backed Run Session tools. `src/known-archetypes.ts` lists the archetypes it can bundle. |
-| `packages/cli` | The `waica` binary (`@waica/cli`): serves the editor, bundles the MCP server and the public libraries, `waica export web` builds a Project for itch.io or any static host ([guide](./docs/web-export.md)), and `waica export desktop` packages a Project as an unsigned Electron app ([guide](./docs/desktop-export.md)). |
+| `packages/cli` | The `waica` binary (`@waica/cli`): serves the editor (and, as `waica <folder>`, that folder's files for it, so Safari and Firefox edit a real Project; ADR 0048), bundles the MCP server and the public libraries, `waica export web` builds a Project for itch.io or any static host ([guide](./docs/web-export.md)), and `waica export desktop` packages a Project as an unsigned Electron app ([guide](./docs/desktop-export.md)). |
 | `packages/lint` | Private ESLint 9 toolchain, on a lint-only TypeScript 6. Never published. |
 | `packages/bench` | Private render and spawn benchmark. Never published. |
 | `examples/*` | One Vite example per archetype. |
@@ -105,7 +105,8 @@ From cheapest to strongest:
 6. `pnpm test:desktop`: the exported desktop app starts, reads its parameters and quits.
 7. `pnpm test:e2e`: the scripted browser e2e, with real Chrome and deterministic Run
    Sessions (movement, collision, combat, audio, scene swaps, screenshots, the
-   third-person demo, the editor's 3D view), and a web export played from a folder
+   third-person demo, the editor's 3D view, the editor on a folder the CLI serves with the
+   File System Access API removed), and a web export played from a folder
    inside a cross-origin iframe, as itch.io embeds it.
 8. A live smoke: start the editor or an example and drive it through its DEV hook.
 
@@ -120,6 +121,8 @@ Known limits:
   the lighting and Post Effect frames are asserted blank, so the leg fails once they
   render, and the third-person and editor 3D pixel checks are only reported or skipped.
 - There are no WebGPU benchmark baselines (issue #304).
+- The editor's Safari and Firefox fallback (ADR 0048) is checked in Chrome with
+  `showDirectoryPicker` removed before the page loads: no Safari or Firefox runs here or in CI.
 - Game feel, art direction and anything on npm cannot be verified by a script.
 
 ## Code rules

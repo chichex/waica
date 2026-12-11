@@ -309,3 +309,11 @@ _Avoid_: Electron API, Steam API (the seam names neither)
 **Web Export**:
 A Project's own build with relative URLs, so it runs from whatever folder a host serves it from: `waica export web` writes it as a folder and as a zip with `index.html` at its root, the shape itch.io takes for an HTML game. It is what `npm run build` writes, but for where its URLs point; the editor's Export button builds the command for it.
 _Avoid_: HTML export, web build (for `npm run build`'s `dist/`, which keeps root URLs)
+
+**Storage Mode**:
+Where the files of the Project open in the editor live, named by the chip in the editor's toolbar: a picked folder (Chrome and Edge reach it through the File System Access API), a Served Folder (the waica CLI reads and writes it, in any browser), or memory (the demo, lost with the tab). An edit saves the same bytes in each; only where they go differs.
+_Avoid_: backend (a Render Backend is something else), file system type
+
+**Served Folder**:
+The one folder `waica <folder>` reads and writes for the editor, through a file API on its own localhost server that stays inside that folder and answers only the pages that server served. It is how the editor edits a Project's plain files in place on Safari and Firefox, which lack the File System Access API, and it works in every browser; the editor opens its Project as soon as the page loads, or offers to create one in it while it is empty.
+_Avoid_: remote project, server mode, workspace

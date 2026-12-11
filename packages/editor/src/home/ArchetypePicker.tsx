@@ -23,14 +23,17 @@ const START_OPTIONS: { id: ProjectStart; icon: string; label: string; blurb: str
 export function ArchetypePicker({
   onPick,
   onClose,
+  into,
 }: {
   onPick(id: string, name: string, start: ProjectStart): void
   onClose(): void
+  /** The Served Folder the project goes into (ADR 0048); absent when the user picks a folder next. */
+  into?: string
 }) {
   // Every choice survives going back a step: the tab, the name and the start.
   const [dim, setDim] = useState<'2d' | '3d'>('2d')
   const [chosen, setChosen] = useState<ArchetypeCard | null>(null)
-  const [name, setName] = useState('my-game')
+  const [name, setName] = useState(into !== undefined && NAME_RE.test(into) ? into : 'my-game')
   const [start, setStart] = useState<ProjectStart>('demo')
   useEscape(onClose)
 
@@ -41,7 +44,7 @@ export function ArchetypePicker({
     >
       {chosen ? (
         <NameStep
-          project={{ name, start }}
+          project={{ name, start, into }}
           onName={setName}
           onStart={setStart}
           onBack={() => setChosen(null)}
@@ -150,6 +153,23 @@ function DimTab({ dim, on, onDim }: { dim: '2d' | '3d'; on: boolean; onDim: (dim
   )
 }
 
+/** Where the project will be written, as the name step tells it. */
+function WhereHint({ name, start, into }: { name: string | null; start: ProjectStart; into: string | undefined }) {
+  const ready = start === 'demo' ? ', with the project ready to play' : ''
+  if (into !== undefined) {
+    return (
+      <p className="picker-name-hint">
+        Waica writes it into <code>{into}/</code>, the folder the waica CLI serves{ready}.
+      </p>
+    )
+  }
+  return (
+    <p className="picker-name-hint">
+      Next you pick where to save it: Waica creates the <code>{name ?? '…'}/</code> folder in there{ready}.
+    </p>
+  )
+}
+
 /** Step two: the game's name (it becomes the folder and package name) and how it starts. */
 function NameStep({
   project,
@@ -158,29 +178,25 @@ function NameStep({
   onBack,
   onSubmit,
 }: {
-  project: { name: string; start: ProjectStart }
+  project: { name: string; start: ProjectStart; into: string | undefined }
   onName: (name: string) => void
   onStart: (start: ProjectStart) => void
   onBack: () => void
   onSubmit: () => void
 }) {
-  const { name, start } = project
+  const { name, start, into } = project
   const valid = NAME_RE.test(name)
   return (
     <div className="picker-name">
       <NameField name={name} valid={valid} onName={onName} onSubmit={onSubmit} />
       <StartOptions start={start} onStart={onStart} />
-      <p className="picker-name-hint">
-        Next you pick where to save it: Waica creates the{' '}
-        <code>{valid ? name : '…'}/</code> folder in there
-        {start === 'demo' ? ', with the project ready to play' : ''}.
-      </p>
+      <WhereHint name={valid ? name : null} start={start} into={into} />
       <div className="picker-actions">
         <button className="ed-mini" onClick={onBack}>
           ← archetype
         </button>
         <button className="picker-create" disabled={!valid} onClick={onSubmit}>
-          Pick a folder and create
+          {into === undefined ? 'Pick a folder and create' : `Create in ${into}`}
         </button>
       </div>
     </div>

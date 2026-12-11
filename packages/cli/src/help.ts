@@ -9,10 +9,15 @@ export const WEB_GUIDE = 'https://github.com/chichex/waica/blob/main/docs/web-ex
 /** What `waica --help` prints. */
 export const HELP = `waica — the waica editor, one command away
 
-Usage: waica [options]
+Usage: waica [folder] [options]
        waica mcp
        waica export web [dir] [--out <dir>] [--no-install]
        waica export desktop [dir] [export options]
+
+With a folder, the editor opens it in any browser, Safari and Firefox
+included: this process reads and writes that folder's files for it, and
+only for pages it serves on localhost. Without one, Chrome and Edge pick
+folders themselves; other browsers get the in-memory demo.
 
 Commands:
   mcp             serve the waica MCP server on stdio, for agent hosts:
