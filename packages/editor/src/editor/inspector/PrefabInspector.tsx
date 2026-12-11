@@ -3,7 +3,7 @@ import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { archetypeSpace, CHASSIS, splitComponents } from '../../project/chassis'
 import type { MachineProps } from '../../project/states'
 import { TilemapCard } from '../TilemapCard'
-import { isPickableImage, type ArtItem, type DroppedFile } from '../use-project-art'
+import { isPickableImage, type ArtItem, type ImportArt } from '../use-project-art'
 import type { ViewportComponentVisibility } from '../Viewport'
 import { AppearanceSection } from './AppearanceSection'
 import type { ComponentPropPatch } from './animator-blends-edit'
@@ -19,7 +19,7 @@ export interface PrefabInspectorProps {
   prefab: PrefabJson
   art: ArtItem[]
   urlFor: (uri: string) => string
-  onImportArt: (files: DroppedFile[]) => Promise<void>
+  onImportArt: ImportArt
   viewportVisibility: ViewportComponentVisibility
   onViewportVisibility: (role: keyof ViewportComponentVisibility, visible: boolean) => void
   onProp: (componentType: string, key: string, value: unknown) => void

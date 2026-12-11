@@ -99,6 +99,8 @@ export interface ValidationContext {
   behaviorRoles: ReadonlyMap<string, ReadonlySet<string>>
   bindings: Record<string, string[]>
   soundRefs: ReadonlySet<string>
+  /** Art the project holds but does not bundle — see projectArtFiles. */
+  unbundledArt: ReadonlySet<string>
   /** What a texture param may validly name — see projectTextureRefs. */
   textureRefs: TextureRefs
   /** Every uri a `kind: 'model'` param (Model.src) may validly name — see projectModelRefs. */

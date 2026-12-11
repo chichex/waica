@@ -4,7 +4,7 @@ import type { ProjectFS } from '../fs/project-fs'
 import type { DropTarget } from '../scene/ops'
 import type { MenuEntry } from './ContextMenu'
 import type { SceneFolders } from './use-scene-folders'
-import type { ArtItem, DroppedFile } from './use-project-art'
+import type { ArtItem, ImportArt } from './use-project-art'
 
 /**
  * The Explorer's contract with the Editor, shared by its panels: what the
@@ -56,7 +56,7 @@ export interface ExplorerProps {
   prefabLib: Record<string, PrefabJson>
   uiLib: Record<string, string>
   art: ArtItem[]
-  onImportArt: (files: DroppedFile[]) => Promise<void>
+  onImportArt: ImportArt
   /** Live progress while an import is writing files; null when idle. */
   importProgress: { done: number; total: number } | null
   onRefreshArt: () => void

@@ -109,6 +109,7 @@ export function validateParamReferences(
         { componentType: component.type, param, ref: spec.ref, value, clips, file, field },
         {
           prefabRefs: context.prefabRefs,
+          unbundledArt: context.unbundledArt,
           animation: context.manifest.animation,
           bindings: context.bindings,
           declaredStats: context.declaredStats,

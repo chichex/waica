@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { projectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
-import { filesDirectlyIn } from './param-reference-resolution.js'
 import { add, type ValidationContext } from './validation-context.js'
 
 /** The uris of a glTF's `buffers[]` and `images[]` entries that are not inline `data:` uris. */
@@ -18,14 +18,14 @@ function externalUris(document: Record<string, unknown>): string[] {
 }
 
 /**
- * Warns for each `.gltf` directly under `src/art/` that points at files next
+ * Warns for each bundled `.gltf` under `src/art/` that points at files next
  * to it (an external `.bin` or textures): the editor serves the file from a
  * blob url and the built project hashes every art file's name, so those
  * relative uris resolve nowhere and the Model loads empty. A `.glb`, or a
  * `.gltf` whose buffers and images are `data:` uris, is self-contained.
  */
 export async function validateGltfResources(projectPath: string, context: Pick<ValidationContext, 'findings'>): Promise<void> {
-  for (const file of await filesDirectlyIn(path.join(projectPath, 'src/art'))) {
+  for (const file of (await projectArtFiles(projectPath)).bundled) {
     if (!/\.gltf$/i.test(file)) continue
     const relative = `src/art/${file}`
     let document: unknown
