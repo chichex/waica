@@ -10,7 +10,6 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { startCli } from './runtime-e2e-editor-fallback.mjs'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const FOLDER = 'arena-game'
 const PACKAGE = 'waica-archetype-arena'
@@ -149,8 +148,6 @@ export async function runThirdPartyArchetypeLeg(context) {
     const { pageErrors, ...editor } = await driveEditor(context, cli)
     const distinctErrors = [...new Set(pageErrors)]
     const report = { durationMs: Date.now() - startedAt, ...created, ...validated, ...played, editor, pageErrors: distinctErrors }
-    // CI's Linux WebGPU loses its SwiftShader device (issues #151, #262): its page errors are only reported there, as the editor-fallback leg does.
-    if (expectsBlankLighting(context.renderLeg?.backend)) return { thirdPartyArchetype: { ...report, expectedBlank: 'https://github.com/chichex/waica/issues/151' } }
     assert.deepEqual(distinctErrors, [], 'the editor must raise no page error')
     return { thirdPartyArchetype: report }
   } catch (error) {
