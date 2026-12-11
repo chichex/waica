@@ -10,6 +10,9 @@ export interface PlanarTravel {
   z: number
 }
 
+/** The travel of a step in which root motion moved nothing: shared, never written. */
+export const NO_TRAVEL: Readonly<PlanarTravel> = Object.freeze({ x: 0, z: 0 })
+
 /**
  * Where one root-motion clip's root bone is over the clip's time (issue #207,
  * ADR 0046): its position track, read on x and z. three keeps a track's
@@ -23,6 +26,8 @@ export class RootTrack {
   private readonly action: THREE.AnimationAction
   /** How far the root travels over one whole loop of the clip. */
   private readonly lap: PlanarTravel
+  /** The last time read and the root there: a step's end is the next step's start. */
+  private last: { time: number; root: Readonly<PlanarTravel> } | null = null
 
   constructor(
     track: THREE.KeyframeTrack,
@@ -40,10 +45,13 @@ export class RootTrack {
   }
 
   /** The root's x and z at clip time `time`. */
-  at(time: number): PlanarTravel {
+  at(time: number): Readonly<PlanarTravel> {
+    if (this.last?.time === time) return this.last.root
     this.action.time = time
     this.mixer.update(0)
-    return { x: this.probe.position.x, z: this.probe.position.z }
+    const root = { x: this.probe.position.x, z: this.probe.position.z }
+    this.last = { time, root }
+    return root
   }
 
   /** How far the root travels from clip time `from` to `to`, `laps` whole loops later (a looping clip that wrapped). */
@@ -179,7 +187,7 @@ const BASIS = new THREE.Matrix3()
  * the entity's yaw included. Each node's matrix is composed from its
  * position, rotation and scale here, never read from the last render.
  */
-export function travelOfEntity(bone: THREE.Bone, entity: THREE.Object3D, travel: PlanarTravel): PlanarTravel {
+export function travelOfEntity(bone: THREE.Bone, entity: THREE.Object3D, travel: Readonly<PlanarTravel>): PlanarTravel {
   const vector = SCRATCH.set(travel.x, 0, travel.z)
   for (let node = bone.parent; node && node !== entity.parent; node = node.parent) {
     if (node.matrixAutoUpdate) node.updateMatrix()
@@ -194,7 +202,7 @@ export function travelOfEntity(bone: THREE.Bone, entity: THREE.Object3D, travel:
  * and slopes apply), an entity with no body directly. Any other body (a
  * dynamic one, a fixed Collider) stays where its body puts it and warns once.
  */
-export function moveByRootMotion(entity: Entity, travel: PlanarTravel, warn: (key: string, message: string) => void): void {
+export function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: (key: string, message: string) => void): void {
   if (travel.x === 0 && travel.z === 0) return
   const rigid = entity.get(RigidBody)
   if (rigid?.type === 'kinematic') {

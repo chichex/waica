@@ -3,11 +3,12 @@
 // a roll through the next one leaves the Player's health as it was, the
 // Player's own strikes kill the skeleton, and a Player killed after touching a
 // checkpoint comes back there with full health. Issue #208: a skeleton walks
-// round to the platform's step and up it to the Player standing there.
+// round to the platform's step and up it to the Player standing there. Issue
+// #207: a roll in the open travels the motor's roll plus its root motion.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { withSession } from './runtime-e2e-third-person-play.mjs'
+import { withoutSkeletons, withSession } from './runtime-e2e-third-person-play.mjs'
 
 /** Steps per second of simulation (the engine's fixed 1/60 s step). */
 const STEPS_PER_SECOND = 60
@@ -25,8 +26,10 @@ async function peek({ helpers, client, project }, names) {
       health: stateOf(entity, 'Health'),
       checkpoint: stateOf(entity, 'Checkpoint'),
       motor: stateOf(entity, 'CharacterMotor'),
+      loaded: stateOf(entity, 'Animator')?.loaded,
       rootMotion: stateOf(entity, 'Animator')?.rootMotion,
       position: entity.transform.position,
+      grounded: inspected.structuredContent.snapshot.physics?.bodies.find((body) => body.entity === name)?.grounded,
     }
   }
   return Object.fromEntries(names.map((name) => [name, read(name)]))
@@ -130,6 +133,53 @@ export async function exerciseCombat(context) {
     const killed = await killSkeleton(context, run)
     return { healthAfterHit: hit, healthAfterRoll: rolled.health, rollRootTravel: rolled.rootTravel, rounds: killed.rounds, skeletonState: killed.skeleton.state }
   })
+}
+
+/** The Player's Animator clips as the Project's own prefab declares them, with Dodge_Forward played in place. */
+async function clipsWithDodgeInPlace({ project }) {
+  const prefab = JSON.parse(await readFile(path.join(project, 'src/characters/player.character.json'), 'utf8'))
+  const clips = prefab.components.find((component) => component.type === 'Animator')?.props?.clips
+  assert.equal(clips?.Dodge_Forward?.rootMotion, true, `the Player prefab's Dodge_Forward must declare rootMotion; ${JSON.stringify(clips)}`)
+  const dodge = Object.fromEntries(Object.entries(clips.Dodge_Forward).filter(([key]) => key !== 'rootMotion'))
+  return { ...clips, Dodge_Forward: dodge }
+}
+
+/** One roll from the Player's spawn toward -z, where nothing stands for 6 units: how far it went and the root motion its Animator asked for. */
+async function rollInTheOpen(context, edit) {
+  return withSession(context, edit, async (run) => {
+    const ready = await stepUntil(context, run, { names: ['Player'], done: (seen) => seen.Player.loaded === true && seen.Player.grounded === true && seen.Player.state === 'idle', limit: 600, what: 'the Player loaded and standing' })
+    await run.control('hold', { action: 'up' })
+    await run.control('press', { action: 'dodge' })
+    let rootTravel = 0
+    let seen = ready
+    for (let frame = 0; frame < 40; frame += 1) {
+      await run.control('step')
+      if (frame === 0) await run.control('release', { action: 'up' })
+      seen = await peek(context, ['Player'])
+      rootTravel += Math.hypot(seen.Player.rootMotion?.x ?? 0, seen.Player.rootMotion?.z ?? 0)
+    }
+    return { moved: planar(ready.Player.position, seen.Player.position), rootTravel, state: seen.Player.state }
+  })
+}
+
+/**
+ * Issue #207: the same roll in the open, once as the demo ships it and once
+ * with Dodge_Forward in place. Root motion must ask for most of the clip's
+ * 0.25 root travel, and the Player must go that much farther than the roll
+ * in place: positions, so a root motion that moved nothing fails.
+ */
+export async function exerciseOpenRoll(context) {
+  const inPlaceClips = await clipsWithDodgeInPlace(context)
+  const shipped = await rollInTheOpen(context, withoutSkeletons)
+  const inPlace = await rollInTheOpen(context, (scene) => {
+    withoutSkeletons(scene)
+    scene.entities.find((entity) => entity.name === 'Player').overrides = { Animator: { clips: inPlaceClips } }
+  })
+  const report = JSON.stringify({ shipped, inPlace })
+  assert.ok(shipped.rootTravel > 0.2, `the roll's Dodge_Forward must ask for most of its 0.25 root travel; ${report}`)
+  assert.equal(inPlace.rootTravel, 0, `a Dodge_Forward in place must ask for no root travel; ${report}`)
+  assert.ok(Math.abs(shipped.moved - inPlace.moved - shipped.rootTravel) < 0.01, `root motion must take the Player as much farther as it asked; ${report}`)
+  return { shipped, inPlace, extra: shipped.moved - inPlace.moved }
 }
 
 /** Skeleton East on the floor west of the raised platform, and the Player on the platform's east side, clear of the goal chest. */

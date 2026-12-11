@@ -9,7 +9,7 @@ export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
-import { buildRootMotion, moveByRootMotion, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
+import { buildRootMotion, moveByRootMotion, NO_TRAVEL, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
 import { ClipSource } from './animator-sources.js'
 import { Model } from './model.js'
 
@@ -45,7 +45,12 @@ export interface AnimatorState {
   weights: Record<string, number>
   /** The smoothed value of every parameter the blends read or `setParam` wrote. */
   params: Record<string, number>
-  /** How far root motion moved the entity on the last Simulation Step, on its parent's (the world's) x and z (issue #207). */
+  /**
+   * How far root motion asked to move the entity on the last Simulation Step,
+   * on its parent's (the world's) x and z (issue #207): what it asked, not
+   * where the entity ended, since a kinematic body's controller stops short of
+   * a wall and a body Rapier has not created yet drops it.
+   */
   rootMotion: PlanarTravel
 }
 
@@ -119,8 +124,8 @@ export class Animator extends Component implements ClipTarget {
   private pending = false
   /** The bone root motion reads, when a clip of the build has root motion (issue #207). */
   private rootBone: THREE.Bone | null = null
-  /** The root travel of the last Simulation Step, as it moved the entity. */
-  private travel: PlanarTravel = { x: 0, z: 0 }
+  /** The root travel of the last Simulation Step, as asked of the entity. */
+  private travel: Readonly<PlanarTravel> = NO_TRAVEL
 
   get clipNames(): readonly string[] {
     return this.names
@@ -245,7 +250,7 @@ export class Animator extends Component implements ClipTarget {
    */
   private moveByRoot(): void {
     const bone = this.rootBone
-    this.travel = bone && this.mixer ? travelOfEntity(bone, this.entity.node, this.mix.travel()) : { x: 0, z: 0 }
+    this.travel = bone && this.mixer ? travelOfEntity(bone, this.entity.node, this.mix.travel()) : NO_TRAVEL
     moveByRootMotion(this.entity, this.travel, (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   }
 
@@ -355,7 +360,7 @@ export class Animator extends Component implements ClipTarget {
     this.root = null
     this.handle = null
     this.rootBone = null
-    this.travel = { x: 0, z: 0 }
+    this.travel = NO_TRAVEL
   }
 
   private build(handle: ModelHandle): void {

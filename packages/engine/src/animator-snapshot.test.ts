@@ -96,7 +96,7 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
     })
   })
 
-  it('projects rootMotion, the travel root motion moved the entity by on the last step (issue #207)', async () => {
+  it('projects rootMotion, the travel root motion asked of the entity on the last step (issue #207)', async () => {
     const dash = new THREE.AnimationClip('dash', 1, [new THREE.VectorKeyframeTrack('root.position', [0, 1], [0, 0, 0, 0, 0, 2])])
     const game = await rigGame([rigEntity('Walker', { initialClip: 'dash', clips: { dash: { rootMotion: true } } })], { clips: [dash] })
     const bridge = runtimeBridgeOf(game)

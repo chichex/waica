@@ -161,7 +161,7 @@ export class CharacterMotor extends Component {
     const yaw = this.entity.node.rotation.y
     this.rollDirection = length > 0 ? { x: wish.x / length, z: wish.z / length } : { x: Math.sin(yaw), z: Math.cos(yaw) }
     // The roll faces its way at once (issue #207): a dodge clip with root motion travels where the model faces.
-    turnYawToward(this.entity.node, this.rollDirection.x, this.rollDirection.z, 0, 0)
+    this.entity.node.rotation.y = Math.atan2(this.rollDirection.x, this.rollDirection.z)
     this.rollLeft = this.dodgeDuration
     this.entity.get(Health)?.guard(this.dodgeDuration)
     return true
