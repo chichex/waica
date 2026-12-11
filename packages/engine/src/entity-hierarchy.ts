@@ -17,7 +17,9 @@ export interface EntityAttachOptions {
   /**
    * A bone (any node) of the parent's Model to hang from, by its glTF name;
    * absent, the child hangs from the parent entity itself. A bone takes the
-   * child along with its position and rotation, not its scale.
+   * child along with its position and rotation, not its scale. Until the
+   * bone exists (its Model still loading) the child hangs from the parent;
+   * with `keep: 'world'` it stays where it stands when the bone appears.
    */
   bone?: string
   /**
@@ -39,6 +41,8 @@ interface Link {
   readonly bone: string | null
   /** The bone's node, found under the parent's node once its Model has loaded. */
   boneNode: THREE.Object3D | null
+  /** Attached keeping its world pose to a bone not found yet: it keeps where it stands when the bone appears. */
+  keepOnBone: boolean
   readonly local: Pose
   /** The world pose the last placement wrote, to tell a script's write from the engine's own. */
   readonly written: Pose
@@ -158,6 +162,10 @@ export function childTarget(child: Entity): LocalTransform | null {
   if (!link) return null
   absorbWrites(child, link)
   parentFrame(link, link.frame)
+  if (link.keepOnBone && link.boneNode) {
+    link.keepOnBone = false
+    localFromWorld(link, link.written)
+  }
   const { local } = link
   scratch.matrix.multiplyMatrices(link.frame, scratch.other.compose(local.position, local.quaternion, local.scale))
   scratch.matrix.decompose(scratch.target.position, scratch.target.quaternion, scratch.target.scale)
@@ -214,6 +222,14 @@ function register(child: Entity, link: Link): void {
   else attached.set(child.game, new Set([child]))
 }
 
+/** The bone `options` names; a value that is no node name (scene JSON is external data) warns and hangs the child from the parent itself. */
+function boneOption(child: Entity, parent: Entity, bone: unknown): string | null {
+  if (bone === undefined || bone === '') return null
+  if (typeof bone === 'string') return bone
+  console.warn(`[waica] "${child.name}" names the bone ${JSON.stringify(bone)}, which is not a node name; it hangs from "${parent.name}" itself`)
+  return null
+}
+
 /**
  * Hangs `child` from `parent` (null detaches it, keeping it where it is) and
  * places it at once, so its components see it where it hangs. Refuses, warns
@@ -228,11 +244,13 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
   }
   releaseEntity(child)
   if (!parent) return true
-  const link: Link = { parent, bone: options.bone || null, boneNode: null, local: pose(), written: pose(), frame: new THREE.Matrix4() }
+  const bone = boneOption(child, parent, options.bone)
+  const link: Link = { parent, bone, boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
   parentFrame(link, link.frame)
   const world = worldPose(child)
   if (options.keep === 'local') copyPose(link.local, world)
   else localFromWorld(link, world)
+  link.keepOnBone = options.keep !== 'local' && bone !== null && link.boneNode === null
   // What it holds now is no script's write: the placement below starts from the local transform just set.
   copyPose(link.written, world)
   register(child, link)

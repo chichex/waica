@@ -37,8 +37,11 @@ function entityComponents(entity: Entity): Record<string, SaveValue> {
 /** Whether an entity has a component that can keep state, whatever it holds now. */
 const canKeepState = (entity: Entity): boolean => entity.components.some((component) => component.saveState !== undefined)
 
-/** A path as one key: the names joined by a separator no JSON string can hold unescaped. */
+/** A path as one key, its JSON: names that hold any character keep two paths apart (["a/b"] is not ["a", "b"]). */
 const pathKey = (path: readonly string[]): string => JSON.stringify(path)
+
+/** A path as a warning shows it: a root by its name, as before parents, a child by its path's JSON. */
+const shownPath = (path: readonly string[]): string => (path.length === 1 ? `named ${JSON.stringify(path[0])}` : `at the path ${pathKey(path)}`)
 
 /**
  * Every live entity with at least one component that keeps state (ADR 0037),
@@ -56,7 +59,7 @@ export function captureEntities(entities: readonly Entity[]): SavedEntity[] {
     const empty = Object.keys(components).length === 0
     const path = entityPath(entity)
     if (paths.has(pathKey(path))) {
-      if (!empty) console.warn(`[waica] saves: two entities named "${path.join('/')}" keep state; only the first is saved`)
+      if (!empty) console.warn(`[waica] saves: two entities ${shownPath(path)} keep state; only the first is saved`)
       continue
     }
     paths.add(pathKey(path))

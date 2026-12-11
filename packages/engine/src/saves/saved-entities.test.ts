@@ -10,6 +10,7 @@ import { Game } from '../game.js'
 import { resetFakeRendering } from '../test-renderer.js'
 import type { SaveValue } from './save-file.js'
 import { captureEntities, restoreEntities } from './saved-entities.js'
+import { defined } from '../test-support.js'
 
 // Review of PR #310 (ADR 0037): of entities that share a name, capture and
 // restore pick the same one, whatever state it holds at the moment.
@@ -113,6 +114,18 @@ describe('entities that hang from others', () => {
       ['Left', false],
       ['Right', true],
     ])
+  })
+
+  it('name the path of two children that share it in the warning, unambiguously', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = shelves(null)
+    const left = defined(game.entities.find((entity) => entity.name === 'Left'))
+    for (const lever of game.entities.filter((entity) => entity.name === 'Lever')) {
+      lever.attach(left)
+      defined(lever.get(Lever)).pulled = true
+    }
+    captureEntities(game.entities)
+    expect(warn).toHaveBeenCalledWith('[waica] saves: two entities at the path ["Left","Lever"] keep state; only the first is saved')
   })
 
   it('miss an entity whose path changed', () => {

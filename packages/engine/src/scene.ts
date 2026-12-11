@@ -284,7 +284,15 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
  * it where it hangs.
  */
 export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry): Entity {
-  return addSceneComponents(placeSceneEntity(game, json, json.parent ? game.find(json.parent) : null), json, registry)
+  return addSceneComponents(placeSceneEntity(game, json, liveParent(game, json)), json, registry)
+}
+
+/** The live entity a spawned scene entry names as its parent (the first of that name); a name no entity has warns, as `loadScene` does. */
+function liveParent(game: Game, json: SceneEntityJson): Entity | null {
+  if (!json.parent) return null
+  const parent = game.find(json.parent)
+  if (!parent) console.warn(`[waica] Entity "${json.name}" hangs from "${json.parent}", which no live entity is named; it spawns as a root.`)
+  return parent ?? null
 }
 
 export interface SpawnPrefabOptions {
