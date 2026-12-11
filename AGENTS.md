@@ -44,12 +44,13 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 | Unit and component tests | `pnpm test` | Vitest, deterministic and network-free. About 20–30 s. Add a path to run one file: `pnpm test packages/engine/src/point-shadow.test.ts`. |
 | Build | `pnpm build` | Cleans and builds the libraries, the editor, the examples, the MCP server and the CLI. Vite's >500 kB chunk warnings are informational. |
 | Published-package shape | `pnpm test:dist` | Builds, then checks source/dist parity, the packed packages, plain Node imports, the packed CLI over stdio and a packed browser Run Session. Needs system Chrome. |
-| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
+| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. `--gpu` (Linux) runs both legs on the host's GPU instead of SwiftShader, and fails a leg that lands on a software renderer. A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
 | Desktop export smoke | `pnpm test:desktop` | Exports two Projects with `waica export desktop` and drives the packaged app through Electron. `--cross` exports all three platforms, `--steam` adds the Steamworks leg. Needs the network for the Electron zips. |
 | Editor | `pnpm editor` | Vite dev server; ready when its printed URL answers HTTP 200. |
 | Examples | `pnpm dev`, `pnpm dev:topdown`, `pnpm dev:isometric`, `pnpm dev:third-person` | Platformer, top-down, isometric and third-person. Vite dev servers. |
-| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them, `--gpu` renders on the host GPU. Not part of CI. |
+| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them (both backends have baselines, and their counters are equal), `--gpu` renders on the host GPU. Not part of CI. |
 | Benchmark on the Linux host | `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote` | Same flags. Runs at the current commit, which must be pushed. |
+| WebGPU Release Gate | `pnpm test:e2e --gpu --webgpu-shadows` and `pnpm bench --backend=both --gpu --check` | On `chichex-linux`, in a fresh worktree of the release's merge commit, before the tag (ADR 0053). Both must pass. A person runs it; the publish skill has the steps. |
 | Release | push a `vX.Y.Z` tag | See [.claude/skills/publish/SKILL.md](./.claude/skills/publish/SKILL.md). Never from a laptop: `pnpm release` refuses on purpose. A person does this. |
 
 Practical notes:
@@ -79,10 +80,11 @@ Practical notes:
   `window.__waicaEditor` (`openMemoryProject`, `readText`, `viewportGame`) for
   browser-driven checks. Production builds drop them.
 - **Benchmark host.** `chichex-linux`, reached over SSH in batch mode: Linux x86_64,
-  8 cores, Chrome 150.0.7871.186, pnpm in `~/.local/bin`. It renders WebGL2 with
-  SwiftShader by default and reaches its NVIDIA GPU with `--gpu`. `pnpm bench:remote`
+  8 cores, Chrome 157.0.8103.78, an NVIDIA RTX 5070 Ti, pnpm in `~/.local/bin`. It renders
+  on SwiftShader by default and reaches its GPU with `--gpu` (`pnpm bench` and `pnpm test:e2e`). `pnpm bench:remote`
   runs in its dedicated clone `~/waica-bench`, never in other checkouts. The committed
-  baselines come from there. It is not a CI runner.
+  baselines come from there. It runs the WebGPU Release Gate (ADR 0053). It is not a CI
+  runner: the repository is public, and a self-hosted runner would run fork pull requests here.
 - **CI.** `.github/workflows/ci.yml` runs on every pull request against `main` (Ubuntu,
   Node 22): typecheck, lint and tests; `test:dist` and `pnpm audit --audit-level high`;
   `test:e2e` as one job per group; `test:desktop` on Ubuntu, Windows and macOS. The

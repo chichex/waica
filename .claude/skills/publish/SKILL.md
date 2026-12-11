@@ -145,6 +145,31 @@ and forbids pushing to `main` directly:
    gh pr merge <N> --merge --delete-branch && git switch main && git pull --ff-only
    ```
 
+4. **WebGPU Release Gate** (ADR 0053), on the merge commit, before the tag. CI
+   checks WebGPU on SwiftShader only, so a person runs the WebGPU checks on a
+   real GPU: `chichex-linux`, the benchmark host (Linux, its NVIDIA GPU behind
+   `--gpu`). Run them in a fresh worktree of that commit there, never in
+   `~/waica-bench` or a checkout with other work in it:
+
+   ```sh
+   git fetch origin
+   git worktree add --detach ~/waica-gate-vX.Y.Z <merge-commit>
+   cd ~/waica-gate-vX.Y.Z && pnpm install --frozen-lockfile
+   pnpm test:e2e --gpu --webgpu-shadows      # every group, both legs on the GPU, WebGPU shadow pixels included
+   pnpm bench --backend=both --gpu --check   # counters against the webgl2-- and webgpu-- baselines
+   cd - && git worktree remove ~/waica-gate-vX.Y.Z
+   ```
+
+   Both must pass. `--gpu` is not a best effort: a leg that lands on
+   SwiftShader fails its preflight, and the benchmark rejects a backend
+   fallback. Benchmark timings are informational (other work may load the
+   host); counters are the gate. From another machine, the benchmark half runs
+   there with `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=both
+   --gpu --check`; the e2e half needs a shell on the host. A failure blocks the
+   tag: fix it in a new PR and run the gate again on the new merge commit. If
+   the host is unavailable, the release waits, or the human decides to ship
+   without the gate and the release PR says so.
+
 ## 4. Tag and watch
 
 Never run `pnpm release`: it publishes every public package in the monorepo,
@@ -239,4 +264,6 @@ failed **after** one package went out, do not retry the tag; bump and re-release
 
 ## 6. Report
 
-Old → new version, PR link, workflow run link, and the verification evidence.
+Old → new version, PR link, workflow run link, the WebGPU Release Gate result
+(commit, Chrome version and the GPU the preflight reported), and the verification
+evidence.
