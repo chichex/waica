@@ -6,14 +6,12 @@
 // drags the gizmo's X arrow with the real mouse, undoes the drag, reads the
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
-// the file the editor saves. Pixels are compared only where the frame draws (not
-// on CI's Linux WebGPU, issue #151).
+// the file the editor saves, and its pixels change on both Render Backends.
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
 
 /** The third-person example's sources: a synced copy of the archetype's demo (scripts/sync-scene.mjs). */
@@ -315,13 +313,8 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
-    // CI's Linux WebGPU draws a blank frame (issue #151): its pixels, and the page errors its backend raises, are only reported there.
-    if (expectsBlankLighting(renderLeg?.backend)) {
-      const editor3d = { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, pageErrors: [...pageErrors], expectedBlank: 'https://github.com/chichex/waica/issues/151' }
-      return { editor3d, ...(await shadowFlow()) }
-    }
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
-    assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels where the frame draws; ${differing} did`)
+    assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
     const editor3d = { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, differingAfterOrbit: differing }
     return { editor3d, ...(await shadowFlow()) }

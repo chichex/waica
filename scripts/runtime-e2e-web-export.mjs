@@ -20,7 +20,6 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -294,8 +293,6 @@ async function checkInBrowser({ chrome, playwright, renderLeg, site, spec }) {
     await page.close()
     const result = spec.touch ? { ...played, touch: await playByTouch(await openSite(browser, { site, pageErrors, hasTouch: true })) } : played
     assert.deepEqual(site.outside, [], 'the exported game must ask for nothing outside its folder')
-    // CI's Linux WebGPU loses its SwiftShader device (issues #151, #262): its page errors are only reported there, as the editor-3d leg does.
-    if (expectsBlankLighting(renderLeg?.backend)) return { ...result, pageErrors, expectedBlank: 'https://github.com/chichex/waica/issues/151' }
     assert.deepEqual(pageErrors, [], 'the exported game must raise no page error')
     return result
   } finally {

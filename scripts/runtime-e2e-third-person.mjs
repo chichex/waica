@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
-import { brightness, expectsBlankLighting, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { brightness, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
@@ -225,20 +225,8 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/**
- * The pixel checks, where the frame reliably draws. On CI's Linux WebGPU
- * (issue #151) this frame is blank in some runs and drawn in others, so
- * there its range is only reported, like the editor-3d leg's pixels; the
- * snapshot, physics, camera, combat and respawn stay required on it.
- */
+/** The pixel checks, required on both Render Backends (CI's WebGPU leg draws since issue #304). */
 async function assertPixels(context, shipped) {
-  if (expectsBlankLighting(context.renderBackend)) {
-    const { min, max } = await context.inspector.range(shipped.image)
-    return {
-      reportedOnly: 'https://github.com/chichex/waica/issues/151', range: { min, max },
-      ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
-    }
-  }
   const legacy = await capture(context, shadowOff)
   await context.keep('shadow-off-lit', legacy.image)
   const pool = await assertFrame({ inspector: context.inspector, image: legacy.image, samples: legacy.samples })
