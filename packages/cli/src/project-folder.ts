@@ -33,9 +33,20 @@ export class ProjectPathError extends Error {
 }
 
 /**
+ * True for a refused directory under any spelling a file system may take for
+ * it: macOS and Windows ignore case (`.GIT`), and Windows drops trailing dots
+ * and spaces (`.git.`).
+ */
+function isRefusedSegment(segment: string): boolean {
+  return REFUSED_SEGMENTS.has(segment.toLowerCase())
+}
+
+/**
  * The segments of a project path, or a `ProjectPathError` (400): relative,
- * `/`-separated, no empty, `.` or `..` segment, no backslash, colon or NUL
- * (Windows separators and drive letters), and never into `.git` or `node_modules`.
+ * `/`-separated, no empty, `.` or `..` segment, none ending in a dot or a
+ * space (which Windows drops, so `.git.` is `.git` and `.. ` is `..`), no
+ * backslash, colon or NUL (Windows separators, drive letters and streams),
+ * and never into `.git` or `node_modules`.
  */
 export function projectPathSegments(projectPath: string): string[] {
   if (projectPath.length === 0 || projectPath.length > 1024) {
@@ -46,10 +57,10 @@ export function projectPathSegments(projectPath: string): string[] {
   }
   const segments = projectPath.split('/')
   for (const segment of segments) {
-    if (segment === '' || segment === '.' || segment === '..') {
+    if (segment === '' || /[. ]$/.test(segment)) {
       throw new ProjectPathError(`"${projectPath}" is not a relative path inside the project`, 400)
     }
-    if (REFUSED_SEGMENTS.has(segment)) {
+    if (isRefusedSegment(segment)) {
       throw new ProjectPathError(`"${projectPath}" is inside ${segment}, which the editor never touches`, 400)
     }
   }
@@ -202,7 +213,7 @@ export class ProjectFolder {
     const entries: Dirent[] = await readdir(directory, { withFileTypes: true })
     const nodes: FolderEntry[] = []
     for (const entry of entries) {
-      if (REFUSED_SEGMENTS.has(entry.name) || entry.isSymbolicLink()) continue
+      if (isRefusedSegment(entry.name) || entry.isSymbolicLink()) continue
       if (entry.name.endsWith('.waica-tmp')) continue
       const projectPath = base ? `${base}/${entry.name}` : entry.name
       if (entry.isDirectory()) {

@@ -25,6 +25,10 @@ describe('projectPathSegments', () => {
     ['the git folder', '.git/hooks/pre-commit'],
     ['node_modules', 'node_modules/@waica/engine/package.json'],
     ['a nested node_modules', 'src/node_modules/x.js'],
+    ['the git folder in capitals, as macOS and Windows read it', '.GIT/hooks/pre-commit'],
+    ['the git folder with a trailing dot, which Windows drops', '.git./hooks/pre-commit'],
+    ['a parent segment with a trailing space, which Windows drops', '.. /secret.txt'],
+    ['a file name ending in a dot', 'src/scene.'],
   ])('refuses %s (400)', (_what, projectPath) => {
     let caught: unknown
     try {
