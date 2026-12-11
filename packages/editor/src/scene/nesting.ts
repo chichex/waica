@@ -10,7 +10,11 @@ const indexOf = (scene: SceneJson, name: string): number => scene.entities.findI
 
 /** How deep each entity hangs: 0 for a root, 1 for its children and so on. */
 export function entityDepths(scene: SceneJson): ReadonlyMap<SceneEntityJson, number> {
-  const parents = parentsOf(scene)
+  return depthsFrom(scene, parentsOf(scene))
+}
+
+/** Each entity's depth, from each one's parent index. */
+function depthsFrom(scene: SceneJson, parents: readonly (number | null)[]): ReadonlyMap<SceneEntityJson, number> {
   const depths = new Map<SceneEntityJson, number>()
   scene.entities.forEach((entity, index) => {
     let depth = 0
@@ -33,6 +37,19 @@ export function descendantNames(scene: SceneJson, name: string): string[] {
   const index = indexOf(scene, name)
   if (index < 0) return []
   return descendantIndices(parentsOf(scene), index).flatMap((at) => scene.entities[at]?.name ?? [])
+}
+
+/**
+ * The scene without `heads` and what hangs from them, at any depth. The heads
+ * are matched as objects, so an entity elsewhere that shares a head's name stays.
+ */
+export function withoutSubtrees(scene: SceneJson, heads: ReadonlySet<SceneEntityJson>): SceneJson {
+  const parents = parentsOf(scene)
+  const doomed = new Set<number>()
+  scene.entities.forEach((entity, index) => {
+    if (heads.has(entity)) for (const at of [index, ...descendantIndices(parents, index)]) doomed.add(at)
+  })
+  return { ...scene, entities: scene.entities.filter((_, index) => !doomed.has(index)) }
 }
 
 /** The entities `name` may hang from: any other whose name is its own alone, except the ones hanging from it. */
@@ -91,8 +108,8 @@ function withMatrix(entity: SceneEntityJson, matrix: THREE.Matrix4): SceneEntity
   return next
 }
 
-/** The entity hanging from `parent` (null: a root), its folder its parent's, its bone dropped. */
-function relinked(entity: SceneEntityJson, parent: SceneEntityJson | null): SceneEntityJson {
+/** The entity hanging from `parent` (none: a root), its folder its parent's, its bone dropped. */
+function relinked(entity: SceneEntityJson, parent: SceneEntityJson | undefined): SceneEntityJson {
   const next: SceneEntityJson = { ...entity }
   delete next.parent
   delete next.bone
@@ -101,27 +118,29 @@ function relinked(entity: SceneEntityJson, parent: SceneEntityJson | null): Scen
   return { ...next, ...(parent ? { parent: parent.name } : {}), ...(folder != null ? { folder } : {}) }
 }
 
+/** The world frame of the entity at `target`, what a child of it hangs in; the identity for a root (null). */
+const frameOf = (scene: SceneJson, parents: readonly (number | null)[], target: number | null): THREE.Matrix4 =>
+  target === null ? new THREE.Matrix4() : worldMatrix(scene, parents, target)
+
 /**
  * Hangs `name` from `parent`, or makes it a root with null, keeping it where
  * it stands in the world: its transform is rewritten in its new parent's
  * frame. Its bone is dropped (a new one is chosen after) and it joins its
  * parent's folder. Attached, it and what hangs from it move to just after the
- * parent's own subtree, so the flat list reads as a tree. A parent that is
- * the entity itself or hangs from it, or a name the scene lacks, changes
- * nothing.
+ * parent's own subtree, so the flat list reads as a tree. The current
+ * parent, a parent that is the entity itself or hangs from it, or a name the
+ * scene lacks, changes nothing.
  */
 export function setEntityParent(scene: SceneJson, name: string, parent: string | null): SceneJson {
-  const parents = parentsOf(scene)
   const index = indexOf(scene, name)
   const entity = scene.entities[index]
   const target = parent === null ? null : indexOf(scene, parent)
-  if (!entity || target === -1) return scene
+  if (!entity || target === -1 || (entity.parent ?? null) === parent) return scene
+  const parents = parentsOf(scene)
   const subtree = [index, ...descendantIndices(parents, index)]
   if (target !== null && subtree.includes(target)) return scene
-  const targetEntity = target === null ? null : (scene.entities[target] ?? null)
-  const frame = target === null ? new THREE.Matrix4() : worldMatrix(scene, parents, target)
-  const local = frame.invert().multiply(worldMatrix(scene, parents, index))
-  const moved = withMatrix(relinked(entity, targetEntity), local)
+  const local = frameOf(scene, parents, target).invert().multiply(worldMatrix(scene, parents, index))
+  const moved = withMatrix(relinked(entity, scene.entities[target ?? -1]), local)
   const entities = scene.entities.map((candidate, at) => (at === index ? moved : candidate))
   if (target === null) return { ...scene, entities }
   const block = subtree.flatMap((at) => entities[at] ?? [])
@@ -152,28 +171,31 @@ export interface NestedRow {
 }
 
 /**
- * The explorer's branches of `group` (the entities listed together: the
- * scene's root level, or one folder): each entity whose parent is in the
- * group goes right under it, after its earlier siblings; every other one
- * heads a branch where it stands. Keyed by the head, in group order; depths
- * count every ancestor in the scene.
+ * The explorer's branches of the scene's lists, its hierarchy read once:
+ * given a group (the entities listed together: the scene's root level, or
+ * one folder), each entity whose parent is in the group goes right under it,
+ * after its earlier siblings; every other one heads a branch where it
+ * stands. Keyed by the head, in group order; depths count every ancestor in
+ * the scene.
  */
-export function nestedBranches(scene: SceneJson, group: readonly SceneEntityJson[]): Map<SceneEntityJson, NestedRow[]> {
+export function sceneBranches(scene: SceneJson): (group: readonly SceneEntityJson[]) => Map<SceneEntityJson, NestedRow[]> {
   const parents = parentsOf(scene)
-  const depths = entityDepths(scene)
-  const indexOfEntity = new Map(scene.entities.map((entity, index) => [entity, index]))
-  const inGroup = new Set(group)
-  const children = new Map<SceneEntityJson, SceneEntityJson[]>()
-  const heads: SceneEntityJson[] = []
-  for (const entity of group) {
-    const parentIndex = parents[indexOfEntity.get(entity) ?? -1] ?? null
-    const parent = parentIndex === null ? undefined : scene.entities[parentIndex]
-    if (parent && inGroup.has(parent)) children.set(parent, [...(children.get(parent) ?? []), entity])
-    else heads.push(entity)
+  const depths = depthsFrom(scene, parents)
+  const parentOf = new Map(scene.entities.map((entity, index) => [entity, scene.entities[parents[index] ?? -1]]))
+  return (group) => {
+    const inGroup = new Set(group)
+    const children = new Map<SceneEntityJson, SceneEntityJson[]>()
+    const heads: SceneEntityJson[] = []
+    for (const entity of group) {
+      const parent = parentOf.get(entity)
+      if (!parent || !inGroup.has(parent)) heads.push(entity)
+      else if (children.has(parent)) children.get(parent)?.push(entity)
+      else children.set(parent, [entity])
+    }
+    const branch = (entity: SceneEntityJson): NestedRow[] => [
+      { entity, depth: depths.get(entity) ?? 0 },
+      ...(children.get(entity) ?? []).flatMap(branch),
+    ]
+    return new Map(heads.map((head) => [head, branch(head)]))
   }
-  const branch = (entity: SceneEntityJson): NestedRow[] => [
-    { entity, depth: depths.get(entity) ?? 0 },
-    ...(children.get(entity) ?? []).flatMap(branch),
-  ]
-  return new Map(heads.map((head) => [head, branch(head)]))
 }

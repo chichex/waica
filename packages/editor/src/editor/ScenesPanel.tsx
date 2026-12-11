@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react'
 import type { SceneJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { CAMERA_NODE, sceneTree } from '../scene/ops'
-import { nestedBranches, type NestedRow } from '../scene/nesting'
+import { sceneBranches, type NestedRow } from '../scene/nesting'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { sceneLabel } from './icons'
@@ -114,7 +114,7 @@ function visibleEntityNames(rows: ReturnType<typeof sceneTree>, expanded: Readon
 function useSceneTree(scene: SceneJson, panel: ScenesPanelProps) {
   const archetype = useArchetype()
   const rows = sceneTree(scene)
-  const nest: SceneTree['nest'] = (group) => nestedBranches(scene, group)
+  const nest: SceneTree['nest'] = sceneBranches(scene)
   const visibleEntities = visibleEntityNames(rows, panel.sceneFolders.expanded, nest)
   const dnd = useSceneTreeDrag({ ...panel, openFolder: (name) => panel.sceneFolders.open(name) })
   const tree: SceneTree = {

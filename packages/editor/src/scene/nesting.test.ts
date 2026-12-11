@@ -1,7 +1,7 @@
 import type { SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
-import { descendantNames, entityDepths, nestedBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
-import { deleteFolder, removeEntities, renameEntity } from './ops'
+import { descendantNames, entityDepths, sceneBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
+import { deleteFolder, removeEntities, removeEntity, renameEntity } from './ops'
 
 // Issue #299, ADR 0050: the scene stays a flat list where a child names its
 // parent; the editor indents it, edits the link and keeps what hangs together.
@@ -70,6 +70,22 @@ describe('setEntityParent', () => {
   })
 })
 
+// Review of PR #332: a drop on the current parent, and a parent collapsed to scale 0.
+describe('setEntityParent at its edges', () => {
+  it('changes nothing when the parent asked for is the current one: the bone, folder, transform and order stay', () => {
+    const held = scene([{ name: 'Hero', position: [1, 2, 3] }, { name: 'Buoy' }, { name: 'Sword', parent: 'Hero', bone: 'handslot.r', position: [0.1234, 0, 0], rotation: [0, 33.3333, 0] }])
+    expect(setEntityParent(held, 'Sword', 'Hero')).toBe(held)
+    expect(setEntityParent(held, 'Buoy', null)).toBe(held)
+  })
+
+  it('writes finite numbers when the new parent is collapsed to scale 0', () => {
+    const collapsed = scene([{ name: 'Cart', position: [2, 0, 0], scale: [0, 1, 1] }, { name: 'Lamp', position: [5, 1, 0] }])
+    const lamp = setEntityParent(collapsed, 'Lamp', 'Cart').entities.find((entity) => entity.name === 'Lamp')
+    expect(JSON.stringify(lamp)).not.toMatch(/null|NaN/)
+    expect(lamp?.parent).toBe('Cart')
+  })
+})
+
 describe('the scene ops a parent touches', () => {
   it('a bone is set on a child and cleared, never on a root', () => {
     const withBone = setEntityBone(SHIP, 'Deck', 'hand.r')
@@ -88,12 +104,21 @@ describe('the scene ops a parent touches', () => {
     const foldered = scene([{ name: 'Cart', folder: 'props' }, { name: 'Crate', parent: 'Cart' }, { name: 'Hero' }])
     expect(deleteFolder({ ...foldered, folders: ['props'] }, 'props')).toEqual({ waicaScene: 3, entities: [{ name: 'Hero' }] })
   })
+
+  it('deleting a folder keeps an entity outside it that shares a member’s name', () => {
+    const twins = scene([{ name: 'Coin', folder: 'loot' }, { name: 'Coin', position: [5, 0] }, { name: 'Glint', parent: 'Coin' }])
+    expect(deleteFolder({ ...twins, folders: ['loot'] }, 'loot').entities).toEqual([{ name: 'Coin', position: [5, 0] }])
+  })
+
+  it('deleting one entity by removeEntity takes what hangs from it too', () => {
+    expect(removeEntity(SHIP, 'Ship').entities.map((entity) => entity.name)).toEqual(['Buoy'])
+  })
 })
 
-describe('nestedBranches', () => {
+describe('sceneBranches', () => {
   it('lists each child under its parent, whatever the file order, indented by depth', () => {
     const shuffled = scene([{ name: 'Mast', parent: 'Deck' }, { name: 'Buoy' }, { name: 'Deck', parent: 'Ship' }, { name: 'Ship' }])
-    const branches = nestedBranches(shuffled, shuffled.entities)
+    const branches = sceneBranches(shuffled)(shuffled.entities)
     expect([...branches.values()].map((rows) => rows.map(({ entity, depth }) => `${entity.name}:${depth}`))).toEqual([
       ['Buoy:0'],
       ['Ship:0', 'Deck:1', 'Mast:2'],
@@ -103,6 +128,6 @@ describe('nestedBranches', () => {
   it('heads a branch with a child whose parent is listed elsewhere, at its own depth', () => {
     const foldered = scene([{ name: 'Ship' }, { name: 'Deck', parent: 'Ship', folder: 'parts' }])
     const folder = foldered.entities.filter((entity) => entity.folder === 'parts')
-    expect([...nestedBranches(foldered, folder).values()].flat().map(({ entity, depth }) => [entity.name, depth])).toEqual([['Deck', 1]])
+    expect([...sceneBranches(foldered)(folder).values()].flat().map(({ entity, depth }) => [entity.name, depth])).toEqual([['Deck', 1]])
   })
 })

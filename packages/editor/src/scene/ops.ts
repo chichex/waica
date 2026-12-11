@@ -8,7 +8,7 @@ import {
   type SceneJson,
   type TransformJson,
 } from '@waica/engine'
-import { descendantNames } from './nesting'
+import { withoutSubtrees } from './nesting'
 
 /** Pure mutations over the scene (the editor's source of truth). */
 
@@ -200,8 +200,7 @@ export function dissolveFolder(scene: SceneJson, name: string): SceneJson {
 
 /** Removes the folder AND every entity in it, with what hangs from them (ADR 0050). */
 export function deleteFolder(scene: SceneJson, name: string): SceneJson {
-  const members = scene.entities.filter((e) => e.folder === name).map((e) => e.name)
-  const next = { ...removeEntities(scene, members) }
+  const next = withoutSubtrees(scene, new Set(scene.entities.filter((e) => e.folder === name)))
   const folders = (scene.folders ?? []).filter((f) => f !== name)
   if (folders.length > 0) next.folders = folders
   else delete next.folders
@@ -320,13 +319,13 @@ export function reorderFolder(scene: SceneJson, name: string, target: Exclude<Dr
 }
 
 export function removeEntity(scene: SceneJson, name: string): SceneJson {
-  return { ...scene, entities: scene.entities.filter((e) => e.name !== name) }
+  return removeEntities(scene, [name])
 }
 
-/** Removes the entities and what hangs from them, as destroying a parent destroys its children (ADR 0050). */
+/** Removes the entities of those names and what hangs from them, as destroying a parent destroys its children (ADR 0050). */
 export function removeEntities(scene: SceneJson, names: string[]): SceneJson {
-  const doomed = new Set([...names, ...names.flatMap((name) => descendantNames(scene, name))])
-  return { ...scene, entities: scene.entities.filter((e) => !doomed.has(e.name)) }
+  const doomed = new Set(names)
+  return withoutSubtrees(scene, new Set(scene.entities.filter((e) => doomed.has(e.name))))
 }
 
 export function renameEntity(scene: SceneJson, from: string, to: string): SceneJson {
