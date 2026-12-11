@@ -68,6 +68,7 @@ export type FindingCode =
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
   | 'unknown-achievement-id'
+  | 'archetype-package-undeclared'
 
 export interface ValidationFinding {
   severity: FindingSeverity

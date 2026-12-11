@@ -23,8 +23,10 @@ import { defined } from '../../engine/src/test-support'
 describe('isometric archetype manifest', () => {
   it('folds every public isometric piece into ARCHETYPE', () => {
     expect(ARCHETYPE).toEqual({
+      waicaArchetype: 1,
       id: 'isometric',
       label: 'Isometric',
+      space: '2d',
       scene: ISOMETRIC_SCENE,
       extraScenes: { cave: ISOMETRIC_CAVE_SCENE, dungeon: ISOMETRIC_DUNGEON_SCENE },
       blankScene: ISOMETRIC_BLANK_SCENE,

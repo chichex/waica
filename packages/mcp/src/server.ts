@@ -9,10 +9,9 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import { configureDesktop, CONFIGURE_DESKTOP_TOOL } from './configure-desktop.js'
-import { createProject } from './create-project.js'
+import { createProjectFromArguments } from './create-project.js'
 import {
   DEFAULT_ARCHETYPE_ID,
-  knownArchetype,
   knownArchetypeIds,
 } from './known-archetypes.js'
 import {
@@ -54,7 +53,7 @@ function forbidding(...fields: string[]): { not: { anyOf: { required: string[] }
 export const TOOLS: Tool[] = [
   {
     name: 'create_project',
-    description: 'Create a blank or playable Waica project in a new or empty directory.',
+    description: 'Create a blank or playable Waica project in a new or empty directory, or, from an archetype package waica does not ship, in the folder where it is installed.',
     inputSchema: schema({
       start: {
         type: 'string',
@@ -67,6 +66,11 @@ export const TOOLS: Tool[] = [
         enum: knownArchetypeIds(),
         default: DEFAULT_ARCHETYPE_ID,
         description: 'Archetype the project is created for.',
+      },
+      archetype_package: {
+        type: 'string',
+        description:
+          'An archetype package waica does not ship, already installed in project_path (npm install it there first: waica never downloads one). Its code runs in the editor and the game. Not with archetype.',
       },
     }),
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -382,30 +386,6 @@ async function executeProjectTool(
     default:
       return executeScaffoldTool(name, args, projectPath)
   }
-}
-
-/** Reads start, then archetype, each checked before the next is read. */
-async function createProjectFromArguments(
-  projectPath: string,
-  optionalString: (field: string) => string | undefined,
-): Promise<Record<string, unknown>> {
-  const start = optionalString('start') ?? 'demo'
-  if (start !== 'demo' && start !== 'blank') {
-    throw new WaicaToolError({
-      code: 'invalid-input',
-      message: 'start must be "demo" or "blank".',
-      projectPath,
-    })
-  }
-  const archetype = optionalString('archetype') ?? DEFAULT_ARCHETYPE_ID
-  if (!knownArchetype(archetype)) {
-    throw new WaicaToolError({
-      code: 'unknown-archetype',
-      message: `Unknown archetype "${archetype}"; available: ${knownArchetypeIds().join(', ')}.`,
-      projectPath,
-    })
-  }
-  return { ...(await createProject(projectPath, start, archetype)) }
 }
 
 /** Scaffold tools write a starter into an existing Waica Project. */

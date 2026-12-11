@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -6,7 +7,15 @@ export default defineConfig({
   // One three for the whole module graph (ADR 0027): addons such as GLTFLoader
   // import 'three', the engine draws with 'three/webgpu'. Only the bare
   // specifier is redirected; three/webgpu, three/tsl and three/addons/* stay.
-  resolve: { alias: [{ find: /^three$/, replacement: 'three/webgpu' }] },
+  resolve: {
+    alias: [
+      { find: /^three$/, replacement: 'three/webgpu' },
+      // templates/archetype, the third-party archetype package the tests load
+      // (issue #303), sits outside every workspace package: its @waica imports
+      // reach the workspace sources, as a Project's reach its installed copies.
+      { find: /^@waica\/(engine|behaviors)$/, replacement: fileURLToPath(new URL('./packages/$1/src/index.ts', import.meta.url)) },
+    ],
+  },
   test: {
     // Every vi.spyOn/vi.fn is restored after each test, so no mock leaks
     // across tests (coding policies, node section: restore mocks).

@@ -1,0 +1,34 @@
+{
+  "name": "waica-archetype-arena",
+  "version": "1.0.0",
+  "description": "A third-party waica archetype: a single-screen arena where you walk around and pick up gems. The template for writing your own.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "waica",
+    "waica-archetype"
+  ],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "manifest.js",
+    "manifest.d.ts",
+    "bobber.js",
+    "assets",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./manifest": {
+      "types": "./manifest.d.ts",
+      "default": "./manifest.js"
+    }
+  },
+  "peerDependencies": {
+    "@waica/behaviors": ">=0.32.0",
+    "@waica/engine": ">=0.32.0"
+  }
+}

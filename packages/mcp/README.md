@@ -31,7 +31,7 @@ All tools require Node 22.18 or newer. Runtime tools additionally require:
 
 Every tool takes an absolute `project_path`. An MCP stdio process belongs to the agent host, so its working directory does not identify the Project reliably. Relative paths are rejected.
 
-`create_project` expects a missing target whose parent exists, or an empty directory. File-oriented and runtime tools expect a Waica Project marked by `src/game.json` or `src/scenes/main.scene.json`. Run Sessions canonicalize real paths, so symlink aliases identify the same session. No public session id is exposed.
+`create_project` expects a missing target whose parent exists, or an empty directory; with `archetype_package`, a folder holding only that package's install (see [Third-party archetypes](#third-party-archetypes)). File-oriented and runtime tools expect a Waica Project marked by `src/game.json` or `src/scenes/main.scene.json`. Run Sessions canonicalize real paths, so symlink aliases identify the same session. No public session id is exposed.
 
 ## Tools
 
@@ -173,6 +173,14 @@ One broken entry becomes a file finding and does not prevent later entries from 
 
 - `component-load-failed` means the child timed out, exited abnormally or observed a runtime defect such as invalid syntax, a broken import or a module-scope throw.
 - `component-load-unsupported` means valid browser-oriented code cannot be evaluated by Node's strip-only loader; it is informational.
+
+## Third-party archetypes
+
+An archetype package waica does not ship works like a shipped one (ADR 0051). Install it in the Project's folder with your package manager first (`npm install waica-archetype-arena`): **waica never downloads an archetype**, and the MCP never installs anything. Then `create_project` with `archetype_package: "waica-archetype-arena"` (instead of `archetype`) writes the Project around that install: the folder may hold only `package.json`, `node_modules`, lockfiles, `.npmrc` and `.git`. The template's `package.json` keeps the dependency specs you installed, `src/game.json` names the package as `archetypePackage` beside the `archetype` id, `src/main.ts` imports it, and its art is copied into `src/art/`.
+
+The MCP imports the package from the Project's `node_modules` as an ES module, through its `./manifest` export, and holds it to the manifest format with the engine's `archetypeManifestProblems`: one `invalid-archetype` error names every problem, including an id a shipped archetype has or one other than the `archetype` id `src/game.json` names. A package `src/game.json` names but the folder has not installed is `archetype-package-missing`, whose message says to install it. `validate_project` reports a package `src/game.json` names but `package.json` does not declare as an error-severity `archetype-package-undeclared`, since a fresh install would drop it. `describe_archetype`, `validate_project`, the scaffolds and Run Sessions then use it as any archetype. An `@waica/archetype-*` package that is not one of the four keeps loading as before, without the format check.
+
+A third-party archetype is code: `validate_project` and `describe_archetype` import its manifest into the server itself, a Run Session runs it in the browser, and the editor runs it in its page after asking once whether to trust it. Install only packages you trust. [docs/archetype-packages.md](../../docs/archetype-packages.md) shows how to write one, from the template in `templates/archetype`.
 
 ## Editor coexistence
 

@@ -19,7 +19,9 @@ export const ISOMETRIC_ENTITY_ICONS: Readonly<Record<string, string>> = {
 }
 
 export const ARCHETYPE = {
+  waicaArchetype: 1,
   id: 'isometric',
+  space: '2d',
   label: 'Isometric',
   scene: ISOMETRIC_SCENE,
   extraScenes: { cave: ISOMETRIC_CAVE_SCENE, dungeon: ISOMETRIC_DUNGEON_SCENE },

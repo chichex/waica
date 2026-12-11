@@ -14,7 +14,9 @@ const PLATFORMER_ENTITY_ICONS: Readonly<Record<string, string>> = {
 
 /** Asset-import-free manifest for Node tooling. */
 export const ARCHETYPE = {
+  waicaArchetype: 1,
   id: 'platformer',
+  space: '2d',
   label: 'Platformer',
   scene: PLATFORMER_SCENE,
   blankScene: PLATFORMER_BLANK_SCENE,

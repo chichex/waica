@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { findServedProject, parseServedProject, parseTree, ServedFS, SERVED_API, type Fetcher } from './served-fs'
 import { fakeServedApi } from './test-served-api'
+import { readPackageFile } from './project-fs'
+import { observeWrites } from '../editor/glb-clips'
 
 const SCENE = 'src/scenes/main.scene.json'
 
@@ -35,6 +37,25 @@ describe('ServedFS files', () => {
     expect(api.requests.at(-1)?.url).toBe(`${SERVED_API}/file?path=src%2Fart%2Fmy%20dog%26co.png`)
   })
 
+})
+
+describe('ServedFS package files (ADR 0051)', () => {
+  it("reads an installed package's file through its own read-only route, and null for one it lacks", async () => {
+    const api = fakeServedApi({ 'node_modules/@acme/arena/assets/gem.png': new Uint8Array([7]) })
+    const fs = new ServedFS(api.project, api.fetcher)
+
+    expect(await fs.readPackageFile('@acme/arena', 'assets/gem.png')).toEqual(new Uint8Array([7]))
+    expect(api.requests.at(-1)?.url).toBe(`${SERVED_API}/package?name=%40acme%2Farena&path=assets%2Fgem.png`)
+    expect(await fs.readPackageFile('@acme/arena', 'missing.js')).toBeNull()
+  })
+
+  it('keeps that route through the write-observing wrapper the Editor opens a project with', async () => {
+    const api = fakeServedApi({ 'node_modules/@acme/arena/package.json': '{}' })
+    const observed = observeWrites(new ServedFS(api.project, api.fetcher), () => undefined)
+
+    expect(await readPackageFile(observed, '@acme/arena', 'package.json')).toEqual(new TextEncoder().encode('{}'))
+    expect(api.requests.at(-1)?.url).toBe(`${SERVED_API}/package?name=%40acme%2Farena&path=package.json`)
+  })
 })
 
 describe('ServedFS tree and errors', () => {

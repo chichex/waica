@@ -3,7 +3,6 @@ import type { PrefabJson } from '@waica/engine'
 import type { ProjectFS } from '../fs/project-fs'
 import { listScenes, loadPrefabLib } from '../fs/prefab-fs'
 import { loadUiLib } from '../fs/ui-fs'
-import { resolveArchetype } from '../project/archetype'
 import { COMPONENTS_DIR, listComponentFiles } from '../project/components'
 import { CONTROLS_PATH } from '../project/controls'
 import { EDITOR_SETTINGS_PATH } from '../project/editor-settings'
@@ -14,6 +13,7 @@ import { listRoleFiles, listStateFiles, ROLES_DIR, STATES_DIR } from '../project
 import { reportRejection } from '../report-rejection'
 import type { ExplorerView } from './Explorer'
 import * as playRunner from './play-runner'
+import { loadProjectArchetype } from './project-archetype'
 import type { LoadedCode } from './use-project-code'
 import type { LoadedSettings } from './use-project-settings'
 import { loadWorkspace, saveWorkspace, type WorkspaceView } from './workspace'
@@ -109,7 +109,7 @@ async function readProject(fs: ProjectFS): Promise<ReadResult> {
   const game = parseGameSettings(gameText)
   let archetype
   try {
-    archetype = resolveArchetype(game.archetype)
+    archetype = await loadProjectArchetype(fs, game)
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }

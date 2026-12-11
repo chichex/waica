@@ -8,6 +8,12 @@ import {
   type LoadedPackage,
 } from './package-resolver.js'
 import { WaicaToolError } from './project-path.js'
+import {
+  declaredArchetypePackage,
+  invalidArchetypeError,
+  missingArchetypePackageError,
+  thirdPartyArchetypeProblems,
+} from './third-party-archetype.js'
 
 export interface ResolvedArchetype {
   packageName: string
@@ -66,38 +72,92 @@ export async function activeArchetypeId(projectPath: string): Promise<string | n
   return typeof archetype === 'string' && archetype ? archetype : null
 }
 
+/** One archetype package to load: its name, and whether the Project cannot do without it. */
+interface Candidate {
+  packageName: string
+  required: boolean
+  /**
+   * The package src/game.json names as `archetypePackage`: one waica does not
+   * ship, held to the manifest format (ADR 0051). An `@waica/archetype-*`
+   * dependency is waica's own scope, read as before.
+   */
+  thirdParty: boolean
+}
+
+/**
+ * The archetype packages to load: the `@waica/archetype-*` dependencies, the
+ * third-party package src/game.json names, and every shipped archetype.
+ */
+async function candidates(
+  projectPath: string,
+  warnings: string[],
+  requiredIds: readonly string[],
+): Promise<Candidate[]> {
+  const packages = new Set(await dependencyNames(projectPath, warnings))
+  // Every known archetype ships with the server, so all of them are
+  // force-attempted — a project can describe or scaffold any of them.
+  for (const known of KNOWN_ARCHETYPES) packages.add(known.packageName)
+  const declared = await declaredArchetypePackage(projectPath)
+  if (declared !== null) packages.add(declared)
+  return [...packages].sort().map((packageName) => ({
+    packageName,
+    thirdParty: packageName === declared,
+    required:
+      packageName === declared ||
+      packageName === knownArchetype(DEFAULT_ARCHETYPE_ID)?.packageName ||
+      requiredIds.includes(packageName.slice('@waica/archetype-'.length)),
+  }))
+}
+
+/** What loading a candidate needs besides the candidate. */
+interface Discovery {
+  projectPath: string
+  resolver: PackageResolver
+  /** The id src/game.json names, which the package it names must have. */
+  expectedId: string | null
+}
+
+/**
+ * Loads one candidate's manifest. A third-party one must be of the manifest
+ * format and must not take a shipped id; one the Project needs but has not
+ * installed is an error that says to install it.
+ */
+async function loadCandidate(candidate: Candidate, { projectPath, resolver, expectedId }: Discovery): Promise<ResolvedArchetype> {
+  const { packageName, required, thirdParty } = candidate
+  const loaded = await resolver.load<{ ARCHETYPE: ArchetypeManifest }>(packageName, './manifest').catch((error: unknown) => {
+    throw error instanceof PackageUnavailableError && required && thirdParty ? missingArchetypePackageError(projectPath, packageName) : error
+  })
+  const manifest = loaded.module.ARCHETYPE
+  if (thirdParty) {
+    const problems = thirdPartyArchetypeProblems(manifest, required ? expectedId : null)
+    if (problems.length > 0) throw invalidArchetypeError(projectPath, packageName, problems)
+  } else if (!manifest || typeof manifest.id !== 'string') {
+    throw new Error(`${packageName}/manifest does not export ARCHETYPE with a string id`)
+  }
+  return { packageName, loaded, manifest }
+}
+
+/** The warning for a candidate that was skipped. */
+function skipped(packageName: string, error: unknown): string {
+  if (error instanceof PackageUnavailableError) return `Declared archetype package ${packageName} is not installed; it was skipped.`
+  return `Declared archetype package ${packageName} could not be loaded and was skipped: ${error instanceof Error ? error.message : String(error)}`
+}
+
 export async function discoverArchetypes(
   projectPath: string,
   resolver = new PackageResolver(projectPath),
   warnings: string[] = [],
   requiredIds: readonly string[] = [],
 ): Promise<ResolvedArchetype[]> {
-  const packages = new Set(await dependencyNames(projectPath, warnings))
-  // Every known archetype ships with the server, so all of them are
-  // force-attempted — a project can describe or scaffold any of them.
-  for (const known of KNOWN_ARCHETYPES) packages.add(known.packageName)
+  const discovery = { projectPath, resolver, expectedId: await activeArchetypeId(projectPath).catch(() => null) }
   const resolved: ResolvedArchetype[] = []
-  for (const packageName of [...packages].sort()) {
+  for (const candidate of await candidates(projectPath, warnings, requiredIds)) {
     try {
-      const loaded = await resolver.load<{ ARCHETYPE: ArchetypeManifest }>(packageName, './manifest')
-      const manifest = loaded.module.ARCHETYPE
-      if (!manifest || typeof manifest.id !== 'string') {
-        throw new Error(`${packageName}/manifest does not export ARCHETYPE with a string id`)
-      }
-      resolved.push({ packageName, loaded, manifest })
+      resolved.push(await loadCandidate(candidate, discovery))
     } catch (error) {
-      if (error instanceof PackageUnavailableError) {
-        warnings.push(`Declared archetype package ${packageName} is not installed; it was skipped.`)
-      } else if (
-        packageName === knownArchetype(DEFAULT_ARCHETYPE_ID)?.packageName ||
-        requiredIds.includes(packageName.slice('@waica/archetype-'.length))
-      ) {
-        throw error
-      } else {
-        warnings.push(
-          `Declared archetype package ${packageName} could not be loaded and was skipped: ${error instanceof Error ? error.message : String(error)}`,
-        )
-      }
+      // A package that is not installed is skipped even when required: pickArchetype then names what is missing.
+      if (candidate.required && !(error instanceof PackageUnavailableError)) throw error
+      warnings.push(skipped(candidate.packageName, error))
     }
   }
   return resolved

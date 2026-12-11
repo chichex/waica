@@ -15,8 +15,10 @@ import { THIRD_PERSON_BLANK_SCENE, THIRD_PERSON_SCENE } from './scene-default'
 
 it('folds every public third-person piece into ARCHETYPE, Node-safe without the art urls (CA-23)', () => {
   expect(ARCHETYPE).toEqual({
+    waicaArchetype: 1,
     id: 'third-person',
     label: 'Third person',
+    space: '3d',
     scene: THIRD_PERSON_SCENE,
     blankScene: THIRD_PERSON_BLANK_SCENE,
     registry: THIRD_PERSON_REGISTRY,

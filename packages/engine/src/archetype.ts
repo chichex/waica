@@ -2,6 +2,7 @@ import type { DirectionalAnimation } from './animation/directional.js'
 import { authoringDefaults } from './authoring-defaults.js'
 import type { InputBindings } from './input.js'
 import type { PrefabJson, SceneComponentJson, SceneEntityJson, SceneJson, SceneRegistry } from './scene.js'
+import type { SceneSpace } from './scene-space.js'
 import type { ArchetypeBundle } from './state/hooks.js'
 
 /** One entity template exposed in an archetype's editor palette. */
@@ -23,10 +24,16 @@ export interface ArchetypeArt {
   kind: 'image' | 'sound' | 'model'
 }
 
+export { ARCHETYPE_FORMAT, archetypeManifestProblems, isArchetypePackageName } from './archetype-format.js'
+
 /** The conventional contract exported by every archetype package. */
 export interface ArchetypeManifest {
+  /** The manifest format it is written in (`ARCHETYPE_FORMAT`, ADR 0051). */
+  waicaArchetype: 1
   id: string
   label: string
+  /** The space every scene of the archetype draws in (ADR 0027): its demo, its blank start and any extra scene. */
+  space: SceneSpace
   scene: SceneJson
   /**
    * Additional demo scenes beyond `scene` (its name is always "main"),
@@ -121,7 +128,9 @@ type AssertArchetypeManifest<T extends ArchetypeManifest> = T
 
 // Type-only fixture: checked by tsc and erased completely from the engine dist.
 type _ArchetypeManifestTypeFixture = AssertArchetypeManifest<{
+  waicaArchetype: 1
   id: 'fixture'
+  space: '2d'
   label: 'Fixture'
   scene: { waicaScene: 3; entities: [] }
   blankScene: { waicaScene: 3; entities: [] }
@@ -137,7 +146,9 @@ type _ArchetypeManifestTypeFixture = AssertArchetypeManifest<{
 
 // Same fixture with the optional directional animation contract declared.
 type _ArchetypeManifestWithAnimationTypeFixture = AssertArchetypeManifest<{
+  waicaArchetype: 1
   id: 'fixture'
+  space: '2d'
   label: 'Fixture'
   scene: { waicaScene: 3; entities: [] }
   blankScene: { waicaScene: 3; entities: [] }

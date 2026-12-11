@@ -169,7 +169,7 @@ export type {
   EntityTemplate,
   SceneArchetypeNeeds,
 } from './archetype.js'
-export { sceneArchetypeNeeds } from './archetype.js'
+export { ARCHETYPE_FORMAT, archetypeManifestProblems, isArchetypePackageName, sceneArchetypeNeeds } from './archetype.js'
 export { Stats } from './stats.js'
 export type { StatValue } from './stats.js'
 export { GameUi, type GameUiOptions } from './ui.js'

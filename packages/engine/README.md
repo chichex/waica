@@ -79,6 +79,14 @@ A game can be played on a phone or a tablet (issue #298, ADR 0045). A project wh
 - **New exports**: `TOUCH_CODES`, `TOUCH_CODE_PREFIX`, `TouchControls`, `TOUCH_CONTROLS_PIECE`, `TouchControlsMode` and `GameUiOptions`.
 - **`@waica/archetype-platformer`**, **`@waica/archetype-topdown`** and **`@waica/archetype-isometric`** bind `Touch:` codes (the stick, A, and in isometric B). A project created earlier keeps its own `src/controls.json` and adds them there, by hand or with the editor's **+ touch** picker, to show the controls.
 
+## Migrating to 0.33.0: archetype manifest format 1
+
+An archetype package waica does not ship now works in the editor and with the MCP (issue #303, ADR 0051), so the Archetype Manifest has a format:
+
+- **`ArchetypeManifest`** requires **`waicaArchetype: 1`** (`ARCHETYPE_FORMAT`) and **`space`** (`'2d'` or `'3d'`), the space every one of its scenes draws in. The four shipped archetypes declare both; a manifest typed by hand adds them.
+- **`archetypeManifestProblems(value)`** (new) lists every rule of format 1 a value breaks, as sentences (`space must be "2d" or "3d"`); an empty list means it is a manifest the editor and the MCP load. **`isArchetypePackageName(name)`** (new) tells an npm package name, scoped or not.
+- A Project names a third-party archetype in `src/game.json` as `archetypePackage`, beside `archetype`. How to write one: [docs/archetype-packages.md](https://github.com/chichex/waica/blob/main/docs/archetype-packages.md).
+
 ## Migrating to 0.33.0: animation-contract checks
 
 A character's clips are checked against its archetype's directional Animation Contract facing by facing (issue #202, ADR 0047). Nothing changes at run time; what changes:

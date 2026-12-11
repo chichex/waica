@@ -18,11 +18,12 @@ four under `examples/`.
 | `packages/behaviors` | Motors, roles, combat, interaction, grid navigation, point-and-click, checkpoints. |
 | `packages/archetype-{platformer,topdown,isometric,third-person}` | The four archetypes: manifest, prefabs, controls, art and demo scene. |
 | `packages/editor` | The browser editor (React 19, Vite, Monaco). Owns the project template. |
-| `packages/mcp` | A stdio MCP server: file tools (create, introspect, validate, scaffold, configure desktop) and browser-backed Run Session tools. `src/known-archetypes.ts` lists the archetypes it can bundle. |
+| `packages/mcp` | A stdio MCP server: file tools (create, introspect, validate, scaffold, configure desktop) and browser-backed Run Session tools. `src/known-archetypes.ts` lists the archetypes it bundles; a Project's third-party archetype loads from its own `node_modules` (ADR 0051). |
 | `packages/cli` | The `waica` binary (`@waica/cli`): serves the editor (and, as `waica <folder>`, that folder's files for it, so Safari and Firefox edit a real Project; ADR 0048), bundles the MCP server and the public libraries, `waica export web` builds a Project for itch.io or any static host ([guide](./docs/web-export.md)), and `waica export desktop` packages a Project as an unsigned Electron app ([guide](./docs/desktop-export.md)). |
 | `packages/lint` | Private ESLint 9 toolchain, on a lint-only TypeScript 6. Never published. |
 | `packages/bench` | Private render and spawn benchmark. Never published. |
 | `examples/*` | One Vite example per archetype. |
+| `templates/archetype` | The template for a third-party archetype package (`waica-archetype-arena`, plain ES modules), outside the workspace and never published; the tests and the `editor` e2e group load it as the third-party fixture ([guide](./docs/archetype-packages.md)). |
 
 Seven packages publish together at one version: `@waica/cli`, `@waica/engine`,
 `@waica/behaviors` and the four `@waica/archetype-*`. `@waica/editor` and `@waica/mcp`
@@ -106,8 +107,9 @@ From cheapest to strongest:
 7. `pnpm test:e2e`: the scripted browser e2e, with real Chrome and deterministic Run
    Sessions (movement, collision, combat, audio, scene swaps, screenshots, a
    pixel-perfect frame, the third-person demo, the editor's 3D view, the editor on a folder
-   the CLI serves with the File System Access API removed), and a web export played from a
-   folder inside a cross-origin iframe, as itch.io embeds it.
+   the CLI serves with the File System Access API removed, a third-party archetype created,
+   validated and played through the MCP and opened in the editor), and a web export played
+   from a folder inside a cross-origin iframe, as itch.io embeds it.
 8. A live smoke: start the editor or an example and drive it through its DEV hook.
 
 Known limits:

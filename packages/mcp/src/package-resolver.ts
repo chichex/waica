@@ -223,7 +223,10 @@ export class PackageResolver {
         version = await packageVersion(projectRoot)
         let loaded: T
         try {
-          loaded = this.projectRequire(specifier) as T
+          // A package waica does not ship is an ES module the editor loads too (ADR 0051): import it as one.
+          loaded = BUNDLED_SPECIFIERS.has(specifier)
+            ? (this.projectRequire(specifier) as T)
+            : ((await import(pathToFileURL(this.projectRequire.resolve(specifier)).href)) as T)
         } catch (error) {
           // The repository's pre-publish workspace links intentionally export
           // TS source to bundlers. Once the checkout is built, the CLI's

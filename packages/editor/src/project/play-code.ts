@@ -50,13 +50,14 @@ export function rewriteImports(js: string, urls: Record<string, string>): string
 }
 
 /** One module specifier found in a file, and whether only import() reached it. */
-interface ImportRef {
+export interface ImportRef {
   specifier: string
   /** True when every occurrence came from import(), never a static import. */
   dynamicOnly: boolean
 }
 
-function importSpecifiers(js: string): ImportRef[] {
+/** Every module specifier `js` imports, statically or through import(). */
+export function importSpecifiers(js: string): ImportRef[] {
   const found = new Map<string, boolean>()
   for (const [pattern, dynamic] of [
     [STATIC_IMPORT, false],

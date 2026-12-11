@@ -21,17 +21,27 @@ const ARCHETYPES: Readonly<Record<string, ArchetypeManifest>> = {
   'third-person': THIRD_PERSON_ARCHETYPE,
 }
 
+/** The ids of the archetypes this editor ships; a third-party package may not take one (ADR 0051). */
+export const BUILT_IN_ARCHETYPE_IDS: readonly string[] = Object.keys(ARCHETYPES)
+
+/** True when `packageName` is the package of an archetype this editor ships. */
+export function isBuiltInArchetypePackage(packageName: string): boolean {
+  return BUILT_IN_ARCHETYPE_IDS.some((id) => archetypePackageName(id) === packageName)
+}
+
 /**
  * Resolves project identity at runtime. An absent id stays platformer-safe
  * (legacy projects); a present-but-unknown id is an explicit error — opening
- * such a project as platformer would silently misread it.
+ * such a project as platformer would silently misread it. An archetype from
+ * a package waica does not ship loads through `loadProjectArchetype`.
  */
 export function resolveArchetype(id?: string | null): ArchetypeManifest {
   const key = id ?? DEFAULT_ARCHETYPE_ID
   if (!Object.hasOwn(ARCHETYPES, key)) {
     throw new Error(
       `Unknown archetype "${key}". This project declares an archetype this editor ` +
-        `does not know — check the "archetype" field in src/game.json or update waica.`,
+        `does not ship — check the "archetype" field in src/game.json, name the package it comes from ` +
+        `as "archetypePackage" there, or update waica.`,
     )
   }
   return ARCHETYPES[key] as ArchetypeManifest

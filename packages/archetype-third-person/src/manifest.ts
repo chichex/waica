@@ -18,7 +18,9 @@ export const THIRD_PERSON_ENTITY_ICONS: Readonly<Record<string, string>> = {
 
 /** Node-safe manifest data (issue #181 CA-23): no `new URL`, so the MCP and the CLI read it in plain Node. */
 export const ARCHETYPE = {
+  waicaArchetype: 1,
   id: 'third-person',
+  space: '3d',
   label: 'Third person',
   scene: THIRD_PERSON_SCENE,
   blankScene: THIRD_PERSON_BLANK_SCENE,

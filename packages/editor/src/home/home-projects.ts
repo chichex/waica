@@ -1,7 +1,7 @@
 import { MemFS, RealFS, SCENE_PATH, type ProjectFS } from '../fs/project-fs'
 import { saveRecent } from '../fs/recents'
 import type { ServedFS } from '../fs/served-fs'
-import { resolveArchetype } from '../project/archetype'
+import { loadProjectArchetype } from '../editor/project-archetype'
 import { GAME_PATH, parseGameSettings } from '../project/game'
 import { projectArtFiles, projectFiles, type ProjectStart } from '../project/template'
 
@@ -141,7 +141,7 @@ async function addEmptyScene(fs: ProjectFS, folder: string): Promise<boolean> {
   const settings = parseGameSettings(await fs.readText(GAME_PATH))
   let archetype
   try {
-    archetype = resolveArchetype(settings.archetype)
+    archetype = await loadProjectArchetype(fs, settings)
   } catch (err) {
     alert(err instanceof Error ? err.message : String(err))
     return false

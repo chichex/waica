@@ -35,7 +35,7 @@ async function freePort() {
 }
 
 /** `waica <folder> --no-open --port <port>`, ready once it prints its project folder line. */
-async function startCli({ cliPath, folder }) {
+export async function startCli({ cliPath, folder }) {
   const port = await freePort()
   const child = spawn(process.execPath, [cliPath, folder, '--no-open', '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
@@ -46,7 +46,7 @@ async function startCli({ cliPath, folder }) {
     }
     child.stdout.on('data', onData)
     child.stderr.on('data', onData)
-    child.once('exit', (code) => reject(new Error(`waica ${FOLDER} exited with ${code} before serving:\n${output}`)))
+    child.once('exit', (code) => reject(new Error(`waica ${path.basename(folder)} exited with ${code} before serving:\n${output}`)))
   })
   const timer = setTimeout(() => child.kill('SIGKILL'), 30_000)
   try {

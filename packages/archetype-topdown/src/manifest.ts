@@ -19,7 +19,9 @@ const TOPDOWN_ENTITY_ICONS: Readonly<Record<string, string>> = {
 
 /** Asset-import-free manifest for Node tooling. */
 export const ARCHETYPE = {
+  waicaArchetype: 1,
   id: 'topdown',
+  space: '2d',
   label: 'Top-down',
   scene: TOPDOWN_SCENE,
   blankScene: TOPDOWN_BLANK_SCENE,
