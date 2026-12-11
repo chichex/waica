@@ -121,13 +121,25 @@ function assertGlbLoaded({ booted, swapped }) {
   assert.deepEqual(swapped, { pending: 0, loaded: DEMO_ASSETS, failed: 0 }, `the swap must leave every glb loaded; ${JSON.stringify({ booted, swapped })}`)
 }
 
+/** The Gate skeleton's sword (issue #299, ADR 0050): it hangs from the skeleton, in its hand (within reach of its body), and its blade from it. */
+function assertGateSword(snapshot) {
+  const named = (name) => snapshot.entities.find((entity) => entity.name === name)
+  const [skeleton, sword, blade] = ['Skeleton Gate', 'Gate Sword', 'Gate Sword Blade'].map(named)
+  assert.ok(skeleton && sword && blade, `the snapshot must hold the Gate skeleton, its sword and the blade; ${JSON.stringify({ skeleton, sword, blade })}`)
+  assert.equal(sword.parent, skeleton.id, `the sword must hang from the Gate skeleton; ${JSON.stringify({ skeleton, sword })}`)
+  assert.equal(blade.parent, sword.id, 'the blade must hang from the sword')
+  const reach = Math.hypot(...sword.position.map((value, axis) => value - skeleton.position[axis]))
+  assert.ok(reach > 0.2 && reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify({ reach, skeleton: skeleton.position, sword: sword.position })}`)
+}
+
 /** The snapshot of the demo: space, the orbit camera following the Player, a Model per level piece, the Sun, four torches and the courtyard spot (issue #204 CA-14). */
 function assertSnapshot(snapshot, scene) {
   assert.equal(snapshot.scene, SCENE)
   assert.equal(snapshot.space, '3d')
   assert.deepEqual({ ...snapshot.view, position: undefined, target: undefined }, { kind: 'perspective', position: undefined, target: undefined, fov: 55, follow: 'Player', yaw: 0, pitch: 20, distance: 6, distanceActual: 6 })
   const models = snapshot.entities.filter((entity) => entity.components.some((component) => component.type === 'Model'))
-  assert.equal(models.length, scene.entities.length - 2, 'every entity but the Sun and the Courtyard Spot draws a Model')
+  assert.equal(models.length, scene.entities.length - 3, 'every entity but the Sun, the Courtyard Spot and the Gate Sword (the empty entity its blade and guard hang from) draws a Model')
+  assertGateSword(snapshot)
   assert.equal(snapshot.lighting.sun.length, 1)
   assert.equal(snapshot.lighting.pointLights.length, 4, 'the four wall torches light the courtyard')
   assert.equal(snapshot.lighting.spotLights.length, 1, 'one spot light shines down on the courtyard centre')
