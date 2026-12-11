@@ -92,9 +92,10 @@ export function entityComponentHandlers(core: EditorCore, viewport: ViewportAcce
       const next = ops.setRenderProp(scene, key, value)
       // Reject an unsupported shadow request before recording or persisting it.
       if (key === 'shadows') viewport()?.game()?.shadows.loadScene(next.render?.shadows)
-      // Projection and batching are chosen as entities spawn, lighting and
-      // Post Effects as the scene loads: all rebuild the stage.
-      const structural = ['projection', 'batch', 'lighting', 'post'].includes(key)
+      // Projection and batching are chosen as entities spawn, lighting, Post
+      // Effects and pixel-perfect drawing (ADR 0040) as the scene loads: all
+      // rebuild the stage.
+      const structural = ['projection', 'batch', 'lighting', 'post', 'pixelPerfect'].includes(key)
       core.commit(next, structural, `render:${key}`)
     },
   } satisfies Partial<InspectorProps>

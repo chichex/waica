@@ -57,3 +57,16 @@ it('validate_project accepts in-range lighting and post blocks (CA-2)', async ()
     post: { vignette: { intensity: 0.4, radius: 0.5 }, colorGrade: { tint: '#ffeedd', saturation: 1.2 } },
   })).toEqual([])
 })
+
+it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
+  expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
+    {
+      severity: 'error',
+      code: 'invalid-scene-render',
+      message: 'render.pixelPerfect must be true or false; got "yes".',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.pixelPerfect',
+    },
+  ])
+  expect(await renderFindings({ pixelPerfect: true })).toEqual([])
+})

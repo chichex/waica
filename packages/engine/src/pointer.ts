@@ -1,3 +1,4 @@
+import { gameViewport } from './anchored-pieces.js'
 import { isPerspectiveCamera, type ViewCamera } from './camera-projection.js'
 import type { Entity } from './entity.js'
 import { raycastPick, type ViewportFraction } from './pointer-raycast.js'
@@ -25,8 +26,10 @@ export interface PointerCamera {
 export interface PointerDeps {
   /** The live camera, or a function returning it when the scene can swap cameras. */
   camera: ViewCamera | (() => ViewCamera)
-  /** Fixed resolution (letterbox target), or null to fill the canvas. */
-  resolution: PointerResolution | null
+  /** Fixed resolution (letterbox target), or null to fill the canvas; `viewport`, when given, wins. */
+  resolution?: PointerResolution | null
+  /** The rect the game is drawn into on a canvas of this CSS size, read at every click: the Game's own (ADR 0040). */
+  viewport?: (width: number, height: number) => { x: number; y: number; width: number; height: number }
   /** The scene's active render projection, read live. */
   projection: () => 'isometric' | null
   /** Live entity list — read at pick time, so later spawns are visible. */
@@ -171,12 +174,8 @@ export class Pointer {
   }
 
   private letterboxRect(w: number, h: number): LetterboxRect {
-    const resolution = this.deps.resolution
-    if (!resolution) return { vx: 0, vy: 0, vw: w, vh: h }
-    const aspect = resolution.width / resolution.height
-    const vw = Math.min(w, h * aspect)
-    const vh = vw / aspect
-    return { vx: (w - vw) / 2, vy: (h - vh) / 2, vw, vh }
+    const drawn = this.deps.viewport?.(w, h) ?? gameViewport(w, h, this.deps.resolution ?? null)
+    return { vx: drawn.x, vy: drawn.y, vw: drawn.width, vh: drawn.height }
   }
 
   private toRenderPoint(logicalX: number, logicalY: number): ProjectedPoint {
