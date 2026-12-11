@@ -1,7 +1,6 @@
-import type { ArchetypeArt, DirectionalAnimation, ParamSpec } from '@waica/engine'
+import { isPlayableClip, type ArchetypeArt, type DirectionalAnimation, type ParamSpec } from '@waica/engine'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { isPlayableClip } from './clip-resolution.js'
 import type { FindingCode, FindingSeverity } from './validation.js'
 
 /**

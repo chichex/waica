@@ -856,7 +856,7 @@ describe('validateProject against a directional animation contract', () => {
     findings: Array<{ code: string; severity: string; ref?: string }>,
   ): Array<{ severity: string; ref?: string }> {
     return findings
-      .filter((finding) => finding.code === 'missing-clip')
+      .filter((finding) => finding.code === 'missing-clip' || finding.code === 'missing-direction')
       .map(({ severity, ref }) => ({ severity, ref }))
   }
 

@@ -32,6 +32,8 @@ export type {
   DirectionalFallback,
   ResolvedDirectionalClip,
 } from './animation/directional.js'
+export { clipCoverage, directionGaps, drawnFacings, isPlayableClip } from './animation/clip-coverage.js'
+export type { DirectionGap, FacingCoverage, FacingCoverageKind } from './animation/clip-coverage.js'
 export { isClipTarget } from './animation/clip-target.js'
 export type { ClipTarget } from './animation/clip-target.js'
 export { isYSortBatchParticipant, isYSortParticipant, ySortZ } from './render-sort.js'

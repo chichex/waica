@@ -11,6 +11,7 @@ export type FindingCode =
   | 'broken-prefab-ref'
   | 'override-key-not-in-prefab'
   | 'missing-clip'
+  | 'missing-direction'
   | 'clip-end-on-looping-clip'
   | 'animator-without-model'
   | 'blend-name-collides-with-clip'
@@ -103,7 +104,7 @@ export interface ValidationContext {
   textureRefs: TextureRefs
   /** Every uri a `kind: 'model'` param (Model.src) may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
-  /** The clip names of every readable model file under src/art, by its project path — see projectModelClips. */
+  /** The clip names of every readable model file under src/art, by its project path, and of the archetype's own, by uri — see projectModelClips. */
   modelClips: ReadonlyMap<string, readonly string[]>
   uiPieces: ReadonlySet<string>
   /** The stock Anchored Pieces, plus pieces a component names through a `ref: 'ui'` param. */

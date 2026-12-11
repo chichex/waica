@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { glbClipNames, gltfClipNames, type SceneComponentJson } from '@waica/engine'
+import { glbClipNames, gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { readGlbHead, readModelDocument } from './glb-document.js'
@@ -18,18 +18,32 @@ async function modelClipNames(file: string): Promise<readonly string[] | null> {
 /**
  * The clip names of the given model files directly under the project's
  * src/art/ (the set `projectModelRefs` lists), by their `src/art/<file>`
- * path, read from each file's JSON chunk (issue #166 CA-9). A file that
- * cannot be read is absent from the map, so the clip checks stay quiet and
- * only `missing-model` speaks for it. A `waica:` uri names an archetype's own
- * model, whose file is not read here: its clips are unknown.
+ * path, read from each file's JSON chunk (issue #166 CA-9), and of the
+ * archetype's own models, by their `waica:` uri, read from its package's
+ * assets/ (issue #202). A file that cannot be read is absent from the map,
+ * so the clip checks stay quiet and only `missing-model` speaks for it.
  */
-export async function projectModelClips(projectPath: string, modelFiles: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
+export async function projectModelClips(
+  projectPath: string,
+  modelFiles: readonly string[],
+  archetypeModels: ArchetypeModels,
+): Promise<ReadonlyMap<string, readonly string[]>> {
   const clips = new Map<string, readonly string[]>()
   for (const file of modelFiles) {
     const names = await modelClipNames(path.join(projectPath, 'src/art', file))
     if (names) clips.set(`src/art/${file}`, names)
   }
+  for (const art of archetypeModels.art.filter((entry) => entry.kind === 'model')) {
+    const names = await modelClipNames(path.join(archetypeModels.root, 'assets', art.file))
+    if (names) clips.set(art.uri, names)
+  }
   return clips
+}
+
+/** The active archetype's stock art and its package root, whose assets/ holds the files. */
+export interface ArchetypeModels {
+  readonly root: string
+  readonly art: readonly ArchetypeArt[]
 }
 
 /** The `src` of the entity's Model, when it names a file; undefined for a primitive or no Model. */
@@ -42,7 +56,7 @@ export function modelSrcOf(components: readonly SceneComponentJson[]): string | 
 /**
  * The clips of the glb an Animator's sibling Model names: undefined when the
  * entity has no Animator, no Model file, or a file whose clips are unknown
- * (absent, unreadable, or an archetype's own).
+ * (absent or unreadable).
  */
 function animatorGlbClips(components: readonly SceneComponentJson[], context: Pick<ValidationContext, 'modelClips'>): ReadonlySet<string> | undefined {
   if (!components.some((component) => component.type === 'Animator')) return undefined

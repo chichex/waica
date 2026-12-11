@@ -1,6 +1,6 @@
 import type { ArchetypeArt, SceneComponentJson } from '@waica/engine'
 import path from 'node:path'
-import { projectModelClips } from './animator-validation.js'
+import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE } from './glb-document.js'
 import { filesDirectlyIn, projectSoundRefs } from './param-reference-resolution.js'
@@ -33,17 +33,22 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
   return refs
 }
 
-/** The sound, texture and model uris a project's reference params may validly name, and the clips its model files hold (one listing of src/art for both model sets). */
+/**
+ * The sound, texture and model uris a project's reference params may validly
+ * name, and the clips its model files and the archetype's own models hold
+ * (one listing of src/art for both model sets).
+ */
 export async function projectArtRefs(
   projectPath: string,
-  art: readonly ArchetypeArt[],
+  archetype: ArchetypeModels,
 ): Promise<Pick<ValidationContext, 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
+  const { art } = archetype
   const modelFiles = await projectModelFiles(projectPath)
   return {
     soundRefs: await projectSoundRefs(projectPath, art),
     textureRefs: await projectTextureRefs(projectPath, art),
     modelRefs: modelRefsOf(art, modelFiles),
-    modelClips: await projectModelClips(projectPath, modelFiles),
+    modelClips: await projectModelClips(projectPath, modelFiles, archetype),
   }
 }
 

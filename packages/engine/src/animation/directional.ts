@@ -27,6 +27,16 @@ export interface ResolvedDirectionalClip {
   flip: boolean
 }
 
+/** A resolved clip with where it came from: what `clipCoverage` reads. */
+export interface DirectionalClipSource extends ResolvedDirectionalClip {
+  /** The state whose art plays: the one asked for, or one its contract's state fallbacks lead to; undefined when nothing resolves. */
+  state: string | undefined
+  /** The facing that art was drawn for; undefined for a facing-less `<state>` clip or when nothing resolves. */
+  direction: string | undefined
+}
+
+const UNRESOLVED: DirectionalClipSource = { clip: undefined, flip: false, state: undefined, direction: undefined }
+
 /**
  * Walks the exact `<state>-<dir>` clip, then the declared directional
  * fallback chain (accumulating flips), cycle-safe. Undefined at a dead end —
@@ -37,13 +47,13 @@ function directionalChain(
   available: ReadonlySet<string>,
   state: string,
   facing: string,
-): ResolvedDirectionalClip | undefined {
+): DirectionalClipSource | undefined {
   const seen = new Set<string>()
   let dir: string | undefined = facing
   let flip = false
   while (dir && !seen.has(dir)) {
     const candidate = `${state}-${dir}`
-    if (available.has(candidate)) return { clip: candidate, flip }
+    if (available.has(candidate)) return { clip: candidate, flip, state, direction: dir }
     seen.add(dir)
     const fallback: DirectionalFallback | undefined = animation.fallbacks?.[dir]
     if (!fallback) break
@@ -68,7 +78,18 @@ export function resolveDirectionalClip(
   state: string,
   facing: string,
 ): ResolvedDirectionalClip {
-  if (!animation.directions.includes(facing)) return { clip: undefined, flip: false }
+  const { clip, flip } = resolveDirectionalSource(animation, available, state, facing)
+  return { clip, flip }
+}
+
+/** `resolveDirectionalClip`, also naming the state and the facing the resolved art was drawn for. */
+export function resolveDirectionalSource(
+  animation: DirectionalAnimation,
+  available: Iterable<string>,
+  state: string,
+  facing: string,
+): DirectionalClipSource {
+  if (!animation.directions.includes(facing)) return { ...UNRESOLVED }
   const set = new Set(available)
 
   const direct = directionalChain(animation, set, state, facing)
@@ -82,10 +103,10 @@ export function resolveDirectionalClip(
       const viaDirection = directionalChain(animation, set, candidate, facing)
       if (viaDirection) return viaDirection
     }
-    if (set.has(candidate)) return { clip: candidate, flip: false }
+    if (set.has(candidate)) return { clip: candidate, flip: false, state: candidate, direction: undefined }
     candidate = animation.contract.fallbacks[candidate]
   }
-  return { clip: undefined, flip: false }
+  return { ...UNRESOLVED }
 }
 
 let installed: DirectionalAnimation | null = null
