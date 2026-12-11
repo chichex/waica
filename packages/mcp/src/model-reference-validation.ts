@@ -1,9 +1,11 @@
+import path from 'node:path'
 import type { ArchetypeArt, SceneComponentJson } from '@waica/engine'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
-import { MODEL_FILE_RE } from './glb-document.js'
+import { MODEL_FILE_RE, readModelDocument } from './glb-document.js'
 import { projectSoundRefs } from './param-reference-resolution.js'
+import { projectModelNodes } from './scene-nesting-validation.js'
 import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
 
@@ -30,6 +32,27 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 }
 
 /**
+ * The glTF document of each model file the project bundles from src/art/, by
+ * its `src/art/<path>` path, and of the archetype's own models, by their
+ * `waica:` uri, read from its package's assets/: each file read once, for its
+ * clips and its node names. A file that cannot be read is absent.
+ */
+async function projectModelDocuments(
+  projectPath: string,
+  modelFiles: readonly string[],
+  archetype: ArchetypeModels,
+): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+  const documents = new Map<string, Record<string, unknown>>()
+  const read = async (key: string, file: string): Promise<void> => {
+    const document = await readModelDocument(file)
+    if (document) documents.set(key, document)
+  }
+  for (const file of modelFiles) await read(`src/art/${file}`, path.join(projectPath, 'src/art', file))
+  for (const art of archetype.art.filter((entry) => entry.kind === 'model')) await read(art.uri, path.join(archetype.root, 'assets', art.file))
+  return documents
+}
+
+/**
  * The sound, texture and model uris a project's reference params may validly
  * name, and the clips its model files and the archetype's own models hold
  * (one listing of src/art for all of them).
@@ -37,16 +60,18 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
+  const documents = await projectModelDocuments(projectPath, modelFiles, archetype)
   return {
     artFiles: files,
     soundRefs: await projectSoundRefs(projectPath, art, files),
     textureRefs: await projectTextureRefs(projectPath, art, files),
     modelRefs: modelRefsOf(art, modelFiles),
-    modelClips: await projectModelClips(projectPath, modelFiles, archetype),
+    modelClips: projectModelClips(documents),
+    modelNodes: projectModelNodes(documents),
   }
 }
 

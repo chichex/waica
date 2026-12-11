@@ -4,7 +4,7 @@
 import { gltfClipNames, parseGlbDocument } from './glb-document.js'
 
 // The reader's public names, listed so that a new export there is not public by accident.
-export { GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, parseGlbDocument, parseGltfDocument } from './glb-document.js'
+export { GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, gltfNodeName, gltfNodeNames, parseGlbDocument, parseGltfDocument } from './glb-document.js'
 
 /**
  * The names of a glb's animation clips (see `gltfClipNames`). Only the header

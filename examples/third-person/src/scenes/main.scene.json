@@ -722,6 +722,61 @@
       ]
     },
     {
+      "name": "Gate Sword",
+      "parent": "Skeleton Gate",
+      "bone": "handslot.r"
+    },
+    {
+      "name": "Gate Sword Blade",
+      "parent": "Gate Sword",
+      "position": [
+        0,
+        0.6,
+        0
+      ],
+      "scale": [
+        0.07,
+        0.9,
+        0.025
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "props": {
+            "shape": "box",
+            "color": "#a7adb4",
+            "castShadows": true,
+            "receiveShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gate Sword Guard",
+      "parent": "Gate Sword",
+      "position": [
+        0,
+        0.12,
+        0
+      ],
+      "scale": [
+        0.28,
+        0.05,
+        0.06
+      ],
+      "components": [
+        {
+          "type": "Model",
+          "props": {
+            "shape": "box",
+            "color": "#6b5a3e",
+            "castShadows": true,
+            "receiveShadows": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Player",
       "prefab": "characters/player",
       "position": [

@@ -12,7 +12,6 @@ import { advanceCameraEffects, CameraEffects, layoutCameraEffects } from './came
 import type { Component } from './component.js'
 import { Entity } from './entity.js'
 import { EntityUpdateSchedules } from './entity-update-schedules.js'
-import type { PositionJson } from './entity-transform.js'
 import { Emitter } from './events.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
@@ -46,7 +45,8 @@ import { applyYSort } from './render-sort.js'
 import {
   loadScene,
   registryEntry,
-  spawnFromJson,
+  spawnPrefabEntity,
+  type SpawnPrefabOptions,
   type SceneJson,
   type SceneRegistry,
   type SceneRenderJson,
@@ -60,6 +60,7 @@ import { runSimulationPhases } from './simulation-phases.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats, type StatValue } from './stats.js'
+import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import type { TouchControlsMode } from './touch-controls.js'
 import { componentClassOf } from './component-registry.js'
@@ -124,10 +125,7 @@ export interface GameOptions {
 
 export type UpdateFn = (dt: number) => void
 
-export interface SpawnPrefabOptions {
-  name?: string
-  position?: PositionJson
-}
+export type { SpawnPrefabOptions } from './scene.js'
 
 /** The Project's scenes by name (a file's stem), plus the registry shared by all of them. */
 export interface SceneCatalog {
@@ -375,24 +373,9 @@ export class Game {
     return entity
   }
 
-  /** Instantiates a registered prefab after a scene has supplied the registry. */
+  /** Instantiates a registered prefab after a scene has supplied the registry; it may hang from a `parent` (ADR 0050). */
   spawnPrefab(prefab: string, options: SpawnPrefabOptions = {}): Entity | null {
-    const registry = this.registry
-    if (!registry) {
-      console.warn(`[waica] cannot spawn prefab before loadScene: "${prefab}"`)
-      return null
-    }
-    if (!registryEntry(registry.prefabs, prefab)) {
-      console.warn(`[waica] unknown runtime prefab: "${prefab}"`)
-      return null
-    }
-    const base = prefab.slice(prefab.lastIndexOf('/') + 1) || 'Entity'
-    const name = options.name ?? base.charAt(0).toUpperCase() + base.slice(1)
-    return spawnFromJson(
-      this,
-      { name, prefab, ...(options.position ? { position: options.position } : {}) },
-      registry,
-    )
+    return spawnPrefabEntity(this, prefab, options)
   }
 
   /** Finds an entity by name. */
@@ -868,6 +851,7 @@ export class Game {
   }
 
   private renderSurface(): void {
+    resolveTransforms(this)
     if (this.sceneProjection === 'isometric') {
       for (const entity of this.entities) {
         const projected = projectIsometric(entity.position.x, entity.position.y)

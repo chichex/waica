@@ -45,6 +45,8 @@ function entityCallbacks() {
     onRename: vi.fn(),
     onMove: vi.fn(),
     onTransform: vi.fn(),
+    onParent: vi.fn(),
+    onBone: vi.fn(),
     onProp: vi.fn(),
     onPatchProps: vi.fn(),
     onMultiProp: vi.fn(),

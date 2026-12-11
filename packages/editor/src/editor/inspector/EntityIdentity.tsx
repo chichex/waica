@@ -18,14 +18,60 @@ function TransformRows({
   )
 }
 
-/** The entity's name and scene position (a 3D scene's whole transform). */
-export function EntityIdentityRows({
-  entity,
-  space,
-  onRename,
-  onMove,
-  onTransform,
-}: Pick<EntityInspectorProps, 'entity' | 'space' | 'onRename' | 'onMove' | 'onTransform'>) {
+/** The parents the select offers: the candidates, and the current parent even when it is no longer one (a shared name). */
+const parentChoices = (current: string | undefined, candidates: readonly string[]): readonly string[] =>
+  current === undefined || candidates.includes(current) ? candidates : [current, ...candidates]
+
+/**
+ * Which entity this one hangs from (ADR 0050): a pick keeps it where it
+ * stands, its transform rewritten in its new parent's frame; in a 3D scene a
+ * child may hang from a bone of its parent's Model instead.
+ */
+function ParentRows({ entity, space, parents = [], onParent, onBone }: Pick<EntityInspectorProps, 'entity' | 'space' | 'parents' | 'onParent' | 'onBone'>) {
+  const choices = parentChoices(entity.parent, parents)
+  if (!onParent || choices.length === 0) return null
+  return (
+    <>
+      <label className="ed-row">
+        <span>parent</span>
+        <select value={entity.parent ?? ''} onChange={(e) => onParent(entity.name, e.target.value || null)}>
+          <option value="">none — a root</option>
+          {choices.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {space === '3d' && onBone && <BoneRow entity={entity} onBone={onBone} />}
+    </>
+  )
+}
+
+/** A 3D child's bone: the name of a node of its parent's Model, written on blur; empty hangs it from the parent itself. */
+function BoneRow({ entity, onBone }: Pick<EntityInspectorProps, 'entity'> & Required<Pick<EntityInspectorProps, 'onBone'>>) {
+  if (entity.parent === undefined) return null
+  const current = entity.bone ?? ''
+  return (
+    <label className="ed-row">
+      <span>bone</span>
+      <input
+        type="text"
+        placeholder="the parent itself"
+        defaultValue={current}
+        key={`${entity.name}:${current}`}
+        onBlur={(e) => {
+          const next = e.target.value.trim()
+          if (next !== current) onBone(entity.name, next || null)
+        }}
+      />
+    </label>
+  )
+}
+
+/** The entity's name, what it hangs from and its scene position (a 3D scene's whole transform; a child's is local). */
+export function EntityIdentityRows(props: Pick<EntityInspectorProps, 'entity' | 'space' | 'parents' | 'onRename' | 'onMove' | 'onTransform' | 'onParent' | 'onBone'>) {
+  const { entity, space, onRename, onMove, onTransform } = props
   const [x, y] = entity.position ?? [0, 0]
   return (
     <>
@@ -41,6 +87,7 @@ export function EntityIdentityRows({
           }}
         />
       </label>
+      <ParentRows {...props} />
       {space === '3d' && onTransform ? (
         <TransformRows entity={entity} onTransform={onTransform} />
       ) : (

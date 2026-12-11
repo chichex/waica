@@ -105,3 +105,18 @@ describe('parseGltfDocument and gltfClipNames (issue #212)', () => {
     expect(gltfClipNames({})).toEqual([])
   })
 })
+
+describe('gltfNodeName and gltfNodeNames (issue #299)', () => {
+  it('name a node as three’s loader keeps it, so a bone named in a scene is found', async () => {
+    const { PropertyBinding } = await import('three/webgpu')
+    for (const name of ['handslot.r', 'mixamorig:RightHand', 'Arm [L]/1', 'upper arm', 'root']) {
+      expect(engine.gltfNodeName(name)).toBe(PropertyBinding.sanitizeNodeName(name))
+    }
+  })
+
+  it('list the named nodes in file order', () => {
+    const document = { nodes: [{ name: 'hand.r' }, {}, { name: '' }, { name: 'Rig' }, 'junk'] }
+    expect(engine.gltfNodeNames(document)).toEqual(['handr', 'Rig'])
+    expect(engine.gltfNodeNames({})).toEqual([])
+  })
+})

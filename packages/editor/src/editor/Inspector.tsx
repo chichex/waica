@@ -97,7 +97,7 @@ function SelectionBody({
     case 'scene':
       return <SceneInspector scene={selection.scene} onRenderProp={props.onRenderProp} />
     case 'entity':
-      return <EntityInspector {...props} entity={selection.entity} space={selection.space} />
+      return <EntityInspector {...props} entity={selection.entity} space={selection.space} parents={selection.parents} />
     case 'multi':
       return (
         <MultiInspector

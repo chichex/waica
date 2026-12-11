@@ -303,3 +303,24 @@ describe('a prefab dropped on a 3D viewport (issue #173 CA-22)', () => {
     expect(onDropPrefab).not.toHaveBeenCalled()
   })
 })
+
+describe('dragging a child (issue #299, ADR 0050)', () => {
+  const NESTED: SceneJson = {
+    ...SCENE,
+    entities: [...SCENE.entities, { name: 'Shield', parent: 'Knight', position: [0, 1, 0], components: [{ type: 'Model', props: { shape: 'box', size: 0.5 } }] }],
+  }
+
+  it('moves the child in the world and commits its transform in its parent’s frame', async () => {
+    const { game, onTransformed } = await mount({ scene: NESTED, selected: 'Shield' })
+    const controls = gizmoOf(game)
+    expect(controls.object?.position.toArray().map((value) => Math.round(value * 1000) / 1000)).toEqual([-1, 1, 0])
+    drag(controls, (pivot) => pivot.position.set(-1, 3, 0))
+    expect(onTransformed).toHaveBeenCalledWith([{ name: 'Shield', transform: { position: [0, 3, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } }])
+  })
+
+  it('leaves a selected child to its selected parent: it moves once, and only the parent is committed', async () => {
+    const { game, onTransformed } = await mount({ scene: NESTED, selected: 'Knight', multiSelected: ['Knight', 'Shield'] })
+    drag(gizmoOf(game), (pivot) => pivot.position.add(new THREE.Vector3(2, 0, 0)))
+    expect(onTransformed).toHaveBeenCalledWith([{ name: 'Knight', transform: { position: [1, 0, 0], rotation: [0, 10, 0], scale: [1, 1, 1] } }])
+  })
+})

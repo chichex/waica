@@ -61,6 +61,9 @@ export interface RuntimeComponentSnapshot {
 export interface RuntimeEntitySnapshot {
   id: string
   name: string
+  /** The id of the entity this one hangs from (ADR 0050); absent for a root. */
+  parent?: string
+  /** World transform, for a child too. */
   transform: RuntimeTransformSnapshot
   components: RuntimeComponentSnapshot[]
 }
@@ -487,6 +490,7 @@ export class RuntimeInspector {
       return [{
         id,
         name: entity.name,
+        ...(entity.parent ? { parent: this.idFor(entity.parent) } : {}),
         transform: transformSnapshot(entity),
         components,
       }]
