@@ -12,8 +12,12 @@ _Avoid_: template, genre pack
 The standard object every archetype package exports as `ARCHETYPE`: id, label, default scenes, registry, palette, prefabs, art, entity icons, bindings, action labels and bundle, plus, when the archetype has them, a directional animation contract and a music bed. Browser entries enrich it with art URLs; Node tooling uses an asset-import-free entry whose registry points at package-relative assets.
 
 **Action**:
-A semantic input name an archetype declares (`left`, `jump`, `attack`) that behaviors read instead of any device. Every source bound to it — a key, a mouse button, a gamepad button, one half of a stick — contributes a value from 0 to 1; the action is held while any of its sources holds it, so letting go of one device never releases what another still holds.
+A semantic input name an archetype declares (`left`, `jump`, `attack`) that behaviors read instead of any device. Every source bound to it — a key, a mouse button, a gamepad button, one half of a stick, an on-screen Touch Control — contributes a value from 0 to 1; the action is held while any of its sources holds it, so letting go of one device never releases what another still holds.
 _Avoid_: key, button, control
+
+**Touch Controls**:
+The on-screen stick and buttons a game shows on a phone or a tablet, drawn as a UI Piece over the game view. Each is one more source of the Actions that bind it, as a key or a gamepad button is, so nothing that reads Actions knows they exist. They show only when some Action binds one, and by default only on a touch screen; a tap anywhere else on the game view is still a click for the Pointer.
+_Avoid_: virtual gamepad, joystick overlay, mobile controls
 
 **Animation Contract**:
 An archetype's declaration of which animation clips a role's states require and how a missing clip resolves through fallbacks. Direction-aware archetypes resolve clips per state × facing, with mirroring as a declarable fallback.

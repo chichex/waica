@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-- Controls live in `src/controls.json`, which the editor's controls view edits: each action lists the keys, mouse buttons and gamepad controls bound to it.
+- Controls live in `src/controls.json`, which the editor's controls view edits: each action lists the keys, mouse buttons, gamepad controls and on-screen touch controls bound to it. On a phone or a tablet the game shows a touch stick and buttons for the `Touch:` codes it binds; `src/ui/touch-controls.html` restyles them.
 - Parameter overrides live in `public/waica.params.json` — tweak them there to beat the component defaults.
 - Characters are prefab files in `src/characters/`, and art lives in `src/art/`. To swap a character's art, keep the clip names its states play.
 
