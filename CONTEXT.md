@@ -207,7 +207,7 @@ The GPU API a Game draws through: `webgpu` when the browser offers it, otherwise
 _Avoid_: renderer, graphics API, driver
 
 **WebGPU Release Gate**:
-The checks a release passes on a real GPU before its tag, because CI draws WebGPU on SwiftShader only: the browser e2e and the benchmark with `--gpu` on the benchmark host, both Render Backends, WebGPU shadow pixels included (ADR 0053). A leg that lands on a software renderer fails it; it never passes as one.
+The checks a release passes on a real GPU before its tag, because CI draws WebGPU on SwiftShader only: the browser e2e and the benchmark with `--gpu` on the benchmark host, both Render Backends, WebGPU shadow pixels included (ADR 0053). A leg that lands on a software renderer, or whose frames never reach a capture, fails it; it never passes as one.
 _Avoid_: GPU CI, smoke test
 
 **Ambient Light**:

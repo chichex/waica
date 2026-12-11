@@ -2104,7 +2104,7 @@ export async function runRuntimeE2e({
   const requireFromEditor = createRequire(path.join(root, 'packages/editor/package.json'))
   const viteRoot = await findPackageRoot(requireFromEditor.resolve('vite'), 'vite')
   const viteBin = path.join(viteRoot, 'bin/vite.js')
-  // Issue #304: a `--gpu` leg that lands on SwiftShader fails here, never passes as a software run.
+  // Issue #304: a `--gpu` leg on a software renderer, or whose frames never reach a capture, fails here.
   const gpuRenderer = renderLeg?.gpu ? await assertHostGpu({ playwright, executablePath: chrome.executablePath, renderLeg }) : undefined
   const temporaryParent = await mkdtemp(path.join(tmpdir(), `waica-${label}-e2e-`))
   const happy = await makeFixture({ parent: temporaryParent, engineRoot, viteBin })
@@ -2274,7 +2274,7 @@ export async function runRuntimeE2e({
     const result = {
       label,
       ...(renderLeg ? { renderBackend: renderLeg.backend, chromeArgs: renderLeg.chromeArgs } : {}),
-      ...(gpuRenderer ? { gpuRenderer } : {}),
+      ...(gpuRenderer ? { gpuRenderer, vulkanDriver: renderLeg.env } : {}),
       chromeExecutable: chrome.executablePath,
       chromeVersion: chrome.version,
       durationMs: Date.now() - startedAt,
