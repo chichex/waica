@@ -291,13 +291,15 @@ function jobBlock(workflow: string, job: string): string {
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
 
-it('runs every e2e group as its own CI job, on both backends, and verify needs them all', () => {
+// Issue #304: CI's WebGPU leg draws on SwiftShader, so it runs the strict WebGPU shadow
+// suites too; the host's GPU (--gpu) stays the WebGPU Release Gate's (ADR 0053).
+it('runs every e2e group as its own CI job, on both backends with WebGPU shadows, and verify needs them all', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')
   const e2e = jobBlock(workflow, 'e2e')
   const matrix = /^ {8}group: \[([^\]]*)\]$/m.exec(e2e)?.[1]
   expect(matrix?.split(',').map((group) => group.trim())).toEqual(groups)
-  expect(e2e).toContain('run: pnpm test:e2e --group ${{ matrix.group }}')
-  expect(e2e).not.toMatch(/--backend|--webgpu-shadows/)
+  expect(e2e).toContain('run: pnpm test:e2e --webgpu-shadows --group ${{ matrix.group }}')
+  expect(e2e).not.toMatch(/--backend|--gpu\b/)
   const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(workflow, 'verify'))?.[1]
   expect(needs?.split(',').map((job) => job.trim())).toContain('e2e')
 })

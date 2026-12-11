@@ -103,10 +103,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Issue #262: the runner image's own Chrome changes under us, and some builds
-      # (158.0.8127.107, 160.0.8195.19) cannot create mapped GPU buffers on the
-      # SwiftShader WebGPU adapter, which fails the WebGPU leg on every run. The e2e
-      # drives a pinned Chrome for Testing instead (158.0.8127.88, the build CI
-      # passed on); bump it deliberately, after running the WebGPU leg on the new one.
+      # (158.0.8127.107, 160.0.8195.19) failed the WebGPU leg on every run with a
+      # mapped-buffer RangeError. Issue #304 traced that error, and #151's blank
+      # frames, to a WebGPU device lost at the first canvas frame for want of Vulkan
+      # in the GPU process; the WebGPU leg now launches with Vulkan on SwiftShader
+      # (scripts/runtime-e2e-render-legs.mjs). The e2e still drives a pinned Chrome
+      # for Testing (158.0.8127.88, the build CI passed on); bump it deliberately,
+      # after running the WebGPU leg on the new one.
       - name: Install the pinned Chrome for Testing
         env:
           CHROME_VERSION: 158.0.8127.88
@@ -120,8 +123,10 @@ jobs:
           echo "WAICA_E2E_CHROME=$dir/chrome-linux64/chrome" >> "$GITHUB_ENV"
 
       # A missing or broken pinned browser is red; nothing falls back to the system Chrome.
+      # The WebGPU leg asserts shadow pixels too (issue #304). A real GPU is the
+      # WebGPU Release Gate's, run by a person before a tag (ADR 0053).
       - name: Runtime browser e2e
-        run: pnpm test:e2e --group ${{ matrix.group }}
+        run: pnpm test:e2e --webgpu-shadows --group ${{ matrix.group }}
 
   # Issue #200 CA-26: each OS exports a platformer and a third-person Project
   # for itself with `waica export desktop` and launches the packaged app
