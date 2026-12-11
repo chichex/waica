@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { readdir } from 'node:fs/promises'
+import { chmod, readdir, symlink } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createProject } from './create-project.js'
@@ -79,6 +79,106 @@ it('reports an error for a missing file, a stock uri the archetype lacks and unr
   expect(findings[4]?.message).toContain('files under public/ are served from the site root')
 })
 
+it('accepts the other spellings a browser loads a served image by', async () => {
+  const project = await textureProject({
+    'public/img/a.png': PNG,
+    'public/img/my pic.png': PNG,
+    'src/objects/a.object.json': sprite('./img/a.png'),
+    'src/objects/b.object.json': sprite('/img/a.png?v=2'),
+    'src/objects/c.object.json': sprite('img/a.png#frame'),
+    'src/objects/d.object.json': sprite('/img/my%20pic.png'),
+    'src/objects/e.object.json': sprite('/img/my pic.png'),
+  })
+
+  expect(await textureFindings(project)).toEqual([])
+})
+
+it('keeps src/art paths exact, as the build looks them up by key', async () => {
+  const project = await textureProject({
+    'src/objects/a.object.json': sprite('./src/art/Hero.png'),
+    'src/objects/b.object.json': sprite('src/art/Hero.png?v=2'),
+    'src/objects/c.object.json': sprite('/img/100%.png'),
+  })
+
+  expect(await textureFindings(project)).toHaveLength(3)
+})
+
+it('follows symlinks, as Vite does, without looping on a cycle', async () => {
+  const project = await textureProject({
+    'shared/real.png': PNG,
+    'shared/dir/in.png': PNG,
+    'public/.keep': '',
+    'src/objects/a.object.json': sprite('src/art/linked.png'),
+    'src/objects/b.object.json': sprite('/linked.png'),
+    'src/objects/c.object.json': sprite('/linkdir/in.png'),
+  })
+  await symlink('../../shared/real.png', path.join(project, 'src/art/linked.png'))
+  await symlink('../shared/real.png', path.join(project, 'public/linked.png'))
+  await symlink('../shared/dir', path.join(project, 'public/linkdir'))
+  await symlink('.', path.join(project, 'public/loop'))
+  await symlink('nowhere.png', path.join(project, 'public/dangling.png'))
+
+  expect(await textureFindings(project)).toEqual([])
+})
+
+it('still validates when public/ is not a directory', async () => {
+  const project = await textureProject({
+    public: 'not a directory',
+    'src/objects/a.object.json': sprite('/logo.png'),
+  })
+
+  expect(await textureFindings(project)).toHaveLength(1)
+})
+
+// Root reads any directory, and Windows has no such permission bits.
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'still validates when a folder under public/ cannot be read',
+  async () => {
+    const project = await textureProject({
+      'public/ok.png': PNG,
+      'public/locked/secret.png': PNG,
+      'src/objects/a.object.json': sprite('/ok.png'),
+    })
+    const locked = path.join(project, 'public/locked')
+    await chmod(locked, 0o000)
+    try {
+      expect(await textureFindings(project)).toEqual([])
+    } finally {
+      await chmod(locked, 0o755)
+    }
+  },
+)
+
+it("checks the click marker's texture", async () => {
+  const project = await textureProject({
+    'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'isometric' }),
+    'src/objects/a.object.json': prefab([{ type: 'ClickToMove', props: { markerTexture: 'src/art/marker.png' } }]),
+  })
+
+  expect((await textureFindings(project)).map((finding) => finding.ref)).toEqual(['ClickToMove.markerTexture'])
+})
+
+it('keeps both checks of a project param that declares a texture kind and a ref', async () => {
+  const project = await textureProject({
+    'src/components/banner.ts': `
+import { Component } from '@waica/engine'
+export class Banner extends Component {
+  static componentName = 'Banner'
+  static params = { image: { kind: 'texture', ref: 'sound' } }
+  image = ''
+}
+`,
+    'src/objects/a.object.json': prefab([{ type: 'Banner', props: { image: 'src/art/nope.png' } }]),
+  })
+
+  const { findings } = await validateProject(project)
+
+  expect(findings.map((finding) => finding.code).filter((code) => code.startsWith('missing-')).sort()).toEqual([
+    'missing-sound',
+    'missing-texture',
+  ])
+})
+
 it('names the real file when only the letter case differs', async () => {
   const project = await textureProject({ 'src/objects/a.object.json': sprite('src/art/hero.png') })
 
@@ -131,7 +231,7 @@ it('checks inline components and overrides in scenes, without repeating a prefab
     }),
   })
 
-  const found = (await textureFindings(project)).map(({ file, ref, message }) => `${file} ${ref} ${message.split('"')[5]}`)
+  const found = (await textureFindings(project)).map(({ file, ref, message }) => `${file} ${ref} ${/missing texture "([^"]*)"/.exec(message)?.[1]}`)
 
   expect(found).toEqual([
     'src/objects/broken.object.json Sprite.texture src/art/nope.png',
@@ -157,7 +257,7 @@ it('checks a model overridden by a scene instance, as it does a texture', async 
   expect(findings.filter((finding) => finding.code === 'missing-model').map((finding) => finding.file)).toEqual([
     'src/scenes/main.scene.json',
   ])
-})
+}, 120_000)
 
 it('checks a project component that declares a texture param', async () => {
   const project = await textureProject({
@@ -183,6 +283,8 @@ describe('shipped demos', () => {
 
       expect(findings.filter((finding) => finding.code === 'missing-texture')).toEqual([])
     },
+    // As the sibling third-person tests: that path parses the .glb files.
+    120_000,
   )
 
   it.each(KNOWN_ARCHETYPES.map((archetype) => archetype.id))(
@@ -195,6 +297,7 @@ describe('shipped demos', () => {
 
       expect(await textureFindings(project)).toEqual([])
     },
+    120_000,
   )
 
   const examples = fileURLToPath(new URL('../../../examples/', import.meta.url))
@@ -203,5 +306,5 @@ describe('shipped demos', () => {
     for (const name of await readdir(examples)) {
       expect(await textureFindings(path.join(examples, name)), name).toEqual([])
     }
-  })
+  }, 120_000)
 })

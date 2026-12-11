@@ -104,8 +104,8 @@ export class Sprite extends Component implements YSortParticipant {
     if (this.mesh) setEmissive(this.mesh, this._emissive)
   }
 
-  /** Texture URL, empty for the flat color; with pixelArt on it filters in nearest. */
-  texture = ''
+  /** Optional texture URL, empty for the flat color; with pixelArt on it filters in nearest. */
+  texture?: string = ''
   pixelArt = false
 
   // Draw order among sprites: higher layers render in front. Same-layer

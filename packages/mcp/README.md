@@ -128,17 +128,17 @@ When the Clip Target is an `Animator` (a 3D model, ADR 0029; blends, ADR 0033), 
 
 ## Texture path validation
 
-`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset or `ParticleEmitter` texture, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
+`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` texture, `ClickToMove.markerTexture`, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
 
 A value is valid when it is:
 
 - empty (the flat color);
 - one of the active archetype's `image` art uris, such as `waica:coin`;
 - `src/art/<file>`: an image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.svg`) sitting **directly** in `src/art/`, for the reason sounds are (see above);
-- the path Vite serves an image under `public/` at: `/img/logo.png` or `img/logo.png` for `public/img/logo.png`. `public/img/logo.png` itself does not load and is reported;
+- the path Vite serves an image under `public/` at: `/img/logo.png`, `img/logo.png` or `./img/logo.png` for `public/img/logo.png`, with or without a query or fragment, percent-encoded or not. `public/img/logo.png` itself does not load and is reported. A Project that sets its own Vite `base` (a subfolder of a site) should write it without the leading slash: `/img/logo.png` then points at the site root, and the validator does not read the Vite config;
 - an `http:`, `https:`, protocol-relative or `data:` url. It leaves the Project, so it is not checked.
 
-The match is case-sensitive on every operating system, because the published game's server is: `src/art/hero.png` for a file named `Hero.png` is reported and the message names the real file. `public/waica.params.json` overrides are not checked.
+Symlinks are followed, as Vite follows them. A `public/` that cannot be read holds no image, and the rest of the validation goes on. The match is case-sensitive on every operating system, because the published game's server is: `src/art/hero.png` for a file named `Hero.png` is reported and the message names the real file. `public/waica.params.json` overrides are not checked.
 
 ## UI piece reference validation
 

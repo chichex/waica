@@ -151,9 +151,11 @@ function description(row: ComponentRow): ProjectComponentDescription {
   const params: Record<string, ParamSpec> = {}
   const defaults: Record<string, unknown> = {}
   for (const param of row.params) {
-    params[param.name] = param.ref === 'texture'
-      ? { kind: 'texture' }
-      : ({ ref: param.ref, ...(param.hasOptions ? { options: [] } : {}) } as ParamSpec)
+    params[param.name] = {
+      ...(param.ref ? { ref: param.ref } : {}),
+      ...(param.kind ? { kind: param.kind } : {}),
+      ...(param.hasOptions ? { options: [] } : {}),
+    } as ParamSpec
     if (param.default !== undefined) defaults[param.name] = param.default
   }
   return {

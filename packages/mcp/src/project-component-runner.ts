@@ -27,7 +27,7 @@ const FALLBACK_SPECIFIERS = new Set([
   'three/addons/loaders/GLTFLoader.js',
   'three/addons/utils/SkeletonUtils.js',
 ])
-const REF_KINDS = new Set(['prefab', 'clip', 'action', 'stat', 'sound', 'ui', 'texture'])
+const REF_KINDS = new Set(['prefab', 'clip', 'action', 'stat', 'sound', 'ui'])
 // Mirrors COMPONENT_SPACES in the engine's component.ts (this child imports no sibling).
 const SPACES = new Set(['2d', '3d', 'both'])
 const RELATIVE_EXTENSIONS = ['.ts', '.tsx', '.js']
@@ -44,8 +44,10 @@ interface RunnerRequest {
 
 interface ComponentParamRow {
   name: string
-  /** The param's `ref`, or `texture` for a param declaring `kind: 'texture'`. */
-  ref: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui' | 'texture'
+  /** A row has a `ref`, a `kind` or both. */
+  ref?: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** The one param kind validate_project reads. */
+  kind?: 'texture'
   hasOptions: boolean
   default?: string
 }
@@ -233,12 +235,10 @@ function paramRows(Class: object): ComponentParamRow[] {
   const params: ComponentParamRow[] = []
   for (const [name, rawSpec] of Object.entries(record(Reflect.get(Class, 'params')))) {
     const spec = record(rawSpec)
-    // A texture is declared as a kind (it picks the editor's control), and is checked like a reference.
-    const ref = spec.kind === 'texture' ? 'texture' : spec.ref
-    if (typeof ref !== 'string' || !REF_KINDS.has(ref)) continue
+    const ref = typeof spec.ref === 'string' && REF_KINDS.has(spec.ref) ? (spec.ref as ComponentParamRow['ref']) : undefined
+    if (!ref && spec.kind !== 'texture') continue
     params.push({
-      name,
-      ref: ref as ComponentParamRow['ref'],
+      ...{ name, ...(ref && { ref }), ...(spec.kind === 'texture' && { kind: 'texture' as const }) },
       hasOptions: spec.options !== undefined,
       ...(Object.hasOwn(defaults, name) ? { default: defaults[name] } : {}),
     })

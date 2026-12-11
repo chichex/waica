@@ -9,7 +9,7 @@
 One engine draws both kinds of scene: each scene declares its space, `2d` or `3d` (ADR 0027), and a game shows one scene at a time (ADR 0011).
 
 **2D: three archetypes** (platformer, top-down, isometric).
-- Shipped: batched sprites, directional animation contracts with mirroring, Tilemaps, y-sort, isometric logical coordinates, the engine's own collisions (`Solid`, `DynamicBody`, `Hitbox` with layers and a broadphase, spatial queries), 2D lights with Tilemap occlusion and Emissive drawables, camera follow, particles, grid pathfinding with click-to-move, one-way platforms and walkable slopes for the platformer (ADR 0036), NPC conversations (`Dialogue`), `validate_project` checks of every texture path (#290), and 2D editing (palette, marquee selection, tilemap brush).
+- Shipped: batched sprites, directional animation contracts with mirroring, Tilemaps, y-sort, isometric logical coordinates, the engine's own collisions (`Solid`, `DynamicBody`, `Hitbox` with layers and a broadphase, spatial queries), 2D lights with Tilemap occlusion and Emissive drawables, camera follow, particles, grid pathfinding with click-to-move, one-way platforms and walkable slopes for the platformer (ADR 0036), NPC conversations (`Dialogue`), `validate_project` checks of component texture paths (#290), and 2D editing (palette, marquee selection, tilemap brush).
 - Gaps with an issue: #287 a pixel-perfect camera, #288 tall y-sorted tiles, #289 lights blocked by entities and not only Tilemap walls, #291 the flip-screen archetype the editor lists as coming soon, #152 2D lighting follow-ups, #210 3D meshes in 2D scenes, #209 Rapier for 2D scenes.
 
 **3D: one archetype** (third person).

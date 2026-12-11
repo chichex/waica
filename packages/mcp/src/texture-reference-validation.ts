@@ -1,8 +1,8 @@
 import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
-import { readdir } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
+import { readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { objectRecord } from './component-metadata.js'
-import { filesDirectlyIn } from './param-reference-resolution.js'
 import { add, type ValidationContext } from './validation-context.js'
 
 /** What a browser decodes in an `<img>`, which is how the engine loads a texture. */
@@ -29,28 +29,67 @@ export async function projectTextureRefs(
   art: readonly ArchetypeArt[],
 ): Promise<TextureRefs> {
   const refs = new Set(art.filter((entry) => entry.kind === 'image').map((entry) => entry.uri))
-  for (const file of await filesDirectlyIn(path.join(projectPath, 'src/art'))) {
-    if (IMAGE_FILE_RE.test(file)) refs.add(`src/art/${file}`)
+  for (const file of await imagesUnder(path.join(projectPath, 'src/art'), { recursive: false })) {
+    refs.add(`src/art/${file}`)
   }
-  return { art: refs, served: await servedImages(path.join(projectPath, 'public')) }
+  return { art: refs, served: new Set(await imagesUnder(path.join(projectPath, 'public'), { recursive: true })) }
 }
 
-async function servedImages(directory: string): Promise<ReadonlySet<string>> {
-  let entries
+/** A folder that is missing, is a file or cannot be read holds no image to name; the check goes on. */
+const UNREADABLE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'])
+
+async function entriesOf(directory: string): Promise<Dirent[]> {
   try {
-    entries = await readdir(directory, { withFileTypes: true, recursive: true })
+    return await readdir(directory, { withFileTypes: true })
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Set()
+    if (UNREADABLE.has((error as NodeJS.ErrnoException).code ?? '')) return []
     throw error
   }
-  const images = entries.filter((entry) => entry.isFile() && IMAGE_FILE_RE.test(entry.name))
-  return new Set(
-    images.map((entry) => path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')),
-  )
+}
+
+/** What an entry is once a link is followed; a dangling link is nothing. */
+async function followed(entry: Dirent, target: string): Promise<Pick<Dirent, 'isFile' | 'isDirectory'> | undefined> {
+  return entry.isSymbolicLink() ? stat(target).catch(() => undefined) : entry
+}
+
+/**
+ * The images under `directory`, as "/"-separated paths from it. Symlinks are
+ * followed, as Vite follows them; `above` holds the real folders being walked,
+ * so a link back to one of them ends there.
+ */
+async function imagesUnder(
+  directory: string,
+  options: { recursive: boolean },
+  above: ReadonlySet<string> = new Set(),
+): Promise<string[]> {
+  const images: string[] = []
+  for (const entry of await entriesOf(directory)) {
+    const target = path.join(directory, entry.name)
+    const kind = await followed(entry, target)
+    if (kind?.isFile() && IMAGE_FILE_RE.test(entry.name)) images.push(entry.name)
+    if (!options.recursive || !kind?.isDirectory()) continue
+    const here = new Set([...above, await realpath(directory)])
+    if (here.has(await realpath(target))) continue
+    const nested = await imagesUnder(target, options, here)
+    images.push(...nested.map((image) => `${entry.name}/${image}`))
+  }
+  return images
+}
+
+/** The file a served url asks for: without "./" or "/", query or fragment, and percent-decoded. */
+function servedPath(value: string): string {
+  const bare = (value.split(/[?#]/, 1)[0] ?? '').replace(/^(\.?\/)/, '')
+  try {
+    return decodeURIComponent(bare)
+  } catch {
+    // A lone "%" is not an escape: the browser asks for it as written.
+    return bare
+  }
 }
 
 function resolvesTexture(value: string, refs: TextureRefs): boolean {
-  return OUTSIDE_URL_RE.test(value) || refs.art.has(value) || refs.served.has(value.replace(/^\//, ''))
+  // Art is looked up by its exact key in the build; only a served path is a url.
+  return OUTSIDE_URL_RE.test(value) || refs.art.has(value) || refs.served.has(servedPath(value))
 }
 
 /** What most likely went wrong: another letter case, or the "public/" prefix a served path never has. */
