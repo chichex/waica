@@ -14,7 +14,12 @@ pnpm bench --backend=both --check
 
 Without a selector, browser backend selection remains automatic. `--gpu` chooses
 hardware access through ANGLE/Vulkan; it is **not** a backend selector. A requested
-backend must match the actual renderer, never a fallback. macOS needs `--local`.
+backend must match the actual renderer, never a fallback. With `--gpu`, a scenario
+that drew on a software renderer (SwiftShader, llvmpipe) or on one the page cannot
+name fails the run: counters do not depend on the renderer, so it would otherwise
+match every baseline. macOS needs `--local`.
+`pnpm bench --backend=both --gpu --check` on `chichex-linux` is half of the WebGPU
+Release Gate (ADR 0053; the publish skill has the steps).
 Remote runs forward backend selection:
 
 ```sh
@@ -99,11 +104,36 @@ timings are in [`.sdd/evidence/issue-203-3d-shadows/bench/`](https://github.com/
 casters measured median 33.2 ms/p95 41.4 ms on this software renderer; timings and
 the Off-pair deltas are informational, not portability or frame-rate guarantees.
 
-`pnpm bench --backend=webgpu --check` failed at the first scenario with
-`OperationError: A valid external Instance reference no longer exists.` No
-WebGPU baseline was written or accepted. Remote forwarding is unit-tested; a
-remote measurement was not performed because SSH preflight did not trust that
-host key. No SSH configuration was changed.
+At the time, `pnpm bench --backend=webgpu --check` failed at the first scenario with
+`OperationError: A valid external Instance reference no longer exists.` See the
+recorded WebGPU run below for the cause and the fix.
+
+### Recorded WebGPU run (issue #304)
+
+The first-scenario failure was the browser, not the engine. Headless Linux Chrome
+starts its GPU process with neither GL nor Vulkan, so no shared image can hold a
+WebGPU canvas's swap chain texture: the first frame loses the device, and the same
+loss blanks CI's WebGPU frames (issues #151, #262). A WebGPU run on SwiftShader now
+gives the GPU process Vulkan on SwiftShader (`--use-angle=swiftshader
+--enable-features=Vulkan --use-vulkan=swiftshader`; Chrome ships SwiftShader's Vulkan,
+and ANGLE on the system's Vulkan would need a driver a CI runner does not have).
+With `--gpu`, NVIDIA's driver cannot present to the headless compositor's Vulkan
+surface, so Chrome falls back to software compositing; a first page that asked for a
+WebGPU adapter before then got none and fell back to WebGL2. `--gpu` now starts with
+`--disable-gpu-compositing`: the bench reads no pixels. The browser e2e shares these
+switches (`scripts/runtime-e2e-render-legs.mjs`) but keeps GPU compositing, because
+its pixel checks need composited frames; `bench-args.test.ts` keeps the two in step.
+ADR 0053 has the details.
+
+At `4b4eb2d8`, on `chichex-linux` (Chrome 157.0.8103.78, `WebGPU: nvidia blackwell`,
+an RTX 5070 Ti): `pnpm bench --backend=webgpu --gpu --update-baseline` wrote the 35
+`webgpu--*.json` baselines, and `--check` matched every counter in a second run of the
+same commit. Every WebGPU counter equals the WebGL2 baseline of the same scenario.
+The counters (draw calls, meshes, geometries, materials, textures, entities) count
+what the scene asks to draw, so they do not depend on the backend; a difference
+between backends would be a finding to explain. The ten-cycle resource exercise
+passed on WebGPU too. Timings were taken while other work loaded the host and are
+informational.
 
 WebGL2 runtime/editor visual captures are in
 [`.sdd/evidence/issue-203-3d-shadows/webgl2/`](https://github.com/chichex/waica/tree/6c57a63a5c55ee0f209b86a7ae760246ee3374e6/.sdd/evidence/issue-203-3d-shadows/webgl2). Positive WebGPU visuals and resource

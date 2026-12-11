@@ -27,6 +27,7 @@ import { runThirdPartyArchetypeLeg } from './runtime-e2e-third-party-archetype.m
 import { runWebExportLeg } from './runtime-e2e-web-export.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
+import { assertHostGpu } from './runtime-e2e-render-legs.mjs'
 
 const execFileAsync = promisify(execFile)
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
@@ -325,17 +326,8 @@ export async function call(client, name, args, timeout = 60_000) {
   return result
 }
 
-/**
- * Issue #140 (CA-9, ADR 0025): the browser picks the Render Backend, so each
- * e2e leg launches Chrome with the switches that leave it exactly one, and
- * every Run Session of the leg must report that one. A WebGPU leg that gets
- * WebGL2 (or no adapter at all) fails; it never skips.
- */
-export const RENDER_BACKEND_LEGS = [
-  { backend: 'webgl2', chromeArgs: ['--disable-features=WebGPUService'] },
-  { backend: 'webgpu', chromeArgs: ['--enable-unsafe-webgpu'] },
-]
-
+// Issue #140 (CA-9, ADR 0025): each leg's switches leave Chrome exactly one Render Backend
+// (scripts/runtime-e2e-render-legs.mjs); every Run Session of a leg must report that one.
 const legBackends = new WeakMap()
 
 function assertLegBackend(client, started) {
@@ -349,7 +341,8 @@ function assertLegBackend(client, started) {
 }
 
 function legEnvironment(renderLeg) {
-  return renderLeg ? { WAICA_RUNTIME_CHROME_ARGS: JSON.stringify(renderLeg.chromeArgs) } : {}
+  // A `--gpu` leg's Vulkan driver selection reaches the MCP's own Chrome too (issue #304).
+  return renderLeg ? { WAICA_RUNTIME_CHROME_ARGS: JSON.stringify(renderLeg.chromeArgs), ...renderLeg.env } : {}
 }
 
 async function waitFor(check, timeoutMs, label) {
@@ -2112,6 +2105,8 @@ export async function runRuntimeE2e({
   const requireFromEditor = createRequire(path.join(root, 'packages/editor/package.json'))
   const viteRoot = await findPackageRoot(requireFromEditor.resolve('vite'), 'vite')
   const viteBin = path.join(viteRoot, 'bin/vite.js')
+  // Issue #304: a `--gpu` leg on a software renderer, or whose frames never reach a capture, fails here.
+  const gpuRenderer = renderLeg?.gpu ? await assertHostGpu({ playwright, executablePath: chrome.executablePath, renderLeg }) : undefined
   const temporaryParent = await mkdtemp(path.join(tmpdir(), `waica-${label}-e2e-`))
   const happy = await makeFixture({ parent: temporaryParent, engineRoot, viteBin })
   const projection = includeProjection
@@ -2214,7 +2209,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
         })
       : {}
     // The platformer demo, pixel-perfect under a fixed resolution (issue #287, ADR 0040).
@@ -2229,7 +2223,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
         })
       : {}
     // The third-person demo (issue #181 CA-35, CA-36): the 3D invariants of the former smoke leg, then the demo played.
@@ -2246,7 +2239,6 @@ export async function runRuntimeE2e({
           playwright,
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
-          renderBackend: renderLeg?.backend,
           includeShadows,
           parts: thirdPersonParts,
         })
@@ -2288,6 +2280,7 @@ export async function runRuntimeE2e({
     const result = {
       label,
       ...(renderLeg ? { renderBackend: renderLeg.backend, chromeArgs: renderLeg.chromeArgs } : {}),
+      ...(gpuRenderer ? { gpuRenderer, vulkanDriver: renderLeg.env } : {}),
       chromeExecutable: chrome.executablePath,
       chromeVersion: chrome.version,
       durationMs: Date.now() - startedAt,

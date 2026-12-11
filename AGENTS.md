@@ -45,12 +45,13 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 | Unit and component tests | `pnpm test` | Vitest, deterministic and network-free. About 20–30 s. Add a path to run one file: `pnpm test packages/engine/src/point-shadow.test.ts`. |
 | Build | `pnpm build` | Cleans and builds the libraries, the editor, the examples, the MCP server and the CLI. Vite's >500 kB chunk warnings are informational. |
 | Published-package shape | `pnpm test:dist` | Builds, then checks source/dist parity, the packed packages, plain Node imports, the packed CLI over stdio and a packed browser Run Session. Needs system Chrome. |
-| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
+| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. `--gpu` (Linux) runs both legs on the host's GPU instead of SwiftShader, and fails a leg that lands on a software renderer or whose frames do not reach a capture (`VK_DRIVER_FILES` selects the Vulkan driver; NVIDIA's cannot composite a headless page). A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
 | Desktop export smoke | `pnpm test:desktop` | Exports two Projects with `waica export desktop` and drives the packaged app through Electron. `--cross` exports all three platforms, `--steam` adds the Steamworks leg. Needs the network for the Electron zips. |
 | Editor | `pnpm editor` | Vite dev server; ready when its printed URL answers HTTP 200. |
 | Examples | `pnpm dev`, `pnpm dev:topdown`, `pnpm dev:isometric`, `pnpm dev:third-person` | Platformer, top-down, isometric and third-person. Vite dev servers. |
-| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them, `--gpu` renders on the host GPU. Not part of CI. |
+| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them (both backends have baselines, and their counters are equal), `--gpu` renders on the host GPU. Not part of CI. |
 | Benchmark on the Linux host | `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote` | Same flags. Runs at the current commit, which must be pushed. |
+| WebGPU Release Gate | `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows` and `pnpm bench --backend=both --gpu --check` | On `chichex-linux`, in a fresh worktree of the release's merge commit, before the tag (ADR 0053): the e2e on its AMD GPU, the benchmark on its NVIDIA. Both must pass. A person runs it; the publish skill has the steps. |
 | Release | push a `vX.Y.Z` tag | See [.claude/skills/publish/SKILL.md](./.claude/skills/publish/SKILL.md). Never from a laptop: `pnpm release` refuses on purpose. A person does this. |
 
 Practical notes:
@@ -71,19 +72,25 @@ Practical notes:
   Google Chrome or Chromium from the fixed macOS/Linux list in
   `scripts/runtime-e2e.mjs`; `playwright-core` downloads none. The `web-export` group
   also unpacks its zips with the system `unzip`.
-  CI's `test:e2e` jobs drive a pinned Chrome for Testing (158.0.8127.88) through
-  `WAICA_E2E_CHROME`, because Chrome 158.0.8127.107 and 160.0.8195.19 cannot create
-  mapped GPU buffers on the SwiftShader WebGPU adapter and fail the WebGPU leg on every
-  run (issue #262), while the runner image's own Chrome changes without notice. Move the
-  pin (in `.github/workflows/ci.yml`) only after the WebGPU leg passes on the new build.
+  On Linux the WebGPU leg launches with Vulkan on SwiftShader
+  (`scripts/runtime-e2e-render-legs.mjs`): without it headless Chrome lost the WebGPU
+  device at the first canvas frame, which blanked frames (issue #151) and broke mapped
+  buffers (issue #262). CI's `test:e2e` jobs drive a pinned Chrome for Testing
+  (158.0.8127.88) through `WAICA_E2E_CHROME`, because the runner image's own Chrome
+  changes without notice. Move the pin (in `.github/workflows/ci.yml`) only after the
+  WebGPU leg passes on the new build.
 - **DEV hooks.** In DEV the examples expose `window.__waica.game` and the editor exposes
   `window.__waicaEditor` (`openMemoryProject`, `readText`, `viewportGame`) for
   browser-driven checks. Production builds drop them.
 - **Benchmark host.** `chichex-linux`, reached over SSH in batch mode: Linux x86_64,
-  8 cores, Chrome 150.0.7871.186, pnpm in `~/.local/bin`. It renders WebGL2 with
-  SwiftShader by default and reaches its NVIDIA GPU with `--gpu`. `pnpm bench:remote`
+  8 cores, Chrome 157.0.8103.78, an NVIDIA RTX 5070 Ti and the CPU's AMD GPU (Mesa RADV),
+  pnpm in `~/.local/bin`. It renders on SwiftShader by default and reaches a GPU with
+  `--gpu`: `pnpm bench` the NVIDIA, `pnpm test:e2e` the AMD under
+  `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json` (NVIDIA's driver cannot
+  composite a headless page, so WebGPU frames drawn there never reach a capture). `pnpm bench:remote`
   runs in its dedicated clone `~/waica-bench`, never in other checkouts. The committed
-  baselines come from there. It is not a CI runner.
+  baselines come from there. It runs the WebGPU Release Gate (ADR 0053). It is not a CI
+  runner: the repository is public, and a self-hosted runner would run fork pull requests here.
 - **CI.** `.github/workflows/ci.yml` runs on every pull request against `main` (Ubuntu,
   Node 22): typecheck, lint and tests; `test:dist` and `pnpm audit --audit-level high`;
   `test:e2e` as one job per group; `test:desktop` on Ubuntu, Windows and macOS. The
@@ -111,18 +118,16 @@ From cheapest to strongest:
    validated and played through the MCP and opened in the editor), and a web export played
    from a folder inside a cross-origin iframe, as itch.io embeds it.
 8. A live smoke: start the editor or an example and drive it through its DEV hook.
+9. The WebGPU Release Gate, on the benchmark host before a release: `pnpm test:e2e --gpu
+   --webgpu-shadows` (with the host's `VK_DRIVER_FILES`) and `pnpm bench --backend=both
+   --gpu --check`, the same checks on a real GPU (ADR 0053).
 
 Known limits:
 
-- The WebGPU leg of `pnpm test:e2e` needs a Chrome that can create mapped GPU buffers on
-  SwiftShader: 148, 150, 158.0.8127.107 and 160 cannot (top-down leg, issue #262), 153,
-  157 and 158.0.8127.88 can. On the Linux benchmark host the lighting leg also fails on
-  some builds (issue #151). The WebGL2 leg passes on all of them. CI runs both legs on its
-  pinned Chrome, with two gaps (issue #304). It never passes `--webgpu-shadows`, so shadow pixels are
-  checked on WebGL2 only. On its Linux WebGPU leg frames can come out blank (issue #151):
-  the lighting and Post Effect frames are asserted blank, so the leg fails once they
-  render, and the third-person and editor 3D pixel checks are only reported or skipped.
-- There are no WebGPU benchmark baselines (issue #304).
+- CI has no GPU: its WebGPU leg draws on SwiftShader, a CPU renderer. Shadow pixels and
+  every other pixel check run there on both legs, but a regression that only shows on a
+  real GPU (a driver path, a shader a GPU compiles differently, GPU memory) is caught by
+  the WebGPU Release Gate before a tag (ADR 0053), not by a pull request's CI.
 - The editor's Safari and Firefox fallback (ADR 0048) is checked in Chrome with
   `showDirectoryPicker` removed before the page loads: no Safari or Firefox runs here or in CI.
 - Game feel, art direction and anything on npm cannot be verified by a script.

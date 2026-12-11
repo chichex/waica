@@ -6,9 +6,8 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
 function selection(args: readonly string[]): unknown {
   const script = `
-    import { runtimeE2eLegOptions } from './scripts/runtime-e2e-policy.mjs';
-    import { RENDER_BACKEND_LEGS } from './scripts/runtime-e2e.mjs';
-    console.log(JSON.stringify(RENDER_BACKEND_LEGS.map(({backend}) => ({backend,...runtimeE2eLegOptions(backend,${JSON.stringify(args)})}))));
+    import { runtimeE2eLegOptions, runtimeE2eRenderLegs } from './scripts/runtime-e2e-policy.mjs';
+    console.log(JSON.stringify(runtimeE2eRenderLegs([], 'linux', {}).map(({backend}) => ({backend,...runtimeE2eLegOptions(backend,${JSON.stringify(args)})}))));
   `
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -35,6 +34,11 @@ it('accepts a leading pnpm argument separator without changing either backend le
     { backend: 'webgl2', includeShadows: true, includeEditorShadows: true },
     { backend: 'webgpu', includeShadows: true, includeEditorShadows: true },
   ])
+})
+
+it('runs the same checks on the host GPU as on SwiftShader: --gpu moves the legs, not the policy (issue #304)', () => {
+  expect(selection(['--gpu'])).toEqual(selection([]))
+  expect(selection(['--', '--gpu', '--webgpu-shadows'])).toEqual(selection(['--webgpu-shadows']))
 })
 
 it('rejects mistyped requests instead of silently omitting the manual coverage', () => {

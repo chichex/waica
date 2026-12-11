@@ -117,6 +117,8 @@ interface Provenance {
   commit: string
   host: NodeHost
   backend: ScenarioResult['backend'] | undefined
+  /** `--gpu`: every scenario must report a hardware renderer. */
+  gpu: boolean
 }
 
 async function runEachScenario(browser: Browser, url: string, provenance: Provenance): Promise<ScenarioResult[]> {
@@ -124,7 +126,7 @@ async function runEachScenario(browser: Browser, url: string, provenance: Proven
   let backend = provenance.backend
   for (const scenario of SCENARIOS) {
     const { report, trace, errors } = await runInPage(browser, url, scenario)
-    assertPageReport(report, { scenario, backend, errors })
+    assertPageReport(report, { scenario, backend, errors, gpu: provenance.gpu })
     backend ??= report.backend
     const result = parseScenarioResult(resultFromReport(report, provenance, trace))
     results.push(result)
@@ -140,7 +142,7 @@ async function runScenarios(host: NodeHost, executablePath: string, args: BenchA
     return await runBackendMatrix(args.backend, async (backend) => {
       const browser = await chromium.launch({ executablePath, headless: true, args: chromeLaunchArgs(args.gpu, backend) })
       try {
-        return await runEachScenario(browser, serverUrl(server), { commit, host, backend })
+        return await runEachScenario(browser, serverUrl(server), { commit, host, backend, gpu: args.gpu })
       } finally {
         await browser.close()
       }

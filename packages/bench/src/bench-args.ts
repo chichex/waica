@@ -70,16 +70,36 @@ export function benchHostRefusal(platform: string, args: BenchArgs): string | nu
 }
 
 /**
+ * The host's GPU through ANGLE on Vulkan (verified on chichex-linux: an RTX
+ * 5070 Ti). Headless, NVIDIA's driver cannot present to the compositor's
+ * Vulkan surface, so Chrome falls back to software compositing; a page that
+ * asks for a WebGPU adapter before that fallback gets none ("A valid external
+ * Instance reference no longer exists") and the Game falls back to WebGL2.
+ * The bench reads no pixels, so it starts with software compositing, the
+ * state the fallback reaches, without the race (issue #304). The e2e's
+ * `--gpu` uses these switches without that one: it needs its frames composited.
+ */
+const HOST_GPU_SWITCHES = ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-compositing']
+
+/**
+ * WebGPU on SwiftShader needs Vulkan in the GPU process: without it no shared
+ * image can hold a WebGPU canvas's swap chain texture, so the first frame
+ * loses the device and every later one is a silent no-op (issues #151, #262,
+ * #304). Chrome ships SwiftShader's Vulkan, so the switches need no host
+ * driver; ANGLE runs on it too, because ANGLE on the system's Vulkan needs a
+ * driver with VK_KHR_surface, which a CI runner does not have.
+ */
+const SWIFTSHADER_VULKAN_SWITCHES = ['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader']
+
+/**
  * Headless Chrome on a host with no display falls back to SwiftShader, a
- * CPU renderer: the worst case. With --gpu, ANGLE on Vulkan reaches the
- * host's GPU (verified on chichex-linux: an RTX 5070 Ti). The renderer each
- * result records says which one actually ran.
+ * CPU renderer: the worst case. With --gpu it renders on the host's GPU.
+ * The renderer each result records says which one actually ran. The e2e's
+ * Render Backend legs share these switches (scripts/runtime-e2e-render-legs.mjs).
  */
 export function chromeLaunchArgs(gpu: boolean, backend?: Exclude<BackendSelection, 'both'>): string[] {
-  const args = gpu
-    ? ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu']
-    : ['--enable-unsafe-swiftshader']
+  const args = gpu ? [...HOST_GPU_SWITCHES] : ['--enable-unsafe-swiftshader']
   if (backend === 'webgl2') args.push('--disable-features=WebGPUService')
-  if (backend === 'webgpu') args.push('--enable-unsafe-webgpu')
+  if (backend === 'webgpu') args.push('--enable-unsafe-webgpu', ...(gpu ? [] : SWIFTSHADER_VULKAN_SWITCHES))
   return args
 }

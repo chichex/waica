@@ -280,6 +280,9 @@ async function globalOffCoverage(context) {
   await shadowUiCapture(context, 'selected-sun-global-off-no-coverage')
   await showShadowSceneInspector(page)
   await page.getByRole('combobox', { name: 'Shadow quality', exact: true }).selectOption('medium')
+  // The next step reads the saved scene as the authored one: on a slow leg (WebGPU on
+  // SwiftShader in CI) the save of 'medium' could still be pending there (issue #304).
+  await waitShadowSaved(page, (scene) => scene.render.shadows.quality === 'medium', 'quality back to medium')
   await selectShadowEntity(page, 'Sun')
   await assertVisibleCoverage(page, 'sun')
   return off

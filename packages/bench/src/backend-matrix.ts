@@ -9,6 +9,29 @@ export interface PageExpectation {
   scenario: ScenarioName
   backend: Backend | undefined
   errors: readonly string[]
+  /** `--gpu`: the page must have drawn on the host's GPU, not on a software renderer. */
+  gpu: boolean
+}
+
+/**
+ * Whether a renderer identity names a CPU renderer. The browser e2e's `--gpu`
+ * preflight (scripts/runtime-e2e-render-legs.mjs) uses the same verdicts.
+ */
+export function isSoftwareRenderer(identity: string): boolean {
+  return /swiftshader|llvmpipe|lavapipe|software|fallback/i.test(identity)
+}
+
+/** What the page reports when it cannot name the device: the adapter gave no info, or the WebGL string is masked. */
+const UNIDENTIFIED_RENDERERS = new Set(['WebGPU: unknown adapter', 'WebKit WebGL'])
+
+/**
+ * Counters do not depend on the renderer, so a `--gpu` run that landed on
+ * SwiftShader (a broken driver, a blocklisted GPU) would match every baseline:
+ * it fails instead, as does one whose renderer the page could not name (issue #304).
+ */
+function assertRendererPolicy(report: PageScenarioReport, expected: PageExpectation): void {
+  if (!expected.gpu || (!isSoftwareRenderer(report.renderer) && !UNIDENTIFIED_RENDERERS.has(report.renderer))) return
+  throw new Error(`bench: --gpu expected the host GPU, got ${report.renderer} for ${expected.scenario}; a software or unidentified renderer is not accepted`)
 }
 
 /** Required for live/remote runs, not for reading one historical counter baseline. */
@@ -33,6 +56,7 @@ export function assertPageReport(report: PageScenarioReport, expected: PageExpec
   if (expected.backend !== undefined && report.backend !== expected.backend) {
     throw new Error(`bench: backend expected ${expected.backend}, got ${report.backend} for ${expected.scenario}; fallback is not accepted`)
   }
+  assertRendererPolicy(report, expected)
   if (report.frameMs.length === 0 || report.frameMs.some((ms) => !Number.isFinite(ms) || ms < 0)) {
     throw new Error(`bench: invalid measured frames for ${expected.scenario}`)
   }

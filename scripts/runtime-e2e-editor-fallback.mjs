@@ -14,7 +14,6 @@ import { createServer } from 'node:http'
 import { connect, createServer as createNetServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const FOLDER = 'fallback-game'
 const SCENE_PATH = 'src/scenes/main.scene.json'
@@ -217,8 +216,6 @@ export async function runEditorFallbackLeg({ cliPath, chrome, playwright, render
     const { pageErrors, ...result } = await driveEditor({ chrome, playwright, renderLeg, cli, folder })
     const distinctErrors = [...new Set(pageErrors)]
     const report = { durationMs: Date.now() - startedAt, loopbackOnly, ...result, pageErrors: distinctErrors }
-    // CI's Linux WebGPU loses its SwiftShader device (issues #151, #262): its page errors are only reported there, as the editor-3d leg does.
-    if (expectsBlankLighting(renderLeg?.backend)) return { editorFallback: { ...report, expectedBlank: 'https://github.com/chichex/waica/issues/151' } }
     assert.deepEqual(distinctErrors, [], 'the editor must raise no page error')
     return { editorFallback: report }
   } catch (error) {
