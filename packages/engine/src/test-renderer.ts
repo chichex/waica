@@ -26,6 +26,8 @@ export interface FakeDraw {
   /** The camera's layer mask at the call; null for a camera without layers. */
   layers: number | null
   autoClear: boolean
+  /** Whether the scissor test was on: off, three's clear before the draw covers the whole canvas. */
+  scissorTest: boolean
   /** The drawn object's `background` at the call (a Scene's), or undefined. */
   background: unknown
 }
@@ -96,6 +98,8 @@ export class FakeWebGPURenderer {
   /** What setClearColor last received, and its alpha. */
   clearColor: unknown = 0x000000
   clearAlpha = 1
+  /** What setScissorTest last received. */
+  scissorTest = false
   /** The animation loop callback last installed, or null. */
   loop: ((time: number) => void) | null = null
   renders = 0
@@ -143,6 +147,10 @@ export class FakeWebGPURenderer {
     this.pixelRatio = value
   }
 
+  getPixelRatio(): number {
+    return this.pixelRatio
+  }
+
   setSize(width: number, height: number): void {
     this.width = width
     this.height = height
@@ -168,9 +176,18 @@ export class FakeWebGPURenderer {
   getClearAlpha(): number {
     return this.clearAlpha
   }
-  setViewport(): void {}
+  /** What setViewport last received (CSS px, like three's), or null before any call. */
+  viewport: { x: number; y: number; width: number; height: number } | null = null
+
+  setViewport(...rect: [x: number, y: number, width: number, height: number]): void {
+    const [x, y, width, height] = rect
+    this.viewport = { x, y, width, height }
+  }
+
   setScissor(): void {}
-  setScissorTest(): void {}
+  setScissorTest(on: boolean): void {
+    this.scissorTest = on
+  }
   setClearColor(color: unknown, alpha = 1): void {
     this.clearColor = color
     this.clearAlpha = alpha
@@ -189,6 +206,7 @@ export class FakeWebGPURenderer {
       target: this.renderTarget,
       layers: camera.layers?.mask ?? null,
       autoClear: this.autoClear,
+      scissorTest: this.scissorTest,
       background: scene.background,
     })
     fakeRendering.onRender?.(scene, camera)
