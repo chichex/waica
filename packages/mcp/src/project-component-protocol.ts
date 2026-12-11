@@ -23,7 +23,10 @@ export interface ComponentLoadFailure {
 
 export interface ComponentParamRow {
   name: string
-  ref: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** A row has a `ref`, a `kind` or both. */
+  ref?: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** The one param kind validate_project reads. */
+  kind?: 'texture'
   hasOptions: boolean
   default?: string
 }
@@ -84,15 +87,23 @@ export function validReady(value: unknown): boolean {
   )
 }
 
+/** A row names a known `ref`, the texture kind or both, and nothing else in their place. */
+function validReference(candidate: Record<string, unknown>): boolean {
+  const hasRef = Object.hasOwn(candidate, 'ref')
+  const hasKind = Object.hasOwn(candidate, 'kind')
+  if (hasRef && (typeof candidate.ref !== 'string' || !REF_KINDS.has(candidate.ref))) return false
+  if (hasKind && candidate.kind !== 'texture') return false
+  return hasRef || hasKind
+}
+
 function parseParam(value: unknown): ComponentParamRow | undefined {
   const candidate = record(value)
   if (
     !candidate ||
-    !exactKeys(candidate, ['name', 'ref', 'hasOptions'], ['default']) ||
+    !exactKeys(candidate, ['name', 'hasOptions'], ['ref', 'kind', 'default']) ||
+    !validReference(candidate) ||
     typeof candidate.name !== 'string' ||
     candidate.name.length === 0 ||
-    typeof candidate.ref !== 'string' ||
-    !REF_KINDS.has(candidate.ref) ||
     typeof candidate.hasOptions !== 'boolean' ||
     (Object.hasOwn(candidate, 'default') && typeof candidate.default !== 'string')
   ) {
@@ -100,11 +111,10 @@ function parseParam(value: unknown): ComponentParamRow | undefined {
   }
   return {
     name: candidate.name,
-    ref: candidate.ref as ComponentParamRow['ref'],
     hasOptions: candidate.hasOptions,
-    ...(Object.hasOwn(candidate, 'default')
-      ? { default: candidate.default as string }
-      : {}),
+    ...(Object.hasOwn(candidate, 'ref') ? { ref: candidate.ref as ComponentParamRow['ref'] } : {}),
+    ...(Object.hasOwn(candidate, 'kind') ? { kind: 'texture' as const } : {}),
+    ...(Object.hasOwn(candidate, 'default') ? { default: candidate.default as string } : {}),
   }
 }
 

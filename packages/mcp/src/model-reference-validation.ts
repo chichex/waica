@@ -4,6 +4,7 @@ import { projectModelClips } from './animator-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE } from './glb-document.js'
 import { filesDirectlyIn, projectSoundRefs } from './param-reference-resolution.js'
+import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
 
 /** The `.glb` / `.gltf` files directly under the project's src/art/, by name. */
@@ -32,14 +33,15 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
   return refs
 }
 
-/** The sound and model uris a project's reference params may validly name, and the clips its model files hold (one listing of src/art for both model sets). */
+/** The sound, texture and model uris a project's reference params may validly name, and the clips its model files hold (one listing of src/art for both model sets). */
 export async function projectArtRefs(
   projectPath: string,
   art: readonly ArchetypeArt[],
-): Promise<Pick<ValidationContext, 'soundRefs' | 'modelRefs' | 'modelClips'>> {
+): Promise<Pick<ValidationContext, 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
   const modelFiles = await projectModelFiles(projectPath)
   return {
     soundRefs: await projectSoundRefs(projectPath, art),
+    textureRefs: await projectTextureRefs(projectPath, art),
     modelRefs: modelRefsOf(art, modelFiles),
     modelClips: await projectModelClips(projectPath, modelFiles),
   }

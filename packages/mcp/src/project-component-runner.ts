@@ -44,7 +44,10 @@ interface RunnerRequest {
 
 interface ComponentParamRow {
   name: string
-  ref: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** A row has a `ref`, a `kind` or both. */
+  ref?: 'prefab' | 'clip' | 'action' | 'stat' | 'sound' | 'ui'
+  /** The one param kind validate_project reads. */
+  kind?: 'texture'
   hasOptions: boolean
   default?: string
 }
@@ -232,10 +235,10 @@ function paramRows(Class: object): ComponentParamRow[] {
   const params: ComponentParamRow[] = []
   for (const [name, rawSpec] of Object.entries(record(Reflect.get(Class, 'params')))) {
     const spec = record(rawSpec)
-    if (typeof spec.ref !== 'string' || !REF_KINDS.has(spec.ref)) continue
+    const ref = typeof spec.ref === 'string' && REF_KINDS.has(spec.ref) ? (spec.ref as ComponentParamRow['ref']) : undefined
+    if (!ref && spec.kind !== 'texture') continue
     params.push({
-      name,
-      ref: spec.ref as ComponentParamRow['ref'],
+      ...{ name, ...(ref && { ref }), ...(spec.kind === 'texture' && { kind: 'texture' as const }) },
       hasOptions: spec.options !== undefined,
       ...(Object.hasOwn(defaults, name) ? { default: defaults[name] } : {}),
     })
