@@ -1,7 +1,7 @@
 {
   "name": "@waica/cli",
   "version": "0.32.0",
-  "description": "Waica in one command — `npx @waica/cli` opens the editor, `waica mcp` serves the MCP server, `waica export desktop` packages a game",
+  "description": "Waica in one command — `npx @waica/cli` opens the editor, `waica mcp` serves the MCP server, `waica export web` and `waica export desktop` package a game",
   "license": "MIT",
   "type": "module",
   "repository": {

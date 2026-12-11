@@ -1,3 +1,5 @@
+import { readProjectDir, takeFlagValue } from '../export/project-args.js'
+
 /** The desktop platforms an export targets, by Node's (and @electron/packager's) names. */
 export const EXPORT_PLATFORMS = ['linux', 'win32', 'darwin'] as const
 
@@ -56,17 +58,9 @@ function readValueFlag(args: ExportArgs, flag: string, rest: string[]): boolean 
   else if (flag === '--steam-app-id') args.steamAppId = parseAppId(rest.shift())
   else if (isStringFlag(flag)) {
     const [field, expects] = STRING_FLAGS[flag]
-    const value = rest.shift()
-    if (value === undefined || value.startsWith('--')) throw new Error(`${flag} expects ${expects}`)
-    args[field] = value
+    args[field] = takeFlagValue(rest, flag, expects)
   } else return false
   return true
-}
-
-function readPositional(args: ExportArgs, value: string, seen: boolean): void {
-  if (value.startsWith('-')) throw new Error(`unknown option "${value}" — try waica --help`)
-  if (seen) throw new Error(`unexpected argument "${value}" — the export takes one project directory`)
-  args.dir = value
 }
 
 /** Parses the arguments after `waica export desktop`; throws one line naming the bad value. */
@@ -89,7 +83,7 @@ export function parseExportArgs(argv: string[]): ExportArgs {
     else if (token === '--no-install') args.install = false
     else if (token === '--help') args.help = true
     else if (!readValueFlag(args, token, rest)) {
-      readPositional(args, token, seenDir)
+      readProjectDir(args, token, seenDir)
       seenDir = true
     }
   }

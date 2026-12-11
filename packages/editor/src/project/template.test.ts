@@ -167,6 +167,17 @@ describe('projectFiles', () => {
   it.each([
     ['generated project', projectFiles('my-game')['src/main.ts'] ?? ''],
     ['platformer example', exampleMain],
+    ['topdown example', topdownMain],
+    ['isometric example', isometricMain],
+  ])("loads waica.params.json beside index.html, not from the site's root, in the %s (ADR 0039)", (_name, main) => {
+    // itch.io serves a web export from a folder: '/waica.params.json' would 404 there and keep the defaults.
+    expect(main).toContain('await game.loadParams(`${import.meta.env.BASE_URL}waica.params.json`)')
+    expect(main).not.toContain("'/waica.params.json'")
+  })
+
+  it.each([
+    ['generated project', projectFiles('my-game')['src/main.ts'] ?? ''],
+    ['platformer example', exampleMain],
   ])('loads runtime modules but excludes colocated tests in the %s', (_name, main) => {
     const patterns = [
       ...(main.match(/const projectCode = import\.meta\.glob\(\[([\s\S]*?)\]\)/)?.[1] ?? '').matchAll(

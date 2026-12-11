@@ -4,7 +4,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseExportArgs } from './args.js'
 import { exportDesktop } from './export.js'
-import { appResources, cleanupTemp, fakeDeps, makeProject } from './test-export.js'
+import { appResources, fakeDeps } from './test-export.js'
+import { cleanupTemp, makeProject } from '../export/test-project.js'
 
 afterEach(cleanupTemp)
 
