@@ -237,8 +237,9 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   override onReady(): void {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.makeMaterial())
     this.entity.node.add(this.mesh)
-    this.tallDrawables = new TallTileDrawables(this.entity.node)
     this.rebuildMaterial()
+    // After the material, so the Tall Tiles are first built once, by rebuildMap.
+    this.tallDrawables = new TallTileDrawables(this.entity.node)
     this.rebuildMap()
   }
 

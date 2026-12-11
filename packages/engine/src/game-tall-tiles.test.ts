@@ -13,7 +13,7 @@ import { Tilemap } from './components/tilemap.js'
 import type { Game } from './game.js'
 import { isYSortBatchParticipant } from './render-sort.js'
 import type { SceneRenderJson } from './scene.js'
-import { spriteInstanceOf } from './sprite-batches.js'
+import { spriteBatchesOf, spriteInstanceOf } from './sprite-batches.js'
 import { defined } from './test-support.js'
 import {
   instances,
@@ -154,6 +154,17 @@ it('draws a texture-less map, and one whose sheet failed, in its flat color', as
     expect(defined(record).color).toEqual(new THREE.Color().setHex(0x336699).toArray().map(Math.fround))
     game.dispose()
   }
+})
+
+it('attaches its quads once when it becomes ready, and once more when its sheet settles', async () => {
+  const game = await readyGame()
+  const attach = vi.spyOn(defined(spriteBatchesOf(game)), 'attach')
+  spawnWallMap(game)
+  expect(attach).toHaveBeenCalledTimes(2)
+  // The sheet's pixel size drives the UVs, so its arrival rebuilds them.
+  await flush()
+  expect(attach).toHaveBeenCalledTimes(4)
+  game.dispose()
 })
 
 it('rebuilds its quads when the map or the Tall Tiles change, and releases them when destroyed', async () => {
