@@ -79,7 +79,7 @@ describe('findServedProject', () => {
   it('finds the folder the CLI serves, asking with the editor header', async () => {
     const api = fakeServedApi()
     expect(await findServedProject(api.fetcher)).toEqual(api.project)
-    expect(api.requests).toEqual([{ method: 'GET', url: SERVED_API, header: '1' }])
+    expect(api.requests).toEqual([{ method: 'GET', url: SERVED_API, header: '1', keepalive: false }])
   })
 
   it.each([
@@ -98,5 +98,42 @@ describe('parseServedProject', () => {
     expect(parseServedProject({ name: '', path: '/g' })).toBeNull()
     expect(parseServedProject({ name: 'g' })).toBeNull()
     expect(parseServedProject('g')).toBeNull()
+  })
+})
+
+describe('ServedFS writes that outlive the page (review of PR #326)', () => {
+  /** A fetcher that holds every answer until `answerAll`, recording each request's keepalive. */
+  function heldFetcher() {
+    const keepalive: boolean[] = []
+    const held: (() => void)[] = []
+    const fetcher: Fetcher = (_input, init) => {
+      keepalive.push(init?.keepalive ?? false)
+      return new Promise((resolve) => held.push(() => resolve(new Response(null, { status: 204 }))))
+    }
+    return { fetcher, keepalive, answerAll: () => held.splice(0).forEach((answer) => answer()) }
+  }
+
+  it('sends a write with keepalive while the writes in flight stay within 64 KiB', async () => {
+    const api = heldFetcher()
+    const fs = new ServedFS({ name: 'g', path: '/g' }, api.fetcher)
+    const kib = (n: number): string => 'x'.repeat(n * 1024)
+    const writes = [fs.writeText('a.json', kib(30)), fs.writeText('b.json', kib(30)), fs.writeText('c.json', kib(30))]
+    expect(api.keepalive).toEqual([true, true, false])
+    api.answerAll()
+    await Promise.all(writes)
+
+    const next = fs.writeFile('d.bin', new Uint8Array(60 * 1024))
+    expect(api.keepalive.at(-1)).toBe(true)
+    api.answerAll()
+    await next
+  })
+
+  it('sends a write larger than 64 KiB without keepalive, which the browser would refuse', async () => {
+    const api = heldFetcher()
+    const fs = new ServedFS({ name: 'g', path: '/g' }, api.fetcher)
+    const write = fs.writeFile('big.glb', new Uint8Array(64 * 1024 + 1))
+    expect(api.keepalive).toEqual([false])
+    api.answerAll()
+    await write
   })
 })

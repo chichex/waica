@@ -23,6 +23,21 @@ export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>
 
 const HEADERS = { [SERVED_API_HEADER]: '1' }
 
+/**
+ * The bytes a page may have in flight in requests that outlive it (`fetch`'s
+ * `keepalive`): a browser refuses a keepalive request past this, all of the
+ * page's in flight counted together.
+ */
+const KEEPALIVE_BUDGET = 64 * 1024
+
+/** The keepalive bytes this page has in flight, every `ServedFS` together, since the browser counts them per page. */
+let keepaliveInFlight = 0
+
+/** A write body's size in bytes, as the request will carry it. */
+function byteSize(body: string | Uint8Array): number {
+  return typeof body === 'string' ? new TextEncoder().encode(body).byteLength : body.byteLength
+}
+
 /** `value[key]`, read without trusting it: whatever an API answer holds there, or undefined. */
 function field(value: object, key: string): unknown {
   return Reflect.get(value, key)
@@ -135,9 +150,23 @@ export class ServedFS implements ProjectFS {
     return res === null ? null : new Uint8Array(await res.arrayBuffer())
   }
 
+  /**
+   * Sends a write at once, before the first await: the editor flushes its
+   * pending writes as the page hides or closes, and a plain request may die
+   * with the page. Within the browser's keepalive budget the request
+   * outlives it; a larger write (a big scene, an imported model) is sent
+   * without, and may still be lost if the tab closes while it is in flight.
+   */
   private async write(path: string, body: string | Uint8Array<ArrayBuffer>): Promise<void> {
-    const res = await this.file(path, { method: 'PUT', body })
-    if (!res.ok) throw await apiError(res, `write ${path}`)
+    const size = byteSize(body)
+    const keepalive = keepaliveInFlight + size <= KEEPALIVE_BUDGET
+    if (keepalive) keepaliveInFlight += size
+    try {
+      const res = await this.file(path, { method: 'PUT', body, keepalive })
+      if (!res.ok) throw await apiError(res, `write ${path}`)
+    } finally {
+      if (keepalive) keepaliveInFlight -= size
+    }
   }
 
   writeText(path: string, content: string): Promise<void> {

@@ -5,6 +5,20 @@ import type { ProjectStart } from '../project/template'
 // Folder name doubles as the npm package name.
 const NAME_RE = /^[a-z0-9][a-z0-9-_.]*$/
 
+/**
+ * The name a project in the Served Folder `folder` starts with: the folder's
+ * own name made a package name (`Space Cats!` → `space-cats`), or `my-game`
+ * when nothing of it is left.
+ */
+export function packageNameFor(folder: string): string {
+  const slug = folder
+    .toLowerCase()
+    .replace(/[^a-z0-9-_.]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/[-_.]+$/, '')
+  return NAME_RE.test(slug) ? slug : 'my-game'
+}
+
 const START_OPTIONS: { id: ProjectStart; icon: string; label: string; blurb: string }[] = [
   {
     id: 'demo',
@@ -33,7 +47,7 @@ export function ArchetypePicker({
   // Every choice survives going back a step: the tab, the name and the start.
   const [dim, setDim] = useState<'2d' | '3d'>('2d')
   const [chosen, setChosen] = useState<ArchetypeCard | null>(null)
-  const [name, setName] = useState(into !== undefined && NAME_RE.test(into) ? into : 'my-game')
+  const [name, setName] = useState(into === undefined ? 'my-game' : packageNameFor(into))
   const [start, setStart] = useState<ProjectStart>('demo')
   useEscape(onClose)
 
@@ -170,7 +184,7 @@ function WhereHint({ name, start, into }: { name: string | null; start: ProjectS
   )
 }
 
-/** Step two: the game's name (it becomes the folder and package name) and how it starts. */
+/** Step two: the game's name (the folder's and the package's, or only the package's in the Served Folder) and how it starts. */
 function NameStep({
   project,
   onName,
@@ -188,7 +202,7 @@ function NameStep({
   const valid = NAME_RE.test(name)
   return (
     <div className="picker-name">
-      <NameField name={name} valid={valid} onName={onName} onSubmit={onSubmit} />
+      <NameField name={name} valid={valid} names={into === undefined ? 'the folder and package name' : 'the package name'} onName={onName} onSubmit={onSubmit} />
       <StartOptions start={start} onStart={onStart} />
       <WhereHint name={valid ? name : null} start={start} into={into} />
       <div className="picker-actions">
@@ -206,11 +220,14 @@ function NameStep({
 function NameField({
   name,
   valid,
+  names,
   onName,
   onSubmit,
 }: {
   name: string
   valid: boolean
+  /** What the name becomes, for the hint under an invalid one. */
+  names: string
   onName: (name: string) => void
   onSubmit: () => void
 }) {
@@ -232,7 +249,7 @@ function NameField({
       </label>
       {!valid && (
         <p className="picker-name-err">
-          use lowercase letters, numbers and dashes (it becomes the folder and package name)
+          use lowercase letters, numbers and dashes (it becomes {names})
         </p>
       )}
     </>

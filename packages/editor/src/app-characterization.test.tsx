@@ -148,6 +148,17 @@ describe('App: the folder the waica CLI serves (issue #305)', () => {
     expect(screen.queryByRole('region', { name: 'editor' })).toBeNull()
   })
 
+  it('keeps a folder with no project yet ahead of a stored session it would have reopened (review of PR #326)', async () => {
+    session.stored = stored(folder(true))
+    vi.stubGlobal('fetch', fakeServedApi({}).fetcher)
+    render(<App />, { reactStrictMode: true })
+
+    expect(await screen.findByText('served served-game at /home/me/served-game')).toBeDefined()
+    expect(screen.queryByText('editing last-game')).toBeNull()
+    // The stored project is still one click away, on the "continue" card.
+    expect(screen.getByRole('button', { name: 'resume last-game' })).toBeDefined()
+  })
+
   it('comes back to Home, the folder still offered, when the project closes', async () => {
     vi.stubGlobal('fetch', fakeServedApi({ 'src/scenes/main.scene.json': '{}' }).fetcher)
     render(<App />, { reactStrictMode: true })

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defined } from '../../../engine/src/test-support'
 import type { ProjectFS } from '../fs/project-fs'
+import type { Fetcher } from '../fs/served-fs'
 import { fakeServedApi } from '../fs/test-served-api'
 
 /**
@@ -128,4 +129,39 @@ it('tells why when the CLI stopped serving it', async () => {
   quiet.mockRestore()
   expect(alertStub).toHaveBeenCalledWith(expect.stringMatching(/^The waica CLI could not do that: Failed to fetch/))
   expect(onOpen).not.toHaveBeenCalled()
+})
+
+it('still opens it when the CLI cannot list it, and says why (review of PR #326)', async () => {
+  const api = fakeServedApi({ [SCENE]: '{}' })
+  const failingTree: Fetcher = (input, init) =>
+    input.endsWith('/tree')
+      ? Promise.resolve(new Response('{"error":"permission denied (EACCES)"}', { status: 500, headers: { 'content-type': 'application/json' } }))
+      : api.fetcher(input, init)
+  const { onOpen, user } = renderHome({ ...api, fetcher: failingTree })
+
+  expect(await screen.findByText(/Could not list it: list the project: permission denied \(EACCES\)/)).toBeDefined()
+  const card = screen.getByRole('button', { name: /Open “served-game”/ })
+  expect(card).toHaveProperty('disabled', false)
+  await user.click(card)
+
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledOnce())
+})
+
+it('names the package after a folder whose own name is not a package name (review of PR #326)', async () => {
+  const api = fakeServedApi({}, { name: 'Space Cats!', path: '/home/me/Space Cats!' })
+  const { onOpen, user } = renderHome(api)
+
+  await user.click(await screen.findByRole('button', { name: /Create a project in “Space Cats!”/ }))
+  await user.click(screen.getByRole('button', { name: /Platformer/ }))
+  const name = screen.getByRole('textbox')
+  expect(name).toHaveProperty('value', 'space-cats')
+  await user.clear(name)
+  await user.type(name, 'Bad Name')
+  expect(screen.getByText(/it becomes the package name/).textContent).not.toContain('folder')
+  await user.clear(name)
+  await user.type(name, 'space-cats')
+  await user.click(screen.getByRole('button', { name: 'Create in Space Cats!' }))
+
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledOnce())
+  expect(JSON.parse(defined(api.text('package.json')))).toMatchObject({ name: 'space-cats' })
 })

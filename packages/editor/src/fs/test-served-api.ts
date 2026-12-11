@@ -6,6 +6,8 @@ export interface ServedRequest {
   method: string
   url: string
   header: string | null
+  /** Whether the request asked to outlive the page (`fetch`'s `keepalive`). */
+  keepalive: boolean
 }
 
 /** A Served Folder held in memory, behind the same API the waica CLI answers (packages/cli/src/project-api.ts). */
@@ -65,13 +67,23 @@ async function answerFile(files: Map<string, Uint8Array>, { method, path, body }
   return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'application/octet-stream' } })
 }
 
+/** One API request as the fake records it. */
+function recorded(url: string, init: RequestInit | undefined): ServedRequest {
+  return {
+    method: init?.method ?? 'GET',
+    url,
+    header: new Headers(init?.headers).get(SERVED_API_HEADER),
+    keepalive: init?.keepalive ?? false,
+  }
+}
+
 /** The fetcher answering the API over `files`, recording each request in `requests`. */
 function apiFetcher(project: ServedProject, files: Map<string, Uint8Array>, requests: ServedRequest[]): Fetcher {
   return (input, init) => {
     if (!input.startsWith(SERVED_API)) return Promise.resolve(new Response(new Uint8Array([1, 2, 3, 4])))
-    const method = init?.method ?? 'GET'
-    const header = new Headers(init?.headers).get(SERVED_API_HEADER)
-    requests.push({ method, url: input, header })
+    const request = recorded(input, init)
+    requests.push(request)
+    const { method, header } = request
     if (header !== '1') return Promise.resolve(json(403, { error: `refused: the request lacks ${SERVED_API_HEADER}` }))
     const url = new URL(input, 'http://localhost')
     if (url.pathname === SERVED_API) return Promise.resolve(json(200, project))

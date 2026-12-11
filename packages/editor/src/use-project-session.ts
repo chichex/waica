@@ -92,16 +92,23 @@ interface LoadFindings {
 
 /**
  * A page `waica <dir>` serves opens that folder's project straight away: the
- * folder is what the CLI was started for. Otherwise it reopens the last
- * project — straight away when the browser kept the folder permission, via
- * the Home "continue" card when it needs a user gesture.
+ * folder is what the CLI was started for. While it holds none, Home offers
+ * it, and the last project only on its "continue" card, never reopened over
+ * it. Without a Served Folder the editor reopens the last project — straight
+ * away when the browser kept the folder permission, via the "continue" card
+ * when it needs a user gesture.
  */
 async function reopenOnLoad(isStale: () => boolean, apply: LoadFindings): Promise<void> {
   const served = await findServedProject()
   if (isStale()) return
   apply.served(served)
-  if (served !== null && (await openServedFolder(served, isStale, apply.reopen))) return
-  await reopenLastSession(isStale, apply)
+  if (served === null) {
+    await reopenLastSession(isStale, apply)
+    return
+  }
+  if (await openServedFolder(served, isStale, apply.reopen)) return
+  const session = await loadSession()
+  if (session && !isStale()) apply.offer(session)
 }
 
 /** Opens the Served Folder when it holds a project; false when it holds none (Home offers it then). */
