@@ -15,7 +15,7 @@ const prefabFiles = import.meta.glob<PrefabJson>(
   { eager: true, import: 'default' },
 )
 const uiFiles = import.meta.glob<string>('./ui/*.html', { eager: true, query: '?raw', import: 'default' })
-const artFiles = import.meta.glob('./art/*', { query: '?url', import: 'default' })
+const artFiles = import.meta.glob('./art/**/*', { query: '?url', import: 'default' })
 
 const byName = <T>(files: Record<string, T>, name: (path: string) => string): Record<string, T> =>
   Object.fromEntries(Object.entries(files).map(([path, file]) => [name(path), file]))

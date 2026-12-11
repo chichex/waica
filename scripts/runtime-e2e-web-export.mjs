@@ -7,13 +7,15 @@
 // draw through that backend, find its params beside index.html, load every
 // texture and model (and in 3D Rapier's lazy chunk), never ask the server for
 // anything outside its folder and carry nothing of the editor's; holding Right
-// moves the platformer's Player. Played again on a touch screen (issue #298,
-// ADR 0045), the platformer shows its Touch Controls: the stick moves the
-// Player and A makes it jump. Logical state only, never pixels (#151).
+// moves the platformer's Player. The platformer's coin art is moved into a
+// subfolder of src/art first, so the build must carry it (issue #322, ADR
+// 0049). Played again on a touch screen (issue #298, ADR 0045), the platformer
+// shows its Touch Controls: the stick moves the Player and A makes it jump.
+// Logical state only, never pixels (#151).
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -26,7 +28,7 @@ const execFileAsync = promisify(execFile)
 const FOLDER = '/html/306/'
 /** A Project per archetype, each with a params override the exported game must find beside its index.html. */
 const PROJECTS = [
-  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, touch: true },
+  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, touch: true, nestedArt: { file: 'waica-coin.png', prefab: 'src/objects/coin.object.json' } },
   { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, movesRight: false, touch: false },
 ]
 /** Written into the Project's editor-only file: no built file may carry it. */
@@ -60,12 +62,23 @@ async function installProject({ root, project, archetype, helpers }) {
   await symlink(await findPackageRoot(requireFromEditor.resolve('vite'), 'vite'), path.join(project, 'node_modules/vite'), 'dir')
 }
 
+/** Moves a demo art file into src/art/pickups/ and points its prefab there. */
+async function nestArt(project, { file, prefab }) {
+  await mkdir(path.join(project, 'src/art/pickups'), { recursive: true })
+  await rename(path.join(project, 'src/art', file), path.join(project, 'src/art/pickups', file))
+  const json = path.join(project, prefab)
+  const source = await readFile(json, 'utf8')
+  assert.ok(source.includes(`src/art/${file}`), `${prefab} must use src/art/${file}`)
+  await writeFile(json, source.replaceAll(`src/art/${file}`, `src/art/pickups/${file}`))
+}
+
 /** A demo Project whose main.ts hands its Game to the probes, with a params override and an editor file. */
 async function makeProject({ root, mcp, helpers }, spec) {
   const project = path.join(mcp.parent, `web-export-${spec.archetype}`)
   const created = await mcp.call(mcp.client, 'create_project', { project_path: project, start: 'demo', archetype: spec.archetype })
   assert.equal(created.isError, undefined, `create_project(${spec.archetype}) failed: ${JSON.stringify(created)}`)
   await installProject({ root, project, archetype: spec.archetype, helpers })
+  if (spec.nestedArt) await nestArt(project, spec.nestedArt)
   const main = path.join(project, 'src/main.ts')
   const source = await readFile(main, 'utf8')
   const anchor = '  game.registerSceneCatalog({ scenes, registry })'

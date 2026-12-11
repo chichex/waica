@@ -1,7 +1,6 @@
 import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
-import type { Dirent } from 'node:fs'
-import { readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { artGlobHint, filesUnder, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
 import { add, type ValidationContext } from './validation-context.js'
 
@@ -20,60 +19,21 @@ export interface TextureRefs {
 }
 
 /**
- * The textures a Project can reach at run time. `src/art/` is not recursive,
- * as the generated main.ts globs `./art/*` (see projectSoundRefs). Vite also
- * serves public/ from the site root, so an image there loads by that path.
+ * The textures a Project can reach at run time: the images its build bundles
+ * from src/art/ (see projectArtFiles), and, since Vite serves public/ from the
+ * site root, the images there by that path.
  */
 export async function projectTextureRefs(
   projectPath: string,
   art: readonly ArchetypeArt[],
+  files?: ProjectArtFiles,
 ): Promise<TextureRefs> {
   const refs = new Set(art.filter((entry) => entry.kind === 'image').map((entry) => entry.uri))
-  for (const file of await imagesUnder(path.join(projectPath, 'src/art'), { recursive: false })) {
-    refs.add(`src/art/${file}`)
+  for (const file of (files ?? (await projectArtFiles(projectPath))).bundled) {
+    if (IMAGE_FILE_RE.test(file)) refs.add(`src/art/${file}`)
   }
-  return { art: refs, served: new Set(await imagesUnder(path.join(projectPath, 'public'), { recursive: true })) }
-}
-
-/** A folder that is missing, is a file or cannot be read holds no image to name; the check goes on. */
-const UNREADABLE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'])
-
-async function entriesOf(directory: string): Promise<Dirent[]> {
-  try {
-    return await readdir(directory, { withFileTypes: true })
-  } catch (error) {
-    if (UNREADABLE.has((error as NodeJS.ErrnoException).code ?? '')) return []
-    throw error
-  }
-}
-
-/** What an entry is once a link is followed; a dangling link is nothing. */
-async function followed(entry: Dirent, target: string): Promise<Pick<Dirent, 'isFile' | 'isDirectory'> | undefined> {
-  return entry.isSymbolicLink() ? stat(target).catch(() => undefined) : entry
-}
-
-/**
- * The images under `directory`, as "/"-separated paths from it. Symlinks are
- * followed, as Vite follows them; `above` holds the real folders being walked,
- * so a link back to one of them ends there.
- */
-async function imagesUnder(
-  directory: string,
-  options: { recursive: boolean },
-  above: ReadonlySet<string> = new Set(),
-): Promise<string[]> {
-  const images: string[] = []
-  for (const entry of await entriesOf(directory)) {
-    const target = path.join(directory, entry.name)
-    const kind = await followed(entry, target)
-    if (kind?.isFile() && IMAGE_FILE_RE.test(entry.name)) images.push(entry.name)
-    if (!options.recursive || !kind?.isDirectory()) continue
-    const here = new Set([...above, await realpath(directory)])
-    if (here.has(await realpath(target))) continue
-    const nested = await imagesUnder(target, options, here)
-    images.push(...nested.map((image) => `${entry.name}/${image}`))
-  }
-  return images
+  const served = await filesUnder(path.join(projectPath, 'public'))
+  return { art: refs, served: new Set(served.filter((file) => IMAGE_FILE_RE.test(file))) }
 }
 
 /** The file a served url asks for: without "./" or "/", query or fragment, and percent-decoded. */
@@ -155,7 +115,7 @@ function reportMissingTexture(
     context,
     'error',
     'missing-texture',
-    `Component "${componentType}" param "${name}" references missing texture "${value}".${textureHint(value, context.textureRefs)}`,
+    `Component "${componentType}" param "${name}" references missing texture "${value}".${artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
     file,
     `${componentType}.${name}`,
   )

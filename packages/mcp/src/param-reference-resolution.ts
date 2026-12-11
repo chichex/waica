@@ -1,6 +1,5 @@
 import type { ArchetypeArt, DirectionalAnimation, ParamSpec } from '@waica/engine'
-import { readdir } from 'node:fs/promises'
-import path from 'node:path'
+import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { isPlayableClip } from './clip-resolution.js'
 import type { FindingCode, FindingSeverity } from './validation.js'
 
@@ -33,6 +32,8 @@ export interface ParamReferenceResolutionContext {
   animation: DirectionalAnimation | undefined
   bindings: Record<string, string[]>
   declaredStats: ReadonlySet<string>
+  /** The files of src/art, for the message about one the build skips — see projectArtFiles. */
+  artFiles?: ProjectArtFiles
   /** Every sound uri a `ref: 'sound'` param may validly name — see projectSoundRefs. */
   soundRefs: ReadonlySet<string>
   /** The project's UI piece names (src/ui/*.html stems) a `ref: 'ui'` param may name. */
@@ -117,22 +118,10 @@ export function resolveParamReference(
   return {
     severity: rule.severity,
     code: rule.code,
-    message: `Component "${componentType}" param "${param}" references ${rule.target} "${value}"${rule.ending ?? '.'}`,
+    message: `Component "${componentType}" param "${param}" references ${rule.target} "${value}"${rule.ending ?? '.'}${check.ref === 'sound' ? artGlobHint(value, context.artFiles) : ''}`,
     file: check.file,
     ref: check.field,
   }
-}
-
-/** Files directly inside `directory` — not recursive, and never a directory entry. */
-export async function filesDirectlyIn(directory: string): Promise<string[]> {
-  let entries
-  try {
-    entries = await readdir(directory, { withFileTypes: true })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-    throw error
-  }
-  return entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
 }
 
 /** The one shipped audio format (matches AUDIO_RE in the editor's use-project-art.ts). */
@@ -143,23 +132,19 @@ const SOUND_FILE_RE = /\.ogg$/i
  * archetype's own declared sound art, by its registry uri (e.g.
  * "waica:iso-hurt" — resolvable even when a project component references it
  * directly, without going through create_project's uri-to-path rewrite),
- * plus every `.ogg` file directly under the project's src/art/, matched by
- * its "src/art/<file>" project path — the form create_project and the
+ * plus every `.ogg` file the project's build bundles from src/art/, matched by
+ * its "src/art/<path>" project path — the form create_project and the
  * editor rewrite a demo project's own JSON to (CA-11).
  *
- * Deliberately NOT recursive and NOT extension-agnostic: the generated
- * project's main.ts (create_project reuses packages/editor/template/src
- * verbatim) resolves art through `import.meta.glob('./art/*')`, and Vite's
- * `*` never crosses `/` — a sound one folder deeper than src/art/ 404s at
- * runtime exactly like a non-.ogg file would never decode as one, so this
- * validator must not bless either.
+ * Subfolders count only when the project's own src/main.ts globs them (ADR
+ * 0049, see projectArtFiles), and only `.ogg` decodes as a sound.
  *
  * Deliberately excludes `public/` too, even though the editor's own asset
  * scan lists `public/*.ogg` in the `ref: 'sound'` picker (useProjectArt
  * scans [src/art, public], inherited from the pre-audio image scan) and its
  * live Play-mode preview resolves it through a browser blob URL. The
  * *shipped* project's resolveAsset — the one create_project and every
- * example's main.ts actually run — only maps `src/art/*`; a `public/*` uri
+ * example's main.ts actually run — only maps `src/art/`; a `public/*` uri
  * falls through unresolved and 404s once the project is exported or built,
  * so flagging it here is correct. The picker offering `public/*` is a
  * pre-existing gap one level up, not something this validator should paper
@@ -168,9 +153,10 @@ const SOUND_FILE_RE = /\.ogg$/i
 export async function projectSoundRefs(
   projectPath: string,
   art: readonly ArchetypeArt[],
+  files?: ProjectArtFiles,
 ): Promise<ReadonlySet<string>> {
   const refs = new Set(art.filter((entry) => entry.kind === 'sound').map((entry) => entry.uri))
-  for (const file of await filesDirectlyIn(path.join(projectPath, 'src/art'))) {
+  for (const file of (files ?? (await projectArtFiles(projectPath))).bundled) {
     if (SOUND_FILE_RE.test(file)) refs.add(`src/art/${file}`)
   }
   return refs

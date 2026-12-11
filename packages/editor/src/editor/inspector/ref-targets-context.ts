@@ -3,7 +3,7 @@ import type { InputBindings, PrefabJson, SceneComponentJson } from '@waica/engin
 import type { ProjectStats } from '../../project/stats'
 import { resolveComponents } from '../../scene/ops'
 import type { RefEntityContext, RefProjectState, RefTarget } from '../ref-targets'
-import type { ArtItem, DroppedFile } from '../use-project-art'
+import { isShippedArt, pickerLabel, type ArtItem, type ImportArt } from '../use-project-art'
 import { intersectedClipComponents } from './component-meta'
 import type { InspectorSelection } from './inspector-props'
 
@@ -13,7 +13,7 @@ export interface RefTargetContext {
   texture: {
     art: readonly ArtItem[]
     urlFor: (uri: string) => string
-    onImport: (files: DroppedFile[]) => Promise<void>
+    onImport: ImportArt
   }
 }
 
@@ -45,12 +45,12 @@ export function referenceContextFor(project: {
   art: readonly ArtItem[]
   uiPieces?: readonly string[]
   urlFor: (uri: string) => string
-  onImportArt: (files: DroppedFile[]) => Promise<void>
+  onImportArt: ImportArt
 }): RefTargetContext {
   const referenceComponents = referenceComponentsOf(project.selection, project.prefabs)
   const sounds: RefTarget[] = project.art
-    .filter((item) => item.kind === 'sound')
-    .map((item) => ({ value: item.uri, label: item.label }))
+    .filter((item) => item.kind === 'sound' && isShippedArt(item))
+    .map((item) => ({ value: item.uri, label: pickerLabel(item) }))
   return {
     project: {
       prefabs: project.prefabs,
