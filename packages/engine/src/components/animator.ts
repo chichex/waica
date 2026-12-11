@@ -9,10 +9,11 @@ export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
+import { buildRootMotion, moveByRootMotion, NO_TRAVEL, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
 import { ClipSource } from './animator-sources.js'
 import { Model } from './model.js'
 
-/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate and a fade-in. */
+/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
 export interface AnimatorClipOverride {
   /** Defaults to true; false plays the clip once and holds its last pose. */
   loop?: boolean
@@ -20,6 +21,13 @@ export interface AnimatorClipOverride {
   speed?: number
   /** Seconds of fade into this clip (issue #205); without it, the Animator's `fade`. 0 cuts. */
   fade?: number
+  /**
+   * True moves the entity by the clip's root travel on x and z (issue #207,
+   * ADR 0046): its root bone holds still there and the entity, or its
+   * kinematic body through the character controller, travels instead, by the
+   * clip's weight in the mix. Its height and rotation stay in the pose.
+   */
+  rootMotion?: boolean
 }
 
 /** What `inspect_runtime` shows of an Animator. */
@@ -37,6 +45,13 @@ export interface AnimatorState {
   weights: Record<string, number>
   /** The smoothed value of every parameter the blends read or `setParam` wrote. */
   params: Record<string, number>
+  /**
+   * How far root motion asked to move the entity on the last Simulation Step,
+   * on its parent's (the world's) x and z (issue #207): what it asked, not
+   * where the entity ended, since a kinematic body's controller stops short of
+   * a wall and a body Rapier has not created yet drops it.
+   */
+  rootMotion: PlanarTravel
 }
 
 /**
@@ -50,7 +65,9 @@ export interface AnimatorState {
  * otherwise `initialClip` plays then. A fade into a clip lasts its own
  * `clips[name].fade` or `fade`, every sounding clip leaving from the weight
  * it has; `blends` are virtual clips mixing several by a `setParam` value.
- * In a 2D scene it creates nothing.
+ * A clip with `rootMotion` (issue #207, ADR 0046) moves the entity by its
+ * root bone's travel on x and z, step by step and by its weight, a kinematic
+ * body through the character controller. In a 2D scene it creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -60,7 +77,9 @@ export class Animator extends Component implements ClipTarget {
     initialClip: { label: 'Initial clip' },
     fade: { label: 'Fade (s)', min: 0, max: 1, step: 0.05 },
   } satisfies Record<string, ParamSpec>
-  static override transient = ['current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'root', 'warned', 'attached', 'handle', 'names', 'pending']
+  static override transient = [
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'root', 'warned', 'attached', 'handle', 'names', 'pending', 'rootBone', 'travel',
+  ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
   initialClip = ''
@@ -68,9 +87,9 @@ export class Animator extends Component implements ClipTarget {
   fade = 0.15
   /**
    * Per-clip overrides by glTF clip name (authored in JSON, like
-   * AnimatedSprite.clips). `loop` and `speed` are read when the actions are
-   * built, as the model settles, so a change after that applies on the next
-   * build (a Model rebuild); `fade` is read at every `play`.
+   * AnimatedSprite.clips). `loop`, `speed` and `rootMotion` are read when the
+   * actions are built, as the model settles, so a change after that applies
+   * on the next build (a Model rebuild); `fade` is read at every `play`.
    */
   clips: Record<string, AnimatorClipOverride> = {}
   /**
@@ -103,6 +122,10 @@ export class Animator extends Component implements ClipTarget {
   private names: readonly string[] = []
   /** True while clips are expected but not listed yet (the glb is loading); false once built, or once no Model can provide them. */
   private pending = false
+  /** The bone root motion reads, when a clip of the build has root motion (issue #207). */
+  private rootBone: THREE.Bone | null = null
+  /** The root travel of the last Simulation Step, as asked of the entity. */
+  private travel: Readonly<PlanarTravel> = NO_TRAVEL
 
   get clipNames(): readonly string[] {
     return this.names
@@ -171,6 +194,7 @@ export class Animator extends Component implements ClipTarget {
     if (this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
+    this.moveByRoot()
   }
 
   /**
@@ -215,7 +239,19 @@ export class Animator extends Component implements ClipTarget {
       poseHash: this.root ? poseHash(this.root) : '',
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
+      rootMotion: { ...this.travel },
     }
+  }
+
+  /**
+   * Moves the entity by the root travel of the step just played (issue #207,
+   * ADR 0046). Only a Simulation Step moves it: an edit-mode preview plays
+   * root-motion clips in place.
+   */
+  private moveByRoot(): void {
+    const bone = this.rootBone
+    this.travel = bone && this.mixer ? travelOfEntity(bone, this.entity.node, this.mix.travel()) : NO_TRAVEL
+    moveByRootMotion(this.entity, this.travel, (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   }
 
   /** One step of the parameters, then of the fades, then of the mixer. */
@@ -323,21 +359,29 @@ export class Animator extends Component implements ClipTarget {
     this.names = []
     this.root = null
     this.handle = null
+    this.rootBone = null
+    this.travel = NO_TRAVEL
   }
 
   private build(handle: ModelHandle): void {
     const mixer = new THREE.AnimationMixer(handle.root)
+    const warn = (key: string, message: string): void => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`)
+    const motion = buildRootMotion({ model: handle.root, animations: handle.animations, clips: this.clips, warn })
     this.mixer = mixer
     this.root = handle.root
-    for (const clip of handle.animations) this.sources.set(clip.name, new ClipSource(clip.name, this.configure(mixer.clipAction(clip), clip.name)))
+    this.rootBone = motion.bone
+    for (const clip of motion.animations) {
+      this.sources.set(clip.name, new ClipSource(clip.name, this.configure(mixer.clipAction(clip), clip.name), motion.tracks.get(clip.name)))
+    }
     const authored = this.authoredBlends()
     const blends = buildBlendSources({
       blends: authored,
       clips: this.clips,
       mixer,
-      animations: handle.animations,
+      animations: motion.animations,
+      roots: motion.tracks,
       value: (param) => this.params.value(param),
-      warn: (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`),
+      warn,
     })
     for (const blend of blends) this.sources.set(blend.name, blend)
     const playable = new Set(blends.map((blend) => blend.name))

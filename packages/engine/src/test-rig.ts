@@ -5,12 +5,12 @@
 import * as THREE from 'three/webgpu'
 import { vi } from 'vitest'
 import rig from '../fixtures/rig.glb?inline'
-import { GltfModelBackend } from './assets/model-backend.js'
+import { GltfModelBackend, type LoadedModel, type ModelBackend } from './assets/model-backend.js'
 import { Animator } from './components/animator.js'
 import { Model } from './components/model.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
-import { loadScene, type SceneEntityJson } from './scene.js'
+import { loadScene, type SceneEntityJson, type SceneRegistry } from './scene.js'
 import { StateMachine } from './state/state-machine.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d } from './test-game-3d.js'
 import { stepFrame } from './test-sprite-batches.js'
@@ -33,15 +33,33 @@ export function serveRig(): void {
   })
 }
 
+/** The real loader, giving every file `clips` after its own (issue #207: the synthetic root-motion clips). */
+class RigWithClips implements ModelBackend {
+  private readonly loader = new GltfModelBackend()
+
+  constructor(private readonly clips: readonly THREE.AnimationClip[]) {}
+
+  async load(url: string): Promise<LoadedModel> {
+    const loaded = await this.loader.load(url)
+    return { scene: loaded.scene, animations: [...loaded.animations, ...this.clips] }
+  }
+}
+
+/** What a rig Game adds to the rig: clips after the file's own, and components the scene may name besides Model, Animator and StateMachine. */
+export interface RigGameOptions {
+  clips?: readonly THREE.AnimationClip[]
+  components?: SceneRegistry['components']
+}
+
 /**
  * A ready 3D Game loading glTFs through the real loader, with `entities`
  * spawned from the scene. StateMachine is registered because Animator updates
  * after it: a schedule naming an unregistered component fails closed.
  */
-export async function rigGame(entities: SceneEntityJson[] = []): Promise<Game> {
+export async function rigGame(entities: SceneEntityJson[] = [], options: RigGameOptions = {}): Promise<Game> {
   serveRig()
-  const { game } = await ready3dGame(undefined, undefined, { models: new GltfModelBackend() })
-  loadScene(game, scene3d(entities), registryOf({ Model, Animator, StateMachine }))
+  const { game } = await ready3dGame(undefined, undefined, { models: new RigWithClips(options.clips ?? []) })
+  loadScene(game, scene3d(entities), registryOf({ Model, Animator, StateMachine, ...options.components }))
   return game
 }
 

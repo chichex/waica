@@ -29,6 +29,8 @@ export interface BodyRecord {
   vy: number
   /** A kinematic body's movement over the last step, per second. */
   velocity: { x: number; y: number; z: number }
+  /** What a kinematic body moves on x and z on the next step on top of its desired velocity (issue #207: root motion); the step clears it. */
+  displacement: { x: number; z: number }
 }
 
 /** The dimensions a collider needs are positive finite numbers (Rapier does not defend itself against anything else). */
@@ -160,7 +162,7 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     .setActiveCollisionTypes(activeCollisionTypes(R, collider.sensor))
   if (rigid) desc.setMass(rigid.mass)
   const shape = world.createCollider(desc, body)
-  return { entity, collider, rigid, kind: bodyKind(rigid), sensor: collider.sensor, body, shape, grounded: false, vy: 0, velocity: { x: 0, y: 0, z: 0 } }
+  return { entity, collider, rigid, kind: bodyKind(rigid), sensor: collider.sensor, body, shape, grounded: false, vy: 0, velocity: { x: 0, y: 0, z: 0 }, displacement: { x: 0, z: 0 } }
 }
 
 /** A body's linear velocity: Rapier's for a dynamic one, the measured movement of a kinematic one, none for a fixed one. */
