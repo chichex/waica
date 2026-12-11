@@ -63,7 +63,7 @@ async function diffBoxInPage({ left, right }) {
 /** A project file as the editor holds it. */
 const readText = (page, filePath) => page.evaluate((target) => globalThis.__waicaEditor.readText(target), filePath)
 
-/** Opens `name`'s prefab from the Explorer and waits for its stage: a 3D Game whose Model drew, framed on the next frames. */
+/** Opens `name`'s prefab from the Explorer and waits for its stage: a 3D Game whose Model drew its glb, framed on the next frames. */
 async function openStage(page, name) {
   // A prefab row reads its icon then its name; case-sensitive, so a scene row (Player, Torch …) never matches.
   await page.locator('button.ed-x-item').filter({ hasText: new RegExp(`${name}$`) }).first().click()
@@ -71,7 +71,12 @@ async function openStage(page, name) {
     (entity) => {
       const game = globalThis.__waicaEditor.viewportGame()
       const stage = game?.find(entity)
-      return game?.space === '3d' && stage?.components.some((component) => component.constructor.componentName === 'Model' && component.root?.children.length > 0)
+      // A Model hangs its glb's (empty) root at once; the meshes arrive when the file has loaded.
+      let meshes = 0
+      stage?.node.traverse((object) => {
+        if (object.isMesh) meshes += 1
+      })
+      return game?.space === '3d' && meshes > 0
     },
     name,
     { timeout: 30_000 },
