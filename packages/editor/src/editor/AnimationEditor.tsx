@@ -10,7 +10,7 @@ import { SheetPane } from './SheetPane'
 import { SheetPicker } from './SheetPicker'
 import { useAnimationDraft, type AnimationDraft } from './use-animation-draft'
 import { useEscapeKey } from './use-escape-key'
-import { artDisplayPath, IMAGE_RE, type ArtItem, type DroppedFile } from './use-project-art'
+import { artDisplayPath, IMAGE_RE, importForPick, type ArtItem, type DroppedFile, type ImportArt } from './use-project-art'
 
 /** Which sheet a picked texture lands on: an existing slot, or a new sheet. */
 type PickTarget = number | 'add' | null
@@ -25,7 +25,7 @@ export interface AnimationEditorProps {
   animation?: DirectionalAnimation
   art: ArtItem[]
   urlFor(uri: string): string
-  onImportArt(files: DroppedFile[]): Promise<void>
+  onImportArt: ImportArt
   onSave(next: AnimatedProps): void
   onCancel(): void
 }
@@ -124,7 +124,7 @@ function useSheetDims() {
  */
 function useSheetPicking(
   editor: AnimationDraft,
-  onImportArt: (files: DroppedFile[]) => Promise<void>,
+  onImportArt: ImportArt,
   onCancel: () => void,
 ) {
   const [picking, setPicking] = useState<PickTarget>(null)
@@ -143,9 +143,8 @@ function useSheetPicking(
   const importSheet = async (files: DroppedFile[]): Promise<void> => {
     const image = files.find((f) => IMAGE_RE.test(f.file.name))
     if (!image) return
-    await onImportArt(files)
-    // importArt writes to src/art/<relativePath>, so the stored uri is deterministic.
-    chooseTexture(`src/art/${image.relativePath}`)
+    const uri = await importForPick(files, image, onImportArt)
+    if (uri !== null) chooseTexture(uri)
   }
   return { picking, setPicking, chooseTexture, importSheet }
 }

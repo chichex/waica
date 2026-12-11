@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
 import { appearanceKind } from '../../project/chassis'
-import { IMAGE_RE, type ArtItem, type DroppedFile } from '../use-project-art'
+import { IMAGE_RE, importForPick, type ArtItem, type DroppedFile, type ImportArt } from '../use-project-art'
 import { ComponentRows, type ComponentPropHandlers } from './ComponentCard'
 import { ANIMATION_KEYS, componentKeys } from './component-meta'
 import { useFrameSize, type FrameSize } from './image-frame-size'
@@ -21,7 +21,7 @@ export interface AppearanceSectionProps extends ComponentPropHandlers {
   clipsWarning?: string
   art: ArtItem[]
   urlFor: (uri: string) => string
-  onImportArt: (files: DroppedFile[]) => Promise<void>
+  onImportArt: ImportArt
   onSetTexture: (uri: string) => void
   /** Present only at the prefab level: image <-> shape is structural. */
   onSetShape?: () => void
@@ -200,9 +200,8 @@ function useAppearanceChoice({
   const importImage = async (files: DroppedFile[]): Promise<void> => {
     const image = files.find((f) => IMAGE_RE.test(f.file.name))
     if (!image) return
-    await onImportArt(files)
-    // importArt writes to src/art/<relativePath>, so the stored uri is deterministic.
-    choose(`src/art/${image.relativePath}`)
+    const uri = await importForPick(files, image, onImportArt)
+    if (uri !== null) choose(uri)
   }
   const switchKind = (next: AppearanceKind): void => {
     if (next === 'shape') {

@@ -1,30 +1,26 @@
 import type { ArchetypeArt, SceneComponentJson } from '@waica/engine'
-import path from 'node:path'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
+import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE } from './glb-document.js'
-import { filesDirectlyIn, projectSoundRefs } from './param-reference-resolution.js'
+import { projectSoundRefs } from './param-reference-resolution.js'
 import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
 
-/** The `.glb` / `.gltf` files directly under the project's src/art/, by name. */
-async function projectModelFiles(projectPath: string): Promise<string[]> {
-  return (await filesDirectlyIn(path.join(projectPath, 'src/art'))).filter((file) => MODEL_FILE_RE.test(file))
-}
+const modelsAmong = (files: ProjectArtFiles): string[] => files.bundled.filter((file) => MODEL_FILE_RE.test(file))
 
 /**
  * Every uri a `kind: 'model'` param (Model.src) may validly name (issue #154
  * CA-15): the archetype's own declared model art by its registry uri, plus
- * every `.glb` / `.gltf` file directly under the project's src/art/ by its
- * "src/art/<file>" path. Like sounds, deliberately not recursive and not
- * `public/`: the generated project resolves art through
- * `import.meta.glob('./art/*')`, which never crosses `/`.
+ * every `.glb` / `.gltf` file the project's build bundles from src/art/ by its
+ * "src/art/<path>" path. Like sounds, not `public/`, and subfolders only when
+ * src/main.ts globs them (ADR 0049).
  */
 export async function projectModelRefs(
   projectPath: string,
   art: readonly ArchetypeArt[],
 ): Promise<ReadonlySet<string>> {
-  return modelRefsOf(art, await projectModelFiles(projectPath))
+  return modelRefsOf(art, modelsAmong(await projectArtFiles(projectPath)))
 }
 
 function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]): ReadonlySet<string> {
@@ -36,17 +32,19 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 /**
  * The sound, texture and model uris a project's reference params may validly
  * name, and the clips its model files and the archetype's own models hold
- * (one listing of src/art for both model sets).
+ * (one listing of src/art for all of them).
  */
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
   const { art } = archetype
-  const modelFiles = await projectModelFiles(projectPath)
+  const files = await projectArtFiles(projectPath)
+  const modelFiles = modelsAmong(files)
   return {
-    soundRefs: await projectSoundRefs(projectPath, art),
-    textureRefs: await projectTextureRefs(projectPath, art),
+    artFiles: files,
+    soundRefs: await projectSoundRefs(projectPath, art, files),
+    textureRefs: await projectTextureRefs(projectPath, art, files),
     modelRefs: modelRefsOf(art, modelFiles),
     modelClips: await projectModelClips(projectPath, modelFiles, archetype),
   }
@@ -72,7 +70,7 @@ export function checkModelParam(check: ModelParamCheck, context: ValidationConte
     context,
     'error',
     'missing-model',
-    `Component "${componentType}" param "${param}" references missing model "${value}".`,
+    `Component "${componentType}" param "${param}" references missing model "${value}".${artGlobHint(value, context.artFiles)}`,
     file,
     `${componentType}.${param}`,
   )

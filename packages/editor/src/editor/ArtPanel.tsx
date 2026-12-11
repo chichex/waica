@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent, type RefObject } from 'react'
 import { reportRejection } from '../report-rejection'
 import { filterArt } from './ArtPicker'
+import { ArtSubfoldersNotice } from './ArtSubfoldersNotice'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu } from './explorer-props'
 import {
@@ -9,6 +10,7 @@ import {
   type ArtFolder,
   type ArtItem,
   type DroppedFile,
+  type ImportArt,
 } from './use-project-art'
 
 /** The Explorer props the Art panel reads and calls. */
@@ -73,6 +75,7 @@ export function ArtPanel(panel: ArtPanelProps) {
             : 'Scanning dropped folders…'}
         </div>
       )}
+      <ArtSubfoldersNotice fs={panel.fs} art={art} onFixed={panel.onRefreshArt} />
       <SearchableArtTree art={art} actions={actions} />
     </section>
   )
@@ -84,7 +87,7 @@ function ArtFileInput({
   onImportArt,
 }: {
   inputRef: RefObject<HTMLInputElement | null>
-  onImportArt: (files: DroppedFile[]) => Promise<void>
+  onImportArt: ImportArt
 }) {
   return (
     <input
@@ -121,7 +124,7 @@ async function deleteArt(item: ArtItem, panel: ArtPanelProps): Promise<void> {
 }
 
 /** Files dragged in from the OS (folders included) imported as art, with a scanning state while folders are walked. */
-function useArtDrop(onImportArt: (files: DroppedFile[]) => Promise<void>) {
+function useArtDrop(onImportArt: ImportArt) {
   const [dropping, setDropping] = useState(false)
   /** True while a drop's folders are being walked, before importArt's own per-file progress starts. */
   const [scanning, setScanning] = useState(false)

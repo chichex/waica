@@ -1,3 +1,4 @@
+import type { ProjectArtFiles } from './art-files.js'
 import type { ArchetypeManifest, ComponentClass, ParamSpec, SceneEntityJson } from '@waica/engine'
 import type { TextureRefs } from './texture-reference-validation.js'
 
@@ -100,6 +101,8 @@ export interface ValidationContext {
   behaviorRoles: ReadonlyMap<string, ReadonlySet<string>>
   bindings: Record<string, string[]>
   soundRefs: ReadonlySet<string>
+  /** The files of src/art, split by what the build bundles — see projectArtFiles. */
+  artFiles: ProjectArtFiles
   /** What a texture param may validly name — see projectTextureRefs. */
   textureRefs: TextureRefs
   /** Every uri a `kind: 'model'` param (Model.src) may validly name — see projectModelRefs. */

@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { IMAGE_RE, isPickableImage, type ArtItem, type DroppedFile } from '../use-project-art'
+import { IMAGE_RE, importForPick, isPickableImage, isShippedArt, pickerLabel, type ArtItem, type DroppedFile, type ImportArt } from '../use-project-art'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
 import { RefTargetsContext } from './ref-targets-context'
@@ -89,17 +89,10 @@ export function VectorListParamRow({ label, name, value, onChange }: ParamKindRo
   )
 }
 
-/**
- * Whether a model uri is one `validate_project` and the generated build
- * resolve: a file directly under `src/art/` (the build's `import.meta.glob('./art/*')`
- * never crosses a folder) or the archetype's own `waica:` art.
- */
-const isResolvableModel = (uri: string): boolean => uri.startsWith('waica:') || /^src\/art\/[^/]+$/.test(uri)
-
 /** A `kind: 'model'` param (Model.src): the project's model art as a select; empty means "none". */
 export function ModelParamRow({ name, value, onChange }: ParamKindRowProps) {
   const { texture } = useContext(RefTargetsContext)
-  const models = texture.art.filter((item) => item.kind === 'model' && isResolvableModel(item.uri))
+  const models = texture.art.filter((item) => item.kind === 'model' && isShippedArt(item))
   const uri = typeof value === 'string' ? value : ''
   const missing = uri !== '' && !models.some((item) => item.uri === uri)
   return (
@@ -110,7 +103,7 @@ export function ModelParamRow({ name, value, onChange }: ParamKindRowProps) {
         {missing && <MissingOption value={uri} />}
         {models.map((item) => (
           <option key={item.uri} value={item.uri}>
-            {item.label}
+            {pickerLabel(item)}
           </option>
         ))}
       </select>
@@ -157,14 +150,14 @@ function OpenTexture({
 
 async function importTextureImage(
   files: DroppedFile[],
-  onImport: (files: DroppedFile[]) => Promise<void>,
+  onImport: ImportArt,
   onChoose: (uri: string) => void,
 ): Promise<void> {
   const images = files.filter((file) => IMAGE_RE.test(file.file.name))
   const image = images[0]
   if (!image) return
-  await onImport(images)
-  onChoose(`src/art/${image.relativePath}`)
+  const uri = await importForPick(images, image, onImport)
+  if (uri !== null) onChoose(uri)
 }
 
 function EmptyTexture({ dropping, dragProps, onOpen }: {
