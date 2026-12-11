@@ -36,12 +36,13 @@ function softwareVerdicts(identities: readonly string[]): boolean[] {
   })) as boolean[]
 }
 
-const SWIFTSHADER_VULKAN = ['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader']
+const SWIFTSHADER_VULKAN = ['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader']
 const HOST_GPU = ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu']
 
 // Issue #304: without Vulkan in the GPU process, headless Linux Chrome loses the
 // SwiftShader WebGPU device at the first canvas frame (the blank frames of #151,
-// the mapped-buffer RangeError of #262).
+// the mapped-buffer RangeError of #262). ANGLE runs on SwiftShader too: on a CI runner
+// with no Vulkan driver, ANGLE on the system's Vulkan cannot start the GPU process.
 it('gives the Linux WebGPU leg a Vulkan GPU process on SwiftShader and leaves the WebGL2 leg as it was', () => {
   expect(legsFor([], 'linux', { VK_DRIVER_FILES: '/usr/share/vulkan/icd.d/radeon_icd.json' })).toEqual([
     { backend: 'webgl2', gpu: false, env: {}, chromeArgs: ['--disable-features=WebGPUService'] },

@@ -10,10 +10,12 @@ import { createServer } from 'node:http'
  * canvas's swap chain texture: the first frame loses the device ("A valid external
  * Instance reference no longer exists"), every later draw is a silent no-op (the blank
  * frames of issue #151) and mapped buffers fail to create (the RangeError of issue
- * #262). Chrome ships its own Vulkan loader and SwiftShader ICD, so these need no host
- * driver. The benchmark uses the same switches (packages/bench/src/bench-args.ts).
+ * #262). Chrome ships SwiftShader's Vulkan, so these need no host driver. ANGLE runs on
+ * SwiftShader too: on the system's Vulkan it needs a driver with VK_KHR_surface, and a
+ * CI runner has none, so its GPU process would not start. The benchmark uses the same
+ * switches (packages/bench/src/bench-args.ts).
  */
-export const SWIFTSHADER_VULKAN_SWITCHES = Object.freeze(['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader'])
+export const SWIFTSHADER_VULKAN_SWITCHES = Object.freeze(['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'])
 
 /**
  * The host's GPU through ANGLE on Vulkan. Headless, Chrome composites a page on a

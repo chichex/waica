@@ -99,10 +99,13 @@ describe('chromeLaunchArgs', () => {
   })
 
   // Issue #304: headless, a GPU process without Vulkan has no shared image that can
-  // hold a WebGPU canvas's swap chain, so the first frame loses the device.
+  // hold a WebGPU canvas's swap chain, so the first frame loses the device. ANGLE on
+  // SwiftShader, not on the system's Vulkan: a CI runner has no Vulkan driver, and
+  // ANGLE on Vulkan there fails for want of VK_KHR_surface.
   it('gives WebGPU on SwiftShader a Vulkan GPU process, all on SwiftShader', () => {
     const webgpu = chromeLaunchArgs(false, 'webgpu')
-    expect(webgpu).toEqual(expect.arrayContaining(['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader']))
+    expect(webgpu).toEqual(expect.arrayContaining(['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader']))
+    expect(webgpu).not.toContain('--use-angle=vulkan')
     expect(chromeLaunchArgs(false, 'webgl2')).toEqual(['--enable-unsafe-swiftshader', '--disable-features=WebGPUService'])
   })
 

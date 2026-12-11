@@ -85,10 +85,11 @@ const HOST_GPU_SWITCHES = ['--use-angle=vulkan', '--enable-features=Vulkan', '--
  * WebGPU on SwiftShader needs Vulkan in the GPU process: without it no shared
  * image can hold a WebGPU canvas's swap chain texture, so the first frame
  * loses the device and every later one is a silent no-op (issues #151, #262,
- * #304). Chrome ships its own Vulkan loader and SwiftShader ICD, so the
- * switches need no host driver.
+ * #304). Chrome ships SwiftShader's Vulkan, so the switches need no host
+ * driver; ANGLE runs on it too, because ANGLE on the system's Vulkan needs a
+ * driver with VK_KHR_surface, which a CI runner does not have.
  */
-const SWIFTSHADER_VULKAN_SWITCHES = ['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader']
+const SWIFTSHADER_VULKAN_SWITCHES = ['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader']
 
 /**
  * Headless Chrome on a host with no display falls back to SwiftShader, a

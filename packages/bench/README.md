@@ -111,8 +111,9 @@ The first-scenario failure was the browser, not the engine. Headless Linux Chrom
 starts its GPU process with neither GL nor Vulkan, so no shared image can hold a
 WebGPU canvas's swap chain texture: the first frame loses the device, and the same
 loss blanks CI's WebGPU frames (issues #151, #262). A WebGPU run on SwiftShader now
-gives the GPU process Vulkan on SwiftShader (`--use-angle=vulkan
---enable-features=Vulkan --use-vulkan=swiftshader`; Chrome ships the loader and ICD).
+gives the GPU process Vulkan on SwiftShader (`--use-angle=swiftshader
+--enable-features=Vulkan --use-vulkan=swiftshader`; Chrome ships SwiftShader's Vulkan,
+and ANGLE on the system's Vulkan would need a driver a CI runner does not have).
 With `--gpu`, NVIDIA's driver cannot present to the headless compositor's Vulkan
 surface, so Chrome falls back to software compositing; a first page that asked for a
 WebGPU adapter before then got none and fell back to WebGL2. `--gpu` now starts with
