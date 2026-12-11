@@ -299,6 +299,52 @@ describe('CA-6 — autoplay unlock', () => {
     expect(backend.playCalls).toHaveLength(1)
   })
 
+  it('unlocks on a press over the canvas too: a touch control or a button of the UI overlay (ADR 0045)', () => {
+    const { backend, canvas } = makeSubsystem()
+    const overlay = document.createElement('div')
+    defined(canvas.parentElement).append(overlay)
+
+    overlay.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }))
+    expect(backend.resumeCalls).toBe(1)
+  })
+
+  it('unlocks on a press over a canvas that joined the page after the Game was made, and never elsewhere', () => {
+    const canvas = document.createElement('canvas')
+    const backend = new FakeAudioBackend()
+    // Outside the DOM, as GameUi allows: its overlay mounts lazily, beside wherever the canvas ends up.
+    const audio = new AudioSubsystem({ canvas, backend })
+    const container = document.createElement('div')
+    const overlay = document.createElement('div')
+    const elsewhere = document.createElement('div')
+    container.append(canvas, overlay)
+    document.body.append(container, elsewhere)
+
+    elsewhere.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', bubbles: true }))
+    expect(backend.resumeCalls).toBe(0)
+    overlay.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true }))
+    expect(backend.resumeCalls).toBe(1)
+    audio.dispose()
+  })
+
+  it('waits for a touch or a pen to lift, as the browser lets audio start only then (ADR 0045)', () => {
+    for (const pointerType of ['touch', 'pen']) {
+      document.body.innerHTML = ''
+      const { backend, canvas } = makeSubsystem()
+
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true }))
+      expect(backend.resumeCalls, pointerType).toBe(0)
+      canvas.dispatchEvent(new PointerEvent('pointerup', { pointerType, bubbles: true }))
+      expect(backend.resumeCalls, pointerType).toBe(1)
+    }
+  })
+
+  it('never unlocks on a mouse button let go: its press already did', () => {
+    const { backend, canvas } = makeSubsystem()
+
+    canvas.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse', bubbles: true }))
+    expect(backend.resumeCalls).toBe(0)
+  })
+
   describe('retained looping sounds (a music bed requested before unlock)', () => {
     it(
       'retains a loop requested with zero prior gestures: nothing reaches the backend until unlock, ' +

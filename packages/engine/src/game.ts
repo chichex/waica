@@ -61,6 +61,7 @@ import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats, type StatValue } from './stats.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
+import type { TouchControlsMode } from './touch-controls.js'
 import { componentClassOf } from './component-registry.js'
 
 /** Fixed game resolution: the view keeps this aspect, letterboxed. */
@@ -78,10 +79,12 @@ export interface GameOptions {
   viewHeight?: number
   /** Fixed resolution (from the project's game.json); absent = fill the canvas. */
   resolution?: GameResolution
-  /** Control overrides (action → key and `Gamepad:` codes) on top of the defaults. */
+  /** Control overrides (action → key, `Gamepad:`, `Mouse:` and `Touch:` codes) on top of the defaults. */
   bindings?: Readonly<InputBindings>
   /** Radial stick dead zone of `game.input`, in [0, 1); absent or invalid means 0.2 (ADR 0023). */
   gamepadDeadZone?: number
+  /** When the on-screen touch controls show (ADR 0045): `'auto'` (the default) on a touch screen, `'always'` or `'never'`. */
+  touchControls?: TouchControlsMode
   /** Initial stat values (points, lives…) from the project's stats.json. */
   stats?: Record<string, StatValue>
   /**
@@ -258,7 +261,7 @@ export class Game {
     })
     this.query = createSpatialQuery(this)
     this.stats = new Stats(options.stats)
-    this.ui = new GameUi(this.stats, () => canvas.parentElement ?? document.body)
+    this.ui = new GameUi(this.stats, () => canvas.parentElement ?? document.body, { input: this.input, touchControls: options.touchControls })
     anchoredPiecesOf(this.ui).connect(() => ({
       camera: this.camera,
       viewport: this.pixelFrame.viewport(canvas.clientWidth, canvas.clientHeight),

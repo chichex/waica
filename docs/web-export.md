@@ -64,7 +64,7 @@ butler does not mark a channel as playable in the browser by its name: after the
 itch.io serves the game from a folder of its own HTML host, inside an iframe on the project's page. Two consequences:
 
 - **Saves.** `game.saves` keeps each Save Slot in the browser's `localStorage`, under the Project's namespace (ADR 0037). Every HTML game on itch.io shares that host, which is why the namespace exists: keep it unique. A player who clears the site's data, or plays in a private window, loses the saves.
-- **Input.** The frame takes the keyboard once the player clicks it, as any embedded game does. Touch controls are not built yet (issue #298), so do not tick **Mobile friendly** for a game that needs a keyboard or a gamepad.
+- **Input.** The frame takes the keyboard once the player clicks it, as any embedded game does. On a phone or a tablet the game shows its on-screen Touch Controls for the `Touch:` codes its `src/controls.json` binds (ADR 0045): a Project of the platformer, top-down or isometric archetype made with waica 0.33.0 or later binds them, and an older one adds them with the editor's **+ touch** picker. Tick **Mobile friendly** only for a game that binds them, and set the orientation to landscape: the controls sit in the bottom corners. A third-person game has no touch layout yet.
 
 ## Any static host
 

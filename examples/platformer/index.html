@@ -23,6 +23,12 @@
         color: #ffffff88;
         font: 13px system-ui, sans-serif;
       }
+      /* The keyboard hint would sit under the touch stick on a phone or a tablet (ADR 0045). */
+      @media (pointer: coarse) {
+        #badge {
+          display: none;
+        }
+      }
     </style>
   </head>
   <body>
