@@ -17,13 +17,15 @@ export function resolveSceneSpace(render: unknown): SceneSpace {
 
 /**
  * What a scene's render block makes of the draw-order options at runtime. A
- * 3D scene has no y-sort and no isometric projection whatever the block
- * says (`validate_project` reports them); a 2D scene reads them as always.
+ * 3D scene has no y-sort, isometric projection or pixel-perfect frame
+ * whatever the block says (`validate_project` reports them); a 2D scene
+ * reads them as always.
  */
 export function resolveRenderPolicy(render: unknown): {
   space: SceneSpace
   sort: 'y' | null
   projection: 'isometric' | null
+  pixelPerfect: boolean
 } {
   const block = recordOf(render)
   const space = resolveSceneSpace(block)
@@ -32,6 +34,7 @@ export function resolveRenderPolicy(render: unknown): {
     space,
     sort: flat && block.sort === 'y' ? 'y' : null,
     projection: flat && block.projection === 'isometric' ? 'isometric' : null,
+    pixelPerfect: flat && block.pixelPerfect === true,
   }
 }
 
@@ -65,7 +68,7 @@ function recordOf(value: unknown): Record<string, unknown> {
 }
 
 /** Fields of `render` that only mean something in a 2D scene. */
-const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch'] as const
+const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as const
 
 function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldIssue[]): void {
   if (camera === undefined || camera === null) return
@@ -86,8 +89,9 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * Every invalid field of a scene's `render.space`, its camera block and the
  * render options a 3d scene cannot use: a space outside `'2d' | '3d'`, a
  * camera that does not match the space, a perspective camera out of range
- * and `render.sort`, `render.projection` or `render.batch` under 3d. Other
- * render fields are `sceneRenderIssues`'s.
+ * and `render.sort`, `render.projection`, `render.batch` or
+ * `render.pixelPerfect` under 3d. Other render fields are
+ * `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
   const block = recordOf(render)

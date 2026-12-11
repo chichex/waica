@@ -5,8 +5,10 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import * as THREE from 'three/webgpu'
 import { Sprite } from './components/sprite'
 import { Game } from './game'
+import { Pointer } from './pointer'
 import { defined } from './test-support'
 
 class ResizeObserverStub {
@@ -197,5 +199,24 @@ describe('Pointer — entity picking', () => {
 
     expect(pick.entity).toBe(front)
     game.dispose()
+  })
+})
+
+// A Pointer built without the Game's viewport (it is public) letterboxes by its own resolution, as the Game does.
+describe('Pointer — its own letterbox', () => {
+  it('maps a click through the letterbox of its resolution when no viewport is given', () => {
+    const canvas = document.createElement('canvas')
+    Object.defineProperties(canvas, { clientWidth: { value: 640 }, clientHeight: { value: 480 } })
+    const camera = new THREE.OrthographicCamera(-16 / 9, 16 / 9, 1, -1, 0.1, 100)
+    camera.position.z = 10
+    const pointer = new Pointer(canvas, { camera, resolution: { width: 320, height: 180 }, projection: () => null, entities: [] })
+    // 640×360 at y 60: the top bar is not the world, the rect's center is the camera's.
+    click(canvas, 320, 20)
+    expect(pointer.takePending()).toBeNull()
+    click(canvas, 320, 240)
+    const pick = defined(pointer.takePending())
+    expect(pick.point.x).toBeCloseTo(0, 6)
+    expect(pick.point.y).toBeCloseTo(0, 6)
+    pointer.dispose()
   })
 })

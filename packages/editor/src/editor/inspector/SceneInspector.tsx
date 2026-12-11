@@ -36,7 +36,7 @@ function RenderToggle({
   )
 }
 
-/** The scene's draw-order, batching and projection switches. */
+/** The scene's draw-order, batching, projection and pixel-perfect switches. */
 function RenderOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   return (
     <>
@@ -60,6 +60,13 @@ function RenderOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp
         checked={scene.render?.projection === 'isometric'}
         onToggle={(on) => onRenderProp('projection', on ? 'isometric' : undefined)}
         hint="entities stay in logical coordinates while the scene renders on a 2:1 diamond lattice"
+      />
+      <RenderToggle
+        label="Pixel-perfect"
+        testId="pixel-perfect-toggle"
+        checked={scene.render?.pixelPerfect === true}
+        onToggle={(on) => onRenderProp('pixelPerfect', on ? true : undefined)}
+        hint="Draws the camera from whole pixels, so pixel art stays crisp while it follows. With a fixed resolution (Project → game) the frame is drawn at it and scaled by whole numbers; match the camera's zoom to the art."
       />
     </>
   )

@@ -40,6 +40,11 @@ describe('platformer archetype manifest', () => {
     })
   })
 
+  it('starts its demo and blank scenes pixel-perfect, so pixel art stays crisp while the camera follows (ADR 0040)', () => {
+    expect(PLATFORMER_SCENE.render).toEqual({ pixelPerfect: true })
+    expect(PLATFORMER_BLANK_SCENE.render).toEqual({ pixelPerfect: true })
+  })
+
   it('exports the asset-free manifest directly from the Node-safe entry', () => {
     const { artUrls: _artUrls, registry: _registry, ...sharedFields } = ARCHETYPE
 
