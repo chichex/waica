@@ -1,0 +1,43 @@
+{
+  "scenario": "shadows-four-point-off-50",
+  "commit": "4b4eb2d8",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 51,
+    "meshes": 51,
+    "visibleMeshes": 51,
+    "geometries": 51,
+    "materials": 51,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 55,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 51,
+    "geometriesCreated": 51
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 1.3500001430511475,
+    "p95Ms": 3.299999952316284,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 4,
+      "totalMs": 1.49
+    }
+  },
+  "shadow": {
+    "composition": "four-point",
+    "quality": "off",
+    "enabled": false,
+    "casters": 50,
+    "lights": 4,
+    "warmupFrames": 5,
+    "measuredFrames": 60
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "scenario": "lights-occlusion-32",
+  "commit": "4b4eb2d8",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 34,
+    "meshes": 1,
+    "visibleMeshes": 1,
+    "geometries": 1,
+    "materials": 1,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 33,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 1,
+    "geometriesCreated": 1
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 1.1999998092651367,
+    "p95Ms": 1.5,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 6,
+      "totalMs": 0.954
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "scenario": "falling-boxes-1000",
+  "commit": "4b4eb2d8",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 1000,
+    "meshes": 1000,
+    "visibleMeshes": 1000,
+    "geometries": 1000,
+    "materials": 1000,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 1002,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 1000,
+    "geometriesCreated": 1000
+  },
+  "timings": {
+    "frames": 300,
+    "medianMs": 8.200000047683716,
+    "p95Ms": 10.099999904632568,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 49,
+      "totalMs": 12.461
+    }
+  }
+}
