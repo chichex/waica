@@ -1,11 +1,18 @@
 import * as THREE from 'three/webgpu'
 import type { MixSource } from './animator-mix.js'
+import type { PlanarTravel, RootTrack } from './animator-root-motion.js'
 
 /** A clip of the file as one sound of the mix: its own action, advanced by the mixer at its `speed`. */
 export class ClipSource implements MixSource {
+  /** The action's time when the step about to run began, and how far the mixer moves it in that step. */
+  private from = 0
+  private advance = 0
+
   constructor(
     readonly name: string,
     private readonly action: THREE.AnimationAction,
+    /** Its root track when it has root motion (issue #207). */
+    private readonly root?: RootTrack,
   ) {}
 
   /** A `loop: false` clip clamps when it ends, which three marks by pausing it: nothing else pauses an action here. */
@@ -34,12 +41,26 @@ export class ClipSource implements MixSource {
     this.action.stop()
   }
 
-  apply(weight: number): void {
+  apply(weight: number, dt: number): void {
     this.action.setEffectiveWeight(weight)
+    this.from = this.action.time
+    // What three adds to the action's time in the mixer's next update: nothing while a finished one-shot holds.
+    this.advance = this.action.paused ? 0 : dt * this.action.timeScale
   }
 
   addWeights(weight: number, into: Record<string, number>): void {
     into[this.name] = (into[this.name] ?? 0) + weight
+  }
+
+  /** Its root's travel from where the step began to where the mixer left it, the loops it wrapped counted as three counts them. */
+  addTravel(weight: number, into: PlanarTravel): void {
+    const { root } = this
+    if (!root) return
+    const looping = this.action.loop !== THREE.LoopOnce && root.duration > 0
+    const laps = looping ? Math.floor((this.from + this.advance) / root.duration) : 0
+    const travel = root.travel(this.from, this.action.time, laps)
+    into.x += weight * travel.x
+    into.z += weight * travel.z
   }
 }
 
@@ -52,6 +73,8 @@ export interface BlendPoint {
   readonly duration: number
   /** Seconds of one cycle at the clip's `speed` override. */
   readonly cycle: number
+  /** The clip's root track when it has root motion (issue #207). */
+  readonly root?: RootTrack
 }
 
 /**
@@ -62,6 +85,10 @@ export interface BlendPoint {
  */
 export class BlendSource implements MixSource {
   private phase = 0
+  /** The phase when the last step began, the whole cycles it wrapped and each point's share in it (issue #207). */
+  private from = 0
+  private laps = 0
+  private shares: readonly number[] = []
 
   constructor(
     readonly name: string,
@@ -99,9 +126,13 @@ export class BlendSource implements MixSource {
   apply(weight: number, dt: number): void {
     const shares = blendShares(this.points, this.value())
     const cycle = this.cycle(shares)
+    this.from = this.phase
+    this.laps = 0
+    this.shares = shares
     if (cycle > 0) {
       this.phase += dt / cycle
-      this.phase -= Math.floor(this.phase)
+      this.laps = Math.floor(this.phase)
+      this.phase -= this.laps
     }
     for (const [index, point] of this.points.entries()) {
       point.action.time = this.phase * point.duration
@@ -114,6 +145,17 @@ export class BlendSource implements MixSource {
     for (const [index, point] of this.points.entries()) {
       const share = shares[index] ?? 0
       if (share > 0) into[point.clip] = (into[point.clip] ?? 0) + weight * share
+    }
+  }
+
+  /** Each root-motion point's travel over the phase the step advanced, by its share of the blend. */
+  addTravel(weight: number, into: PlanarTravel): void {
+    for (const [index, point] of this.points.entries()) {
+      const share = weight * (this.shares[index] ?? 0)
+      if (!point.root || share <= 0) continue
+      const travel = point.root.travel(this.from * point.duration, this.phase * point.duration, this.laps)
+      into.x += share * travel.x
+      into.z += share * travel.z
     }
   }
 

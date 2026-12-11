@@ -1,5 +1,7 @@
 # The Animator mixes clips with its own fades and 1D blends
 
+> Amended by [ADR 0046](./0046-a-clip-moves-its-entity-by-its-root-travel-through-the-character-controller.md): root motion (#207) has shipped. A blend's points move the entity by their own clips' `rootMotion`, by their share, and `inspect_runtime` adds `rootMotion`. Everything else here stands.
+
 ADR 0029 gave the `Animator` one crossfade per component (`fade`, through three's `crossFadeTo`) and left a finer fade and blending for later. Issue #205 adds both, without touching the Clip Target contract, the `StateMachine` or `CHARACTER_STATE_GRAPH`: the machine still calls `play(name)`, and everything new lives on the Animator.
 
 **Per-clip fade.** `clips[name].fade` is the fade *into* that clip, in seconds; without it, `fade` applies, and 0 cuts. A `fade` that is negative or not a finite number warns once and the global one applies (`validate_project` reports `invalid-clip-fade`). Fading per state or per transition was rejected: it would put playback on the machine, which stays space-agnostic.

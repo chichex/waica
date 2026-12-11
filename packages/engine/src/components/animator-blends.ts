@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { AnimatorClipOverride } from './animator.js'
+import type { RootTrack } from './animator-root-motion.js'
 import { BlendSource, type BlendPoint } from './animator-sources.js'
 
 /** One point of a blend: a clip of the file and the parameter value at which it plays alone. */
@@ -35,8 +36,10 @@ export interface BlendBuild {
   readonly blends: Readonly<Record<string, unknown>>
   readonly clips: Readonly<Record<string, AnimatorClipOverride>>
   readonly mixer: THREE.AnimationMixer
-  /** The file's clips. */
+  /** The file's clips, as the mixer plays them (a root-motion clip's root held still on x and z). */
   readonly animations: readonly THREE.AnimationClip[]
+  /** The root track of each root-motion clip, by name (issue #207): its points move the entity too. */
+  readonly roots: ReadonlyMap<string, RootTrack>
   /** The smoothed value of a parameter. */
   readonly value: (param: string) => number
   readonly warn: (key: string, message: string) => void
@@ -130,5 +133,5 @@ function blendPoint(clip: THREE.AnimationClip, at: number, build: BlendBuild): B
   action.timeScale = 0
   const speed = build.clips[clip.name]?.speed
   const rate = typeof speed === 'number' && Number.isFinite(speed) && speed > 0 ? speed : 1
-  return { clip: clip.name, at, action, duration: clip.duration, cycle: clip.duration / rate }
+  return { clip: clip.name, at, action, duration: clip.duration, cycle: clip.duration / rate, root: build.roots.get(clip.name) }
 }

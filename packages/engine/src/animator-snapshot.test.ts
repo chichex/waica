@@ -5,6 +5,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import * as THREE from 'three/webgpu'
 import type { AnimatorState } from './components/animator.js'
 import type { RuntimeSnapshot } from './runtime-inspection.js'
 import { runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
@@ -91,9 +92,20 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
       poseHash: match.stringMatching(/^[0-9a-f]{8}$/),
       weights: { idle: match.closeTo(0.5, 9), walk: match.closeTo(0.5, 9) },
       params: { speed: 0.5 },
+      rootMotion: { x: 0, z: 0 },
     })
   })
 
+  it('projects rootMotion, the travel root motion moved the entity by on the last step (issue #207)', async () => {
+    const dash = new THREE.AnimationClip('dash', 1, [new THREE.VectorKeyframeTrack('root.position', [0, 1], [0, 0, 0, 0, 0, 2])])
+    const game = await rigGame([rigEntity('Walker', { initialClip: 'dash', clips: { dash: { rootMotion: true } } })], { clips: [dash] })
+    const bridge = runtimeBridgeOf(game)
+    await game.assets.ready()
+
+    bridge.control({ operation: 'step', frames: 6 })
+
+    expect(projectedAnimator(bridge.inspect()).rootMotion).toEqual({ x: 0, z: match.closeTo(2 / 60, 9) })
+  })
 })
 
 describe('Animator weights while a fade runs and before the model settles (issue #205 CA-8)', () => {

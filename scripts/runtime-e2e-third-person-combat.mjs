@@ -25,6 +25,7 @@ async function peek({ helpers, client, project }, names) {
       health: stateOf(entity, 'Health'),
       checkpoint: stateOf(entity, 'Checkpoint'),
       motor: stateOf(entity, 'CharacterMotor'),
+      rootMotion: stateOf(entity, 'Animator')?.rootMotion,
       position: entity.transform.position,
     }
   }
@@ -76,7 +77,10 @@ async function windupSeconds({ project }) {
   return Number(edge.on.slice('timer:'.length))
 }
 
-/** The next strike meets the Player mid-roll, dodging into the skeleton so the strike still reaches it: its health stays as it was. */
+/**
+ * The next strike meets the Player mid-roll, dodging into the skeleton so the strike still reaches it: its health stays as it was.
+ * The roll's Dodge_Forward moves the Player by its root travel on the way (issue #207): the Animator's `rootMotion` adds up above 0.
+ */
 async function rollThroughStrike(context, run, health) {
   const winding = await stepUntil(context, run, { names: FIGHTERS, done: (seen) => seen['Skeleton Gate'].state === 'windup', limit: 400, what: 'the next windup' })
   // The strike comes at the end of the skeleton's windup; a roll started a fifth of its length before it covers it.
@@ -86,14 +90,20 @@ async function rollThroughStrike(context, run, health) {
   const action = toward(winding.Player.position, winding['Skeleton Gate'].position)
   await run.control('hold', { action })
   await run.control('press', { action: 'dodge' })
-  const striking = await stepUntil(context, run, { names: FIGHTERS, done: (seen) => seen['Skeleton Gate'].state === 'attack', limit: 30, what: 'the strike during the roll' })
+  let rootTravel = 0
+  const strikes = (seen) => {
+    rootTravel += Math.hypot(seen.Player.rootMotion?.x ?? 0, seen.Player.rootMotion?.z ?? 0)
+    return seen['Skeleton Gate'].state === 'attack'
+  }
+  const striking = await stepUntil(context, run, { names: FIGHTERS, done: strikes, limit: 30, what: 'the strike during the roll' })
   await run.control('release', { action })
   assert.equal(striking.Player.state, 'roll', `the strike must meet the Player mid-roll; ${JSON.stringify(striking)}`)
   await run.control('step', { frames: 3 })
   const after = await peek(context, FIGHTERS)
   assert.equal(after.Player.health.current, health, `a strike during the roll must leave the Player's health as it was; ${JSON.stringify({ striking, after })}`)
   assert.ok(planar(striking.Player.position, striking['Skeleton Gate'].position) <= 1.6, `the roll must keep the Player within the strike's reach; ${JSON.stringify(striking)}`)
-  return after.Player.health.current
+  assert.ok(rootTravel > 0.01, `the roll's Dodge_Forward must move the Player by its root travel (issue #207); ${JSON.stringify({ rootTravel, striking })}`)
+  return { health: after.Player.health.current, rootTravel }
 }
 
 /** The Player closes in and strikes until the skeleton is in its die state. */
@@ -117,7 +127,7 @@ export async function exerciseCombat(context) {
     const hit = await strikeLands(context, run)
     const rolled = await rollThroughStrike(context, run, hit)
     const killed = await killSkeleton(context, run)
-    return { healthAfterHit: hit, healthAfterRoll: rolled, rounds: killed.rounds, skeletonState: killed.skeleton.state }
+    return { healthAfterHit: hit, healthAfterRoll: rolled.health, rollRootTravel: rolled.rootTravel, rounds: killed.rounds, skeletonState: killed.skeleton.state }
   })
 }
 
