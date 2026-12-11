@@ -21,6 +21,7 @@ import projectile from '../../../behaviors/src/projectile.ts?raw'
 import respawnable from '../../../behaviors/src/respawnable.ts?raw'
 import shooter from '../../../behaviors/src/shooter.ts?raw'
 import aim from '../../../behaviors/src/aim.ts?raw'
+import spawner from '../../../behaviors/src/spawner.ts?raw'
 import topdownMotor from '../../../behaviors/src/topdown-motor.ts?raw'
 import stateMachine from '../../../engine/src/state/state-machine.ts?raw'
 
@@ -86,6 +87,7 @@ export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
   Projectile: { file: 'projectile.ts', source: inlineShared('projectile.ts', projectile, [COLLIDER_CENTRE, FACING, AIM]) },
   Respawnable: { file: 'respawnable.ts', source: respawnable },
   Shooter: { file: 'shooter.ts', source: inlineShared('shooter.ts', shooter, [COLLIDER_CENTRE, FACING, AIM]) },
+  Spawner: { file: 'spawner.ts', source: spawner },
   StateMachine: { file: 'state-machine.ts', source: stateMachine },
   TopDownMotor: {
     file: 'topdown-motor.ts',

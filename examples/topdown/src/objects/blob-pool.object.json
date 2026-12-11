@@ -1,0 +1,35 @@
+{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "texture": "src/art/waica-pool.png",
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 0.6
+      }
+    },
+    {
+      "type": "Spawner",
+      "props": {
+        "prefab": "characters/blob",
+        "interval": 4,
+        "max": 3,
+        "range": 6,
+        "offset": [
+          0,
+          -1.2,
+          0
+        ]
+      }
+    }
+  ]
+}

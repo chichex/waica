@@ -33,6 +33,7 @@ import {
   Respawnable,
   SceneTransition,
   Shooter,
+  Spawner,
   TopDownMotor,
 } from '@waica/behaviors'
 import { TOPDOWN_ART } from './art.js'
@@ -83,6 +84,7 @@ export const TOPDOWN_REGISTRY_DATA: SceneRegistry = {
     // registered so the editor's component picker can add it.
     ClickToMove,
     SceneTransition,
+    Spawner,
   },
   resolveAsset: (uri) => PACKAGE_ASSETS[uri] ?? uri,
   prefabs: TOPDOWN_PREFABS,
@@ -93,6 +95,7 @@ const PALETTE_ICONS: Record<string, string> = {
   player: '🧒',
   villager: '🧑‍🌾',
   blob: '👾',
+  'blob-pool': '🫧',
   potion: '🧪',
   key: '🔑',
   gate: '🚪',

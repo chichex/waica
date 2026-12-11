@@ -289,6 +289,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   },
   DustPuffs: { jumpCount: 5, landCount: 12 },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
+  Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 
 describe('PLATFORMER_REGISTRY_DATA ui', () => {
@@ -305,7 +306,7 @@ describe('PLATFORMER_REGISTRY_DATA ui', () => {
 })
 
 describe('PLATFORMER_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 30 registered components', () => {
+  it('covers exactly the 31 registered components', () => {
     expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

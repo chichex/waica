@@ -12,6 +12,7 @@ export const TOPDOWN_ART: ArchetypeArt[] = [
   { file: 'waica-hero.png', uri: 'waica:hero', kind: 'image' },
   { file: 'waica-npc.png', uri: 'waica:npc', kind: 'image' },
   { file: 'waica-blob.png', uri: 'waica:blob', kind: 'image' },
+  { file: 'waica-pool.png', uri: 'waica:pool', kind: 'image' },
   { file: 'waica-potion.png', uri: 'waica:potion', kind: 'image' },
   { file: 'waica-grass.png', uri: 'waica:grass', kind: 'image' },
   { file: 'waica-path.png', uri: 'waica:path', kind: 'image' },

@@ -251,6 +251,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     markerColor: 0xffffff,
     markerTexture: '',
   },
+  Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 
 describe('ISOMETRIC_REGISTRY_DATA', () => {
