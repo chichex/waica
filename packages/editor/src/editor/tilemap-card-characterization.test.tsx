@@ -85,6 +85,32 @@ it('parses solid tiles on blur into unique integers', async () => {
   expect(spies.onProp).toHaveBeenLastCalledWith('solidTiles', [2, 7])
 })
 
+it('parses tall tiles on blur into tile:height pairs and edits their layer (ADR 0041)', async () => {
+  const user = userEvent.setup()
+  const spies = renderCard({ ...SHEET, tallTiles: [{ tile: 4, height: 2 }] })
+
+  const tall = screen.getByRole<HTMLInputElement>('textbox', { name: 'tall tiles' })
+  expect(tall.value).toBe('4:2')
+  await user.clear(tall)
+  await user.type(tall, '5:2, x, 3, 5:3')
+  await user.tab()
+  expect(spies.onProp).toHaveBeenLastCalledWith('tallTiles', [{ tile: 5, height: 2 }, { tile: 3, height: 1 }])
+
+  const layer = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'tall layer' })
+  expect(layer.value).toBe('0')
+  fireEvent.change(layer, { target: { value: '1' } })
+  expect(spies.onProp).toHaveBeenLastCalledWith('tallLayer', 1)
+})
+
+it('marks the base of each Tall Tile in the brush', () => {
+  renderCard({ ...SHEET, tallTiles: [{ tile: 4, height: 2 }] })
+
+  const tiles = within(screen.getByLabelText('Brush tile')).getAllByRole('button')
+  expect(tiles.map((tile) => tile.classList.contains('is-tall'))).toEqual([false, false, false, false, true, false])
+  expect(tiles[4]?.getAttribute('title')).toBe('Tile 4, 2 cells tall')
+  expect(tiles[1]?.className).toBe('is-selected')
+})
+
 it('toggles pixel art', async () => {
   const user = userEvent.setup()
   const spies = renderCard()

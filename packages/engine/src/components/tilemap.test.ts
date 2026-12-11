@@ -12,7 +12,7 @@ import { Component, type SolidContact } from '../component'
 import { DynamicBody } from './dynamic-body'
 import { Tilemap } from './tilemap'
 import { Game } from '../game'
-import { isYSortParticipant } from '../render-sort'
+import { isYSortBatchParticipant } from '../render-sort'
 import { loadScene } from '../scene'
 import { defined } from '../test-support'
 
@@ -56,7 +56,7 @@ afterEach(() => {
 })
 
 describe('Tilemap authoring surface', () => {
-  it('lists exactly the flat authorable props and stays outside y-sort', () => {
+  it('lists exactly the authorable props and joins y-sort only through its Tall Tiles (ADR 0041)', () => {
     expect(authoringDefaults(Tilemap)).toEqual({
       texture: '',
       color: 0xffffff,
@@ -75,8 +75,11 @@ describe('Tilemap authoring surface', () => {
       cells: [],
       solidTiles: [],
       layer: 0,
+      tallTiles: [],
+      tallLayer: 0,
     })
-    expect(isYSortParticipant(new Tilemap())).toBe(false)
+    expect(isYSortBatchParticipant(new Tilemap())).toBe(true)
+    expect(new Tilemap().ySortEntries()).toEqual([])
   })
 })
 

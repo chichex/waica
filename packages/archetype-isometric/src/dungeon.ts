@@ -1,12 +1,13 @@
 import type { PrefabJson, SceneJson } from '@waica/engine'
 
-/** The dungeon's ground: 10×10, a stone floor (`tiles/ground` index 4) and walls. */
+/** The dungeon's map: 10×10, a stone floor (`tiles/ground` index 4) walled by `tiles/walls`. */
 export const ISOMETRIC_DUNGEON_MAP_WIDTH = 10
 export const ISOMETRIC_DUNGEON_MAP_HEIGHT = 10
-/** The grey stone with a cross: the floor. */
+/** The grey stone with a cross: the floor, under the walls too. */
 const STONE = 4
-/** Under every wall cube: flat dirt nobody sees, the dungeon's only solid tile. */
+/** `tiles/walls`' Tall Tile: the stone cube, standing on its cell. */
 const WALL = 1
+const NO_WALL = -1
 /** The wall between the torch-lit hall and the dark chamber, open at its far end. */
 const WALL_COLUMN = 5
 const WALL_GAP_ROW = 8
@@ -18,41 +19,46 @@ function isWall(column: number, row: number): boolean {
   return column === WALL_COLUMN && row !== WALL_GAP_ROW
 }
 
-export const ISOMETRIC_DUNGEON_GROUND_CELLS = Array.from(
-  { length: ISOMETRIC_DUNGEON_MAP_WIDTH * ISOMETRIC_DUNGEON_MAP_HEIGHT },
-  (_, index) =>
-    isWall(index % ISOMETRIC_DUNGEON_MAP_WIDTH, Math.floor(index / ISOMETRIC_DUNGEON_MAP_WIDTH)) ? WALL : STONE,
+const DUNGEON_CELL_COUNT = ISOMETRIC_DUNGEON_MAP_WIDTH * ISOMETRIC_DUNGEON_MAP_HEIGHT
+
+export const ISOMETRIC_DUNGEON_GROUND_CELLS = Array.from({ length: DUNGEON_CELL_COUNT }, () => STONE)
+
+export const ISOMETRIC_DUNGEON_WALL_CELLS = Array.from({ length: DUNGEON_CELL_COUNT }, (_, index) =>
+  isWall(index % ISOMETRIC_DUNGEON_MAP_WIDTH, Math.floor(index / ISOMETRIC_DUNGEON_MAP_WIDTH)) ? WALL : NO_WALL,
 )
 
-/** One wall cube per solid cell, on the cell's centre (the Tilemap draws only flat cells). */
-function wallEntities(): SceneJson['entities'] {
-  return ISOMETRIC_DUNGEON_GROUND_CELLS.flatMap((tile, index) => {
-    if (tile !== WALL) return []
-    const column = index % ISOMETRIC_DUNGEON_MAP_WIDTH
-    const row = Math.floor(index / ISOMETRIC_DUNGEON_MAP_WIDTH)
-    return [{ name: `Wall-${column}-${row}`, prefab: 'objects/wall', position: [column + 0.5, row + 0.5] as [number, number] }]
-  })
-}
-
 /**
- * A stone wall cube (hawkbirdtree, CC0): 64×64 at 32 texels per unit, so its
- * base diamond is exactly one cell; anchorY 0.25 sets the base diamond's
- * centre on the entity. Collision and occlusion come from the cell's solid
- * tile, not from this Sprite.
+ * The dungeon's walls (issue #288): a Tilemap whose tileset is the stone
+ * cube (hawkbirdtree, CC0) cut into two 64×32 cells, the cube's base (tile 1)
+ * under its top (tile 0). Tile 1 is a Tall Tile two cells high, so each wall
+ * stands on its cell and y-sorts with the characters around it; it is also
+ * the solid tile that blocks movement and light. Its default map is one cube.
  */
-export const ISOMETRIC_WALL_PREFAB: PrefabJson = {
+export const ISOMETRIC_WALLS_PREFAB: PrefabJson = {
   waicaPrefab: 1,
-  type: 'object',
+  type: 'tile',
   components: [
-    { type: 'Sprite', props: { texture: 'waica:iso-wall', pixelArt: true, width: 2, height: 2, anchorY: 0.25 } },
+    {
+      type: 'Tilemap',
+      props: {
+        texture: 'waica:iso-wall',
+        cols: 1,
+        rows: 2,
+        cellWidth: 64,
+        cellHeight: 32,
+        pixelArt: true,
+        mapWidth: 1,
+        mapHeight: 1,
+        cellSize: 1,
+        cells: [WALL],
+        solidTiles: [WALL],
+        tallTiles: [{ tile: WALL, height: 2 }],
+        layer: -1,
+      },
+    },
   ],
 }
 
-/**
- * A torch (issue #78; art "Animated Pixel Torch" by XLIVE99, CC0): six 32×32
- * frames, Emissive so the flame stays bright whatever the Ambient Light, and
- * a warm Light that the walls stop — a pool of light, not the whole room.
- */
 export const ISOMETRIC_TORCH_PREFAB: PrefabJson = {
   waicaPrefab: 1,
   type: 'object',
@@ -104,7 +110,19 @@ export const ISOMETRIC_DUNGEON_SCENE: SceneJson = {
           mapWidth: ISOMETRIC_DUNGEON_MAP_WIDTH,
           mapHeight: ISOMETRIC_DUNGEON_MAP_HEIGHT,
           cells: ISOMETRIC_DUNGEON_GROUND_CELLS,
-          solidTiles: [WALL],
+          solidTiles: [],
+        },
+      },
+    },
+    {
+      name: 'Walls',
+      prefab: 'tiles/walls',
+      position: [0, 0],
+      overrides: {
+        Tilemap: {
+          mapWidth: ISOMETRIC_DUNGEON_MAP_WIDTH,
+          mapHeight: ISOMETRIC_DUNGEON_MAP_HEIGHT,
+          cells: ISOMETRIC_DUNGEON_WALL_CELLS,
         },
       },
     },
@@ -117,7 +135,6 @@ export const ISOMETRIC_DUNGEON_SCENE: SceneJson = {
       position: [1.5, 1.5],
       overrides: { SceneTransition: { scene: 'cave' } },
     },
-    ...wallEntities(),
   ],
   ui: ['health'],
 }
