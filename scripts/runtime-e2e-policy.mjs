@@ -13,7 +13,7 @@ import { RUNTIME_E2E_SUB_LEGS } from './runtime-e2e.mjs'
 export const RUNTIME_E2E_GROUPS = Object.freeze({
   core: Object.freeze([
     'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-    'Lighting', 'Negative', 'SignalShutdown',
+    'Lighting', 'PixelPerfect', 'Negative', 'SignalShutdown',
   ]),
   'third-person': Object.freeze(['ThirdPerson']),
   'third-person-combat': Object.freeze(['ThirdPersonCombat']),

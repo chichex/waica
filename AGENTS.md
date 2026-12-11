@@ -103,8 +103,8 @@ From cheapest to strongest:
 5. `pnpm test:dist`: the packed packages behave like the published ones.
 6. `pnpm test:desktop`: the exported desktop app starts, reads its parameters and quits.
 7. `pnpm test:e2e`: the scripted browser e2e, with real Chrome and deterministic Run
-   Sessions (movement, collision, combat, audio, scene swaps, screenshots, the
-   third-person demo, the editor's 3D view).
+   Sessions (movement, collision, combat, audio, scene swaps, screenshots, a
+   pixel-perfect frame, the third-person demo, the editor's 3D view).
 8. A live smoke: start the editor or an example and drive it through its DEV hook.
 
 Known limits:

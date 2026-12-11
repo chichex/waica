@@ -20,6 +20,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { stdioRpc } from './stdio-rpc.mjs'
 import { runLightingLeg } from './runtime-e2e-lighting.mjs'
+import { runPixelPerfectLeg } from './runtime-e2e-pixel-perfect.mjs'
 import { runEditor3dLeg } from './runtime-e2e-editor-3d.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
@@ -2062,7 +2063,7 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
  */
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-  'Lighting', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d', 'Negative',
+  'Lighting', 'PixelPerfect', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d', 'Negative',
   'SignalShutdown',
 ])
 
@@ -2082,6 +2083,7 @@ export async function runRuntimeE2e({
   includeSceneFade = true,
   includeBatchParity = true,
   includeLighting = true,
+  includePixelPerfect = true,
   includeThirdPerson = true,
   includeThirdPersonCombat = includeThirdPerson,
   includeThirdPersonRespawn = includeThirdPerson,
@@ -2209,6 +2211,21 @@ export async function runRuntimeE2e({
           renderBackend: renderLeg?.backend,
         })
       : {}
+    // The platformer demo, pixel-perfect under a fixed resolution (issue #287, ADR 0040).
+    const pixelPerfectResult = includePixelPerfect
+      ? await runPixelPerfectLeg({
+          client,
+          root,
+          parent: temporaryParent,
+          chrome,
+          viteBin,
+          engineRoot,
+          playwright,
+          label,
+          helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
+          renderBackend: renderLeg?.backend,
+        })
+      : {}
     // The third-person demo (issue #181 CA-35, CA-36): the 3D invariants of the former smoke leg, then the demo played.
     // Its fight and respawn can run apart from the rest (CI's parallel groups).
     const thirdPersonParts = [includeThirdPerson && 'look', includeThirdPersonCombat && 'combat', includeThirdPersonRespawn && 'respawn'].filter(Boolean)
@@ -2260,6 +2277,7 @@ export async function runRuntimeE2e({
       ...sceneFadeResult,
       ...batchParityResult,
       ...lightingResult,
+      ...pixelPerfectResult,
       ...thirdPersonResult,
       ...shadowResult,
       ...editor3dResult,

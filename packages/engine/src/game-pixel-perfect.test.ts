@@ -199,6 +199,20 @@ describe('a pixel-perfect frame under a fixed resolution (ADR 0040)', () => {
     expect(draws[1]?.target).toBeNull()
   })
 
+  // On WebGL2 three clears the canvas into whatever framebuffer is bound, so a bare clear() after the target's
+  // pass would wipe the frame just drawn and leave the letterbox uncleared (seen in the e2e): the quad's own
+  // render pass clears the whole canvas, scissor off, to the letterbox's black.
+  it('clears the letterbox in the render pass of the quad, the scissor off, and turns the scissor back on', async () => {
+    const game = await readyGame({ resolution: RESOLUTION }, { width: 1366, height: 768 })
+    play(game, followScene({ pixelPerfect: true }), 1)
+    const renderer = lastFakeRenderer()
+    expect(fakeRendering.draws.at(-1)).toMatchObject({ target: null, autoClear: true, scissorTest: false })
+    const clear = renderer.clearColor
+    expect(clear instanceof THREE.Color ? clear.getHex() : clear).toBe(0x000000)
+    expect(renderer.clearAlpha).toBe(1)
+    expect(renderer.scissorTest).toBe(true)
+  })
+
   it('draws straight to the canvas when the scene is not pixel-perfect', async () => {
     const game = await readyGame({ resolution: RESOLUTION }, { width: 1366, height: 768 })
     play(game, followScene(), 1)

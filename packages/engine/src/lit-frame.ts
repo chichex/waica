@@ -189,7 +189,27 @@ export class FrameComposer {
     } finally {
       renderer.setRenderTarget(null)
     }
-    this.clearLetterbox()
-    pass.draw(renderer, { vignette: post.vignette, colorGrade: post.colorGrade })
+    this.overLetterbox(() => pass.draw(renderer, { vignette: post.vignette, colorGrade: post.colorGrade }))
+  }
+
+  /**
+   * Runs a canvas draw whose own render pass clears the letterbox bars: the scissor off and a black clear, so that
+   * pass clears the whole canvas before drawing inside the viewport. A bare clear() right after a render target's
+   * pass would not do on WebGL2, where three clears the canvas into whatever framebuffer is still bound: it would
+   * wipe the target just drawn and leave the canvas as it was.
+   */
+  private overLetterbox(draw: () => void): void {
+    const { renderer, resolution } = this.surface
+    if (!resolution) {
+      draw()
+      return
+    }
+    renderer.setScissorTest(false)
+    renderer.setClearColor(0x000000, 1)
+    try {
+      draw()
+    } finally {
+      renderer.setScissorTest(true)
+    }
   }
 }
