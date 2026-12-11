@@ -120,12 +120,72 @@ export const PLATFORMER_PREFABS: Record<string, PrefabJson> = {
       { type: 'Collectible', props: { value: 1 } },
     ],
   },
+  // A cannon that fires along its facing (issue #201): west at scale -1. It
+  // fires on its own while the player is within 7 units, every 1.6 s, and its
+  // Solid is a step the player can stand on.
+  'objects/turret': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { width: 1, height: 1, color: 0x6d597a } },
+      { type: 'Solid', props: { width: 1, height: 1 } },
+      {
+        type: 'Shooter',
+        props: { projectile: 'objects/cannonball', range: 7, cooldown: 1.6, muzzle: 0.7 },
+      },
+    ],
+  },
+  // Slow enough to jump over; it hurts the player and stops at a Solid.
+  'objects/cannonball': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { width: 0.35, height: 0.35, color: 0xe76f51, layer: 3 } },
+      {
+        type: 'Hitbox',
+        props: { layer: 'projectile', collidesWith: ['player'], width: 0.3, height: 0.3 },
+      },
+      { type: 'Projectile', props: { speed: 6, range: 9 } },
+    ],
+  },
   'tiles/platform': {
     waicaPrefab: 1,
     type: 'tile',
     components: [
       { type: 'Sprite', props: { width: 3, height: 0.5, color: 0x2a9d8f } },
       { type: 'Solid', props: { width: 3, height: 0.5 } },
+    ],
+  },
+  // A platform you jump up through from below and stand on (ADR 0036):
+  // thinner and lighter than the solid one, so it reads as passable.
+  'tiles/ledge': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { width: 3, height: 0.25, color: 0x8ab17d } },
+      { type: 'Solid', props: { width: 3, height: 0.25, oneWay: true } },
+    ],
+  },
+  // A ramp rising to the right: a polygon Solid the player walks up and
+  // down, drawn in the block color so it joins a block at its top.
+  'tiles/ramp': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:ramp', width: 4, height: 2, pixelArt: true } },
+      {
+        type: 'Solid',
+        props: {
+          shape: 'polygon',
+          width: 4,
+          height: 2,
+          points: [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+          ],
+        },
+      },
     ],
   },
   'tiles/block': {

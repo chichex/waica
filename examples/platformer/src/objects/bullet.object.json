@@ -23,20 +23,10 @@
       }
     },
     {
-      "type": "DynamicBody",
+      "type": "Projectile",
       "props": {
-        "vx": 18,
-        "width": 0.35,
-        "height": 0.18
-      }
-    },
-    {
-      "type": "Projectile"
-    },
-    {
-      "type": "Lifetime",
-      "props": {
-        "seconds": 1.5
+        "speed": 18,
+        "range": 27
       }
     }
   ]

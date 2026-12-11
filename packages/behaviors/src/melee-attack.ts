@@ -1,4 +1,5 @@
 import { Collider, Component, type Entity } from '@waica/engine'
+import { colliderCentre } from './collider-centre.js'
 import { logicalDirection } from './facing.js'
 import { Health } from './health.js'
 import { knockBackFrom } from './knockback-3d.js'
@@ -108,16 +109,4 @@ export class MeleeAttack extends Component {
     }
     return struck
   }
-}
-
-/**
- * Where the attacker's Collider sits in the world, for anchoring the 3D blow
- * (issue #181, maintainer decision): its origin plus the Collider's `offset`,
- * scaled and turned by the entity's yaw; the origin itself with no Collider.
- */
-function colliderCentre(entity: Entity, yaw: number): { x: number; y: number; z: number } {
-  const { x, y, z } = entity.position
-  const offset = entity.get(Collider)?.offset ?? [0, 0, 0]
-  const [ox, oy, oz] = [offset[0] * entity.scale.x, offset[1] * entity.scale.y, offset[2] * entity.scale.z]
-  return { x: x + ox * Math.cos(yaw) + oz * Math.sin(yaw), y: y + oy, z: z - ox * Math.sin(yaw) + oz * Math.cos(yaw) }
 }

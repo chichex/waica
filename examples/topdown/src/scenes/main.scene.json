@@ -246,7 +246,7 @@
       "prefab": "tiles/fence",
       "position": [
         5,
-        -4
+        -3
       ]
     },
     {
@@ -254,15 +254,111 @@
       "prefab": "tiles/fence",
       "position": [
         6,
-        -4
+        -3
       ]
     },
     {
       "name": "Fence-3",
       "prefab": "tiles/fence",
       "position": [
-        7,
+        8,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-4",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -3
+      ]
+    },
+    {
+      "name": "Fence-5",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
         -4
+      ]
+    },
+    {
+      "name": "Fence-6",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-7",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -4
+      ]
+    },
+    {
+      "name": "Fence-8",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -5
+      ]
+    },
+    {
+      "name": "Fence-9",
+      "prefab": "tiles/fence",
+      "position": [
+        5,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-10",
+      "prefab": "tiles/fence",
+      "position": [
+        6,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-11",
+      "prefab": "tiles/fence",
+      "position": [
+        7,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-12",
+      "prefab": "tiles/fence",
+      "position": [
+        8,
+        -6
+      ]
+    },
+    {
+      "name": "Fence-13",
+      "prefab": "tiles/fence",
+      "position": [
+        9,
+        -6
+      ]
+    },
+    {
+      "name": "Gate",
+      "prefab": "objects/gate",
+      "position": [
+        7,
+        -3
+      ]
+    },
+    {
+      "name": "Key",
+      "prefab": "objects/key",
+      "position": [
+        -6,
+        -5
       ]
     },
     {
@@ -274,7 +370,7 @@
       ],
       "overrides": {
         "Interactable": {
-          "line": "Lovely day in Waica Village!"
+          "line": "I dropped the garden key down by the pond."
         }
       }
     },
@@ -291,6 +387,14 @@
           "speed": 1.5
         }
       }
+    },
+    {
+      "name": "BlobPool",
+      "prefab": "objects/blob-pool",
+      "position": [
+        8.5,
+        5
+      ]
     },
     {
       "name": "Potion-1",
@@ -323,9 +427,26 @@
         2,
         -4
       ]
+    },
+    {
+      "name": "Potion-5",
+      "prefab": "objects/potion",
+      "position": [
+        6.5,
+        -4.5
+      ]
+    },
+    {
+      "name": "Potion-6",
+      "prefab": "objects/potion",
+      "position": [
+        7.5,
+        -4.5
+      ]
     }
   ],
   "ui": [
-    "potion-counter"
+    "potion-counter",
+    "key-counter"
   ]
 }

@@ -211,8 +211,9 @@ export class DynamicBody extends Component {
     return { entity: solid.entity, solid, axis, normal }
   }
 
+  /** The Solids an initial overlap is recovered from: a one-way Solid lets a body inside it fall out instead. */
   private solids(): Solid[] {
-    return sceneSolids(this.game, this.entity)
+    return sceneSolids(this.game, this.entity).filter((solid) => !solid.oneWay)
   }
 
   private collisionBody(): CollisionBody {

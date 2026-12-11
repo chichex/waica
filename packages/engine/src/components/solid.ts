@@ -8,7 +8,9 @@ import {
 
 /**
  * Static collider. Character motors (e.g. PlatformerMotor) collide against
- * every Solid in the scene.
+ * every Solid in the scene. A one-way Solid stops only a body coming down
+ * onto it from outside it: bodies pass through it moving up or sideways,
+ * and a body already inside it falls out (ADR 0036).
  *
  * TODO(H1): general dynamic bodies via Rapier; genre character controllers
  * stay hand-rolled so their game feel remains deterministic.
@@ -19,6 +21,7 @@ export class Solid extends Component {
   static override params = {
     offsetX: { label: 'x offset' },
     offsetY: { label: 'y offset' },
+    oneWay: { label: 'one-way' },
   }
 
   shape: CollisionShape = 'rectangle'
@@ -26,6 +29,8 @@ export class Solid extends Component {
   height = 1
   offsetX = 0
   offsetY = 0
+  /** Stops only a body moving down onto it from above: a platform you jump up through. */
+  oneWay = false
   /** Polygon vertices normalized against width/height. */
   points: CollisionPoint[] = resolveCollisionPoints(undefined)
 

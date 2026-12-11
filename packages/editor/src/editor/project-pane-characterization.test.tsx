@@ -135,6 +135,7 @@ it('resets the controls to the archetype defaults', async () => {
       left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft'],
       right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight'],
       jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A'],
+      down: ['ArrowDown', 'KeyS', 'Gamepad:LeftStickDown', 'Gamepad:DPadDown'],
     },
     labels: {},
   })

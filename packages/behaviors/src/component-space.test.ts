@@ -39,6 +39,7 @@ function exportedComponents(): ExportedComponent[] {
 const TWO_D_BEHAVIORS = [
   'ClickToMove',
   'DamagePuff',
+  'Dialogue', // Issue #201: it needs a sibling Interactable, which is 2D.
   'DustPuffs',
   'DustTrail',
   'Hazard',
@@ -53,17 +54,22 @@ const TWO_D_BEHAVIORS = [
 const THREE_D_BEHAVIORS = ['CharacterMotor']
 
 // Issue #181: MeleeAttack (CA-16), Patrol and Chaser (CA-19) run in both spaces, as the new Checkpoint does (CA-21).
+// Issue #201: Door blocks with a Solid or a solid Collider, whichever its scene has.
 const NEUTRAL_BEHAVIORS = [
   'Chaser',
   'Checkpoint',
   'Collectible',
+  'Door',
   'Health',
   'Lifetime',
   'MeleeAttack',
   'OutOfBounds',
   'Patrol',
+  'Projectile', // Issue #201: flies and finds walls by query in either space, as does
   'Respawnable',
   'SceneTransition',
+  'Shooter', // which fires it.
+  'Spawner', // Issue #201: spawns at a position in either space.
 ]
 
 describe('behavior component space markers (CA-2)', () => {

@@ -164,6 +164,9 @@ export const ISOMETRIC_PREFABS: Record<string, PrefabJson> = {
         },
       },
       { type: 'Interactable', props: { line: 'Welcome to Diamond Meadow!', radius: 1.5 } },
+      // No lines: it says the Interactable's line. A scene gives a villager
+      // a conversation by overriding them (issue #201).
+      { type: 'Dialogue', props: { lines: [] } },
       { type: 'Solid', props: { width: 0.8, height: 0.6 } },
     ],
   },

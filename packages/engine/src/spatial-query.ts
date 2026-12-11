@@ -404,6 +404,9 @@ class LinearSpatialQuery {
         maxDistance,
       )
       if (!hit) continue
+      // A one-way Solid stops only what comes down onto it: a ray going down
+      // through a face that looks up, as a body landing on it would.
+      if (solid.oneWay && !(unitY < 0 && hit.normal.y > 0)) continue
       if (result && hit.distance >= result.distance - SPATIAL_QUERY_EPSILON) continue
       result = {
         entity,

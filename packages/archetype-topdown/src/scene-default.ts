@@ -30,7 +30,8 @@ export const HERO_SPRITE = {
  * The top-down archetype's starting scene: a village clearing that
  * exercises everything the genre adds — y-sorted occlusion (walk behind
  * and in front of the trees), the two-axis camera (vertical lookahead),
- * an NPC to interact with, a patrolling enemy and potions to collect.
+ * an NPC to interact with, a patrolling enemy, potions that heal and a
+ * key that opens the gate of the garden pen.
  */
 export const TOPDOWN_SCENE: SceneJson = {
   waicaScene: 3,
@@ -78,14 +79,28 @@ export const TOPDOWN_SCENE: SceneJson = {
     { name: 'Tree-4', prefab: 'tiles/tree', position: [6, 3] },
     { name: 'Tree-5', prefab: 'tiles/tree', position: [4, -1] },
     { name: 'Tree-6', prefab: 'tiles/tree', position: [-4, -3] },
-    { name: 'Fence-1', prefab: 'tiles/fence', position: [5, -4] },
-    { name: 'Fence-2', prefab: 'tiles/fence', position: [6, -4] },
-    { name: 'Fence-3', prefab: 'tiles/fence', position: [7, -4] },
+    // The garden pen: a fence ring with a locked gate in its top run
+    // (issue #201). The key lies by the pond; the potions wait inside.
+    { name: 'Fence-1', prefab: 'tiles/fence', position: [5, -3] },
+    { name: 'Fence-2', prefab: 'tiles/fence', position: [6, -3] },
+    { name: 'Fence-3', prefab: 'tiles/fence', position: [8, -3] },
+    { name: 'Fence-4', prefab: 'tiles/fence', position: [9, -3] },
+    { name: 'Fence-5', prefab: 'tiles/fence', position: [5, -4] },
+    { name: 'Fence-6', prefab: 'tiles/fence', position: [5, -5] },
+    { name: 'Fence-7', prefab: 'tiles/fence', position: [9, -4] },
+    { name: 'Fence-8', prefab: 'tiles/fence', position: [9, -5] },
+    { name: 'Fence-9', prefab: 'tiles/fence', position: [5, -6] },
+    { name: 'Fence-10', prefab: 'tiles/fence', position: [6, -6] },
+    { name: 'Fence-11', prefab: 'tiles/fence', position: [7, -6] },
+    { name: 'Fence-12', prefab: 'tiles/fence', position: [8, -6] },
+    { name: 'Fence-13', prefab: 'tiles/fence', position: [9, -6] },
+    { name: 'Gate', prefab: 'objects/gate', position: [7, -3] },
+    { name: 'Key', prefab: 'objects/key', position: [-6, -5] },
     {
       name: 'Villager',
       prefab: 'characters/villager',
       position: [3, 1],
-      overrides: { Interactable: { line: 'Lovely day in Waica Village!' } },
+      overrides: { Interactable: { line: 'I dropped the garden key down by the pond.' } },
     },
     {
       name: 'Blob',
@@ -93,12 +108,16 @@ export const TOPDOWN_SCENE: SceneJson = {
       position: [-2, -4],
       overrides: { Patrol: { distance: 2.5, speed: 1.5 } },
     },
+    // Lets blobs out while the player comes near the north-east corner (issue #201).
+    { name: 'BlobPool', prefab: 'objects/blob-pool', position: [8.5, 5] },
     { name: 'Potion-1', prefab: 'objects/potion', position: [-3, 2] },
     { name: 'Potion-2', prefab: 'objects/potion', position: [7, 1] },
     { name: 'Potion-3', prefab: 'objects/potion', position: [-6, 1] },
     { name: 'Potion-4', prefab: 'objects/potion', position: [2, -4] },
+    { name: 'Potion-5', prefab: 'objects/potion', position: [6.5, -4.5] },
+    { name: 'Potion-6', prefab: 'objects/potion', position: [7.5, -4.5] },
   ],
-  ui: ['potion-counter'],
+  ui: ['potion-counter', 'key-counter'],
 }
 
 /**

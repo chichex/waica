@@ -73,3 +73,32 @@ describe('scriptSource', () => {
     expect(script.source).toContain('export abstract class GridMotor')
   })
 })
+
+describe('scriptSource for the ranged attack (issue #201)', () => {
+  it.each([
+    ['Projectile', 'projectile.ts', 'export class Projectile'],
+    ['Shooter', 'shooter.ts', 'export class Shooter'],
+  ])('ships %s with the shared aim helpers inlined ahead of it (issue #201)', (name, file, declaration) => {
+    const script = scriptSource(name)
+    expect(script.file).toBe(file)
+    expect(script.source).not.toContain("from './aim.js'")
+    expect(script.source.indexOf('export function facingDirection')).toBeGreaterThanOrEqual(0)
+    expect(script.source.indexOf('export function facingDirection')).toBeLessThan(script.source.indexOf(declaration))
+  })
+})
+
+describe('scriptSource for the helpers doors, shots and swings share (issue #201)', () => {
+  it.each([
+    ['Door', 'export class Door'],
+    ['MeleeAttack', 'export class MeleeAttack'],
+    ['Projectile', 'export class Projectile'],
+    ['Shooter', 'export class Shooter'],
+  ])('shows the colliderCentre helper %s uses, with no shared import left', (name, declaration) => {
+    const { source } = scriptSource(name)
+    for (const module of ['collider-centre', 'door-reach', 'facing', 'aim']) {
+      expect(source).not.toContain(`from './${module}.js'`)
+    }
+    expect(source.indexOf('export function colliderCentre')).toBeGreaterThanOrEqual(0)
+    expect(source.indexOf('export function colliderCentre')).toBeLessThan(source.indexOf(declaration))
+  })
+})

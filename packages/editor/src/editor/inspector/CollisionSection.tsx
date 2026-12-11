@@ -94,7 +94,7 @@ function CollisionRows({ id, comp, overridden, onProp, onReset, onApply }: Colli
         comp={comp}
         keys={comp.type === 'Hitbox'
           ? ['layer', 'collidesWith', 'width', 'height', 'offsetX', 'offsetY']
-          : ['width', 'height', 'offsetX', 'offsetY']}
+          : ['width', 'height', 'offsetX', 'offsetY', 'oneWay']}
         overridden={overridden}
         onProp={onProp}
         onReset={onReset}
