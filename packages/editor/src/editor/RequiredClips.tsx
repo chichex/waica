@@ -1,5 +1,5 @@
 import { clipCoverage, directionGaps, type ClipDef, type DirectionalAnimation, type FacingCoverage, type FacingCoverageKind } from '@waica/engine'
-import { clipShortfall, missingClipNames } from '../project/clip-contract'
+import { clipShortfall, missingClipNames, type ClipShortfall } from '../project/clip-contract'
 
 interface RequiredClipsProps {
   /** The clips the character's states play: each state's `clip`, else its name. */
@@ -17,7 +17,8 @@ interface RequiredClipsProps {
  */
 export function RequiredClips({ required, clips, animation }: RequiredClipsProps) {
   const names = Object.keys(clips)
-  const missing = required.flatMap((clip) => missingClipNames(clip, clipShortfall(names, clip, animation)))
+  const shortfalls = required.map((clip) => ({ clip, shortfall: clipShortfall(names, clip, animation) }))
+  const missing = shortfalls.flatMap(({ clip, shortfall }) => missingClipNames(clip, shortfall))
   return (
     <div className="ed-contract-list">
       <header className="ed-sec-head">Required clips</header>
@@ -35,8 +36,23 @@ export function RequiredClips({ required, clips, animation }: RequiredClipsProps
         })
       )}
       {animation && missing.length > 0 && <div className="ed-hint ed-warn">missing: {[...new Set(missing)].join(', ')}</div>}
-      {missing.length > 0 && <div className="ed-hint">a state without its clip keeps the previous animation at runtime</div>}
+      <ShortfallHints shortfalls={shortfalls.map(({ shortfall }) => shortfall)} />
     </div>
+  )
+}
+
+/**
+ * What a missing clip does at runtime: a state without its clip keeps the
+ * previous animation, while a missing facing of a drawn clip mostly plays
+ * another state's (the table's ↓).
+ */
+function ShortfallHints({ shortfalls }: { shortfalls: readonly ClipShortfall[] }) {
+  const kinds = new Set(shortfalls.map((shortfall) => shortfall.kind))
+  return (
+    <>
+      {kinds.has('clip') && <div className="ed-hint">a state without its clip keeps the previous animation at runtime</div>}
+      {kinds.has('directions') && <div className="ed-hint">a missing facing plays another state’s animation, or keeps the current one</div>}
+    </>
   )
 }
 
@@ -96,22 +112,24 @@ function FacingTable({ required, names, animation }: FacingTableProps) {
   )
 }
 
-/** One clip's facings, each marked by where its clip comes from; a Direction Gap is marked as one. */
+/**
+ * One clip's facings, each marked by where its clip comes from; a Direction
+ * Gap is marked as one in color and in words, naming the clip to draw.
+ */
 function FacingRow({ clip, names, animation }: { clip: string; names: readonly string[]; animation: DirectionalAnimation }) {
-  const gaps = new Set(directionGaps(animation, names, clip).flatMap((gap) => gap.coverage.map((entry) => entry.facing)))
+  const toDraw = new Map(directionGaps(animation, names, clip).flatMap((gap) => gap.coverage.map((entry) => [entry.facing, gap.clip] as const)))
   return (
     <tr>
       <th scope="row">{clip}</th>
-      {clipCoverage(animation, names, clip).map((entry) => (
-        <td
-          key={entry.facing}
-          className={`ed-facing is-${entry.kind}${gaps.has(entry.facing) ? ' is-gap' : ''}`}
-          title={facingPlays(entry)}
-          aria-label={`${clip} ${entry.facing}: ${facingPlays(entry)}`}
-        >
-          {FACING_MARKS[entry.kind]}
-        </td>
-      ))}
+      {clipCoverage(animation, names, clip).map((entry) => {
+        const gap = toDraw.get(entry.facing)
+        const plays = gap === undefined ? facingPlays(entry) : `${facingPlays(entry)} — missing, draw ${gap}`
+        return (
+          <td key={entry.facing} className={`ed-facing is-${entry.kind}${gap === undefined ? '' : ' is-gap'}`} title={plays} aria-label={`${clip} ${entry.facing}: ${plays}`}>
+            {FACING_MARKS[entry.kind]}
+          </td>
+        )
+      })}
     </tr>
   )
 }

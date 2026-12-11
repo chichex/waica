@@ -144,8 +144,10 @@ function StateAnimationField({ clip, clips, nextName, onChange }: StateAnimation
     )
   }
   const choices = clipChoices(clips, animation)
-  const clipMissing = clip !== '' && clipShortfall(clips, clip, animation).kind === 'clip'
-  const sameName = clipShortfall(clips, nextName, animation).kind === 'clip' ? `same name (${nextName}) — missing` : `same name (${nextName})`
+  const shortfall = clipShortfall(clips, clip || nextName, animation)
+  const sameNameShortfall = clip === '' ? shortfall : clipShortfall(clips, nextName, animation)
+  const clipMissing = clip !== '' && shortfall.kind === 'clip'
+  const sameName = sameNameShortfall.kind === 'clip' ? `same name (${nextName}) — missing` : `same name (${nextName})`
   return (
     <>
       <label className="ed-row">
@@ -160,7 +162,7 @@ function StateAnimationField({ clip, clips, nextName, onChange }: StateAnimation
           ))}
         </select>
       </label>
-      <ClipShortfallHint clip={clip || nextName} shortfall={clipShortfall(clips, clip || nextName, animation)} />
+      <ClipShortfallHint clip={clip || nextName} shortfall={shortfall} />
     </>
   )
 }

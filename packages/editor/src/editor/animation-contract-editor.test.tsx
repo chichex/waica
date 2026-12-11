@@ -61,11 +61,16 @@ it('marks each isometric facing drawn, mirrored, a stand-in or a gap, and lists 
   expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['clip', 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'])
   expect(within(table).getByRole('cell', { name: 'walk n: draws walk-n' }).textContent).toBe('✓')
   expect(within(table).getByRole('cell', { name: 'walk w: plays walk-e mirrored' }).textContent).toBe('⇋')
-  const gap = within(table).getByRole('cell', { name: 'walk ne: plays idle-ne instead' })
+  // A gap says so in its name, not only in its color.
+  const gap = within(table).getByRole('cell', { name: 'walk ne: plays idle-ne instead — missing, draw walk-ne' })
   expect(gap.className).toContain('is-gap')
+  expect(gap.title).toBe('plays idle-ne instead — missing, draw walk-ne')
   // attack is drawn for no facing: its idle stands in on purpose, not a gap.
   expect(within(table).getByRole('cell', { name: 'attack s: plays idle-s instead' }).className).not.toContain('is-gap')
   expect(screen.getByText('missing: walk-ne')).toBeDefined()
+  // A missing facing plays a stand-in: the whole-clip hint would contradict the table.
+  expect(screen.getByText('a missing facing plays another state’s animation, or keeps the current one')).toBeDefined()
+  expect(screen.queryByText(/keeps the previous animation/)).toBeNull()
 })
 
 it('keeps one ✓ or ✗ row per clip without a contract (issue #202)', () => {
@@ -74,6 +79,8 @@ it('keeps one ✓ or ✗ row per clip without a contract (issue #202)', () => {
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getByText('✓')).toBeDefined()
   expect(screen.getByText('✗ missing')).toBeDefined()
+  expect(screen.getByText('a state without its clip keeps the previous animation at runtime')).toBeDefined()
+  expect(screen.queryByText(/a missing facing/)).toBeNull()
 })
 
 function renderState(state: string, clips: string[]): void {

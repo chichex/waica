@@ -8,7 +8,12 @@ import { ISOMETRIC_ANIMATION } from './animation.js'
 import { ISOMETRIC_EFFECT_PREFABS, SWORD_SPARKS } from './effect-prefabs.js'
 import { ISOMETRIC_TORCH_PREFAB, ISOMETRIC_WALLS_PREFAB } from './dungeon.js'
 
-/** The facings the Puny sheets draw, one row each from the top: the contract's, less the three it mirrors (issue #202). */
+/**
+ * The facings the Puny sheets draw, one row each from the top: the
+ * contract's, less the three it mirrors (issue #202). The order of
+ * `ISOMETRIC_ANIMATION.directions` is therefore a contract with the art as
+ * well as with the runtime: reordering it reassigns the sheet's rows.
+ */
 const SHIPPED_DIRECTIONS = drawnFacings(ISOMETRIC_ANIMATION)
 /** One row per shipped facing: idle · walk×3 · attack×3 · hurt×2 · death×2. */
 const SHEET_COLUMNS = 11

@@ -107,6 +107,28 @@ it('reports each isometric clip a sheet lacks, with the facings mirrored from it
   ])
 })
 
+it('makes a gap where nothing plays an error when the state writes its clip out (issue #202)', async () => {
+  const project = await demo('isometric')
+  await editComponent(characterFile(project, 'characters/player'), 'AnimatedSprite', (props) => {
+    const clips = props.clips as Record<string, unknown>
+    // ne loses walk and idle, so nothing plays there; nw gets its own idle, which stands in for walk.
+    clips['idle-nw'] = clips['idle-ne']
+    delete clips['walk-ne']
+    delete clips['idle-ne']
+  })
+  await editComponent(characterFile(project, 'characters/player'), 'StateMachine', (props) => {
+    const states = props.states as Record<string, Record<string, unknown>>
+    states.walk = { ...states.walk, clip: 'walk' }
+  })
+
+  const { findings } = await validateProject(project)
+
+  expect(animationFindings(findings).filter(({ code }) => code === 'missing-direction')).toEqual([
+    { severity: 'warning', code: 'missing-direction', ref: 'characters/player', message: 'State "idle" has no "idle-ne" clip, so nothing plays facing ne.' },
+    { severity: 'error', code: 'missing-direction', ref: 'StateMachine.states.walk.clip', message: 'State "walk" has no "walk-ne" clip, so facing ne plays nothing and nw plays "idle-nw".' },
+  ])
+})
+
 it('reports a platformer clip a sheet lacks by its literal name (issue #202)', async () => {
   const project = await demo('platformer')
   await dropSpriteClips(project, 'characters/player', ['run'])
