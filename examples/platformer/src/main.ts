@@ -65,9 +65,9 @@ for (const [path, html] of Object.entries(uiFiles)) {
   ui[path.slice('./ui/'.length, -'.html'.length)] = html
 }
 
-// The project's art (src/art/*): texture props store the project path
+// The project's art (src/art/, subfolders included): texture props store the project path
 // ('src/art/hero.png'); this map turns each into a served, build-safe URL.
-const artFiles = import.meta.glob<string>('./art/*', {
+const artFiles = import.meta.glob<string>('./art/**/*', {
   eager: true,
   query: '?url',
   import: 'default',

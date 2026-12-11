@@ -181,13 +181,8 @@ describe('projectSoundRefs', () => {
     expect(refs).toEqual(new Set(['waica:hit', 'waica:bed']))
   })
 
-  it('adds every .ogg file directly under the project src/art/, as its src/art/ path — not recursively, and not other extensions', async () => {
-    // Matches what the shipped runtime can actually resolve:
-    // `import.meta.glob('./art/*')` (examples/isometric/src/main.ts and
-    // packages/editor/template/src/main.ts) never crosses a `/`, so a
-    // sound nested under src/art/Sounds/ 404s exactly like a non-.ogg
-    // file would never decode as one — this validator must not bless
-    // either.
+  it('adds every .ogg file the build bundles under src/art/, as its src/art/ path — one level without a recursive glob, and not other extensions', async () => {
+    // No src/main.ts here, so subfolders do not count (ADR 0049).
     const project = await tempDir()
     roots.push(project)
     await writeTree(project, {

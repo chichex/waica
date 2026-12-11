@@ -16,8 +16,8 @@ async function modelClipNames(file: string): Promise<readonly string[] | null> {
 }
 
 /**
- * The clip names of the given model files directly under the project's
- * src/art/ (the set `projectModelRefs` lists), by their `src/art/<file>`
+ * The clip names of the given model files under the project's src/art/ (the
+ * set `projectModelRefs` lists), by their `src/art/<path>`
  * path, read from each file's JSON chunk (issue #166 CA-9). A file that
  * cannot be read is absent from the map, so the clip checks stay quiet and
  * only `missing-model` speaks for it. A `waica:` uri names an archetype's own

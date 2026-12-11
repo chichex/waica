@@ -13,7 +13,7 @@ import type { MachineProps } from '../../project/states'
 import type { ProjectStats } from '../../project/stats'
 import type { StateTarget } from '../StateMachinePanel'
 import type { TilemapBrushSelection } from '../tilemap-brush'
-import type { ArtItem, DroppedFile } from '../use-project-art'
+import type { ArtItem, ImportArt } from '../use-project-art'
 import type { ViewportComponentVisibility } from '../Viewport'
 
 /** One component property update in a multi-property inspector commit. */
@@ -60,7 +60,7 @@ export interface InspectorProps {
   /** The project's UI piece names (src/ui/<name>.html), offered by ref: 'ui' pickers. */
   uiPieces?: readonly string[]
   urlFor(uri: string): string
-  onImportArt(files: DroppedFile[]): Promise<void>
+  onImportArt: ImportArt
   viewportVisibility: ViewportComponentVisibility
   onViewportVisibility(role: keyof ViewportComponentVisibility, visible: boolean): void
   onRename(from: string, to: string): void
