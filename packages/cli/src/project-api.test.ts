@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { request, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { createServer, request, type Server } from 'node:http'
+import { connect, type AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { MAX_WRITE_BYTES, PROJECT_API, PROJECT_API_HEADER } from './project-api.js'
 import { ProjectFolder } from './project-folder.js'
-import { createEditorServer, EDITOR_HOST } from './server.js'
+import { createEditorServer, EDITOR_HOST, listenWithRetry } from './server.js'
 
 interface Reply {
   status: number
@@ -197,6 +197,45 @@ describe('the Served Folder API: limits', () => {
   })
 })
 
+/** The editor's PUT to `url`, announcing 64 MiB but sending 1 KiB: resolves with the status as soon as one comes. */
+function putPartially(url: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const headers = { ...editorWrite, 'content-length': String(64 * 1024 * 1024) }
+    const req = request({ host: '127.0.0.1', port, method: 'PUT', path: url, agent: false, headers }, (res) => {
+      resolve(res.statusCode ?? 0)
+      req.destroy()
+    })
+    req.on('error', reject)
+    req.write(Buffer.alloc(1024))
+  })
+}
+
+describe('the Served Folder API: refusals before work (review of PR #326)', () => {
+  it('refuses a write to a refused path before reading its body (400)', async () => {
+    expect(await putPartially(fileUrl('../outside.bin'))).toBe(400)
+    expect(await putPartially(fileUrl('.git/config'))).toBe(400)
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'answers a failure of the disk with a stable reason, never its paths (500)',
+    async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      await mkdir(path.join(root, 'src/locked'))
+      await chmod(path.join(root, 'src/locked'), 0o555)
+      try {
+        const reply = await send(port, { method: 'PUT', path: fileUrl('src/locked/x.json'), headers: editorWrite, body: '{}' })
+        expect(reply.status).toBe(500)
+        expect(JSON.parse(reply.body.toString())).toEqual({ error: 'permission denied (EACCES)' })
+        expect(reply.body.toString()).not.toContain(parent)
+        expect(String(logged.mock.calls[0]?.[0])).toContain('src/locked/x.json')
+      } finally {
+        await chmod(path.join(root, 'src/locked'), 0o755)
+        logged.mockRestore()
+      }
+    },
+  )
+})
+
 describe('an editor server with no folder', () => {
   it('answers the API with 404', async () => {
     const parent = await mkdtemp(path.join(os.tmpdir(), 'waica-api-none-'))
@@ -221,8 +260,41 @@ describe("the editor's copy of the API's names", () => {
   })
 })
 
-describe('EDITOR_HOST', () => {
-  it('is the loopback address, so nothing off this computer reaches the editor', () => {
+/** Whether a TCP connection to `host:port` opens within a second. */
+function connects(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port })
+    const settle = (opened: boolean): void => {
+      socket.destroy()
+      resolve(opened)
+    }
+    socket.setTimeout(1000, () => settle(false))
+    socket.once('connect', () => settle(true))
+    socket.once('error', () => settle(false))
+  })
+}
+
+describe('where the CLI listens (review of PR #326)', () => {
+  it('binds every port it opens on EDITOR_HOST, the loopback address', async () => {
+    const source = await readFile(path.join(import.meta.dirname, 'cli.ts'), 'utf8')
+    const binds = [...source.matchAll(/(listenWithRetry|listenOnFreePort)\(([^)]*)\)/g)].map((match) => match[2] ?? '')
+    expect(binds.length).toBeGreaterThan(0)
+    for (const args of binds) expect(args.split(',').map((arg) => arg.trim())).toContain('EDITOR_HOST')
+    expect(source).not.toMatch(/\.listen\(/)
     expect(EDITOR_HOST).toBe('127.0.0.1')
+  })
+
+  it('is not reachable on the network addresses of this computer', async () => {
+    const server = createServer((_req, res) => res.end())
+    await listenWithRetry(server, 0, EDITOR_HOST, 1, 0)
+    try {
+      const { address, port } = server.address() as AddressInfo
+      expect(address).toBe('127.0.0.1')
+      const external = Object.values(os.networkInterfaces()).flat().filter((info) => info?.family === 'IPv4' && !info.internal)
+      for (const info of external) expect(await connects(info?.address ?? '', port)).toBe(false)
+      expect(await connects('127.0.0.1', port)).toBe(true)
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
   })
 })

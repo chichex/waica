@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 /**
@@ -17,9 +17,30 @@ export interface FolderEntry {
 /**
  * Directories the server never lists, reads or writes, at any depth: the
  * editor never asks for them, `node_modules` is too big to walk on every
- * tree, and a file written under `.git/hooks` would run on the next commit.
+ * tree, and a file written under `.git/hooks` or `node_modules` would run as
+ * code on the next commit or install.
  */
-const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(['.git', 'node_modules'])
+export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(['.git', 'node_modules'])
+
+/**
+ * Directories the tree leaves out, unwalked, as the editor's own tree does
+ * (`EXCLUDED_DIRS` in packages/editor/src/fs/project-fs.ts, which
+ * project-folder.test.ts pins to these with `REFUSED_SEGMENTS`): build output
+ * the editor never shows. A request may still name a file in them.
+ */
+export const UNLISTED_DIRS: ReadonlySet<string> = new Set(['dist', '.vite', '.DS_Store'])
+
+/** Left out at the root only: `waica export desktop`'s default output, a whole Electron app. */
+export const UNLISTED_ROOT_DIRS: ReadonlySet<string> = new Set(['export'])
+
+/** The suffix of the file a write goes through before it is renamed into place. */
+const TEMPORARY_SUFFIX = '.waica-tmp'
+
+/** Code points HFS+ ignores in a name, so `.g\u200cit` is `.git` there (git refuses them for the same reason). */
+const HFS_IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
+
+/** The 8.3 short names NTFS may give `.git` and `node_modules` (`GIT~1`, `NODE_M~1`). */
+const NTFS_SHORT_NAME = /^(git|node_m)~\d+$/
 
 /** A project path the server refuses (malformed, or outside the folder): the API answers with `status`. */
 export class ProjectPathError extends Error {
@@ -33,13 +54,34 @@ export class ProjectPathError extends Error {
 }
 
 /**
- * True for a refused directory under any spelling a file system may take for
- * it: macOS and Windows ignore case (`.GIT`), and Windows drops trailing dots
- * and spaces (`.git.`).
+ * True for a refused directory under the other spellings a file system takes
+ * for it: in any case (macOS and Windows ignore it: `.GIT`), with the code
+ * points HFS+ ignores, or by its NTFS short name. Trailing dots and spaces,
+ * which Windows drops (`.git.`), never reach here: `projectPathSegments`
+ * refuses them first.
  */
 function isRefusedSegment(segment: string): boolean {
-  return REFUSED_SEGMENTS.has(segment.toLowerCase())
+  const folded = segment.replace(HFS_IGNORED, '').toLowerCase()
+  return REFUSED_SEGMENTS.has(folded) || NTFS_SHORT_NAME.test(folded)
 }
+
+/** True when `projectPathSegments` accepts `projectPath`: the API can name it. */
+function isAddressable(projectPath: string): boolean {
+  try {
+    projectPathSegments(projectPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** True for an entry the tree leaves out: refused, a symbolic link, a write in progress, build output, or a name no request can carry. */
+function isUnlisted(entry: Dirent, base: string, projectPath: string): boolean {
+  if (isRefusedSegment(entry.name) || entry.isSymbolicLink() || entry.name.endsWith(TEMPORARY_SUFFIX)) return true
+  if (entry.isDirectory() && (UNLISTED_DIRS.has(entry.name) || (base === '' && UNLISTED_ROOT_DIRS.has(entry.name)))) return true
+  return !isAddressable(projectPath)
+}
+
 
 /**
  * The segments of a project path, or a `ProjectPathError` (400): relative,
@@ -70,6 +112,12 @@ export function projectPathSegments(projectPath: string): string[] {
 function isMissing(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code
   return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/** A directory the tree cannot read (no permission) or that went away while it was walked: it is left out. */
+function isUnreadable(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  return isMissing(error) || code === 'EACCES' || code === 'EPERM'
 }
 
 /**
@@ -145,8 +193,9 @@ export class ProjectFolder {
   /**
    * Writes `bytes` to `projectPath`, creating its directories: into a
    * temporary file beside it, then renamed over it, so a reader never sees
-   * half a file. A symbolic link at `projectPath` is written through only
-   * when it leads inside the folder.
+   * half a file. The file it replaces keeps its mode, so `git diff` shows
+   * the content change only. A symbolic link at `projectPath` is written
+   * through only when it leads inside the folder.
    */
   async write(projectPath: string, bytes: Uint8Array): Promise<void> {
     const target = this.target(projectPath)
@@ -165,15 +214,23 @@ export class ProjectFolder {
     await mkdir(path.dirname(destination), { recursive: true })
     // The created directories sit under the checked ancestor; check again in case one of them raced into a link.
     this.confine(await realpath(path.dirname(destination)), projectPath)
-    const temporary = path.join(
-      path.dirname(destination),
-      `.${path.basename(destination)}.${randomBytes(6).toString('hex')}.waica-tmp`,
-    )
+    await this.replace(destination, bytes, existing === null ? null : (await stat(existing)).mode)
+  }
+
+  /**
+   * Writes `bytes` into a temporary file beside `destination`, gives it
+   * `mode` (the replaced file's), then renames it into place. The temporary
+   * name has a fixed length, so any name the disk allows can be written.
+   */
+  private async replace(destination: string, bytes: Uint8Array, mode: number | null): Promise<void> {
+    const temporary = path.join(path.dirname(destination), `.${randomBytes(8).toString('hex')}${TEMPORARY_SUFFIX}`)
     try {
       await writeFile(temporary, bytes)
+      if (mode !== null) await chmod(temporary, mode & 0o7777)
       await rename(temporary, destination)
     } catch (error) {
-      await rm(temporary, { force: true })
+      // The failure that matters is the write's: a failed cleanup must not replace it.
+      await rm(temporary, { force: true }).catch(() => undefined)
       throw error
     }
   }
@@ -201,9 +258,10 @@ export class ProjectFolder {
   }
 
   /**
-   * Every file and directory under the folder, directories first and each
-   * level sorted by name, as the editor's tree sorts them. Symbolic links
-   * are left out, so the listing never leaves the folder or loops.
+   * Every file and directory under the folder that the editor shows and the
+   * API can name, directories first and each level sorted by name, as the
+   * editor's tree sorts them. Symbolic links are left out, so the listing
+   * never leaves the folder or loops; so is a directory it cannot read.
    */
   async tree(): Promise<FolderEntry[]> {
     return this.walk(this.root, '')
@@ -213,12 +271,14 @@ export class ProjectFolder {
     const entries: Dirent[] = await readdir(directory, { withFileTypes: true })
     const nodes: FolderEntry[] = []
     for (const entry of entries) {
-      if (isRefusedSegment(entry.name) || entry.isSymbolicLink()) continue
-      if (entry.name.endsWith('.waica-tmp')) continue
       const projectPath = base ? `${base}/${entry.name}` : entry.name
+      if (isUnlisted(entry, base, projectPath)) continue
       if (entry.isDirectory()) {
-        const children = await this.walk(path.join(directory, entry.name), projectPath)
-        nodes.push({ name: entry.name, path: projectPath, kind: 'dir', children })
+        const children = await this.walk(path.join(directory, entry.name), projectPath).catch((error: unknown) => {
+          if (isUnreadable(error)) return null
+          throw error
+        })
+        if (children !== null) nodes.push({ name: entry.name, path: projectPath, kind: 'dir', children })
       } else if (entry.isFile()) {
         nodes.push({ name: entry.name, path: projectPath, kind: 'file' })
       }

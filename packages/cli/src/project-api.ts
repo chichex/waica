@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { ProjectPathError, type ProjectFolder } from './project-folder.js'
+import { ProjectPathError, projectPathSegments, type ProjectFolder } from './project-folder.js'
 
 /**
  * The Served Folder's file API (ADR 0048), under one prefix of the editor's
@@ -49,6 +49,34 @@ export function requestRejection(req: IncomingMessage): string | null {
   if (site !== undefined && site !== 'same-origin') return `a ${site} request`
   if (req.headers[PROJECT_API_HEADER] !== '1') return `the request lacks ${PROJECT_API_HEADER}`
   return null
+}
+
+/**
+ * Answers before the request's body was read (a refusal, a failure): the
+ * unread rest would hold the connection, so it closes after this answer.
+ */
+function refuse({ req, res }: Pick<Exchange, 'req' | 'res'>, status: number, body: unknown): void {
+  if (!req.complete) res.setHeader('connection', 'close')
+  sendJson(res, status, body)
+}
+
+/** What the editor hears for each disk failure: a stable reason, never a path on this computer. */
+const DISK_FAILURES: Readonly<Record<string, string>> = {
+  EACCES: 'permission denied',
+  EPERM: 'permission denied',
+  EROFS: 'the disk is read-only',
+  ENOSPC: 'the disk is full',
+  EDQUOT: 'the disk quota is used up',
+  ENAMETOOLONG: 'the name is too long for the disk',
+  EBUSY: 'the file is busy',
+  EMFILE: 'too many files are open',
+}
+
+/** The public reason for an unexpected failure; the full error stays in the CLI's terminal. */
+function publicReason(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code
+  if (typeof code === 'string' && Object.hasOwn(DISK_FAILURES, code)) return `${DISK_FAILURES[code]} (${code})`
+  return 'the waica CLI could not do that: its terminal says why'
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -105,11 +133,11 @@ async function answerRead(folder: ProjectFolder, { res, url }: Exchange): Promis
 
 async function answerWrite(folder: ProjectFolder, { req, res, url }: Exchange): Promise<void> {
   const projectPath = filePath(url)
+  // A refused path is refused before its body is read; the folder checks the disk once it is.
+  projectPathSegments(projectPath)
   const body = await readBody(req)
   if (body === null) {
-    // The rest of the body is left unread: the connection cannot carry another request.
-    res.setHeader('connection', 'close')
-    sendJson(res, 413, { error: `a file larger than ${MAX_WRITE_BYTES} bytes` })
+    refuse({ req, res }, 413, { error: `a file larger than ${MAX_WRITE_BYTES} bytes` })
     return
   }
   await folder.write(projectPath, body)
@@ -158,17 +186,22 @@ export async function handleProjectApi(
 ): Promise<void> {
   const rejection = requestRejection(req)
   if (rejection !== null) {
-    sendJson(res, 403, { error: `refused: ${rejection}` })
+    refuse({ req, res }, 403, { error: `refused: ${rejection}` })
     return
   }
   if (folder === null) {
-    sendJson(res, 404, { error: 'this waica serves no project folder: start it as `waica <folder>`' })
+    refuse({ req, res }, 404, { error: 'this waica serves no project folder: start it as `waica <folder>`' })
     return
   }
+  const url = new URL(req.url ?? '/', 'http://localhost')
   try {
-    await route(folder, { req, res, url: new URL(req.url ?? '/', 'http://localhost') })
+    await route(folder, { req, res, url })
   } catch (error) {
-    if (error instanceof ProjectPathError) sendJson(res, error.status, { error: error.message })
-    else sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
+    if (error instanceof ProjectPathError) {
+      refuse({ req, res }, error.status, { error: error.message })
+      return
+    }
+    console.error(`waica: ${req.method ?? 'GET'} ${url.searchParams.get('path') ?? url.pathname} failed:`, error)
+    refuse({ req, res }, 500, { error: publicReason(error) })
   }
 }

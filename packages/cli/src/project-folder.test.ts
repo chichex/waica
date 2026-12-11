@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { ProjectFolder, ProjectPathError, projectPathSegments } from './project-folder.js'
+import { ProjectFolder, ProjectPathError, projectPathSegments, REFUSED_SEGMENTS, UNLISTED_DIRS, UNLISTED_ROOT_DIRS } from './project-folder.js'
+
+/** Unix permissions hold only off Windows and for a user other than root. */
+const ownsPermissions = process.platform !== 'win32' && process.getuid?.() !== 0
 
 describe('projectPathSegments', () => {
   it('splits a relative project path', () => {
@@ -29,6 +32,9 @@ describe('projectPathSegments', () => {
     ['the git folder with a trailing dot, which Windows drops', '.git./hooks/pre-commit'],
     ['a parent segment with a trailing space, which Windows drops', '.. /secret.txt'],
     ['a file name ending in a dot', 'src/scene.'],
+    ['the git folder by its NTFS short name', 'GIT~1/hooks/pre-commit'],
+    ['node_modules by its NTFS short name', 'NODE_M~1/x.js'],
+    ['the git folder with a code point HFS+ ignores', '.g\u200cit/hooks/pre-commit'],
   ])('refuses %s (400)', (_what, projectPath) => {
     let caught: unknown
     try {
@@ -153,5 +159,61 @@ describe('ProjectFolder.tree', () => {
       { name: 'package.json', path: 'package.json', kind: 'file' },
       { name: 'README.md', path: 'README.md', kind: 'file' },
     ])
+  })
+})
+
+describe('ProjectFolder writes, as git sees them (review of PR #326)', () => {
+  it.skipIf(process.platform === 'win32')('keep the mode of the file they replace', async () => {
+    await writeFile(path.join(root, 'run.sh'), 'echo 1\n', { mode: 0o755 })
+    await chmod(path.join(root, 'run.sh'), 0o755)
+    await folder.write('run.sh', new TextEncoder().encode('echo 2\n'))
+    expect((await stat(path.join(root, 'run.sh'))).mode & 0o777).toBe(0o755)
+  })
+
+  it('write a file whose name is as long as the disk allows', async () => {
+    const name = `${'x'.repeat(251)}.png`
+    await folder.write(`src/${name}`, new Uint8Array([1, 2]))
+    expect([...(await readFile(path.join(root, 'src', name)))]).toEqual([1, 2])
+  })
+})
+
+describe('ProjectFolder.tree lists only what the editor shows and the API reaches (review of PR #326)', () => {
+  it('leaves out the folders the editor leaves out', async () => {
+    for (const dir of ['dist', '.vite', 'export', 'src/dist', 'src/export']) {
+      await mkdir(path.join(root, dir), { recursive: true })
+      await writeFile(path.join(root, dir, 'x.js'), '')
+    }
+    const names = (await folder.tree()).map((node) => node.name)
+    expect(names).toEqual(['src'])
+    const src = (await folder.tree())[0]
+    expect(src?.children?.map((node) => node.name)).toEqual(['export', 'scenes'])
+  })
+
+  it.skipIf(process.platform === 'win32')('leaves out entries no request could name', async () => {
+    await writeFile(path.join(root, 'notes.'), '')
+    await writeFile(path.join(root, 'a:b.txt'), '')
+    await mkdir(path.join(root, 'trail '))
+    await writeFile(path.join(root, 'trail /inner.txt'), '')
+    expect((await folder.tree()).map((node) => node.name)).toEqual(['src'])
+  })
+
+  it.skipIf(!ownsPermissions)('skips a folder it cannot read instead of failing', async () => {
+    await mkdir(path.join(root, 'locked'))
+    await chmod(path.join(root, 'locked'), 0o000)
+    try {
+      expect((await folder.tree()).map((node) => node.name)).toEqual(['src'])
+    } finally {
+      await chmod(path.join(root, 'locked'), 0o755)
+    }
+  })
+
+  it("leaves out the same folders as the editor's own tree", async () => {
+    const source = await readFile(new URL('../../editor/src/fs/project-fs.ts', import.meta.url), 'utf8')
+    const members = (constant: string): string[] => {
+      const list = new RegExp(`const ${constant} = new Set\\(\\[([^\\]]*)\\]\\)`).exec(source)?.[1] ?? ''
+      return [...list.matchAll(/'([^']*)'/g)].map((match) => match[1] ?? '').sort()
+    }
+    expect(members('EXCLUDED_DIRS')).toEqual([...REFUSED_SEGMENTS, ...UNLISTED_DIRS].sort())
+    expect(members('EXCLUDED_ROOT_DIRS')).toEqual([...UNLISTED_ROOT_DIRS].sort())
   })
 })
