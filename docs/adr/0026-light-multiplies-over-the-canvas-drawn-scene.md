@@ -1,5 +1,7 @@
 # Light multiplies over the scene already drawn on the canvas
 
+> Amended by [ADR 0040](./0040-a-pixel-perfect-scene-draws-from-whole-pixels-of-its-frame.md): a pixel-perfect scene under a fixed resolution draws every frame, lit or not, through the Post Effects' pass into a target of the resolution's size without MSAA, shown at a whole scale.
+
 A lit scene is drawn exactly as an unlit one — straight into the canvas, blending on sRGB values (ADR 0025) — and its light then lands on top: a light-map rendered at the game's internal resolution is drawn over the frame as one multiply-blended quad, and Emissive drawables are drawn after it at full brightness. A scene with no lights and no Post Effect never touches a render target, so turning lighting on changes no sprite edge, and Ambient Light 1.0 with no lights leaves the frame identical. Only a Post Effect renders the scene into a render target.
 
 ## Considered Options

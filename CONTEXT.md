@@ -154,6 +154,14 @@ _Avoid_: door, portal, warp, level change
 A temporary, screen-level alteration of what the scene camera shows, layered over its follow and limits without changing them: a **Shake** jitters the view and decays, a **Fade** carries the game view to or from a color and holds there, and a **Flash** is a Fade that returns to clear on its own. A Fade is session-scoped so it can cover a scene change; a Shake or Flash dies with its scene.
 _Avoid_: screen effect, post-processing, filter, transition
 
+**Pixel-Perfect**:
+What a 2D scene that sets `render.pixelPerfect` is: its camera is drawn from whole **Frame Pixels** while the camera it simulates — follow, lookahead, smoothing, limits — stays smooth, and under a fixed resolution its frame is drawn at that resolution and shown at the largest whole scale that fits the canvas, the rest letterboxed. Off by default; the platformer archetype's scenes turn it on.
+_Avoid_: pixel snap, retro mode, low-res mode
+
+**Frame Pixel**:
+One pixel of what a scene is drawn into: a pixel of the fixed resolution, or of the canvas's drawing buffer without one. A **Pixel-Perfect** scene draws its camera from whole Frame Pixels; matching one art pixel to one Frame Pixel is the camera zoom's job, not the engine's.
+_Avoid_: screen pixel (a Frame Pixel spans several on a scaled-up frame), texel, art pixel
+
 **Particle Emitter**:
 An entity-owned source of short-lived 2D visual particles, produced continuously or in explicit bursts inside the scene. It is distinct from `Emitter`, the game's event bus.
 _Avoid_: Emitter, Particle System

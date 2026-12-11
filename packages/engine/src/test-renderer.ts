@@ -143,6 +143,10 @@ export class FakeWebGPURenderer {
     this.pixelRatio = value
   }
 
+  getPixelRatio(): number {
+    return this.pixelRatio
+  }
+
   setSize(width: number, height: number): void {
     this.width = width
     this.height = height
@@ -168,7 +172,14 @@ export class FakeWebGPURenderer {
   getClearAlpha(): number {
     return this.clearAlpha
   }
-  setViewport(): void {}
+  /** What setViewport last received (CSS px, like three's), or null before any call. */
+  viewport: { x: number; y: number; width: number; height: number } | null = null
+
+  setViewport(...rect: [x: number, y: number, width: number, height: number]): void {
+    const [x, y, width, height] = rect
+    this.viewport = { x, y, width, height }
+  }
+
   setScissor(): void {}
   setScissorTest(): void {}
   setClearColor(color: unknown, alpha = 1): void {

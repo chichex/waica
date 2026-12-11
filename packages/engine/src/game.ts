@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu'
-import { gameViewport } from './anchored-pieces.js'
 import { AssetLoader } from './assets/asset-loader.js'
 import type { ModelBackend } from './assets/model-backend.js'
 import type { TextureBackend } from './assets/texture-backend.js'
@@ -59,6 +58,7 @@ import { GameLighting } from './scene-lighting.js'
 import { runSimulationPhases } from './simulation-phases.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
+import { PixelFrame } from './pixel-frame.js'
 import { Stats, type StatValue } from './stats.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import { componentClassOf } from './component-registry.js'
@@ -177,6 +177,8 @@ export class Game {
   readonly physics: PhysicsHost
   /** Save and load (ADR 0037): session-scoped, like the stats. */
   readonly saves: Saves
+  /** Where the live scene's frame sits on the canvas and, in a pixel-perfect scene, its pixel grid (ADR 0040). */
+  readonly pixelFrame: PixelFrame
   /** Registry retained by loadScene for runtime prefab spawning. */
   registry: SceneRegistry | null = null
   paramOverrides: ParamOverrides = {}
@@ -259,7 +261,7 @@ export class Game {
     this.ui = new GameUi(this.stats, () => canvas.parentElement ?? document.body)
     anchoredPiecesOf(this.ui).connect(() => ({
       camera: this.camera,
-      viewport: gameViewport(canvas.clientWidth, canvas.clientHeight, this.resolution),
+      viewport: this.pixelFrame.viewport(canvas.clientWidth, canvas.clientHeight),
       projection: this.sceneProjection,
     }))
     this.audio = new AudioSubsystem({
@@ -290,6 +292,7 @@ export class Game {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
     this.shadows.connect(this.renderer)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.pixelFrame = new PixelFrame(this.renderer, this.resolution)
     // The model view on the CPU, as three's WebGL renderer computed it: a Sprite
     // Batch instance carries that same matrix (ADR 0024), so batched and
     // per-sprite draws stay pixel-identical.
@@ -304,7 +307,7 @@ export class Game {
     this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution })
     this.pointer = new Pointer(canvas, {
       camera: () => this.camera,
-      resolution: this.resolution,
+      viewport: (w, h) => this.pixelFrame.viewport(w, h),
       projection: () => this.sceneProjection,
       entities: this.entities,
     })
@@ -432,6 +435,7 @@ export class Game {
     this.sceneSpace = '2d'
     this.cameraRig.reset()
     this.liveSceneName = null
+    this.pixelFrame.adopt(false)
     this.setViewHeight(this.baseViewHeight)
   }
 
@@ -529,9 +533,11 @@ export class Game {
    * draw order stays layer-banded with spawn-order ties.
    */
   setSceneRender(json?: SceneRenderJson): void {
-    const { space, sort, projection } = resolveRenderPolicy(json)
+    const { space, sort, projection, pixelPerfect } = resolveRenderPolicy(json)
     this.sceneSpace = space
     this.renderSort = sort
+    // A pixel-perfect frame shows at a whole scale: its viewport changes with the switch.
+    if (this.pixelFrame.adopt(pixelPerfect)) this.resize()
     this.spriteBatches.enabled = json?.batch !== false
     this.lighting.loadScene(json)
     this.shadows.loadScene(json?.shadows)
@@ -658,7 +664,7 @@ export class Game {
    */
   worldToScreen(point: WorldPoint): { x: number; y: number } | null {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement
-    const view = gameViewport(w, h, this.resolution)
+    const view = this.pixelFrame.viewport(w, h)
     const render = this.renderPoint(point.x, point.y)
     const at = worldToNormalized(this.camera, { x: render.x, y: render.y, z: point.z })
     return at && { x: view.x + at.nx * view.width, y: view.y + at.ny * view.height }
@@ -867,10 +873,10 @@ export class Game {
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
-    // The shake offset exists only while drawing (ADR 0020): Anchored Pieces
+    // The shake offset and the pixel snap exist only while drawing (ADR 0020, ADR 0040): Anchored Pieces
     // and the render see the drawn center, then the base comes back exactly,
-    // so follow smoothing never starts from its own jitter.
-    const restoreBase = this.cameraRig.shake(this.cameraEffects.state.shake, this.viewHeight)
+    // so follow smoothing never starts from its own jitter or rounding.
+    const restoreBase = this.cameraRig.shake(this.cameraEffects.state.shake, this.viewHeight, this.pixelFrame.pixel(this.viewHeight))
     try {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.
@@ -901,17 +907,14 @@ export class Game {
     if (w === 0 || h === 0) return
     this.renderer.setSize(w, h, false)
     let aspect = w / h
+    const view = this.pixelFrame.viewport(w, h)
     if (this.resolution) {
-      // Fixed resolution: the largest rect with its aspect, centered (letterbox).
+      // Fixed resolution: the largest centered rect with its aspect (letterbox), or a whole scale of it (ADR 0040).
       aspect = this.resolution.width / this.resolution.height
-      const vw = Math.min(w, h * aspect)
-      const vh = vw / aspect
-      const vx = (w - vw) / 2
-      const vy = (h - vh) / 2
-      this.renderer.setViewport(vx, vy, vw, vh)
-      this.renderer.setScissor(vx, vy, vw, vh)
+      this.renderer.setViewport(view.x, view.y, view.width, view.height)
+      this.renderer.setScissor(view.x, view.y, view.width, view.height)
     }
     this.cameraRig.fit(aspect, this.viewHeight)
-    layoutCameraEffects(this.cameraEffects, gameViewport(w, h, this.resolution))
+    layoutCameraEffects(this.cameraEffects, view)
   }
 }
