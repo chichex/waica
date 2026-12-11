@@ -1,30 +1,15 @@
-import path from 'node:path'
 import { gltfNodeName, gltfNodeNames, sceneHierarchy, type SceneComponentJson, type SceneHierarchyIssue, type SceneSpace } from '@waica/engine'
-import { modelSrcOf, type ArchetypeModels } from './animator-validation.js'
-import { readModelDocument } from './glb-document.js'
+import { modelSrcOf } from './animator-validation.js'
 import { add, type FindingSeverity, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /**
- * The node names (bones among them) of the given model files under the
- * project's src/art/, by their `src/art/<path>` path, and of the archetype's
- * own models, by their `waica:` uri, as three's loader keeps them (ADR 0050).
- * A file that cannot be read is absent, so the bone check stays quiet.
+ * The node names (bones among them) of the project's and the archetype's
+ * model files, from their glTF documents as `projectModelDocuments` reads
+ * them once, as three's loader keeps them (ADR 0050), by the same keys. A
+ * file that could not be read is absent, so the bone check stays quiet.
  */
-export async function projectModelNodes(
-  projectPath: string,
-  modelFiles: readonly string[],
-  archetypeModels: ArchetypeModels,
-): Promise<ReadonlyMap<string, readonly string[]>> {
-  const nodes = new Map<string, readonly string[]>()
-  const read = async (key: string, file: string): Promise<void> => {
-    const document = await readModelDocument(file)
-    if (document) nodes.set(key, gltfNodeNames(document))
-  }
-  for (const file of modelFiles) await read(`src/art/${file}`, path.join(projectPath, 'src/art', file))
-  for (const art of archetypeModels.art.filter((entry) => entry.kind === 'model')) {
-    await read(art.uri, path.join(archetypeModels.root, 'assets', art.file))
-  }
-  return nodes
+export function projectModelNodes(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, readonly string[]> {
+  return new Map([...documents].map(([key, document]) => [key, gltfNodeNames(document)]))
 }
 
 /** What the nesting checks read of a scene. */
