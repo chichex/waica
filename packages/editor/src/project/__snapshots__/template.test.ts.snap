@@ -5335,6 +5335,9 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     ],
     "zoom": 12
   },
+  "render": {
+    "pixelPerfect": true
+  },
   "entities": []
 }
 ",
@@ -6082,6 +6085,9 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "minY": -7,
       "maxY": 5
     }
+  },
+  "render": {
+    "pixelPerfect": true
   },
   "entities": [
     {

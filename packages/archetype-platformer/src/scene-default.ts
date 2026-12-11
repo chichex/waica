@@ -32,6 +32,10 @@ export const PLATFORMER_SCENE: SceneJson = {
     // (bottom edge -6), above the kill height (-8).
     limits: { minX: -16, maxX: 26, minY: -7, maxY: 5 },
   },
+  // Pixel art stays crisp while the camera follows (ADR 0040): the camera is
+  // drawn from whole pixels, and under a fixed resolution the frame is drawn
+  // at it and scaled by whole numbers.
+  render: { pixelPerfect: true },
   entities: [
     { name: 'Player', prefab: 'characters/player', position: [0, -1] },
     {
@@ -118,11 +122,13 @@ export const PLATFORMER_SCENE: SceneJson = {
 }
 
 /**
- * The blank-start variant: same camera framing, zero entities. No `follow`
- * because there is no Player yet — the editor's palette places the first one.
+ * The blank-start variant: same camera framing and pixel-perfect drawing,
+ * zero entities. No `follow` because there is no Player yet — the editor's
+ * palette places the first one.
  */
 export const PLATFORMER_BLANK_SCENE: SceneJson = {
   waicaScene: 3,
   camera: { position: [0, -1], zoom: 12 },
+  render: { pixelPerfect: true },
   entities: [],
 }

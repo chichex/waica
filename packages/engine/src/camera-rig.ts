@@ -11,6 +11,7 @@ import type { GameCamera } from './camera-projection.js'
 import type { Component } from './component.js'
 import type { Entity } from './entity.js'
 import { OrbitCamera, type OrbitHost, type OrbitView } from './orbit-camera.js'
+import { snapViewCenter, type FramePixels } from './pixel-frame.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
 import { placePerspectiveCamera, resolvePerspectiveCamera, type PerspectiveSceneCameraJson } from './scene-camera-3d.js'
 import type { SceneSpace } from './scene-space.js'
@@ -164,26 +165,37 @@ export class CameraRig {
   }
 
   /**
-   * Moves the scene camera by a Camera Effects shake `offset` for one draw
-   * and returns how to put it back (ADR 0020). The orthographic camera moves
-   * by the offset; a perspective one (issue #181 CA-11) along its own right
-   * and up, scaled so the look point's image moves as far on screen as it
-   * would under an orthographic camera `viewHeight` tall.
+   * Where the orthographic camera is drawn from: its simulated center plus
+   * a shake `offset`, with its view's edges on whole Frame Pixels when the
+   * `frame`'s size in them is given, as in a pixel-perfect scene (ADR 0040).
+   * Each axis snaps to its own pixel: the view's width over the frame's,
+   * its height over the frame's.
    */
-  shake(offset: { x: number; y: number }, viewHeight: number): () => void {
-    // Most frames do not shake: nothing to move, nothing to allocate.
-    if (offset.x === 0 && offset.y === 0) return noShake
+  drawnCenter(offset: { x: number; y: number }, frame: FramePixels | null): { x: number; y: number } {
+    const { position, left, right, top, bottom } = this.orthographic
+    const x = position.x + offset.x
+    const y = position.y + offset.y
+    if (!frame) return { x, y }
+    const width = right - left
+    const height = top - bottom
+    return { x: snapViewCenter(x, width / 2, width / frame.width), y: snapViewCenter(y, height / 2, height / frame.height) }
+  }
+
+  /**
+   * Moves the scene camera to where this frame is drawn from and returns how
+   * to put it back: by a Camera Effects shake `offset` (ADR 0020) and, in a
+   * pixel-perfect scene, onto whole pixels of a `frame` that many Frame
+   * Pixels in size (ADR 0040). The orthographic camera goes to its drawnCenter; a
+   * perspective one (issue #181 CA-11) moves along its own right and up,
+   * scaled so the look point's image moves as far on screen as it would
+   * under an orthographic camera `viewHeight` tall.
+   */
+  shake(offset: { x: number; y: number }, viewHeight: number, frame: FramePixels | null = null): () => void {
+    // Most frames neither shake nor snap: nothing to move, nothing to allocate.
+    const still = offset.x === 0 && offset.y === 0
     const camera = this.current === this.perspective ? this.perspective : null
-    if (!camera) {
-      const flat = this.orthographic
-      const { x, y } = flat.position
-      flat.position.x = x + offset.x
-      flat.position.y = y + offset.y
-      return () => {
-        flat.position.x = x
-        flat.position.y = y
-      }
-    }
+    if (!camera) return still && !frame ? noShake : this.drawFlat(this.drawnCenter(offset, frame))
+    if (still) return noShake
     const base = camera.position.clone()
     camera.updateMatrixWorld()
     const perUnit = (2 * this.distance * Math.tan((camera.fov * Math.PI) / 360)) / viewHeight
@@ -237,6 +249,19 @@ export class CameraRig {
     })
     camera.position.x = next.x
     camera.position.y = next.y
+  }
+
+  /** Puts the orthographic camera at `drawn` for one draw; most frames neither shake nor snap, and move nothing. */
+  private drawFlat(drawn: { x: number; y: number }): () => void {
+    const flat = this.orthographic
+    const { x, y } = flat.position
+    if (drawn.x === x && drawn.y === y) return noShake
+    flat.position.x = drawn.x
+    flat.position.y = drawn.y
+    return () => {
+      flat.position.x = x
+      flat.position.y = y
+    }
   }
 
   private useBlock(json: PerspectiveSceneCameraJson | undefined): void {

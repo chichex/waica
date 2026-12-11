@@ -869,6 +869,7 @@ try {
     includeSceneSwap: false,
     includeBatchParity: false,
     includeLighting: false,
+    includePixelPerfect: false,
     includeThirdPerson: false,
     includeEditor3d: false,
     includeSceneFade: false,

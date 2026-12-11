@@ -60,20 +60,28 @@ function createPostMaterial(scene: THREE.Texture, u: PostUniforms): THREE.MeshBa
  * (ADR 0025's canvas path) — at the light-map resolution with nearest upscale
  * (E2), then `draw` writes it to the canvas through the effects. A half-float
  * linear target drew nothing on CI's headless Linux WebGPU (PR #150), and it
- * changed every translucent edge.
+ * changed every translucent edge. A pixel-perfect frame (ADR 0040) uses
+ * the same pass with `samples: 0`: it is the low-resolution frame itself, so
+ * a sprite's edge covers a frame pixel or does not, never half of one.
  */
 export class PostPass {
-  readonly target = new THREE.RenderTarget(1, 1, {
-    type: THREE.UnsignedByteType,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-    depthBuffer: true,
-    // The canvas's own MSAA (antialias: true): geometry edges match the frame without post.
-    samples: 4,
-  })
+  readonly target: THREE.RenderTarget
   private readonly uniforms = createUniforms()
-  private readonly drawnLikeCanvas = drawLikeCanvas(this.target)
-  private readonly quad = new FrameQuad(createPostMaterial(this.target.texture, this.uniforms))
+  private readonly quad: FrameQuad
+
+  /** `samples` defaults to the canvas's own MSAA (antialias: true): geometry edges match the frame without post. */
+  constructor({ samples = 4 }: { samples?: number } = {}) {
+    this.target = drawLikeCanvas(
+      new THREE.RenderTarget(1, 1, {
+        type: THREE.UnsignedByteType,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        depthBuffer: true,
+        samples,
+      }),
+    )
+    this.quad = new FrameQuad(createPostMaterial(this.target.texture, this.uniforms))
+  }
 
   /** Sizes the target for this frame. */
   resize(width: number, height: number): void {
