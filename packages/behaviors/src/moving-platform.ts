@@ -9,18 +9,19 @@ interface Offset {
   y: number
 }
 
+const finiteOr0 = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+
 /**
- * The points a path visits, starting point first, from authored data: the
- * `[x, y]` pairs of finite numbers, anything else skipped.
+ * The points a path visits, starting point first, from authored data: one
+ * point per entry, a missing or non-numeric coordinate read as 0, the way the
+ * inspector shows it (`validate_project` reports such a path).
  */
 export function pathPoints(value: unknown): Offset[] {
   const points: Offset[] = [{ x: 0, y: 0 }]
   if (!Array.isArray(value)) return points
   for (const point of value) {
-    if (!Array.isArray(point)) continue
-    const x: unknown = point[0]
-    const y: unknown = point[1]
-    if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) points.push({ x, y })
+    const pair: unknown[] = Array.isArray(point) ? point : []
+    points.push({ x: finiteOr0(pair[0]), y: finiteOr0(pair[1]) })
   }
   return points
 }
@@ -79,8 +80,8 @@ export class MovingPlatform extends Component {
 
   override onUpdate(dt: number): void {
     const points = pathPoints(this.path)
-    if (points.length < 2) return
-    this.advance(points, dt)
+    // Standing (pausing, or with no speed), it leaves the scene alone.
+    if (points.length < 2 || !this.advance(points, dt)) return
     const position = this.entity.position
     const dx = this.originX + this.offset.x - position.x
     const dy = this.originY + this.offset.y - position.y
@@ -93,35 +94,36 @@ export class MovingPlatform extends Component {
     for (const squashed of moveSolid(solid, dx, dy)) squashed.get(Health)?.damage(Infinity, this.entity)
   }
 
-  /** Moves the offset `speed * dt` along the path, or stands while it pauses at a point. */
-  private advance(points: readonly Offset[], dt: number): void {
+  /** Moves the offset `speed * dt` along the path, or stands while it pauses at a point; false when it stands. */
+  private advance(points: readonly Offset[], dt: number): boolean {
     if (this.waiting > SIMULATION_TIME_EPSILON) {
       this.waiting -= dt
-      return
+      return false
     }
-    if (!(this.speed > 0)) return
+    if (!(this.speed > 0)) return false
     let budget = this.speed * dt
     // Points closer together than one step's run are passed in the same step;
     // the cap ends a step on a path whose points all coincide.
     for (let hop = 0; hop <= points.length * 2 && budget > 0; hop++) {
       const point = points[this.target] ?? points[0]
-      if (!point) return
+      if (!point) return true
       const gap = Math.hypot(point.x - this.offset.x, point.y - this.offset.y)
       if (gap > budget) {
         this.offset = {
           x: this.offset.x + ((point.x - this.offset.x) * budget) / gap,
           y: this.offset.y + ((point.y - this.offset.y) * budget) / gap,
         }
-        return
+        return true
       }
       this.offset = { x: point.x, y: point.y }
       budget -= gap
       this.target = this.nextTarget(points.length)
       if (this.pause > 0) {
         this.waiting = this.pause
-        return
+        return true
       }
     }
+    return true
   }
 
   /** The point after the current target: round the loop, or turning back at either end. */

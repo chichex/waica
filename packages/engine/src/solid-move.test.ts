@@ -14,8 +14,11 @@ class TestRider extends Component {
   readonly passThrough = new Set<Solid>()
   /** False takes it out of every move, the way a motor that rides nothing would. */
   rides = true
+  /** How many times a move asked it for its body. */
+  asked = 0
 
   getSolidRider(): SolidBodyOptions | null {
+    this.asked++
     if (!this.rides) return null
     return { entity: this.entity, body: (): CollisionBody => this.body(), passThrough: this.passThrough }
   }
@@ -146,6 +149,15 @@ describe('moveSolid pushes and squashes (issue #315)', () => {
 })
 
 describe('moveSolid leaves some bodies alone (issue #315)', () => {
+  it('asks no body anything when it does not move', () => {
+    const { platform, rider, at } = platformWithRider()
+    expect(moveSolid(platform, 0, 0)).toEqual([])
+    expect(moveSolid(platform, Number.NaN, 0)).toEqual([])
+    expect(rider.asked).toBe(0)
+    expect(platform.entity.position.x).toBe(0)
+    expect(at.y).toBe(0.75)
+  })
+
   it('leaves alone a body already inside it, and one passing through it', () => {
     const world = makeWorld()
     const block = world.solid(0, 0, { width: 2, height: 1 })

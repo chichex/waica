@@ -10,9 +10,11 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { authoringDefaults, componentSpaceOf, resetRegistries } from '@waica/engine'
+import { authoringDefaults, componentSpaceOf, installArchetype, resetRegistries } from '@waica/engine'
 import { MovingPlatform, pathPoints } from './moving-platform'
-import { disposeWorlds, movingPlatformWorld, platformAt } from './test-moving-platform-world'
+import { PlatformerMotor } from './platformer-motor'
+import { PLAYER_ROLE } from './player-states'
+import { disposeWorlds, movingPlatformWorld, platformAt, playerAt } from './test-moving-platform-world'
 
 // Issue #315: a MovingPlatform travels a path of points relative to where it
 // starts, back and forth or round a loop, pausing at each point. How it
@@ -56,11 +58,16 @@ describe('MovingPlatform: the component', () => {
     expect(authoringDefaults(MovingPlatform)).toEqual({ path: [[4, 0]], speed: 2, pause: 0, loop: false })
   })
 
-  it('reads a path as its start and every [x, y] pair of finite numbers, skipping the rest', () => {
+  it('reads a path as its start and one point per entry, a missing or non-numeric coordinate as 0', () => {
+    // The inspector shows a broken point the same way (inspector-moving-platform.test.tsx).
     expect(pathPoints([[1, 2], [3], 'x', [Infinity, 0], [0, -1, 9], null])).toEqual([
       { x: 0, y: 0 },
       { x: 1, y: 2 },
+      { x: 3, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
       { x: 0, y: -1 },
+      { x: 0, y: 0 },
     ])
     expect(pathPoints('nope')).toEqual([{ x: 0, y: 0 }])
   })
@@ -120,5 +127,26 @@ describe('MovingPlatform: loops, pauses and odd paths', () => {
   it('travels exactly the same way on every run', () => {
     const props = { path: [[3, 1], [-1, 2], [0.5, -0.25]], speed: 3.5, pause: 0.2, loop: true }
     expect(travel(props, 600).trace).toEqual(travel(props, 600).trace)
+  })
+})
+
+describe('MovingPlatform: standing at a point', () => {
+  it('asks no body to ride while it waits at a point, and stands exactly on it', () => {
+    installArchetype({ roles: { player: PLAYER_ROLE } })
+    const world = movingPlatformWorld([
+      platformAt('Platform', { at: [0, 3], solid: { width: 2, height: 0.5 }, platform: { path: [[1, 0]], speed: 2, pause: 0.5 } }),
+      playerAt(20, 0),
+    ])
+    const platform = world.find('Platform')
+    world.step(32)
+    const asked = vi.spyOn(PlatformerMotor.prototype, 'getSolidRider')
+    world.step(26, () => {
+      expect(platform.position.x).toBe(1)
+      expect(platform.position.y).toBe(3)
+    })
+    expect(asked).not.toHaveBeenCalled()
+    world.step(4)
+    expect(asked).toHaveBeenCalled()
+    asked.mockRestore()
   })
 })

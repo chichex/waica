@@ -52,8 +52,12 @@ interface SolidMove {
  * it. A body already inside the Solid is left alone, like a move that starts
  * inside a Solid. The bodies are the components that opt in through
  * `getSolidRider()`. Returns the squashed entities, each once, in entity order.
+ * A call that moves it nowhere asks no body anything.
  */
 export function moveSolid(solid: Solid, dx: number, dy: number): Entity[] {
+  const movesX = Number.isFinite(dx) && dx !== 0
+  const movesY = Number.isFinite(dy) && dy !== 0
+  if (!movesX && !movesY) return []
   const riders = ridersOf(solid)
   const move: SolidMove = {
     solid,
@@ -61,8 +65,8 @@ export function moveSolid(solid: Solid, dx: number, dy: number): Entity[] {
     riding: new Set(riders.filter((rider) => standsOn(rider, solid))),
     squashed: new Set(),
   }
-  if (Number.isFinite(dx) && dx !== 0) moveAxis(move, { solid, axis: 'x', delta: dx })
-  if (Number.isFinite(dy) && dy !== 0) moveAxis(move, { solid, axis: 'y', delta: dy })
+  if (movesX) moveAxis(move, { solid, axis: 'x', delta: dx })
+  if (movesY) moveAxis(move, { solid, axis: 'y', delta: dy })
   return [...new Set(riders.map((rider) => rider.entity))].filter((entity) => move.squashed.has(entity))
 }
 

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vitest'
 import type { PrefabJson, SceneEntityJson } from '@waica/engine'
+import { pathPoints } from '../../../behaviors/src/moving-platform'
 import { renderInspector } from './inspector-test-support'
 
 afterEach(cleanup)
@@ -45,6 +46,17 @@ it('drops the last point of a longer path, and reads a broken path as numbers', 
   expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Path 2 x' }).value).toBe('0')
   await user.click(screen.getByRole('button', { name: '− last' }))
   expect(props.onProp).toHaveBeenLastCalledWith('Shuttle', 'MovingPlatform', 'path', [[1, 0], [0, 0]])
+})
+
+it('shows the path the platform travels, a broken point included', () => {
+  const path = [[1, 2], [3], 'x', [Infinity, 0], [0, -1, 9], null]
+  renderInspector({ kind: 'entity', sceneName: 'main', entity: shuttle(path) })
+
+  const shown = path.map((_point, index) =>
+    (['x', 'y'] as const).map((axis) =>
+      Number(screen.getByRole<HTMLInputElement>('spinbutton', { name: `Path ${index + 1} ${axis}` }).value)))
+  // pathPoints is what the running platform travels, its start first.
+  expect(shown).toEqual(pathPoints(path).slice(1).map(({ x, y }) => [x, y]))
 })
 
 it('shows a prefab instance its prefab’s path and overrides it there', () => {

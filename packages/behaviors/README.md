@@ -378,7 +378,7 @@ moving platform.
 |---|---|---|
 | `path` | `[[4, 0]]` | The points it travels through, as `[x, y]` offsets from where it starts. Where it is placed is its first point. |
 | `speed` | `2` | Units per second along the path. |
-| `pause` | `0` | Seconds it stands at each point it reaches, the start included. |
+| `pause` | `0` | Seconds it stands at each point it reaches, the start included when it comes back to it. It sets off as soon as its scene starts. |
 | `loop` | `false` | From the last point straight back to the start and round again, instead of back the way it came. |
 
 So `[[4, 0]]` goes four units right and back, `[[0, 4]]` is a lift, and
@@ -417,6 +417,8 @@ add a point and drop the last. `validate_project` reports a `path` that is
 not a list of at least one `[x, y]` pair of finite numbers, a `speed` or
 `pause` outside the bounds the inspector allows (a `speed` under 0.25), and
 a `loop` that is not true or false, as `invalid-moving-platform-param`.
+Until it is fixed, the platform travels the path the inspector shows: a
+missing or non-numeric coordinate reads as 0, so a point `[2]` is `(2, 0)`.
 
 Limits:
 
