@@ -1,6 +1,6 @@
 // The example ships its OWN copies of the archetype's art and prefabs
 // (see scripts/sync-scene.mjs) instead of importing ARCHETYPE at build
-// time — main.ts globs `./art/*` and `./characters|objects|tiles/*.json`
+// time — main.ts globs `./art/**/*` and `./characters|objects|tiles/*.json`
 // directly (examples/isometric/src/main.ts:39-65). So `pnpm dev:isometric`
 // plays exactly what is checked into this directory, not what the
 // archetype package declares. Nothing enforces that the two stay in sync
@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest'
 import { ARCHETYPE } from '@waica/archetype-isometric'
 import type { PrefabJson } from '@waica/engine'
 
-const artFiles = import.meta.glob<string>('./art/*', {
+const artFiles = import.meta.glob<string>('./art/**/*', {
   eager: true,
   query: '?url',
   import: 'default',

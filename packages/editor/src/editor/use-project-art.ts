@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { globsArtSubfolders, isBundledArtPath } from '@waica/engine'
 import type { ProjectFS, TreeNode } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
 
@@ -15,6 +16,8 @@ export interface ArtItem {
    * 'sound'; a kind: 'model' prop (Model.src) shows only 'model' (.glb and .gltf).
    */
   kind: 'image' | 'sound' | 'model'
+  /** Under src/art/ but out of reach of the Project's glob (ADR 0049): listed, never offered. */
+  unbuilt?: boolean
 }
 
 /** A folder of art, grouped by the path the source files were dropped under. */
@@ -34,14 +37,21 @@ export interface DroppedFile {
   relativePath: string
 }
 
+/**
+ * Writes art files into the Project; resolves to the uris it wrote that the
+ * build will not resolve. The editor's always answers with a set; `void` lets
+ * another importer report none.
+ */
+export type ImportArt = (files: DroppedFile[]) => Promise<ReadonlySet<string> | void>
+
 export interface ProjectArt {
   art: ArtItem[]
   /** How many scans have been committed: bumps each time `art` is replaced. */
   loads: number
   /** Re-scans src/art and public (after an import or delete). */
   refresh(): void
-  /** Writes image files to src/art (preserving each one's relativePath) and re-scans. */
-  importArt(files: DroppedFile[]): Promise<void>
+  /** Writes art files to src/art (preserving each one's relativePath) and re-scans; see ImportArt. */
+  importArt: ImportArt
   /** Displayable URL for a stored texture uri (art match, then archetype assets). */
   urlFor(uri: string): string
   /** Live progress while importArt is writing files; null when idle. */
@@ -108,11 +118,41 @@ export async function collectDroppedFiles(dataTransfer: DataTransfer): Promise<D
 }
 
 /**
- * Whether a texture picker may offer this item. Not `public/`: the built game
- * resolves `src/art` only, and validate_project reports a "public/..." texture.
+ * Whether the built game resolves this item, and so a picker may offer it. Not
+ * `public/`, and not a subfolder the Project's glob skips: validate_project
+ * reports both.
  */
+export function isShippedArt(item: ArtItem): boolean {
+  return !item.unbuilt && !item.path.startsWith('public/')
+}
+
+/** Whether a texture picker may offer this item. */
 export function isPickableImage(item: ArtItem): boolean {
-  return item.kind === 'image' && !item.path.startsWith('public/')
+  return item.kind === 'image' && isShippedArt(item)
+}
+
+/** A project file by its path under src/art/, which tells apart same-named files; any other item by its label. */
+export function pickerLabel(item: ArtItem): string {
+  return item.path.startsWith('src/art/') ? artDisplayPath(item) : item.label
+}
+
+/**
+ * Imports dropped files; the uri to give a prop for `chosen`. Null when the
+ * build would not resolve it, and says so where the user dropped it.
+ */
+export async function importForPick(files: DroppedFile[], chosen: DroppedFile, importArt: ImportArt): Promise<string | null> {
+  const unbuilt = await importArt(files)
+  // importArt writes to src/art/<relativePath>, so the stored uri is deterministic.
+  const uri = `src/art/${chosen.relativePath}`
+  if (!unbuilt?.has(uri)) return uri
+  window.alert(`Imported ${uri}, but not selected: src/main.ts does not bundle it. See the Art panel.`)
+  return null
+}
+
+/** Whether the Project's own src/main.ts bundles subfolders of src/art/. */
+async function bundlesSubfolders(fs: ProjectFS): Promise<boolean> {
+  const main = await fs.readFile('src/main.ts')
+  return main !== null && globsArtSubfolders(new TextDecoder().decode(main))
 }
 
 function findDir(nodes: TreeNode[] | undefined, name: string): TreeNode | undefined {
@@ -176,6 +216,7 @@ async function scanProjectArt(fs: ProjectFS): Promise<{ items: ArtItem[]; create
     }
   }
   for (const root of roots) walk(root?.children)
+  const subfolders = await bundlesSubfolders(fs)
   const items: ArtItem[] = []
   for (const { node: file, kind } of files) {
     const bytes = await fs.readFile(file.path)
@@ -183,7 +224,8 @@ async function scanProjectArt(fs: ProjectFS): Promise<{ items: ArtItem[]; create
     const type = mimeOf(kind, file.name)
     const url = URL.createObjectURL(new Blob([bytes], { type }))
     created.push(url)
-    items.push({ label: file.name, url, uri: file.path, path: file.path, kind })
+    const unbuilt = file.path.startsWith('src/art/') && !isBundledArtPath(file.path, subfolders)
+    items.push({ label: file.name, url, uri: file.path, path: file.path, kind, ...(unbuilt && { unbuilt }) })
   }
   return { items, created }
 }
@@ -246,11 +288,11 @@ function useArtImport(
     null,
   )
   const importArt = useCallback(
-    async (files: DroppedFile[]): Promise<void> => {
+    async (files: DroppedFile[]): Promise<ReadonlySet<string>> => {
       const importable = files.filter(
         (f) => IMAGE_RE.test(f.file.name) || AUDIO_RE.test(f.file.name) || MODEL_RE.test(f.file.name),
       )
-      if (!importable.length) return
+      if (!importable.length) return new Set()
       setImportProgress({ done: 0, total: importable.length })
       let done = 0
       for (const { file, relativePath } of importable) {
@@ -260,6 +302,9 @@ function useArtImport(
       }
       rescan()
       setImportProgress(null)
+      const subfolders = await bundlesSubfolders(fs)
+      const written = importable.map(({ relativePath }) => `src/art/${relativePath}`)
+      return new Set(written.filter((path) => !isBundledArtPath(path, subfolders)))
     },
     [fs, rescan],
   )
