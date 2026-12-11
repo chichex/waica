@@ -47,8 +47,8 @@ function parseArguments(argv) {
  * The Render Backend legs `pnpm test:e2e <args>` runs: on SwiftShader by default, on the
  * host's GPU with `--gpu` (issue #304, ADR 0053), which the release gate uses.
  */
-export function runtimeE2eRenderLegs(argv = [], platform = process.platform) {
-  return renderBackendLegs({ gpu: parseArguments(argv).gpu, platform })
+export function runtimeE2eRenderLegs(argv = [], platform = process.platform, env = process.env) {
+  return renderBackendLegs({ gpu: parseArguments(argv).gpu, platform, env })
 }
 
 /** Only new shadow pixels are capability-dependent; both legacy backend legs remain required. */

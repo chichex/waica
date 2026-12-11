@@ -113,11 +113,13 @@ WebGPU canvas's swap chain texture: the first frame loses the device, and the sa
 loss blanks CI's WebGPU frames (issues #151, #262). A WebGPU run on SwiftShader now
 gives the GPU process Vulkan on SwiftShader (`--use-angle=vulkan
 --enable-features=Vulkan --use-vulkan=swiftshader`; Chrome ships the loader and ICD).
-With `--gpu`, the headless compositor cannot create a Vulkan surface and falls back
-to software compositing; a first page that asked for a WebGPU adapter before then got
-none and fell back to WebGL2. `--gpu` now starts with `--disable-gpu-compositing`.
-The browser e2e uses the same switches (`scripts/runtime-e2e-render-legs.mjs`), and
-`bench-args.test.ts` keeps the two in step. ADR 0053 has the details.
+With `--gpu`, NVIDIA's driver cannot present to the headless compositor's Vulkan
+surface, so Chrome falls back to software compositing; a first page that asked for a
+WebGPU adapter before then got none and fell back to WebGL2. `--gpu` now starts with
+`--disable-gpu-compositing`: the bench reads no pixels. The browser e2e shares these
+switches (`scripts/runtime-e2e-render-legs.mjs`) but keeps GPU compositing, because
+its pixel checks need composited frames; `bench-args.test.ts` keeps the two in step.
+ADR 0053 has the details.
 
 At `4b4eb2d8`, on `chichex-linux` (Chrome 157.0.8103.78, `WebGPU: nvidia blackwell`,
 an RTX 5070 Ti): `pnpm bench --backend=webgpu --gpu --update-baseline` wrote the 35

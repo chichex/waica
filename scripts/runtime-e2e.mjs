@@ -341,7 +341,8 @@ function assertLegBackend(client, started) {
 }
 
 function legEnvironment(renderLeg) {
-  return renderLeg ? { WAICA_RUNTIME_CHROME_ARGS: JSON.stringify(renderLeg.chromeArgs) } : {}
+  // A `--gpu` leg's Vulkan driver selection reaches the MCP's own Chrome too (issue #304).
+  return renderLeg ? { WAICA_RUNTIME_CHROME_ARGS: JSON.stringify(renderLeg.chromeArgs), ...renderLeg.env } : {}
 }
 
 async function waitFor(check, timeoutMs, label) {

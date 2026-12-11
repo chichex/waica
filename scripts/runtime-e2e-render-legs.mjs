@@ -1,5 +1,6 @@
 // The Chrome switches of the browser e2e's Render Backend legs (issue #140, ADR 0025;
-// issue #304, ADR 0053), and the preflight that proves a `--gpu` leg reached the host's GPU.
+// issue #304, ADR 0053), and the preflight that proves a `--gpu` leg draws on the
+// host's GPU and that its frames reach a capture.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 
@@ -15,79 +16,136 @@ import { createServer } from 'node:http'
 export const SWIFTSHADER_VULKAN_SWITCHES = Object.freeze(['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader'])
 
 /**
- * The host's GPU through ANGLE on Vulkan, as the benchmark's `--gpu`. Headless, the GPU
- * compositor cannot create a Vulkan surface and falls back to software compositing; a
- * page that asks for a WebGPU adapter before that fallback gets none. Software
- * compositing from the start is the state the fallback reaches, without the race.
+ * The host's GPU through ANGLE on Vulkan. Headless, Chrome composites a page on a
+ * Vulkan headless surface, and only a driver that can present to one shows a WebGPU
+ * canvas in a capture: Mesa's RADV can, NVIDIA's driver cannot (the compositor falls
+ * back to software and the canvas never reaches it). The benchmark, which reads no
+ * pixels, adds `--disable-gpu-compositing` to these.
  */
-export const HOST_GPU_SWITCHES = Object.freeze([
-  '--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-compositing',
-])
+export const HOST_GPU_SWITCHES = Object.freeze(['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu'])
+
+/** The Vulkan loader's driver selection, forwarded to every Chrome of a `--gpu` leg. */
+export const VULKAN_DRIVER_VARIABLES = Object.freeze(['VK_DRIVER_FILES', 'VK_ICD_FILENAMES'])
+
+function vulkanDriverEnvironment(env) {
+  return Object.fromEntries(VULKAN_DRIVER_VARIABLES.filter((name) => env[name]).map((name) => [name, env[name]]))
+}
 
 /**
  * The browser picks the Render Backend, so each leg launches Chrome with the switches
  * that leave it exactly one, and every Run Session of the leg must report that one. A
  * WebGPU leg that gets WebGL2 (or no adapter at all) fails; it never skips. By default
  * both legs render on SwiftShader; `gpu` puts both on the host's GPU (Linux only:
- * headless Chrome on macOS already draws through Metal).
+ * headless Chrome on macOS already draws through Metal), with the Vulkan driver the
+ * environment selects, if any, in each leg's `env`.
  */
-export function renderBackendLegs({ gpu = false, platform = process.platform } = {}) {
+export function renderBackendLegs({ gpu = false, platform = process.platform, env = process.env } = {}) {
   if (gpu && platform !== 'linux') {
     throw new Error(`--gpu selects ANGLE on Vulkan, for a Linux host; this host is ${platform}, whose headless Chrome already draws on its GPU`)
   }
-  const swiftShaderWebgpu = platform === 'linux' ? SWIFTSHADER_VULKAN_SWITCHES : []
+  const switches = legSwitches(gpu, platform)
+  const legEnv = gpu ? vulkanDriverEnvironment(env) : {}
   return [
-    { backend: 'webgl2', gpu, chromeArgs: ['--disable-features=WebGPUService', ...(gpu ? HOST_GPU_SWITCHES : [])] },
-    { backend: 'webgpu', gpu, chromeArgs: ['--enable-unsafe-webgpu', ...(gpu ? HOST_GPU_SWITCHES : swiftShaderWebgpu)] },
+    { backend: 'webgl2', gpu, env: legEnv, chromeArgs: ['--disable-features=WebGPUService', ...switches.webgl2] },
+    { backend: 'webgpu', gpu, env: legEnv, chromeArgs: ['--enable-unsafe-webgpu', ...switches.webgpu] },
   ]
 }
 
-export const RENDER_BACKEND_LEGS = Object.freeze(renderBackendLegs())
+/** Each leg's switches besides its backend selector: the host's GPU, or SwiftShader (with Vulkan for WebGPU on Linux). */
+function legSwitches(gpu, platform) {
+  if (gpu) return { webgl2: HOST_GPU_SWITCHES, webgpu: HOST_GPU_SWITCHES }
+  return { webgl2: [], webgpu: platform === 'linux' ? SWIFTSHADER_VULKAN_SWITCHES : [] }
+}
+
+export const RENDER_BACKEND_LEGS = Object.freeze(renderBackendLegs({ env: {} }))
 
 /** Whether a renderer identity names a CPU renderer rather than a GPU. */
 export function isSoftwareRenderer(identity) {
-  return /swiftshader|llvmpipe|software|fallback/i.test(identity)
+  return /swiftshader|llvmpipe|lavapipe|software|fallback/i.test(identity)
 }
 
-/** Runs in the page: the adapter (WebGPU) or the unmasked renderer string (WebGL2) the leg's Chrome draws on. */
-async function rendererIdentity(backend) {
+/** Runs in the page (self-contained, as page.evaluate needs): clears the canvas red with WebGL2 and names the renderer. */
+async function drawRedWebgl2() {
   await new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)))
-  if (backend === 'webgpu') {
-    const adapter = await globalThis.navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' })
-    if (!adapter) return 'no WebGPU adapter'
-    const { vendor, architecture, description, isFallbackAdapter } = adapter.info
-    return `WebGPU: ${[vendor, architecture, description].filter(Boolean).join(' ')}${isFallbackAdapter ? ' (fallback adapter)' : ''}`
-  }
-  const gl = globalThis.document.createElement('canvas').getContext('webgl2')
+  const gl = globalThis.document.getElementById('preflight').getContext('webgl2')
   if (!gl) return 'no WebGL2 context'
+  gl.clearColor(1, 0, 0, 1)
+  gl.clear(gl.COLOR_BUFFER_BIT)
   const info = gl.getExtension('WEBGL_debug_renderer_info')
   return `WebGL2: ${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`
 }
 
-/**
- * A `--gpu` leg must draw on the host's GPU: one that lands on SwiftShader (no driver,
- * a blocklisted GPU, a changed switch) fails here, before any Run Session, instead of
- * passing as a software run. Returns the renderer identity for the leg's result.
- */
-export async function assertHostGpu({ playwright, executablePath, renderLeg }) {
+/** Runs in the page (self-contained): clears the canvas red with WebGPU and names the adapter. */
+async function drawRedWebgpu() {
+  const { document, navigator, requestAnimationFrame } = globalThis
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  const adapter = await navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' })
+  if (!adapter) return 'no WebGPU adapter'
+  const device = await adapter.requestDevice()
+  const context = document.getElementById('preflight').getContext('webgpu')
+  context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' })
+  const encoder = device.createCommandEncoder()
+  const view = context.getCurrentTexture().createView()
+  encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [1, 0, 0, 1] }] }).end()
+  device.queue.submit([encoder.finish()])
+  await device.queue.onSubmittedWorkDone()
+  const { vendor, architecture, description, isFallbackAdapter } = adapter.info
+  return `WebGPU: ${[vendor, architecture, description].filter(Boolean).join(' ')}${isFallbackAdapter ? ' (fallback adapter)' : ''}`
+}
+
+/** Runs in a page: the RGBA of a one-pixel PNG. */
+async function pixelOf(base64) {
+  const image = new globalThis.Image()
+  image.src = `data:image/png;base64,${base64}`
+  await image.decode()
+  const context = new globalThis.OffscreenCanvas(1, 1).getContext('2d')
+  context.drawImage(image, 0, 0)
+  return [...context.getImageData(0, 0, 1, 1).data]
+}
+
+const PREFLIGHT_PAGE = '<!doctype html><title>gpu preflight</title><body style="margin:0;background:#fff">'
+  + '<canvas id="preflight" width="64" height="64" style="width:64px;height:64px"></canvas>'
+
+/** The leg's Chrome draws red on its backend; the identity it drew on and the pixel a page capture shows. */
+async function drawAndCapture({ playwright, executablePath, renderLeg }) {
   // A secure context with no page of its own: WebGPU is not exposed to about:blank.
   const server = createServer((_request, response) => {
     response.setHeader('content-type', 'text/html')
-    response.end('<!doctype html><title>gpu preflight</title>')
+    response.end(PREFLIGHT_PAGE)
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const browser = await playwright.chromium.launch({ executablePath, headless: true, args: renderLeg.chromeArgs })
+  const browser = await playwright.chromium.launch({
+    executablePath, headless: true, args: renderLeg.chromeArgs, env: { ...process.env, ...renderLeg.env },
+  })
   try {
-    const page = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 128, height: 128 } })
     await page.goto(`http://127.0.0.1:${server.address().port}/`)
-    const identity = await page.evaluate(rendererIdentity, renderLeg.backend)
-    assert.ok(
-      !/^no /.test(identity) && !isSoftwareRenderer(identity),
-      `--gpu: the ${renderLeg.backend} leg must draw on the host's GPU, got ${identity} (switches ${JSON.stringify(renderLeg.chromeArgs)})`,
-    )
-    return identity
+    const identity = await page.evaluate(renderLeg.backend === 'webgpu' ? drawRedWebgpu : drawRedWebgl2)
+    // The capture goes through the compositor, as a Run Session's screenshot does.
+    const shot = await page.screenshot({ clip: { x: 32, y: 32, width: 1, height: 1 } })
+    const pixel = await page.evaluate(pixelOf, shot.toString('base64'))
+    return { identity, pixel }
   } finally {
     await browser.close()
     server.close()
   }
+}
+
+/**
+ * A `--gpu` leg must draw on the host's GPU, and its frames must reach a capture: one
+ * that lands on SwiftShader (no driver, a blocklisted GPU, a changed switch) or whose
+ * driver cannot composite a headless page fails here, before any Run Session, instead
+ * of passing as a software run or as blank frames. Returns the renderer identity.
+ */
+export async function assertHostGpu({ playwright, executablePath, renderLeg }) {
+  const { identity, pixel } = await drawAndCapture({ playwright, executablePath, renderLeg })
+  const where = `(switches ${JSON.stringify(renderLeg.chromeArgs)}, Vulkan driver ${JSON.stringify(renderLeg.env ?? {})})`
+  assert.ok(!/^no /.test(identity) && !isSoftwareRenderer(identity), `--gpu: the ${renderLeg.backend} leg must draw on the host's GPU, got ${identity} ${where}`)
+  assert.deepEqual(
+    pixel.slice(0, 3),
+    [255, 0, 0],
+    `--gpu: the ${renderLeg.backend} leg drew red on ${identity}, but a page capture shows ${JSON.stringify(pixel)}: this Vulkan driver cannot composite a headless page `
+      + `(NVIDIA's cannot). Select one that can with VK_DRIVER_FILES, e.g. Mesa's: VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json ${where}`,
+  )
+  return identity
 }

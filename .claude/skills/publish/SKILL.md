@@ -147,23 +147,30 @@ and forbids pushing to `main` directly:
 
 4. **WebGPU Release Gate** (ADR 0053), on the merge commit, before the tag. CI
    checks WebGPU on SwiftShader only, so a person runs the WebGPU checks on a
-   real GPU: `chichex-linux`, the benchmark host (Linux, its NVIDIA GPU behind
-   `--gpu`). Run them in a fresh worktree of that commit there, never in
-   `~/waica-bench` or a checkout with other work in it:
+   real GPU: `chichex-linux`, the benchmark host. Run them in a fresh worktree
+   of that commit there, never in `~/waica-bench` or a checkout with other work
+   in it:
 
    ```sh
    git fetch origin
    git worktree add --detach ~/waica-gate-vX.Y.Z <merge-commit>
    cd ~/waica-gate-vX.Y.Z && pnpm install --frozen-lockfile
-   pnpm test:e2e --gpu --webgpu-shadows      # every group, both legs on the GPU, WebGPU shadow pixels included
-   pnpm bench --backend=both --gpu --check   # counters against the webgl2-- and webgpu-- baselines
+   # Every group, both legs on the AMD GPU (Mesa RADV), WebGPU shadow pixels included.
+   VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows
+   # Counters against the webgl2-- and webgpu-- baselines, on the NVIDIA RTX 5070 Ti.
+   pnpm bench --backend=both --gpu --check
    cd - && git worktree remove ~/waica-gate-vX.Y.Z
    ```
 
-   Both must pass. `--gpu` is not a best effort: a leg that lands on
-   SwiftShader fails its preflight, and the benchmark rejects a backend
-   fallback. Benchmark timings are informational (other work may load the
-   host); counters are the gate. From another machine, the benchmark half runs
+   Both must pass. The e2e runs on the host's integrated AMD GPU because
+   NVIDIA's driver cannot composite a headless page: a WebGPU canvas drawn on
+   the NVIDIA never reaches a capture, so its pixel checks would read white.
+   The benchmark reads no pixels and runs on the NVIDIA. `--gpu` is not a best
+   effort: before any Run Session, each e2e leg draws red on its backend and
+   must see it in a page capture on a hardware renderer, or it fails and says
+   which driver to select; the benchmark rejects a backend fallback. Benchmark
+   timings are informational (other work may load the host); counters are the
+   gate. From another machine, the benchmark half runs
    there with `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=both
    --gpu --check`; the e2e half needs a shell on the host. A failure blocks the
    tag: fix it in a new PR and run the gate again on the new merge commit. If

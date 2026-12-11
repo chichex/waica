@@ -124,7 +124,8 @@ describe('chromeLaunchArgs and the browser e2e', () => {
     const e2e = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
     })) as { gpu: string[]; swiftShader: string[] }
-    expect(chromeLaunchArgs(true, 'webgpu')).toEqual([...e2e.gpu, '--enable-unsafe-webgpu'])
+    // The bench reads no pixels, so it starts with software compositing (see chromeLaunchArgs).
+    expect(chromeLaunchArgs(true, 'webgpu')).toEqual([...e2e.gpu, '--disable-gpu-compositing', '--enable-unsafe-webgpu'])
     expect(chromeLaunchArgs(false, 'webgpu')).toEqual(['--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', ...e2e.swiftShader])
   })
 })
