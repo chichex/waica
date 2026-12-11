@@ -23,7 +23,11 @@ npx @waica/cli            # New project → 3D → Third person
   blend (ADR 0033): `Idle`, `Walking_A` and `Running_A` mixed by the planar
   speed the `character` role writes to the Animator, so a half stick walks
   slowly without its feet sliding and walk turns into run smoothly. The
-  attack and the dodge fade in over 0.05 s, the death over 0.3 s.
+  attack and the dodge fade in over 0.05 s, the death over 0.3 s. The
+  dodge's `Dodge_Forward` carries the Knight's root 0.25 forward, and its
+  `rootMotion: true` (ADR 0046) moves the Knight by it on top of the
+  motor's roll, so the mesh stays on the capsule instead of sliding back
+  as the roll ends. A roll faces its way from its first step.
 - **Combat.** `MeleeAttack` strikes a box in front of the Knight's yaw;
   skeletons (the `enemy` role) patrol, chase, wind up, strike, flinch and
   die. They patrol and chase around the columns and up the platform's step

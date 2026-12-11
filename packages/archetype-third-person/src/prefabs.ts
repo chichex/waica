@@ -69,11 +69,13 @@ const PLAYER: PrefabJson = {
       type: 'Animator',
       props: {
         initialClip: 'Idle',
-        // The attack and the dodge answer the press at once; the death settles in slower.
+        // The attack and the dodge answer the press at once; the death settles in slower. The dodge
+        // carries its root 0.25 forward: with root motion the Knight travels it on top of the motor's
+        // roll, so the mesh stays on the capsule instead of sliding back as the roll ends (issue #207).
         clips: {
           Jump_Start: { loop: false },
           '1H_Melee_Attack_Chop': { loop: false, fade: 0.05 },
-          Dodge_Forward: { loop: false, fade: 0.05 },
+          Dodge_Forward: { loop: false, fade: 0.05, rootMotion: true },
           Death_A: { loop: false, fade: 0.3 },
         },
         blends: { [LOCOMOTION]: LOCOMOTION_BLEND },

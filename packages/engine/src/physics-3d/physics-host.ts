@@ -118,6 +118,13 @@ export class PhysicsHost {
     }
   }
 
+  /** Adds `delta` to what a kinematic body moves on its next step (issue #207); a no-op for any other body and for a delta that is not two finite numbers. */
+  displace(entity: Entity, delta: { x: number; z: number }): void {
+    const record = this.recordOf(entity)
+    if (record?.kind !== 'kinematic' || !Number.isFinite(delta.x) || !Number.isFinite(delta.z)) return
+    record.displacement = { x: record.displacement.x + delta.x, z: record.displacement.z + delta.z }
+  }
+
   groundedOf(entity: Entity): boolean {
     return this.recordOf(entity)?.grounded ?? false
   }
