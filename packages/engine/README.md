@@ -47,6 +47,16 @@ Tilemaps get **Tall Tiles** (issue #288, ADR 0041): tiles that stand up out of t
 - **`validate_project`** reports Tall Tiles it cannot draw as written, and a `tallLayer` that is not a number, as `invalid-tilemap-param`.
 - **`@waica/archetype-isometric`** adds the `tiles/walls` prefab (a Tilemap whose tileset is the wall cube, one Tall Tile two cells high and solid) and drops `objects/wall`: the dungeon paints its walls with one `Walls` Tilemap instead of 43 wall entities, and its `Ground` override sets `solidTiles: []`. A project created earlier keeps its own `objects/wall` prefab and wall entities, which draw as before.
 
+## Migrating to 0.33.0: moving platforms
+
+A 2D `Solid` can move and carry the player (issue #315, ADR 0042). Every scene file loads as it did, and a Solid moved by setting its entity's position still carries and pushes nothing; what changes:
+
+- **`moveSolid(solid, dx, dy)`** (new) moves a Solid's entity along x, then y, carrying the bodies that stand on it, pushing out of its way the ones it runs into, and returning the entities it squashed against another Solid. A one-way Solid carries and lifts from below only, and squashes nothing.
+- **`SolidRiderProvider`** (new) is the seam a body opts in through: `getSolidRider()` returns its `{ entity, body, passThrough }`, or null. `isSolidRiderProvider` (new) tests for it. `PlatformerMotor` (`@waica/behaviors`) implements it.
+- **`ParamSpec.kind`** gains `'vector2-list'`, a list of `[x, y]` points the editor edits one row per point.
+- **`MovingPlatform`** (new, `@waica/behaviors`, 2D) moves its entity along `path`, a list of `[x, y]` offsets from where it starts, at `speed`, pausing `pause` seconds at each point it reaches, back the way it came or, with `loop`, round again; a body it squashes takes lethal damage. `validate_project` reports a broken `path`, `speed`, `pause` or `loop` as `invalid-moving-platform-param`.
+- **`@waica/archetype-platformer`** adds the `tiles/shuttle` (a solid platform four units right and back) and `tiles/lift` (a one-way platform four units up and down) prefabs, and its demo scene a shuttle over the pit in place of the still platform there and a lift by the left wall up to a new coin. A project created earlier keeps its own scene and prefabs.
+
 ## Migrating to 0.31.0: animation blending
 
 The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as it did, the Clip Target contract and the `StateMachine` are unchanged, and a single clip played from the start poses exactly as before; what changes:
@@ -174,6 +184,17 @@ A 2D scene's movers collide with `Solid`s through `resolveSolidAxis`, one axis a
 - **`slopeRise(run, maxSlope)`** is how far a walkable surface rises over a run, judged over at least the 1/32 probe; `maxSlope` is clamped to 0 to 89 and anything not a number walks no slope.
 
 `PlatformerMotor` (`@waica/behaviors`) walks x with `walkSolidSlopes` while grounded and not rising, resolves y, and then snaps down by `slopeRise` of the run while it still walks, so walking down a slope never leaves the ground. Its hitbox stays a rectangle, so on a slope it rests on its uphill corner. `dropThrough()` starts a drop when every Solid under its feet is one-way, spending the jump press; the dropped Solids are ignored until its feet are below their bottom or back above their top, or it lands.
+
+## Moving Solids (2D)
+
+A Solid moved with `moveSolid(solid, dx, dy)` moves its entity along x, then along y, and after each axis move (ADR 0042):
+
+- **Carries** each body that stood on it before the move (clear of it, and touching it from just above its feet) by the same displacement, stopped by every other Solid.
+- **Pushes** each body it moved into from outside it along the move, by the least distance that clears it, stopped by every other Solid.
+- **Squashes** a pushed body another Solid stops before it is clear: the body stays there, inside the moved Solid, and the call returns its entity.
+- **Leaves alone** a body already inside it when the move starts, and one passing through it.
+
+A one-way Solid carries what stands on it and, rising, lifts what it moves into from above onto its top; sideways and down it pushes nothing, and it squashes nothing. The bodies are the components that implement `getSolidRider()` (`SolidRiderProvider`), returning the `{ entity, body, passThrough }` the solver's helpers take, or null to sit a move out; `PlatformerMotor` does, with its drop-through set as `passThrough`. 3D has no counterpart: `CharacterMotor` does not ride.
 
 ## Collision broadphase
 

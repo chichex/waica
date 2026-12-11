@@ -10,7 +10,9 @@ import {
  * Static collider. Character motors (e.g. PlatformerMotor) collide against
  * every Solid in the scene. A one-way Solid stops only a body coming down
  * onto it from outside it: bodies pass through it moving up or sideways,
- * and a body already inside it falls out (ADR 0036).
+ * and a body already inside it falls out (ADR 0036). It stands still unless
+ * something moves it with moveSolid, which carries and pushes the bodies
+ * that opt in (ADR 0042).
  *
  * TODO(H1): general dynamic bodies via Rapier; genre character controllers
  * stay hand-rolled so their game feel remains deterministic.

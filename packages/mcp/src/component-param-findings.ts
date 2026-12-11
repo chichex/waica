@@ -4,6 +4,7 @@ import { collisionCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { lightParamFindings } from './light-param-validation.js'
 import { checkModelShapeIgnored } from './model-reference-validation.js'
+import { movingPlatformParamFindings } from './moving-platform-param-validation.js'
 import { characterMotorParamFindings, colliderParamFindings, rigidBodyParamFindings } from './physics-param-validation.js'
 import { sunParamFindings } from './sun-param-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
@@ -23,6 +24,7 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
   ['Checkpoint', checkpointParamFindings],
   ['Solid', solidParamFindings],
   ['PlatformerMotor', platformerMotorParamFindings],
+  ['MovingPlatform', movingPlatformParamFindings],
   ['Tilemap', tilemapParamFindings],
   ['Spawner', spawnerParamFindings],
   ['Light', lightParamFindings],
@@ -32,8 +34,8 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
 
 /**
  * Validates specialized authored component data at the scene/prefab boundary,
- * including collision/physics, spawn offsets, spawners, Tall Tiles,
- * lighting/shadow parameters and ignored Model shape data.
+ * including collision/physics, spawn offsets, spawners, moving platforms,
+ * Tall Tiles, lighting/shadow parameters and ignored Model shape data.
  */
 export function checkComponentParams(
   component: SceneComponentJson,

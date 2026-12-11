@@ -18,7 +18,7 @@ import { componentDefaults, componentKeys } from './Inspector'
  * the physics components Collider and RigidBody; issue #166 the Animator.
  * Issue #203 adds shadow flags and nullable scene-inherited light overrides.
  * Issue #204 adds the SpotLight. Issue #201 adds Door and Collectible's
- * `heal` row.
+ * `heal` row. Issue #315 adds MovingPlatform.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -186,12 +186,13 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
   Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
+  MovingPlatform: { path: [[4, 0]], speed: 2, pause: 0, loop: false },
 }
 
 describe('Inspector component rows (golden, behavior preservation)', () => {
   const archetype = resolveArchetype('platformer')
 
-  it('lists exactly the 31 platformer registry components in the golden', () => {
+  it('lists exactly the 32 platformer registry components in the golden', () => {
     expect(Object.keys(archetype.registry.components).sort()).toEqual(
       Object.keys(GOLDEN).sort(),
     )

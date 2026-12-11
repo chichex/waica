@@ -63,18 +63,20 @@
       }
     },
     {
-      "name": "Platform-1",
-      "prefab": "tiles/platform",
+      "name": "Shuttle-1",
+      "prefab": "tiles/shuttle",
       "position": [
-        5,
+        3.5,
         -2.5
       ],
       "overrides": {
-        "Sprite": {
-          "width": 4
-        },
-        "Solid": {
-          "width": 4
+        "MovingPlatform": {
+          "path": [
+            [
+              3,
+              0
+            ]
+          ]
         }
       }
     },
@@ -93,6 +95,24 @@
         -5.5,
         -2.125
       ]
+    },
+    {
+      "name": "Lift-1",
+      "prefab": "tiles/lift",
+      "position": [
+        -12.5,
+        -2.5
+      ],
+      "overrides": {
+        "MovingPlatform": {
+          "path": [
+            [
+              0,
+              5
+            ]
+          ]
+        }
+      }
     },
     {
       "name": "Platform-4",
@@ -214,6 +234,14 @@
       "position": [
         22.5,
         -1.2
+      ]
+    },
+    {
+      "name": "Coin-7",
+      "prefab": "objects/coin",
+      "position": [
+        -12.5,
+        3.3
       ]
     },
     {

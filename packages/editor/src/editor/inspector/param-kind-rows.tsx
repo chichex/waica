@@ -40,6 +40,55 @@ export function VectorParamRow({
   )
 }
 
+type ListPoint = [number, number]
+
+/** The `[x, y]` points of a `vector2-list` value, a missing or non-numeric coordinate read as 0. */
+const listPoints = (value: unknown): ListPoint[] =>
+  Array.isArray(value)
+    ? value.map((point): ListPoint => {
+      const pair = Array.isArray(point) ? point : []
+      return [finiteOr0(pair[0]), finiteOr0(pair[1])]
+    })
+    : []
+
+/**
+ * A `vector2-list` param (a MovingPlatform's `path`): one row of x and y per
+ * point, each named `<label> <n> x|y`, and buttons that add a point one unit
+ * right of the last or drop the last; at least one point stays.
+ */
+export function VectorListParamRow({ label, name, value, onChange }: ParamKindRowProps & { label: string }) {
+  const points = listPoints(value)
+  const last = points.at(-1) ?? [0, 0]
+  const setAxis = (index: number, axis: 0 | 1, text: string): void =>
+    onChange(points.map((point, at): ListPoint => {
+      if (at !== index) return point
+      return axis === 0 ? [Number(text), point[1]] : [point[0], Number(text)]
+    }))
+  return (
+    <div className="ed-param-block">
+      <div className="ed-row">{name}</div>
+      {points.map((point, index) => (
+        <div key={index} className="ed-row ed-row-xy">
+          <span>{`point ${index + 1}`}</span>
+          <NumberField aria-label={`${label} ${index + 1} x`} step={0.5} value={point[0]} onChange={(text) => setAxis(index, 0, text)} />
+          <NumberField aria-label={`${label} ${index + 1} y`} step={0.5} value={point[1]} onChange={(text) => setAxis(index, 1, text)} />
+        </div>
+      ))}
+      <div className="ed-poly-tools">
+        <div className="ed-hint">from where it starts</div>
+        <div>
+          <button className="ed-mini" type="button" onClick={() => onChange([...points, [last[0] + 1, last[1]]])}>
+            + point
+          </button>
+          <button className="ed-mini" type="button" disabled={points.length <= 1} onClick={() => onChange(points.slice(0, -1))}>
+            − last
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /**
  * Whether a model uri is one `validate_project` and the generated build
  * resolve: a file directly under `src/art/` (the build's `import.meta.glob('./art/*')`

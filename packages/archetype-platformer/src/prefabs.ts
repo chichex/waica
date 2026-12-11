@@ -189,6 +189,29 @@ export const PLATFORMER_PREFABS: Record<string, PrefabJson> = {
       },
     ],
   },
+  // A solid platform that shuttles four units right and back (issue #315,
+  // ADR 0042): it carries the player standing on it and pushes the player
+  // out of its way, drawn warm so it reads as something that moves.
+  'tiles/shuttle': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { width: 3, height: 0.5, color: 0xe9c46a } },
+      { type: 'Solid', props: { width: 3, height: 0.5 } },
+      { type: 'MovingPlatform', props: { path: [[4, 0]], speed: 2, pause: 0.5 } },
+    ],
+  },
+  // A one-way lift that rises four units and comes back down (issue #315):
+  // jump up through it, ride it, and hold down while jumping to drop through.
+  'tiles/lift': {
+    waicaPrefab: 1,
+    type: 'tile',
+    components: [
+      { type: 'Sprite', props: { width: 3, height: 0.25, color: 0xf4a261 } },
+      { type: 'Solid', props: { width: 3, height: 0.25, oneWay: true } },
+      { type: 'MovingPlatform', props: { path: [[0, 4]], speed: 1.5, pause: 1 } },
+    ],
+  },
   'tiles/block': {
     waicaPrefab: 1,
     type: 'tile',

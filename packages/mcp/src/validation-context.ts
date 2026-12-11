@@ -52,6 +52,7 @@ export type FindingCode =
   | 'invalid-solid-param'
   | 'invalid-tilemap-param'
   | 'invalid-platformer-motor-param'
+  | 'invalid-moving-platform-param'
   | 'invalid-spawner-param'
   | 'invalid-light-param'
   | 'invalid-sun-param'

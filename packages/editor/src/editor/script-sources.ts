@@ -15,6 +15,7 @@ import health from '../../../behaviors/src/health.ts?raw'
 import isoMotor from '../../../behaviors/src/iso-motor.ts?raw'
 import lifetime from '../../../behaviors/src/lifetime.ts?raw'
 import meleeAttack from '../../../behaviors/src/melee-attack.ts?raw'
+import movingPlatform from '../../../behaviors/src/moving-platform.ts?raw'
 import outOfBounds from '../../../behaviors/src/out-of-bounds.ts?raw'
 import patrol from '../../../behaviors/src/patrol.ts?raw'
 import platformerMotor from '../../../behaviors/src/platformer-motor.ts?raw'
@@ -83,6 +84,7 @@ export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
     file: 'melee-attack.ts',
     source: inlineShared('melee-attack.ts', meleeAttack, [COLLIDER_CENTRE, FACING]),
   },
+  MovingPlatform: { file: 'moving-platform.ts', source: movingPlatform },
   OutOfBounds: { file: 'out-of-bounds.ts', source: outOfBounds },
   Patrol: { file: 'patrol.ts', source: inlineShared('patrol.ts', patrol, [FACING]) },
   PlatformerMotor: { file: 'platformer-motor.ts', source: platformerMotor },
