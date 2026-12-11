@@ -48,7 +48,7 @@ function namedParents(entities: readonly SceneNestingJson[], issues: SceneHierar
       return null
     }
     if (named.length > 1) {
-      const message = `Entity "${label(entity, index)}" hangs from "${String(parent)}", a name ${named.length} entities share; it hangs from the first.`
+      const message = `Entity "${label(entity, index)}" hangs from ${JSON.stringify(parent)}, a name ${named.length} entities share; it hangs from the first.`
       issues.push({ index, code: 'ambiguous-parent', message })
     }
     return named[0] ?? null
@@ -57,7 +57,7 @@ function namedParents(entities: readonly SceneNestingJson[], issues: SceneHierar
 
 /** Makes every entity on a cycle of parents a root, reporting each one. */
 function breakCycles(entities: readonly SceneNestingJson[], parents: (number | null)[], issues: SceneHierarchyIssue[]): void {
-  const state = parents.map(() => 'new' as 'new' | 'walking' | 'done')
+  const state: ('new' | 'walking' | 'done')[] = parents.map(() => 'new')
   parents.forEach((_, start) => {
     const path: number[] = []
     let at: number | null = start

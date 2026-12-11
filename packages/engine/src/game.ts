@@ -12,7 +12,6 @@ import { advanceCameraEffects, CameraEffects, layoutCameraEffects } from './came
 import type { Component } from './component.js'
 import { Entity } from './entity.js'
 import { EntityUpdateSchedules } from './entity-update-schedules.js'
-import type { PositionJson } from './entity-transform.js'
 import { Emitter } from './events.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
@@ -46,7 +45,8 @@ import { applyYSort } from './render-sort.js'
 import {
   loadScene,
   registryEntry,
-  spawnFromJson,
+  spawnPrefabEntity,
+  type SpawnPrefabOptions,
   type SceneJson,
   type SceneRegistry,
   type SceneRenderJson,
@@ -125,13 +125,7 @@ export interface GameOptions {
 
 export type UpdateFn = (dt: number) => void
 
-export interface SpawnPrefabOptions {
-  name?: string
-  position?: PositionJson
-  /** The entity it hangs from (ADR 0050), or from that entity's Model's `bone`: `position` is then in that frame. */
-  parent?: Entity
-  bone?: string
-}
+export type { SpawnPrefabOptions } from './scene.js'
 
 /** The Project's scenes by name (a file's stem), plus the registry shared by all of them. */
 export interface SceneCatalog {
@@ -379,25 +373,9 @@ export class Game {
     return entity
   }
 
-  /** Instantiates a registered prefab after a scene has supplied the registry. */
+  /** Instantiates a registered prefab after a scene has supplied the registry; it may hang from a `parent` (ADR 0050). */
   spawnPrefab(prefab: string, options: SpawnPrefabOptions = {}): Entity | null {
-    const registry = this.registry
-    if (!registry) {
-      console.warn(`[waica] cannot spawn prefab before loadScene: "${prefab}"`)
-      return null
-    }
-    if (!registryEntry(registry.prefabs, prefab)) {
-      console.warn(`[waica] unknown runtime prefab: "${prefab}"`)
-      return null
-    }
-    const base = prefab.slice(prefab.lastIndexOf('/') + 1) || 'Entity'
-    const name = options.name ?? base.charAt(0).toUpperCase() + base.slice(1)
-    return spawnFromJson(
-      this,
-      { name, prefab, ...(options.position ? { position: options.position } : {}), ...(options.bone ? { bone: options.bone } : {}) },
-      registry,
-      options.parent,
-    )
+    return spawnPrefabEntity(this, prefab, options)
   }
 
   /** Finds an entity by name. */

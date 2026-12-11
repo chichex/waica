@@ -1,7 +1,7 @@
 import type { SceneCameraJson } from './camera.js'
 import type { Component, ComponentClass } from './component.js'
 import type { Entity } from './entity.js'
-import { applyTransformJson, type TransformJson } from './entity-transform.js'
+import { applyTransformJson, type PositionJson, type TransformJson } from './entity-transform.js'
 import type { Game } from './game.js'
 import { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
 export { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
@@ -248,15 +248,16 @@ export function sceneProps(props: Record<string, unknown>, type: string, entityN
   return isComponentProps(kept) ? kept : {}
 }
 
-/**
- * Instantiates a scene entity into the game, hanging from `parent` when one
- * is given: its declared transform is then its local one, and it is attached
- * before its components are added, so they see it where it hangs.
- */
-export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry, parent?: Entity | null): Entity {
+/** Spawns a scene entity with its declared transform, hanging from `parent` when one is given: its transform is then its local one. */
+function placeSceneEntity(game: Game, json: SceneEntityJson, parent: Entity | null | undefined): Entity {
   const entity = game.spawn(json.name)
   applyTransformJson(entity, json)
   if (parent) entity.attach(parent, { keep: 'local', ...(json.bone ? { bone: json.bone } : {}) })
+  return entity
+}
+
+/** Adds a scene entity's components (its prefab's, then its own) to a spawned entity. */
+function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: SceneRegistry): Entity {
   for (const comp of resolveEntityComponents(json, registry.prefabs)) {
     const Class = registryEntry(registry.components, comp.type)
     if (!Class) {
@@ -274,6 +275,42 @@ export function spawnFromJson(game: Game, json: SceneEntityJson, registry: Scene
     }
   }
   return entity
+}
+
+/**
+ * Instantiates a scene entity into the game. With a `parent`, it hangs from
+ * the live entity of that name (ADR 0050): its declared transform is its
+ * local one, and it is attached before its components are added, so they see
+ * it where it hangs.
+ */
+export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry): Entity {
+  return addSceneComponents(placeSceneEntity(game, json, json.parent ? game.find(json.parent) : null), json, registry)
+}
+
+export interface SpawnPrefabOptions {
+  name?: string
+  position?: PositionJson
+  /** The entity it hangs from (ADR 0050): `position` is then in its frame, or its `bone`'s. */
+  parent?: Entity
+  /** With `parent`, a bone of the parent's Model to hang from. */
+  bone?: string
+}
+
+/** `game.spawnPrefab`: a registered prefab, named after it unless `options.name` says otherwise. */
+export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPrefabOptions): Entity | null {
+  const registry = game.registry
+  if (!registry) {
+    console.warn(`[waica] cannot spawn prefab before loadScene: "${prefab}"`)
+    return null
+  }
+  if (!registryEntry(registry.prefabs, prefab)) {
+    console.warn(`[waica] unknown runtime prefab: "${prefab}"`)
+    return null
+  }
+  const base = prefab.slice(prefab.lastIndexOf('/') + 1) || 'Entity'
+  const name = options.name ?? base.charAt(0).toUpperCase() + base.slice(1)
+  const json: SceneEntityJson = { name, prefab, ...(options.position ? { position: options.position } : {}), ...(options.bone ? { bone: options.bone } : {}) }
+  return addSceneComponents(placeSceneEntity(game, json, options.parent), json, registry)
 }
 
 /**
@@ -320,6 +357,6 @@ function spawnSceneEntities(game: Game, entities: readonly SceneEntityJson[], re
   for (const index of sceneSpawnOrder(parents)) {
     const json = entities[index]
     const parentIndex = parents[index]
-    if (json) spawned[index] = spawnFromJson(game, json, registry, parentIndex == null ? null : spawned[parentIndex])
+    if (json) spawned[index] = addSceneComponents(placeSceneEntity(game, json, parentIndex == null ? null : spawned[parentIndex]), json, registry)
   }
 }

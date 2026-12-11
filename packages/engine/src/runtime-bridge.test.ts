@@ -587,6 +587,22 @@ describe('Runtime Bridge protocol', () => {
     game.dispose()
   })
 
+  it('names a child’s parent by its id and reports its world transform (issue #299)', () => {
+    const { registered } = installActivation()
+    const game = makeGame()
+    const shuttle = game.spawn('Shuttle')
+    shuttle.position.set(4, 2, 0)
+    const lamp = game.spawn('Lamp')
+    lamp.position.set(0, 1, 0)
+    lamp.attach(shuttle, { keep: 'local' })
+    game.start()
+    const { entities } = defined(registered[0]).inspect()
+    const [root, child] = entities
+    expect(root && 'parent' in root).toBe(false)
+    expect(child).toMatchObject({ name: 'Lamp', parent: root?.id, transform: { position: { x: 4, y: 3, z: 0 } } })
+    game.dispose()
+  })
+
   it('reports logical transform positions for projected scenes', () => {
     const { registered } = installActivation()
     const game = makeGame()

@@ -7,6 +7,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import { Component } from './component.js'
+import { applyTransformJson, authoredTransform } from './entity-transform.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import { loadScene, type SceneEntityJson, type SceneRegistry } from './scene.js'
@@ -75,7 +76,10 @@ describe('a scene child (ADR 0050)', () => {
     expect(game.entities.map((e) => e.name)).toEqual(['Shuttle', 'Lamp'])
   })
 
-  it('follows its parent in the same Simulation Step, whatever their order', () => {
+})
+
+describe('a child follows its parent', () => {
+  it('in the same Simulation Step, whatever their order', () => {
     for (const childFirst of [false, true]) {
       const shuttle: SceneEntityJson = { name: 'Shuttle', components: [{ type: 'Drift', props: { velocity: { x: 6, y: 0 } } }] }
       const lamp: SceneEntityJson = { name: 'Lamp', ...(childFirst ? {} : { parent: 'Shuttle' }), position: [0, 1] }
@@ -90,7 +94,7 @@ describe('a scene child (ADR 0050)', () => {
     }
   })
 
-  it('turns and scales with its parent', () => {
+  it('turning and scaling with it', () => {
     const game = gameWith([
       { name: 'Arm', position: [1, 1], rotation: [0, 0, 90], scale: [2, 2, 2] },
       { name: 'Hand', parent: 'Arm', position: [1, 0], scale: [0.5, 0.5, 0.5] },
@@ -100,7 +104,7 @@ describe('a scene child (ADR 0050)', () => {
     expect(entity(game, 'Hand').node.rotation.z).toBeCloseTo(Math.PI / 2, 9)
   })
 
-  it('nests: a grandchild follows its parent, which follows its own', () => {
+  it('down a chain: a grandchild follows its parent, which follows its own', () => {
     const game = gameWith([
       { name: 'Ship', components: [{ type: 'Drift', props: { velocity: { x: 0, y: 6 } } }] },
       { name: 'Deck', parent: 'Ship', position: [2, 0] },
@@ -110,6 +114,9 @@ describe('a scene child (ADR 0050)', () => {
     expect(at(game, 'Mast')).toEqual([2, 3.1, 0])
   })
 
+})
+
+describe('a child that moves on its own', () => {
   it('keeps a move its own script makes, as a change of its local transform, and still rides its parent', () => {
     const game = gameWith([
       { name: 'Shuttle', components: [{ type: 'Drift', props: { velocity: { x: 6, y: 0 } } }] },
@@ -180,7 +187,10 @@ describe('attach and detach at runtime', () => {
     expect(at(game, 'C')).toEqual([1, 1, 0])
   })
 
-  it('refuses a cycle, a destroyed entity and another Game’s, and says why', () => {
+})
+
+describe('attach refuses', () => {
+  it('a cycle, a destroyed entity and another Game’s, and says why', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const game = gameWith([{ name: 'A' }, { name: 'B', parent: 'A' }, { name: 'Gone' }])
     const [a, b, gone] = [entity(game, 'A'), entity(game, 'B'), entity(game, 'Gone')]
@@ -192,12 +202,12 @@ describe('attach and detach at runtime', () => {
     expect(gone.attach(a)).toBe(false)
     expect(a.attach(entity(other, 'Elsewhere'))).toBe(false)
     expect(a.parent).toBeNull()
-    expect(warn.mock.calls.map(([message]) => message)).toEqual([
-      '[waica] cannot attach "A" to "A": the entity would hang from itself',
-      '[waica] cannot attach "A" to "B": the entity would hang from itself',
-      '[waica] cannot attach "A" to "Gone": the parent was destroyed',
-      '[waica] cannot attach "Gone" to "A": it was destroyed',
-      '[waica] cannot attach "A" to "Elsewhere": the parent belongs to another Game',
+    expect(warn.mock.calls).toEqual([
+      ['[waica] cannot attach "A" to "A": the entity would hang from itself'],
+      ['[waica] cannot attach "A" to "B": the entity would hang from itself'],
+      ['[waica] cannot attach "A" to "Gone": the parent was destroyed'],
+      ['[waica] cannot attach "Gone" to "A": it was destroyed'],
+      ['[waica] cannot attach "A" to "Elsewhere": the parent belongs to another Game'],
     ])
   })
 })
@@ -225,6 +235,9 @@ describe('destroying a parent', () => {
     expect(at(game, 'Sword')).toEqual([4, 0, 0])
   })
 
+})
+
+describe('destroying a child or a scene', () => {
   it('a destroyed child leaves its parent’s children', () => {
     const game = gameWith([{ name: 'Shuttle' }, { name: 'Coin', parent: 'Shuttle' }, { name: 'Lamp', parent: 'Shuttle' }])
     entity(game, 'Coin').destroy()
@@ -270,5 +283,27 @@ describe('a child’s rotation', () => {
     const game = gameWith([{ name: 'Turret', rotation: [0, 0, 45] }, { name: 'Barrel', parent: 'Turret', rotation: [0, 0, 45] }])
     const expected = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2))
     expect(entity(game, 'Barrel').node.quaternion.angleTo(expected)).toBeCloseTo(0, 6)
+  })
+})
+
+describe('a child’s declared transform', () => {
+  it('is applied to its local transform, placing it at once (the inspector’s live edit)', () => {
+    const game = gameWith([{ name: 'Shuttle', position: [4, 2] }, { name: 'Lamp', parent: 'Shuttle', position: [0, 1] }])
+    applyTransformJson(entity(game, 'Lamp'), { position: [1, 1] })
+    expect(at(game, 'Lamp')).toEqual([5, 3, 0])
+  })
+
+  it('reads back as its local transform, a root’s as its world one (what the editor writes after a drag)', () => {
+    const game = gameWith([
+      { name: 'Turret', position: [4, 2], rotation: [0, 0, 90] },
+      { name: 'Barrel', parent: 'Turret', position: [1, 0] },
+    ])
+    const barrel = entity(game, 'Barrel')
+    barrel.position.set(4, 4, 0)
+    const local = authoredTransform(barrel)
+    expect(local.position.map((v) => Number(v.toFixed(9)))).toEqual([2, 0, 0])
+    expect(local.rotation.map((v) => Number(v.toFixed(9)) + 0)).toEqual([0, 0, 0])
+    expect(local.scale.map((v) => Number(v.toFixed(9)))).toEqual([1, 1, 1])
+    expect(authoredTransform(entity(game, 'Turret'))).toEqual({ position: [4, 2, 0], rotation: [0, 0, 90], scale: [1, 1, 1] })
   })
 })

@@ -89,3 +89,36 @@ describe('entities that share a name', () => {
     expect(levers(loaded)).toEqual([true, false])
   })
 })
+
+// Issue #299, ADR 0050: a child is saved by its path, its ancestors' names first.
+describe('entities that hang from others', () => {
+  /** Two shelves, each holding a Lever named the same: only the path tells them apart. */
+  function shelves(pulled: 'Left' | 'Right' | null): Game {
+    const game = world([{ name: 'Left' }, { name: 'Right' }])
+    for (const shelf of ['Left', 'Right']) {
+      const lever = game.spawn('Lever')
+      lever.add(Lever).pulled = shelf === pulled
+      lever.attach(game.entities.find((entity) => entity.name === shelf) ?? null)
+    }
+    return game
+  }
+
+  it('save each by its path and restore it into the entity at that path', () => {
+    const saved = captureEntities(shelves('Right').entities)
+    expect(saved).toEqual([{ path: ['Right', 'Lever'], components: { Lever: { pulled: true } } }])
+
+    const loaded = shelves(null)
+    restoreEntities(loaded.entities, saved)
+    expect(loaded.entities.filter((entity) => entity.name === 'Lever').map((entity) => [entity.parent?.name, entity.get(Lever)?.pulled])).toEqual([
+      ['Left', false],
+      ['Right', true],
+    ])
+  })
+
+  it('miss an entity whose path changed', () => {
+    const saved = captureEntities(shelves('Right').entities)
+    const loaded = world([{ name: 'Lever', lever: 'down' }])
+    restoreEntities(loaded.entities, saved)
+    expect(levers(loaded)).toEqual([false])
+  })
+})

@@ -101,22 +101,22 @@ describe('a 3D child with a Collider', () => {
   })
 })
 
+/** The rig's left leg, three's name for the glTF node `leg.L` (which drops the dot). */
+const legOf = (rig: Entity): THREE.Bone => defined(bonesOf(rig)[1], 'leg.L')
+
+/** Where `local` lands in the bone's frame: its world position and rotation, the entity's scale. */
+function expectedAt(rig: Entity, local: THREE.Vector3): number[] {
+  const bone = legOf(rig)
+  bone.updateWorldMatrix(true, false)
+  const position = new THREE.Vector3()
+  const rotation = new THREE.Quaternion()
+  bone.matrixWorld.decompose(position, rotation, new THREE.Vector3())
+  return local.clone().multiply(rig.scale).applyQuaternion(rotation).add(position).toArray().map((v) => Number(v.toFixed(5)))
+}
+
+const round = (entity: Entity): number[] => entity.position.toArray().map((v) => Number(v.toFixed(5)))
+
 describe('a child hanging from a bone of its parent’s Model', () => {
-  /** The rig's left leg, three's name for the glTF node `leg.L` (which drops the dot). */
-  const legOf = (rig: Entity): THREE.Bone => defined(bonesOf(rig)[1], 'leg.L')
-
-  /** Where `local` lands in the bone's frame: its world position and rotation, the entity's scale. */
-  function expectedAt(rig: Entity, local: THREE.Vector3): number[] {
-    const bone = legOf(rig)
-    bone.updateWorldMatrix(true, false)
-    const position = new THREE.Vector3()
-    const rotation = new THREE.Quaternion()
-    bone.matrixWorld.decompose(position, rotation, new THREE.Vector3())
-    return local.clone().multiply(rig.scale).applyQuaternion(rotation).add(position).toArray().map((v) => Number(v.toFixed(5)))
-  }
-
-  const round = (entity: Entity): number[] => entity.position.toArray().map((v) => Number(v.toFixed(5)))
-
   it('follows the bone as the clip moves it, by its glTF name', async () => {
     const game = await rigGame([
       { ...rigEntity('Rig', { initialClip: 'walk' }), position: [2, 0, 0] },
@@ -134,6 +134,9 @@ describe('a child hanging from a bone of its parent’s Model', () => {
     expect(round(boot)).not.toEqual(before)
   })
 
+})
+
+describe('a child hanging from a bone, before and beside the glTF', () => {
   it('hangs from the parent itself until the Model has loaded', async () => {
     const game = await rigGame([
       { ...rigEntity('Rig'), position: [2, 0, 0] },
