@@ -1,0 +1,33 @@
+{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 0.35,
+        "height": 0.35,
+        "color": 15167313,
+        "layer": 3
+      }
+    },
+    {
+      "type": "Hitbox",
+      "props": {
+        "layer": "projectile",
+        "collidesWith": [
+          "player"
+        ],
+        "width": 0.3,
+        "height": 0.3
+      }
+    },
+    {
+      "type": "Projectile",
+      "props": {
+        "speed": 6,
+        "range": 9
+      }
+    }
+  ]
+}

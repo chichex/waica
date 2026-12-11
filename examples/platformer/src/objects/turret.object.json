@@ -1,0 +1,30 @@
+{
+  "waicaPrefab": 1,
+  "type": "object",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 1,
+        "height": 1,
+        "color": 7166330
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "type": "Shooter",
+      "props": {
+        "projectile": "objects/cannonball",
+        "range": 7,
+        "cooldown": 1.6,
+        "muzzle": 0.7
+      }
+    }
+  ]
+}

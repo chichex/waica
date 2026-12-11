@@ -194,6 +194,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     height: 1,
     offsetX: 0,
     offsetY: 0,
+    // Issue #286.
+    oneWay: false,
     points: RECTANGLE_TRIANGLE,
   },
   Hitbox: {
@@ -228,6 +230,17 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Collectible: {
     value: 1,
     stat: 'points',
+    heal: 0,
+  },
+  Door: {
+    trigger: 'touch',
+    key: '',
+    cost: 1,
+    consume: true,
+    reach: 0.25,
+    openStat: '',
+    openSound: '',
+    lockedSound: '',
   },
   Patrol: {
     axis: 'horizontal',
@@ -258,6 +271,16 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Lifetime: {
     seconds: 1,
   },
+  Projectile: { speed: 12, damage: 1, range: 12, hitSound: '' },
+  Shooter: {
+    projectile: '',
+    action: '',
+    aim: 'facing',
+    range: 8,
+    cooldown: 0.5,
+    muzzle: 0.6,
+    shotSound: '',
+  },
   DustTrail: { state: 'walk' },
   ClickToMove: {
     arrivalTolerance: 0.2,
@@ -267,6 +290,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     markerTexture: '',
   },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 
 describe('TOPDOWN_REGISTRY_DATA ui', () => {
@@ -278,7 +302,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 25 registered components', () => {
+  it('covers exactly the 33 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

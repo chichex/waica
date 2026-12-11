@@ -99,8 +99,16 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Static physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap.
+Static physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above.
 _Avoid_: Hitbox, sprite bounds
+
+**One-way Solid**:
+A Solid that stops only what comes down onto it from outside it: a body landing on its top, or a physical ray going down onto a face that looks up. Bodies pass through it moving up or sideways, and a body already inside it falls out. Any shape can be one-way, so a one-way slope is landed on along its top. A platformer player drops through the one-way Solids under its feet by holding down as it jumps.
+_Avoid_: platform (any Solid can be stood on), semisolid, pass-through platform
+
+**Walkable Slope**:
+A Solid surface no steeper than a platformer motor's max slope, in degrees: the motor walks up and down it at full speed and stays on the ground. Steepness is judged over a short fixed run, so it never depends on speed; a steeper surface stops the motor like a wall.
+_Avoid_: ramp (the demo's prefab is one shape of it), incline, step
 
 **Ray Hit**:
 The first contact between a physical ray and a Solid, recording its Logical Coordinates, traveled distance, outward normal, owning entity, and exact shape. A Tilemap-derived Solid is a point-in-time shape reference, not a durable cell identity.
@@ -234,13 +242,33 @@ _Avoid_: character controller (Rapier's, which the engine drives), player moveme
 A 3D scene's perspective camera when its block names an entity to `follow`: it looks at that entity from a distance, a yaw and a pitch it keeps until the player turns it — with the locked mouse, the orbit Actions or the wheel — and once per Simulation Step it moves in front of any fixed level geometry between it and the entity (characters and moving bodies never push it). A camera-relative mover walks "forward" away from it.
 _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 
+**Spawner**:
+An entity that spawns a prefab every few seconds while it may: while fewer than its `max` spawns are alive, it has spawns left and, when it has a range, a player is near. Each spawn is named after it and announced as a `spawn` event.
+_Avoid_: spawn point (where a Respawnable started), wave, generator
+
 **Checkpoint**:
 A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death.
 _Avoid_: save point, spawn point (where a Respawnable started)
 
+**Inventory**:
+What the player carries: the Game stats its pickups add to (`keys`, `points`) and that a Door or other behavior reads or spends. Session-scoped like every stat, so it survives a scene change; an item is a name with a count, nothing more.
+_Avoid_: bag, items, inventory component
+
+**Door**:
+An authored barrier that blocks the way — its Solid in 2D, its solid Collider in 3D — until it opens: when the player touches it or interacts with it, holding the keys it asks for, if any. Opening destroys it. A stat it names remembers it is open across scene changes, and setting that stat opens it. Not a Scene Transition: it never changes scene.
+_Avoid_: gate (the demo's name for one), lock, barrier
+
 **Enemy role**:
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`.
 _Avoid_: AI, mob, chaser (the 2D role)
+
+**Shooter**:
+What fires shots: a component that spawns a projectile prefab ahead of its entity and launches it — when an Action is pressed (the player's gun), or on its own every few seconds while a player is within range (a turret) — along its facing or at that player.
+_Avoid_: gun, weapon, spawner (which spawns things that are not shots)
+
+**Projectile**:
+A shot in flight: it flies straight on its own, finding walls by ray along each step, and hurts the first thing it hits that may be hurt — what its Hitbox mask names in 2D, the solid body its shooter's Collider mask names in 3D — then is gone; so is a shot that has flown its range. It never hits its shooter.
+_Avoid_: bullet (one kind of it), missile
 
 **Light**:
 An entity-owned source of 2D light: a radius in logical world space (an ellipse on an isometric screen), a color, an intensity, a falloff that is smooth or split into bands, and a shadow edge that is hard or soft. Solid tiles stop it, but the face of the tile it reaches is lit. Lights brighten what Ambient Light leaves dark; they never darken.

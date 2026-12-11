@@ -203,7 +203,13 @@
       }
     },
     {
-      "type": "Gun"
+      "type": "Shooter",
+      "props": {
+        "projectile": "objects/bullet",
+        "action": "shoot",
+        "cooldown": 0.2,
+        "muzzle": 0.9
+      }
     }
   ]
 }

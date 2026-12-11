@@ -37,7 +37,11 @@ describe('shipped component update schedules', () => {
       'characters/player': ['ParticleEmitter', 'StateMachine', 'AnimatedSprite', 'Health', 'OutOfBounds'],
       'characters/slime': ['StateMachine', 'AnimatedSprite', 'Health'],
       'objects/coin': ['AnimatedSprite'],
+      'objects/turret': ['Shooter'],
+      'objects/cannonball': ['Projectile'],
       'tiles/platform': [],
+      'tiles/ledge': [],
+      'tiles/ramp': [],
       'tiles/block': [],
       'tiles/decor': [],
     }

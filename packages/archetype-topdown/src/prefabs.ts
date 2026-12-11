@@ -136,6 +136,21 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
       { type: 'Hazard', props: { stompable: false, contactDamage: 1 } },
     ],
   },
+  // A basin of slime that lets a blob out every 4 s, up to three at once,
+  // while the player is within 6 units (issue #201). They come out in
+  // front of it, below its Solid.
+  'objects/blob-pool': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:pool', width: 1, height: 1 } },
+      { type: 'Solid', props: { width: 1, height: 0.6 } },
+      {
+        type: 'Spawner',
+        props: { prefab: 'characters/blob', interval: 4, max: 3, range: 6, offset: [0, -1.2, 0] },
+      },
+    ],
+  },
   'objects/potion': {
     waicaPrefab: 1,
     type: 'object',
@@ -156,7 +171,44 @@ export const TOPDOWN_PREFABS: Record<string, PrefabJson> = {
         type: 'Hitbox',
         props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
       },
-      { type: 'Collectible', props: { value: 1 } },
+      // Drinking one counts it and gives a heart back (issue #201).
+      { type: 'Collectible', props: { value: 1, heal: 1 } },
+    ],
+  },
+  'objects/key': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      {
+        type: 'AnimatedSprite',
+        props: {
+          texture: 'waica:key',
+          cols: 1,
+          rows: 1,
+          width: 0.7,
+          height: 0.7,
+          clips: { idle: { frames: [0], fps: 2 } },
+          initialClip: 'idle',
+        },
+      },
+      {
+        type: 'Hitbox',
+        props: { layer: 'collectible', collidesWith: ['player'], width: 0.5, height: 0.5 },
+      },
+      // The player carries keys as a stat (ADR 0034): a gate spends them.
+      { type: 'Collectible', props: { value: 1, stat: 'keys' } },
+    ],
+  },
+  'objects/gate': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { texture: 'waica:gate', width: 1, height: 1 } },
+      // The fence's footprint: a gate closes a gap in a fence run.
+      { type: 'Solid', props: { width: 1, height: 0.6 } },
+      // What a locked gate says; once the key opens it, the gate is gone.
+      { type: 'Interactable', props: { line: 'Locked. It needs a key.', radius: 1.2 } },
+      { type: 'Door', props: { trigger: 'interact', key: 'keys' } },
     ],
   },
   'tiles/meadow': {
