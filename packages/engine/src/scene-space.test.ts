@@ -16,6 +16,7 @@ import {
   componentSpaceMismatch,
   componentSpaceOf,
   entityTransformIssues,
+  resolveRenderPolicy,
   resolveSceneSpace,
   sceneSpaceIssues,
 } from './scene-space.js'
@@ -79,6 +80,22 @@ describe('sceneSpaceIssues (CA-13)', () => {
 
   it('keeps render.post and render.lighting legal in 3d (inference 5)', () => {
     expect(fields({ space: '3d', post: { vignette: { intensity: 0.2, radius: 0.5 } }, lighting: { ambient: { intensity: 0.4 } } }, { kind: 'perspective' })).toEqual([])
+  })
+})
+
+describe('render.pixelPerfect is a 2d option (ADR 0040)', () => {
+  const fields = (render: unknown, camera?: unknown): string[] => sceneSpaceIssues(render, camera).map((issue) => issue.field)
+
+  it('is rejected in a 3d scene and legal in a 2d one', () => {
+    expect(fields({ space: '3d', pixelPerfect: true }, { kind: 'perspective' })).toEqual(['render.pixelPerfect'])
+    expect(fields({ pixelPerfect: true }, {})).toEqual([])
+  })
+
+  it('is read only as true, and only in a 2d scene', () => {
+    expect(resolveRenderPolicy({ pixelPerfect: true }).pixelPerfect).toBe(true)
+    expect(resolveRenderPolicy({ pixelPerfect: 'true' }).pixelPerfect).toBe(false)
+    expect(resolveRenderPolicy(undefined).pixelPerfect).toBe(false)
+    expect(resolveRenderPolicy({ space: '3d', pixelPerfect: true }).pixelPerfect).toBe(false)
   })
 })
 

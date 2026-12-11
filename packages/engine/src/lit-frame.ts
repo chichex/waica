@@ -58,12 +58,16 @@ function occluderSources(entities: readonly Entity[]): OccluderSource[] {
  * and nothing here is ever built. Lit: the scene without its Emissive
  * drawables, then the light-map multiplied over it, then the Emissive
  * drawables. With a Post Effect, all of that goes into a target drawn like the
- * canvas and
- * one pass writes it to the canvas.
+ * canvas and one pass writes it to the canvas. A pixel-perfect scene under a
+ * fixed resolution (ADR 0040) takes that same way through a target of the
+ * resolution's size without MSAA, so the pass scales the low-resolution
+ * frame onto the canvas's whole-scale viewport.
  */
 export class FrameComposer {
   private lightMap: LightMap | null = null
   private postPass: PostPass | null = null
+  /** The pixel-perfect frame's pass: the Post Effects' own, over a target without MSAA. */
+  private pixelPass: PostPass | null = null
   private readonly size = new THREE.Vector2()
 
   constructor(private readonly surface: FrameSurface) {}
@@ -73,7 +77,8 @@ export class FrameComposer {
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
-    const post = game.post.active
+    const lowResolution = game.pixelFrame.lowResolution
+    const post = game.post.active || lowResolution
     if (!lit && !post) {
       this.clearLetterbox()
       this.drawScene()
@@ -85,14 +90,16 @@ export class FrameComposer {
       this.drawLit(width, height)
       return
     }
-    this.drawThroughPost(width, height, lit)
+    const pass = lowResolution ? (this.pixelPass ??= new PostPass({ samples: 0 })) : (this.postPass ??= new PostPass())
+    this.drawThroughPost(pass, { width, height }, lit)
   }
 
   dispose(): void {
     this.lightMap?.dispose()
     this.lightMap = null
-    this.postPass?.dispose()
+    for (const pass of [this.postPass, this.pixelPass]) pass?.dispose()
     this.postPass = null
+    this.pixelPass = null
   }
 
   /** The light-map's (and the Post Effects') size: the internal resolution, else the drawing buffer (B2). */
@@ -169,21 +176,40 @@ export class FrameComposer {
     }
   }
 
-  /** The frame into the Post Effects' canvas-like target, then one pass to the canvas (CA-11). */
-  private drawThroughPost(width: number, height: number, lit: boolean): void {
+  /** The frame into `pass`'s canvas-like target, then one pass to the canvas (CA-11), with the Post Effects or none. */
+  private drawThroughPost(pass: PostPass, { width, height }: { width: number; height: number }, lit: boolean): void {
     const { renderer } = this.surface
     const { post } = this.surface.game
-    this.postPass ??= new PostPass()
-    this.postPass.resize(width, height)
+    pass.resize(width, height)
     // The target stores what the canvas would, so the scene's own (canvas) background clears it.
-    renderer.setRenderTarget(this.postPass.target)
+    renderer.setRenderTarget(pass.target)
     try {
       if (lit) this.drawLit(width, height)
       else this.drawScene()
     } finally {
       renderer.setRenderTarget(null)
     }
-    this.clearLetterbox()
-    this.postPass.draw(renderer, { vignette: post.vignette, colorGrade: post.colorGrade })
+    this.overLetterbox(() => pass.draw(renderer, { vignette: post.vignette, colorGrade: post.colorGrade }))
+  }
+
+  /**
+   * Runs a canvas draw whose own render pass clears the letterbox bars: the scissor off and a black clear, so that
+   * pass clears the whole canvas before drawing inside the viewport. A bare clear() right after a render target's
+   * pass would not do on WebGL2, where three clears the canvas into whatever framebuffer is still bound: it would
+   * wipe the target just drawn and leave the canvas as it was.
+   */
+  private overLetterbox(draw: () => void): void {
+    const { renderer, resolution } = this.surface
+    if (!resolution) {
+      draw()
+      return
+    }
+    renderer.setScissorTest(false)
+    renderer.setClearColor(0x000000, 1)
+    try {
+      draw()
+    } finally {
+      renderer.setScissorTest(true)
+    }
   }
 }

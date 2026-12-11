@@ -151,16 +151,24 @@ function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[])
   if (grade.saturation !== undefined) rangeIssue('render.post.colorGrade.saturation', grade.saturation, issues)
 }
 
+/** `render.pixelPerfect` when present and not a boolean (ADR 0040): a string "true" turns nothing on. */
+function pixelPerfectIssue(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const value = render.pixelPerfect
+  if (value === undefined || typeof value === 'boolean') return
+  issues.push({ field: 'render.pixelPerfect', message: `render.pixelPerfect must be true or false; got ${shown(value)}.` })
+}
+
 /**
  * Every field of a scene's `render.lighting` and `render.post` that is
- * outside its range, each with a message naming the field and its range —
- * what the MCP scene validation reports (CA-2). Other render fields are not
- * checked here.
+ * outside its range, and a `render.pixelPerfect` that is not a boolean, each
+ * with a message naming the field and what it takes — what the MCP scene
+ * validation reports (CA-2). Other render fields are not checked here.
  */
 export function sceneRenderIssues(render: unknown): SceneRenderIssue[] {
   if (!isRecord(render)) return []
   const issues: SceneRenderIssue[] = []
   lightingIssues(render, issues)
   postIssues(render, issues)
+  pixelPerfectIssue(render, issues)
   return issues
 }

@@ -87,3 +87,20 @@ describe('sceneRenderIssues (CA-2, inference 12)', () => {
     ])
   })
 })
+
+describe('sceneRenderIssues: render.pixelPerfect (ADR 0040)', () => {
+  it('accepts true, false or nothing', () => {
+    expect(sceneRenderIssues({ pixelPerfect: true })).toEqual([])
+    expect(sceneRenderIssues({ pixelPerfect: false })).toEqual([])
+    expect(sceneRenderIssues({ sort: 'y' })).toEqual([])
+  })
+
+  it('reports anything else, naming the field and what it takes', () => {
+    expect(sceneRenderIssues({ pixelPerfect: 'true' })).toEqual([
+      { field: 'render.pixelPerfect', message: 'render.pixelPerfect must be true or false; got "true".' },
+    ])
+    expect(sceneRenderIssues({ pixelPerfect: 1 })).toEqual([
+      { field: 'render.pixelPerfect', message: 'render.pixelPerfect must be true or false; got 1.' },
+    ])
+  })
+})

@@ -90,6 +90,16 @@ export interface SceneRenderJson {
    * rule batching out of a visual difference or while debugging draw order.
    */
   batch?: boolean
+  /**
+   * Pixel-perfect drawing (ADR 0040). true: the camera is drawn from whole
+   * pixels of the frame — one pixel of the fixed `resolution`, or of the
+   * drawing buffer without one — while its simulated position (follow,
+   * lookahead, smoothing, limits) stays smooth; under a fixed resolution the
+   * frame is drawn at that resolution and scaled to the canvas by the largest
+   * whole number that fits, the rest letterboxed. Absent or false: drawn as
+   * always. A 2D option.
+   */
+  pixelPerfect?: boolean
 }
 
 export interface SceneJson {

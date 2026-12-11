@@ -91,10 +91,10 @@ describe('perspective camera fields and 2D-only render options (CA-13, CA-14)', 
     expect(refs(findings)).toEqual(['camera.zoom'])
   })
 
-  it('reports render.sort, render.projection and render.batch in a 3d scene, and none in a 2d one', async () => {
-    const findings = await spaceFindings({ render: { space: '3d', sort: 'y', projection: 'isometric', batch: false }, camera: { kind: 'perspective' } })
-    expect(refs(findings)).toEqual(['render.sort', 'render.projection', 'render.batch'])
-    expect(await spaceFindings({ render: { sort: 'y', projection: 'isometric', batch: false } })).toEqual([])
+  it('reports render.sort, render.projection, render.batch and render.pixelPerfect in a 3d scene, and none in a 2d one', async () => {
+    const findings = await spaceFindings({ render: { space: '3d', sort: 'y', projection: 'isometric', batch: false, pixelPerfect: true }, camera: { kind: 'perspective' } })
+    expect(refs(findings)).toEqual(['render.sort', 'render.projection', 'render.batch', 'render.pixelPerfect'])
+    expect(await spaceFindings({ render: { sort: 'y', projection: 'isometric', batch: false, pixelPerfect: true } })).toEqual([])
   })
 })
 
