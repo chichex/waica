@@ -7,6 +7,7 @@ import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
+import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
 import type { ViewportLive } from './viewport-live'
 import { loadCameraPose, saveCameraPose, type CameraPose } from './workspace'
 
@@ -78,23 +79,30 @@ export type EditView3d = ReturnType<typeof createEditView3d>
 
 /**
  * The overlays and the gizmo an edited 3D scene draws, built when the live
- * scene first is 3D: a 2D scene (and the prefab stage) pays nothing for them.
+ * scene first is 3D: a 2D scene (and a 2D prefab stage) pays nothing for them.
+ * A 3D Prefab Stage (issue #297) has no gizmo, since a prefab's pose belongs to
+ * each instance, and has its key light and first framing instead.
  */
-function editAids3d(game: Game, editor: EditorCamera, live: RefObject<ViewportLive>) {
+function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
+  const { live } = host
   let overlays: Overlays3d | null = null
   let gizmo: Gizmo3d | null = null
+  let stage: StageAids3d | null = null
   return {
     sync(active: boolean): void {
       if (active) {
         overlays ??= createOverlays3d(game)
-        gizmo ??= createGizmo3d(game, editor, live)
+        if (live.current.prefabStage) stage ??= createStageAids3d(game, editor, host)
+        else gizmo ??= createGizmo3d(game, editor, live)
       }
       overlays?.update(live.current, active)
       gizmo?.sync(active)
+      stage?.sync(active)
     },
     targets: (): PickTarget[] => overlays?.targets() ?? [],
     grabbing: (): boolean => gizmo?.grabbing() ?? false,
     dispose(): void {
+      stage?.dispose()
       gizmo?.dispose()
       overlays?.dispose()
     },
@@ -104,7 +112,7 @@ function editAids3d(game: Game, editor: EditorCamera, live: RefObject<ViewportLi
 export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: EditView3dHost) {
   const editor = new EditorCamera(canvas)
   const syncCamera = cameraSession(game, editor, host)
-  const aids = editAids3d(game, editor, host.live)
+  const aids = editAids3d(game, editor, host)
   const isActive = (): boolean => game.space === '3d' && host.live.current.mode === 'edit'
   /** Once per frame: the camera the Game draws through, then the overlays and the gizmo of an edited 3D scene. */
   const sync = (): void => {

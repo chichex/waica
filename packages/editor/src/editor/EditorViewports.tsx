@@ -1,5 +1,5 @@
 import type { ComponentProps, RefObject } from 'react'
-import type { SceneJson } from '@waica/engine'
+import { resolveSceneSpace, type SceneJson } from '@waica/engine'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import { refBase } from './Explorer'
@@ -123,7 +123,7 @@ function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   } satisfies Partial<ViewportProps>
 }
 
-/** A prefab alone on a tinted stage: edits reach every instance. */
+/** A prefab alone on a tinted stage, in its archetype's space (issue #297): edits reach every instance. */
 export function PrefabViewport({
   core,
   prefabRef,
@@ -141,7 +141,8 @@ export function PrefabViewport({
   const [visibility] = core.stage.visibility
   return (
     <Viewport
-      key={`prefab:${prefabRef}`}
+      // A stage of another space is another Game: the archetype that decides it may settle after the stage opened.
+      key={`prefab:${resolveSceneSpace(scene.render)}:${prefabRef}`}
       ref={viewportRef}
       scene={scene}
       registry={stage.registry}
@@ -152,6 +153,7 @@ export function PrefabViewport({
       grid={core.settings.editorSettings?.grid}
       onGridChange={core.settings.commitGrid}
       componentVisibility={visibility}
+      prefabStage
       selected={refBase(prefabRef)}
       onSelect={() => {}}
       onMoved={() => {}}

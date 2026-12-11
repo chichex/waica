@@ -234,6 +234,10 @@ _Avoid_: mode, dimension, 2.5D
 The editor's own perspective camera over a 3D scene being edited: it starts as the scene camera, orbits, pans and zooms without ever writing the scene's camera block, and is remembered per scene. The Game draws, picks and projects through it while it is set (`CameraRig.setViewCamera`); Play draws through the scene camera.
 _Avoid_: scene camera (the one Play uses), viewport camera, view (the 2D zoom)
 
+**Prefab Stage**:
+The editor's view of one prefab alone, where an edit reaches every instance. It is in its archetype's space: a 3D archetype's prefab stands at the origin of a 3D scene the editor builds and never saves or plays, seen through the Editor Camera, which frames it when it opens, and lit by the stage while the prefab brings no light of its own.
+_Avoid_: prefab mode, prefab editor, prefab preview, prefab view
+
 **Model**:
 A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `game.assets`, or a primitive shape (box, sphere, plane) with a color and a size. The entity's position, rotation and scale place it, a click can pick it, and an **Animator** beside it plays the file's clips.
 _Avoid_: mesh, 3D sprite, object

@@ -216,7 +216,8 @@ export function createHelpers3d(game: Game) {
   const colliders = createColliderWires(game)
   return {
     sync(live: ViewportLive, visible: boolean): void {
-      frustum(live, visible)
+      // The Prefab Stage has no scene camera, so no frustum (issue #297).
+      frustum(live, visible && live.prefabStage !== true)
       for (const { entity, component, object } of arrows(liveComponents(game, Sun))) {
         object.visible = visible
         entity.node.getWorldPosition(object.position)

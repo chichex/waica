@@ -116,12 +116,40 @@ function lineColor(game: Game, at: number, alongX: boolean): [number, number, nu
   throw new Error('no such line')
 }
 
+describe('the 3D grid drawn cell by cell (issue #297)', () => {
+  it('draws each line cell by cell, so a line running behind the camera still draws in front of it (issue #297)', async () => {
+    const { game } = await mount()
+    const { positions } = gridOf(game)
+    const lengths = new Set<number>()
+    for (let vertex = 0; vertex < positions.length / 3; vertex += 2) {
+      const [x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0] = positions.slice(vertex * 3, vertex * 3 + 6)
+      lengths.add(Math.hypot(x1 - x0, y1 - y0, z1 - z0))
+    }
+    expect([...lengths]).toEqual([1])
+  })
+
+  it('builds its vertices once: every Game draws its grid from the same arrays (review of PR #333)', async () => {
+    const arrays = (game: Game): unknown[] => {
+      const geometry = defined(overlaysOf(game, 'waica:editor-grid-3d')[0] as THREE.LineSegments | undefined, 'grid').geometry
+      return [geometry.getAttribute('position').array, geometry.getAttribute('color').array]
+    }
+    const first = await mount()
+    const second = await mount()
+
+    expect(second.game).not.toBe(first.game)
+    const [positions, colors] = arrays(first.game)
+    const [samePositions, sameColors] = arrays(second.game)
+    // Identity, not equality: the same typed arrays, never a copy (and a short failure message).
+    expect(samePositions === positions && sameColors === colors).toBe(true)
+  })
+})
+
 describe('the 3D grid (issue #173 CA-16)', () => {
   it('draws an XZ grid at y=0 of 100 × 100 cells of the grid size', async () => {
     const { game } = await mount()
     const { grid, positions } = gridOf(game)
-    // 101 lines along X and 101 along Z, two vertices each.
-    expect(positions.length / 3).toBe(404)
+    // 101 lines along X and 101 along Z, each drawn as 100 one-cell segments of two vertices.
+    expect(positions.length / 3).toBe(40_400)
     expect(grid.position.y).toBe(0)
     expect(grid.scale.toArray()).toEqual([0.5, 1, 0.5])
     const box = new THREE.Box3().setFromArray(positions)

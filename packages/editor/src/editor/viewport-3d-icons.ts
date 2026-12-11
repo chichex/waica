@@ -1,7 +1,8 @@
 // Icons of the 3D edit view (issue #173 CA-14): a billboard of constant screen
 // size for every Sun, PointLight, SpotLight and entity with no Model, and one
-// for the scene camera at its JSON position, so a click can select what has no
-// mesh. They are the extra targets raycastPick tests beside the Model roots.
+// for the scene camera at its JSON position (not on the Prefab Stage, which has
+// none), so a click can select what has no mesh. They are the extra targets
+// raycastPick tests beside the Model roots.
 import { Model, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Entity, type Game, type PickTarget } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
 import { addOverlay } from './viewport-selection-gizmos'
@@ -114,7 +115,8 @@ export function createIcons3d(game: Game) {
       icon.visible = true
     }
     camera.position.set(...resolvePerspectiveCamera(live.scene.camera?.kind === 'perspective' ? live.scene.camera : undefined).position)
-    camera.visible = true
+    // The Prefab Stage's camera block only seeds the Editor Camera: there is no scene camera to select.
+    camera.visible = live.prefabStage !== true
   }
 
   return {

@@ -62,24 +62,53 @@ const GRID_HALF_CELLS = 50
 const MAJOR_EVERY = 10
 const GRID_COLORS = { minor: 0x34345a, major: 0x5c5c92, xAxis: 0xd8484f, zAxis: 0x4a74e0 }
 
-/** The unit XZ grid at y=0: 101 lines along X and 101 along Z, the X axis red and the Z axis blue. */
-function gridLines(): THREE.BufferGeometry {
-  const positions: number[] = []
-  const colors: number[] = []
+/** The grid's vertices, xyz and rgb, two per one-cell segment. */
+interface GridVertices {
+  readonly positions: Float32Array
+  readonly colors: Float32Array
+}
+
+/**
+ * The unit XZ grid at y=0: 101 lines along X and 101 along Z, the X axis red
+ * and the Z axis blue. Each line is drawn cell by cell: SwiftShader (the
+ * renderer of CI and the e2e) drew nothing of a whole line with an end behind
+ * the camera, which hid the grid around the camera, under a framed prefab
+ * (issue #297). Now a line loses only its segment across the camera's plane,
+ * whose ground is outside the view unless the camera is within about a cell
+ * of the grid.
+ */
+function buildGridVertices(): GridVertices {
+  const lineCount = (2 * GRID_HALF_CELLS + 1) * 2
+  const vertices = lineCount * 2 * GRID_HALF_CELLS * 2
+  const positions = new Float32Array(vertices * 3)
+  const colors = new Float32Array(vertices * 3)
   const color = new THREE.Color()
-  const line = (from: [number, number, number], to: [number, number, number], hex: number): void => {
-    positions.push(...from, ...to)
-    color.setHex(hex)
-    colors.push(color.r, color.g, color.b, color.r, color.g, color.b)
+  let at = 0
+  /** One segment on y=0 from `from` to `to`, each an [x, z] pair, in the current color. */
+  const line = ([x0, z0]: readonly [number, number], [x1, z1]: readonly [number, number]): void => {
+    positions.set([x0, 0, z0, x1, 0, z1], at)
+    colors.set([color.r, color.g, color.b, color.r, color.g, color.b], at)
+    at += 6
   }
   for (let cell = -GRID_HALF_CELLS; cell <= GRID_HALF_CELLS; cell += 1) {
     const plain = cell % MAJOR_EVERY === 0 ? GRID_COLORS.major : GRID_COLORS.minor
-    line([-GRID_HALF_CELLS, 0, cell], [GRID_HALF_CELLS, 0, cell], cell === 0 ? GRID_COLORS.xAxis : plain)
-    line([cell, 0, -GRID_HALF_CELLS], [cell, 0, GRID_HALF_CELLS], cell === 0 ? GRID_COLORS.zAxis : plain)
+    color.setHex(cell === 0 ? GRID_COLORS.xAxis : plain)
+    for (let step = -GRID_HALF_CELLS; step < GRID_HALF_CELLS; step += 1) line([step, cell], [step + 1, cell])
+    color.setHex(cell === 0 ? GRID_COLORS.zAxis : plain)
+    for (let step = -GRID_HALF_CELLS; step < GRID_HALF_CELLS; step += 1) line([cell, step], [cell, step + 1])
   }
+  return { positions, colors }
+}
+
+/** Built on first use and shared: every Game's grid is the same, so each wraps these arrays, never a copy. */
+let gridVertices: GridVertices | null = null
+
+/** A Game's own grid geometry (disposed with its overlays) over the shared vertices. */
+function gridLines(): THREE.BufferGeometry {
+  gridVertices ??= buildGridVertices()
   return new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    .setAttribute('position', new THREE.BufferAttribute(gridVertices.positions, 3))
+    .setAttribute('color', new THREE.BufferAttribute(gridVertices.colors, 3))
 }
 
 /** The 3D grid (CA-16): 100 × 100 cells of the grid size, shown with the grid toggle. */
