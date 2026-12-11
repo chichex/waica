@@ -396,12 +396,9 @@ export class RefComponent extends Component {
     ])
   })
 
-  it('flags a sound ref that names a file nested under a src/art/ subfolder, since the shipped runtime glob is not recursive', async () => {
-    // Runtime evidence: examples/isometric/src/main.ts and
-    // packages/editor/template/src/main.ts both build resolveAsset from
-    // `import.meta.glob('./art/*')`, and Vite's `*` never crosses `/` — a
-    // sound one folder deeper than src/art/ never resolves at runtime, so
-    // this validator must not bless the uri either.
+  it('flags a sound ref that names a file in a src/art/ subfolder of a project whose main.ts does not glob subfolders', async () => {
+    // This project has no src/main.ts, like one whose glob stops at one level
+    // (ADR 0049): art-subfolders.test.ts covers the recursive glob.
     const project = await refProject({
       'src/components/ref.ts': refComponent('sound'),
       'src/art/sfx/hit.ogg': new Uint8Array([0, 1, 2]),
