@@ -124,7 +124,9 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   })
 
   // Persisted parameter overrides (public/waica.params.json) beat the defaults.
-  await game.loadParams('/waica.params.json')
+  // BASE_URL finds the file beside index.html wherever the build is served
+  // from, a folder on itch.io included (`waica export web`, ADR 0039).
+  await game.loadParams(`${import.meta.env.BASE_URL}waica.params.json`)
 
   // The project's scenes live in src/scenes/*.scene.json — editable with the
   // Waica editor. Boots where the autosave left off (collecting a coin

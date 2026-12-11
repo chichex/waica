@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { HELP } from '../help.js'
 import { runCli } from '../run-cli.js'
 import { parseExportArgs } from './args.js'
-import { runExportCommand } from './command.js'
+import { runExportCommand } from '../export/command.js'
 
 describe('waica export desktop: arguments (issue #200 CA-6)', () => {
   it('takes the project directory and every flag', () => {
@@ -107,7 +107,7 @@ describe('waica export desktop: on the command line (issue #200 CA-6)', () => {
       process: exit,
     })
     expect(exit.exitCode).toBe(1)
-    expect(lines).toEqual(['waica: unknown export target "mobile" — try waica export desktop\n'])
+    expect(lines).toEqual(['waica: unknown export target "mobile" — try waica export web or waica export desktop\n'])
   })
 
   it('is listed by waica --help with its flags', () => {

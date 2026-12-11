@@ -19,7 +19,7 @@ four under `examples/`.
 | `packages/archetype-{platformer,topdown,isometric,third-person}` | The four archetypes: manifest, prefabs, controls, art and demo scene. |
 | `packages/editor` | The browser editor (React 19, Vite, Monaco). Owns the project template. |
 | `packages/mcp` | A stdio MCP server: file tools (create, introspect, validate, scaffold, configure desktop) and browser-backed Run Session tools. `src/known-archetypes.ts` lists the archetypes it can bundle. |
-| `packages/cli` | The `waica` binary (`@waica/cli`): serves the editor, bundles the MCP server and the public libraries, and `waica export desktop` packages a Project as an unsigned Electron app ([guide](./docs/desktop-export.md)). |
+| `packages/cli` | The `waica` binary (`@waica/cli`): serves the editor, bundles the MCP server and the public libraries, `waica export web` builds a Project for itch.io or any static host ([guide](./docs/web-export.md)), and `waica export desktop` packages a Project as an unsigned Electron app ([guide](./docs/desktop-export.md)). |
 | `packages/lint` | Private ESLint 9 toolchain, on a lint-only TypeScript 6. Never published. |
 | `packages/bench` | Private render and spawn benchmark. Never published. |
 | `examples/*` | One Vite example per archetype. |
@@ -44,7 +44,7 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 | Unit and component tests | `pnpm test` | Vitest, deterministic and network-free. About 20–30 s. Add a path to run one file: `pnpm test packages/engine/src/point-shadow.test.ts`. |
 | Build | `pnpm build` | Cleans and builds the libraries, the editor, the examples, the MCP server and the CLI. Vite's >500 kB chunk warnings are informational. |
 | Published-package shape | `pnpm test:dist` | Builds, then checks source/dist parity, the packed packages, plain Node imports, the packed CLI over stdio and a packed browser Run Session. Needs system Chrome. |
-| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
+| Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see Environments). Minutes, not seconds. |
 | Desktop export smoke | `pnpm test:desktop` | Exports two Projects with `waica export desktop` and drives the packaged app through Electron. `--cross` exports all three platforms, `--steam` adds the Steamworks leg. Needs the network for the Electron zips. |
 | Editor | `pnpm editor` | Vite dev server; ready when its printed URL answers HTTP 200. |
 | Examples | `pnpm dev`, `pnpm dev:topdown`, `pnpm dev:isometric`, `pnpm dev:third-person` | Platformer, top-down, isometric and third-person. Vite dev servers. |
@@ -68,7 +68,8 @@ Practical notes:
   file or secret. `import.meta.env.DEV` (from Vite) is the only environment lookup.
 - **Browser.** `pnpm test:e2e` and the browser leg of `pnpm test:dist` need a system
   Google Chrome or Chromium from the fixed macOS/Linux list in
-  `scripts/runtime-e2e.mjs`; `playwright-core` downloads none.
+  `scripts/runtime-e2e.mjs`; `playwright-core` downloads none. The `web-export` group
+  also unpacks its zips with the system `unzip`.
   CI's `test:e2e` jobs drive a pinned Chrome for Testing (158.0.8127.88) through
   `WAICA_E2E_CHROME`, because Chrome 158.0.8127.107 and 160.0.8195.19 cannot create
   mapped GPU buffers on the SwiftShader WebGPU adapter and fail the WebGPU leg on every
@@ -104,7 +105,8 @@ From cheapest to strongest:
 6. `pnpm test:desktop`: the exported desktop app starts, reads its parameters and quits.
 7. `pnpm test:e2e`: the scripted browser e2e, with real Chrome and deterministic Run
    Sessions (movement, collision, combat, audio, scene swaps, screenshots, the
-   third-person demo, the editor's 3D view).
+   third-person demo, the editor's 3D view), and a web export played from a folder
+   inside a cross-origin iframe, as itch.io embeds it.
 8. A live smoke: start the editor or an example and drive it through its DEV hook.
 
 Known limits:

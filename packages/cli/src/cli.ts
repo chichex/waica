@@ -182,7 +182,7 @@ async function runCommand(argv: string[]): Promise<boolean> {
   }
   if (argv[0] === 'export') {
     // Loaded on demand: the packager and the icon converter stay out of the editor's startup.
-    const { runExportCommand } = await import('./export-desktop/command.js')
+    const { runExportCommand } = await import('./export/command.js')
     await runExportCommand(argv.slice(1))
     return true
   }

@@ -8,7 +8,7 @@ Pick what you're making — a platformer, a top-down adventure, an isometric gam
 
 - Design doc: [DESIGN.md](./DESIGN.md)
 - Stack: TypeScript · three.js (WebGPU, with a WebGL2 fallback) · Rapier (3D physics) · Vite
-- Exports: web (static HTML), and desktop: `waica export desktop` packages an unsigned Electron app for Linux, Windows and macOS, with opt-in Steam achievements ([signing and store upload](./docs/desktop-export.md): Steam, itch.io, Epic)
+- Exports: web: `waica export web` builds a static HTML game with relative URLs, a zip ready for itch.io or any static host ([upload guide](./docs/web-export.md)); and desktop: `waica export desktop` packages an unsigned Electron app for Linux, Windows and macOS, with opt-in Steam achievements ([signing and store upload](./docs/desktop-export.md): Steam, itch.io, Epic)
 - License: MIT
 
 Named after a childhood dog. She was a good girl.
@@ -36,7 +36,7 @@ pnpm install
 pnpm editor
 ```
 
-The Waica Editor runs in your browser, local-first: create a project into any empty folder (File System Access API) from an archetype — demo level or blank chassis —, drag pieces from the palette into the viewport (grid, pan/zoom, multi-select, undo/redo), edit every component param in the inspector, wire state machines and animations in their own panels, bring your own art (with spritesheet detection), manage per-project controls and stats, press **Play** to test in place, and edit the code with Monaco. A 3D scene is edited through the editor's own orbiting camera, with transform gizmos, helpers for the camera, lights and colliders, and the glb's clips listed in the Animator's fields. **Export desktop** writes the `waica export desktop` command for the platforms you pick. Scenes are plain JSON in your project — what you edit is what you commit.
+The Waica Editor runs in your browser, local-first: create a project into any empty folder (File System Access API) from an archetype — demo level or blank chassis —, drag pieces from the palette into the viewport (grid, pan/zoom, multi-select, undo/redo), edit every component param in the inspector, wire state machines and animations in their own panels, bring your own art (with spritesheet detection), manage per-project controls and stats, press **Play** to test in place, and edit the code with Monaco. A 3D scene is edited through the editor's own orbiting camera, with transform gizmos, helpers for the camera, lights and colliders, and the glb's clips listed in the Animator's fields. **Export** writes the command that builds the game for the web (`waica export web`, a zip ready for itch.io) or packages it for the desktop platforms you pick (`waica export desktop`). Scenes are plain JSON in your project — what you edit is what you commit.
 
 ## Run the example
 
@@ -57,9 +57,9 @@ pnpm dev:third-person  # third-person archetype — click to look around · WASD
 | `@waica/archetype-topdown` | Opinionated Zelda-like overhead setup: 8-direction movement, y-sorted depth, NPC dialogue via `interact`, a village demo scene with a key and a locked garden gate, and CC0 stock art (Kenney) |
 | `@waica/archetype-isometric` | Logical-grid isometric action adventure: screen-relative 8-direction movement and click-to-move, melee combat, a villager to talk to, runtime animation mirroring, Tilemap ground, a lit dungeon and a CC0 demo kit |
 | [`@waica/archetype-third-person`](./packages/archetype-third-person/README.md) | 3D third-person adventure: an orbit camera behind the Knight, camera-relative movement, run, roll and melee combat against skeletons, checkpoints and a CC0 KayKit dungeon courtyard demo |
-| `@waica/editor` | The app: create/open projects (owns the new-project template), viewport with drag & drop (a 3D scene through the editor's own orbit camera and transform gizmos), inspector, state machine & animation editors, controls/stats views, play-in-editor, Monaco, the Export desktop dialog |
+| `@waica/editor` | The app: create/open projects (owns the new-project template), viewport with drag & drop (a 3D scene through the editor's own orbit camera and transform gizmos), inspector, state machine & animation editors, controls/stats views, play-in-editor, Monaco, the Export dialog (web or desktop) |
 | [`@waica/mcp`](./packages/mcp/README.md) | Stdio MCP server for agents: project creation, introspection, validation, scaffolds, desktop configuration, and browser-backed Run Sessions with deterministic control, Runtime Snapshots and screenshots. Not published on its own — it ships inside `@waica/cli` |
-| [`@waica/cli`](./packages/cli/README.md) | One-command launcher: `npx @waica/cli` serves the pre-built editor and opens your browser, `waica mcp` serves the MCP server, `waica export desktop` packages a Project as a desktop app. The package is scoped; the binary it installs is plain `waica` |
+| [`@waica/cli`](./packages/cli/README.md) | One-command launcher: `npx @waica/cli` serves the pre-built editor and opens your browser, `waica mcp` serves the MCP server, `waica export web` builds a Project for itch.io or any static host, `waica export desktop` packages it as a desktop app. The package is scoped; the binary it installs is plain `waica` |
 
 The engine, behaviors and archetype libraries are published to npm together with `@waica/cli`, always on the same version — that is what a generated project installs. `@waica/editor` and `@waica/mcp` are not published on their own; they ship inside the CLI.
 

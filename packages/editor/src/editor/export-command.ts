@@ -1,3 +1,12 @@
+/** What the Export modal builds a command for (ADR 0039): a static web build, or a desktop app per platform. */
+export type ExportTarget = 'web' | 'desktop'
+
+/** `waica export web` takes no option the modal offers: one command, run in the project folder. */
+export const WEB_EXPORT_COMMAND = 'npx @waica/cli export web .'
+
+/** The itch.io and static-hosting guide the modal links to on the web target (issue #306). */
+export const WEB_GUIDE = 'https://github.com/chichex/waica/blob/main/docs/web-export.md'
+
 /** The platforms `waica export desktop` takes, by the names its --platform flag uses, in its order. */
 export const EXPORT_PLATFORMS = [
   { id: 'linux', label: 'Linux' },
@@ -31,12 +40,12 @@ export interface ExportChoice {
 }
 
 /**
- * The command to run in the project folder (issue #200 CA-24): the plain one
- * for every platform with Steam as declared, `--platform` naming the ones
- * left, `--no-steam` when the user turns a declared Steam off; null with no
- * platform at all.
+ * The desktop command to run in the project folder (issue #200 CA-24): the
+ * plain one for every platform with Steam as declared, `--platform` naming
+ * the ones left, `--no-steam` when the user turns a declared Steam off; null
+ * with no platform at all.
  */
-export function exportCommand({ platforms, steam }: ExportChoice): string | null {
+export function desktopExportCommand({ platforms, steam }: ExportChoice): string | null {
   const chosen = EXPORT_PLATFORMS.filter(({ id }) => platforms.has(id)).map(({ id }) => id)
   if (chosen.length === 0) return null
   const parts = ['npx @waica/cli export desktop .']
