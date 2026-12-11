@@ -42,6 +42,8 @@ describe('shipped component update schedules', () => {
       'tiles/platform': [],
       'tiles/ledge': [],
       'tiles/ramp': [],
+      'tiles/shuttle': ['MovingPlatform'],
+      'tiles/lift': ['MovingPlatform'],
       'tiles/block': [],
       'tiles/decor': [],
     }

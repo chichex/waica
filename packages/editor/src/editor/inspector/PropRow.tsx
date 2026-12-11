@@ -4,7 +4,7 @@ import type { ParamDiagnostic } from '../collision-category-diagnostics'
 import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
-import { ModelParamRow, TextureParamRow, VectorParamRow } from './param-kind-rows'
+import { ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
 import { RefRow } from './RefRow'
 import { RefTargetsContext } from './ref-targets-context'
 import { BooleanParamRow } from './BooleanParamRow'
@@ -204,6 +204,9 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
   ),
   vector3: ({ label, name, value, onChange, spec }) => (
     <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y', 'z']} onChange={onChange} />
+  ),
+  'vector2-list': ({ label, name, value, onChange, spec }) => (
+    <VectorListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />
   ),
   texture: ({ name, value, onChange }) => <TextureParamRow name={name} value={value} onChange={onChange} />,
   model: ({ name, value, onChange }) => <ModelParamRow name={name} value={value} onChange={onChange} />,

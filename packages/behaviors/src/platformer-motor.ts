@@ -12,6 +12,7 @@ import {
   type ComponentSpace,
   type Solid,
   type SolidBodyOptions,
+  type SolidRiderProvider,
 } from '@waica/engine'
 
 /**
@@ -25,9 +26,10 @@ import {
  * movement (Celeste-style), not "realistic" physics. It walks up and down
  * slopes no steeper than maxSlope, sticking to the ground on the way down,
  * lands on one-way Solids from above and drops through them on request
- * (ADR 0036).
+ * (ADR 0036). A moving Solid carries it while it stands on it and pushes it
+ * out of its way (ADR 0042).
  */
-export class PlatformerMotor extends Component implements CameraVelocityProvider {
+export class PlatformerMotor extends Component implements CameraVelocityProvider, SolidRiderProvider {
   static override componentName = 'PlatformerMotor'
   static override space: ComponentSpace = '2d'
   static override displayName = 'Motor'
@@ -92,6 +94,11 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   /** The scene camera reads follow velocity through this explicit seam. */
   getCameraVelocity(): CameraVelocity {
     return { vx: this.vx, vy: this.vy }
+  }
+
+  /** Moving Solids carry and push its hitbox, but not the one-way platforms it drops through (ADR 0042). */
+  getSolidRider(): SolidBodyOptions {
+    return this.solidMove()
   }
 
   /**
