@@ -3,6 +3,9 @@ import type { Component, ComponentClass } from './component.js'
 import type { Entity } from './entity.js'
 import { applyTransformJson, type TransformJson } from './entity-transform.js'
 import type { Game } from './game.js'
+import { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
+export { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
+export type { SceneHierarchy, SceneHierarchyIssue, SceneHierarchyIssueCode, SceneNestingJson } from './scene-hierarchy.js'
 import type { SceneSimulationJson } from './scene-simulation.js'
 import type { SceneSpace } from './scene-space.js'
 
@@ -18,6 +21,13 @@ export interface SceneComponentJson {
 
 export interface SceneEntityJson extends TransformJson {
   name: string
+  /**
+   * The name of the entity of the same scene this one hangs from (ADR 0050);
+   * its position, rotation and scale are then in that entity's frame.
+   */
+  parent?: string
+  /** With `parent`, a bone of the parent's Model to hang from (3D scenes). */
+  bone?: string
   /** Prefab ref like "characters/slime", resolved against SceneRegistry.prefabs. */
   prefab?: string
   /** Per-component prop overrides on top of the prefab: componentType -> propName -> value. */
@@ -197,7 +207,6 @@ export function resolveEntityComponents(
   return [...fromPrefab, ...inline]
 }
 
-/** Instantiates a scene entity into the game. */
 /**
  * Every member Component declares, checked against the class by `satisfies`:
  * adding a member without listing it here fails to compile.
@@ -239,9 +248,15 @@ export function sceneProps(props: Record<string, unknown>, type: string, entityN
   return isComponentProps(kept) ? kept : {}
 }
 
-export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry): Entity {
+/**
+ * Instantiates a scene entity into the game, hanging from `parent` when one
+ * is given: its declared transform is then its local one, and it is attached
+ * before its components are added, so they see it where it hangs.
+ */
+export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry, parent?: Entity | null): Entity {
   const entity = game.spawn(json.name)
   applyTransformJson(entity, json)
+  if (parent) entity.attach(parent, { keep: 'local', ...(json.bone ? { bone: json.bone } : {}) })
   for (const comp of resolveEntityComponents(json, registry.prefabs)) {
     const Class = registryEntry(registry.components, comp.type)
     if (!Class) {
@@ -284,11 +299,27 @@ export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry)
   // A perspective camera is adopted first, so components see it from their first onReady.
   const adoptsBeforeSpawns = game.space === '3d'
   if (adoptsBeforeSpawns) game.setSceneCamera(scene.camera)
-  for (const entityJson of scene.entities) spawnFromJson(game, entityJson, registry)
+  spawnSceneEntities(game, scene.entities, registry)
   // After the spawns, with a follow target: the orthographic camera starts centered on it, an orbit camera on its orbit.
   if (adoptsBeforeSpawns) game.placeSceneCamera()
   else game.setSceneCamera(scene.camera)
   if (registry.ui) game.ui.defineAll(registry.ui)
   // Scene-scoped: Game.unloadScene() unmounts these along with the entities.
   for (const name of scene.ui ?? []) game.ui.show(name, { scope: 'scene' })
+}
+
+/**
+ * Spawns a scene's entities in its order, each child after its parent and
+ * attached to it (ADR 0050). A parent the scene does not have, or a cycle of
+ * parents, warns and leaves the entity a root.
+ */
+function spawnSceneEntities(game: Game, entities: readonly SceneEntityJson[], registry: SceneRegistry): void {
+  const { parents, issues } = sceneHierarchy(entities)
+  for (const issue of issues) console.warn(`[waica] ${issue.message}`)
+  const spawned: Entity[] = []
+  for (const index of sceneSpawnOrder(parents)) {
+    const json = entities[index]
+    const parentIndex = parents[index]
+    if (json) spawned[index] = spawnFromJson(game, json, registry, parentIndex == null ? null : spawned[parentIndex])
+  }
 }

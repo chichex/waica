@@ -60,6 +60,7 @@ import { runSimulationPhases } from './simulation-phases.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats, type StatValue } from './stats.js'
+import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import type { TouchControlsMode } from './touch-controls.js'
 import { componentClassOf } from './component-registry.js'
@@ -127,6 +128,9 @@ export type UpdateFn = (dt: number) => void
 export interface SpawnPrefabOptions {
   name?: string
   position?: PositionJson
+  /** The entity it hangs from (ADR 0050), or from that entity's Model's `bone`: `position` is then in that frame. */
+  parent?: Entity
+  bone?: string
 }
 
 /** The Project's scenes by name (a file's stem), plus the registry shared by all of them. */
@@ -390,8 +394,9 @@ export class Game {
     const name = options.name ?? base.charAt(0).toUpperCase() + base.slice(1)
     return spawnFromJson(
       this,
-      { name, prefab, ...(options.position ? { position: options.position } : {}) },
+      { name, prefab, ...(options.position ? { position: options.position } : {}), ...(options.bone ? { bone: options.bone } : {}) },
       registry,
+      options.parent,
     )
   }
 
@@ -868,6 +873,7 @@ export class Game {
   }
 
   private renderSurface(): void {
+    resolveTransforms(this)
     if (this.sceneProjection === 'isometric') {
       for (const entity of this.entities) {
         const projected = projectIsometric(entity.position.x, entity.position.y)

@@ -1,6 +1,7 @@
 import type { Component } from '../component.js'
 import { componentClassOf } from '../component-registry.js'
 import type { Entity } from '../entity.js'
+import { entityPath } from '../entity-hierarchy.js'
 import { isSaveValue, type SavedEntity, type SaveValue } from './save-file.js'
 
 const nameOf = (component: Component): string => componentClassOf(component).componentName
@@ -36,36 +37,38 @@ function entityComponents(entity: Entity): Record<string, SaveValue> {
 /** Whether an entity has a component that can keep state, whatever it holds now. */
 const canKeepState = (entity: Entity): boolean => entity.components.some((component) => component.saveState !== undefined)
 
+/** A path as one key: the names joined by a separator no JSON string can hold unescaped. */
+const pathKey = (path: readonly string[]): string => JSON.stringify(path)
+
 /**
  * Every live entity with at least one component that keeps state (ADR 0037),
- * in entity order. Entities without such a component are left out. Of those
- * that share a name and can keep state, only the first is saved, holding
- * state or not, since a load finds that same one (see entityAt).
+ * in entity order, named by its path: its ancestors' names, then its own (ADR
+ * 0050). Entities without such a component are left out. Of those that share
+ * a path and can keep state, only the first is saved, holding state or not,
+ * since a load finds that same one (see entityAt).
  */
 export function captureEntities(entities: readonly Entity[]): SavedEntity[] {
   const saved: SavedEntity[] = []
-  const names = new Set<string>()
+  const paths = new Set<string>()
   for (const entity of entities) {
     if (!canKeepState(entity)) continue
     const components = entityComponents(entity)
     const empty = Object.keys(components).length === 0
-    if (names.has(entity.name)) {
-      if (!empty) console.warn(`[waica] saves: two entities named "${entity.name}" keep state; only the first is saved`)
+    const path = entityPath(entity)
+    if (paths.has(pathKey(path))) {
+      if (!empty) console.warn(`[waica] saves: two entities named "${path.join('/')}" keep state; only the first is saved`)
       continue
     }
-    names.add(entity.name)
-    if (!empty) saved.push({ path: [entity.name], components })
+    paths.add(pathKey(path))
+    if (!empty) saved.push({ path, components })
   }
   return saved
 }
 
-/**
- * The live entity a saved path names: the first of that name that can keep
- * state, the one capture saved; by its ancestors' names too once entities
- * have parents (#299).
- */
+/** The live entity a saved path names: the first at that path that can keep state, the one capture saved. */
 function entityAt(entities: readonly Entity[], path: readonly string[]): Entity | undefined {
-  return path.length === 1 ? entities.find((entity) => entity.name === path[0] && canKeepState(entity)) : undefined
+  const key = pathKey(path)
+  return entities.find((entity) => entity.name === path[path.length - 1] && canKeepState(entity) && pathKey(entityPath(entity)) === key)
 }
 
 function restoreComponent(entity: Entity, component: Component, state: SaveValue): void {

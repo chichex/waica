@@ -1,6 +1,7 @@
 import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
+import { parentOf } from '../entity-hierarchy.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, createBody, rigidBodyProblem, syncBodyPose, type BodyRecord } from './body-sync.js'
@@ -23,6 +24,8 @@ export class PhysicsWorld {
   /** The last warning each entity got, so the same problem seen from both of its components is said once. */
   private readonly warned = new WeakMap<Entity, string>()
   private sensors = 0
+  /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
+  private readonly carried = new WeakMap<BodyRecord, number[]>()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
@@ -112,6 +115,7 @@ export class PhysicsWorld {
    */
   step(): void {
     this.warnOrphans()
+    this.followParents()
     this.characters.follow(this.records.values())
     for (const record of this.records.values()) {
       if (record.kind !== 'kinematic') continue
@@ -121,6 +125,26 @@ export class PhysicsWorld {
     this.raw.step()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
+  }
+
+  /**
+   * Moves the fixed body of every child to where its entity hangs now (ADR
+   * 0050), so a Collider on a child collides and senses where its parent
+   * carried it. It is put there, not swept: it carries and pushes nothing.
+   */
+  private followParents(): void {
+    for (const record of this.records.values()) {
+      if (record.kind !== 'fixed' || !parentOf(record.entity)) continue
+      const { position: t, node } = record.entity
+      const q = node.quaternion
+      const pose = [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
+      const last = this.carried.get(record)
+      if (last && last.every((value, index) => value === pose[index])) continue
+      this.carried.set(record, pose)
+      record.body.setTranslation({ x: t.x, y: t.y, z: t.z }, true)
+      record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)
+      this.queriesStale = true
+    }
   }
 
   /**
