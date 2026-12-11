@@ -334,10 +334,10 @@ describe('describeArchetype', () => {
         },
       ]),
       bindings: {
-        // Raw strings, pad codes included (issue #75 CA-14, CA-15).
-        left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft'],
-        right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight'],
-        jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A'],
+        // Raw strings, pad and touch codes included (issue #75 CA-14, CA-15; ADR 0045).
+        left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft', 'Touch:StickLeft'],
+        right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight', 'Touch:StickRight'],
+        jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A', 'Touch:A'],
         // Issue #286: down + jump drops through a one-way platform.
         down: ['ArrowDown', 'KeyS', 'Gamepad:LeftStickDown', 'Gamepad:DPadDown'],
       },

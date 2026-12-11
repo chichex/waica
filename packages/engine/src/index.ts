@@ -117,16 +117,11 @@ export type {
   InvalidUpdateConstraintReason,
   ValidComponentUpdateSchedule,
 } from './component-update-schedule.js'
-export { Input, DEFAULT_BINDINGS } from './input.js'
-export type { ActionName, InjectedActionOperation, InputBindings, InputOptions } from './input.js'
+export { Input, DEFAULT_BINDINGS, type ActionName, type InjectedActionOperation, type InputBindings, type InputOptions } from './input.js'
 export type { MouseMovement } from './input-mouse.js'
-export {
-  ACTION_HELD_THRESHOLD,
-  firstStandardPadValues,
-  GAMEPAD_CODE_PREFIX,
-  gamepadControl,
-} from './gamepad.js'
-export type { GamepadControl } from './gamepad.js'
+export { ACTION_HELD_THRESHOLD, firstStandardPadValues, GAMEPAD_CODE_PREFIX, gamepadControl, type GamepadControl } from './gamepad.js'
+export { TOUCH_CODE_PREFIX, TOUCH_CODES } from './input-touch.js'
+export { TOUCH_CONTROLS_PIECE, TouchControls, type TouchControlsMode } from './touch-controls.js'
 export { Pointer } from './pointer.js'
 export { raycastPick } from './pointer-raycast.js'
 export type { PickedTarget, PickTarget, RaycastPick, ViewportFraction } from './pointer-raycast.js'
@@ -177,7 +172,7 @@ export type {
 export { sceneArchetypeNeeds } from './archetype.js'
 export { Stats } from './stats.js'
 export type { StatValue } from './stats.js'
-export { GameUi } from './ui.js'
+export { GameUi, type GameUiOptions } from './ui.js'
 export type { AnchoredPieceHandle, AttachOptions } from './anchored-pieces.js'
 export { Sprite } from './components/sprite.js'
 export { Light } from './components/light.js'

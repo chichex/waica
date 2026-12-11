@@ -9,7 +9,9 @@
 // anything outside its folder and carry nothing of the editor's; holding Right
 // moves the platformer's Player. The platformer's coin art is moved into a
 // subfolder of src/art first, so the build must carry it (issue #322, ADR
-// 0049). Logical state only, never pixels (#151).
+// 0049). Played again on a touch screen (issue #298, ADR 0045), the platformer
+// shows its Touch Controls: the stick moves the Player and A makes it jump.
+// Logical state only, never pixels (#151).
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -26,8 +28,8 @@ const execFileAsync = promisify(execFile)
 const FOLDER = '/html/306/'
 /** A Project per archetype, each with a params override the exported game must find beside its index.html. */
 const PROJECTS = [
-  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, nestedArt: { file: 'waica-coin.png', prefab: 'src/objects/coin.object.json' } },
-  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, movesRight: false },
+  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, touch: true, nestedArt: { file: 'waica-coin.png', prefab: 'src/objects/coin.object.json' } },
+  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, movesRight: false, touch: false },
 ]
 /** Written into the Project's editor-only file: no built file may carry it. */
 const EDITOR_MARKER = 'waica-editor-only-306'
@@ -212,17 +214,85 @@ async function playExport(page, spec, renderLeg) {
   assert.ok(state.assets.loaded > 0, `the demo scene must have loaded its art; ${JSON.stringify(state.assets)}`)
   if (spec.rapier) await frame.waitForFunction(() => globalThis.__waica.game.physics.state === 'ready', null, { timeout: 60_000 })
   const moved = spec.movesRight ? await playerMovesRight(page, frame) : 'n/a'
+  // A mouse-and-keyboard browser never shows the Touch Controls on its own (ADR 0045's 'auto').
+  assert.equal(await frame.evaluate(() => globalThis.__waica.game.ui.touchControls.visible), false, 'no touch controls without a touch screen')
   return { archetype: spec.archetype, backend: state.backend, origin: state.origin, params: state.value, assets: state.assets, physics: spec.rapier ? 'ready' : 'n/a (2D)', moved }
+}
+
+/** The centre of a Touch Controls part, in the page's CSS px (the iframe's offset added), and its half width. */
+async function touchPart(page, frame, name) {
+  const box = await (await page.$('#game')).boundingBox()
+  const rect = await frame.evaluate((part) => {
+    const element = globalThis.__waica.game.ui.element('touch-controls')?.querySelector(`[data-touch="${part}"]`)
+    const r = element?.getBoundingClientRect()
+    return r && r.width > 0 && globalThis.getComputedStyle(element).display !== 'none' ? { x: r.left + r.width / 2, y: r.top + r.height / 2, radius: r.width / 2 } : null
+  }, name)
+  assert.ok(rect, `the touch controls must draw their ${name}`)
+  return { x: box.x + rect.x, y: box.y + rect.y, radius: rect.radius }
+}
+
+/** One finger, through the browser's own touch input (CDP), as a phone's screen reports it. */
+function finger(cdp, type, at) {
+  return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x, y: at.y, id: 1 }] })
+}
+
+/** Waits for the Player to stand still (it spawns in the air), polling its height every 200 ms. */
+function playerSettles(frame) {
+  const still = () => {
+    const y = globalThis.__waica.game.find('Player').position.y
+    const settled = globalThis.__e2eLastY === y
+    globalThis.__e2eLastY = y
+    return settled
+  }
+  return frame.waitForFunction(still, null, { polling: 200, timeout: 10_000 })
+}
+
+/**
+ * The platformer on a touch screen (issue #298): the controls show by
+ * themselves ('auto'), a tap on A makes the Player jump, and holding the
+ * stick to the right moves it right.
+ */
+async function playByTouch(page) {
+  const frame = await gameFrame(page)
+  const coarse = await frame.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)
+  assert.ok(coarse, 'a touch screen must report a coarse primary pointer')
+  await frame.waitForFunction(() => globalThis.__waica.game.ui.touchControls.visible, null, { timeout: 10_000 })
+  const cdp = await page.context().newCDPSession(page)
+  const player = () => frame.evaluate(() => ({ ...globalThis.__waica.game.find('Player').position }))
+  await playerSettles(frame)
+  const start = await player()
+  const a = await touchPart(page, frame, 'A')
+  await finger(cdp, 'touchStart', a)
+  await finger(cdp, 'touchEnd', a)
+  await frame.waitForFunction((y) => globalThis.__waica.game.find('Player').position.y > y + 0.5, start.y, { timeout: 10_000 })
+  const jumped = await player()
+  const stick = await touchPart(page, frame, 'stick')
+  await finger(cdp, 'touchStart', stick)
+  await finger(cdp, 'touchMove', { x: stick.x + stick.radius * 0.9, y: stick.y })
+  await frame.waitForFunction((x) => globalThis.__waica.game.find('Player').position.x > x + 1, jumped.x, { timeout: 10_000 })
+  await finger(cdp, 'touchEnd', stick)
+  const moved = await player()
+  await frame.waitForFunction(() => globalThis.__waica.game.input.heldActions().length === 0, null, { timeout: 10_000 })
+  return { visible: true, coarse, start, jumped, moved }
+}
+
+/** A page of the browser on the site, its page errors collected into `pageErrors`; `hasTouch` makes it a touch screen. */
+async function openSite(browser, { site, pageErrors, hasTouch = false }) {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 600 }, hasTouch })
+  page.on('pageerror', (error) => pageErrors.push(String(error)))
+  await page.goto(`http://localhost:${site.port}/`)
+  return page
 }
 
 async function checkInBrowser({ chrome, playwright, renderLeg, site, spec }) {
   const browser = await playwright.chromium.launch({ executablePath: chrome.executablePath, headless: true, args: renderLeg?.chromeArgs ?? [] })
   try {
-    const page = await browser.newPage({ viewport: { width: 1000, height: 600 } })
     const pageErrors = []
-    page.on('pageerror', (error) => pageErrors.push(String(error)))
-    await page.goto(`http://localhost:${site.port}/`)
-    const result = await playExport(page, spec, renderLeg)
+    const page = await openSite(browser, { site, pageErrors })
+    const played = await playExport(page, spec, renderLeg)
+    // One game at a time: a second WebGPU page beside the first can drop the first one's device on SwiftShader.
+    await page.close()
+    const result = spec.touch ? { ...played, touch: await playByTouch(await openSite(browser, { site, pageErrors, hasTouch: true })) } : played
     assert.deepEqual(site.outside, [], 'the exported game must ask for nothing outside its folder')
     // CI's Linux WebGPU loses its SwiftShader device (issues #151, #262): its page errors are only reported there, as the editor-3d leg does.
     if (expectsBlankLighting(renderLeg?.backend)) return { ...result, pageErrors, expectedBlank: 'https://github.com/chichex/waica/issues/151' }

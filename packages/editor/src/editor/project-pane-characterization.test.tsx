@@ -90,7 +90,7 @@ it('captures the next key press for an action and ignores Escape', async () => {
   const user = userEvent.setup()
   const onChange = renderControls()
   const listening = { name: 'press a key or pad control… (Esc cancels)' }
-  expect(screen.getByText('Keyboard & gamepad')).toBeDefined()
+  expect(screen.getByText('Keyboard, gamepad & touch')).toBeDefined()
 
   await user.click(defined(screen.getAllByRole('button', { name: '+ key or pad' })[0]))
   expect(screen.getByRole('button', listening)).toBeDefined()
@@ -132,13 +132,26 @@ it('resets the controls to the archetype defaults', async () => {
   await user.click(screen.getByRole('button', { name: '↺ Reset to defaults' }))
   expect(onChange).toHaveBeenLastCalledWith({
     bindings: {
-      left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft'],
-      right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight'],
-      jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A'],
+      left: ['ArrowLeft', 'KeyA', 'Gamepad:LeftStickLeft', 'Gamepad:DPadLeft', 'Touch:StickLeft'],
+      right: ['ArrowRight', 'KeyD', 'Gamepad:LeftStickRight', 'Gamepad:DPadRight', 'Touch:StickRight'],
+      jump: ['Space', 'ArrowUp', 'KeyW', 'Gamepad:A', 'Touch:A'],
       down: ['ArrowDown', 'KeyS', 'Gamepad:LeftStickDown', 'Gamepad:DPadDown'],
     },
     labels: {},
   })
+})
+
+it('binds an on-screen touch control from its picker, offering only the ones the action lacks (ADR 0045)', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn<(next: ProjectControls) => void>()
+  renderUi(<ControlsEditor controls={{ bindings: { jump: ['Space', 'Touch:A'] }, labels: {} }} onChange={onChange} />)
+
+  expect(screen.getByRole('button', { name: 'Touch A ×' })).toBeDefined()
+  const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Add a touch control' })
+  const offered = [...picker.options].map((option) => option.text)
+  expect(offered).toEqual(['+ touch', 'Touch stick ←', 'Touch stick →', 'Touch stick ↑', 'Touch stick ↓', 'Touch B', 'Touch X', 'Touch Y'])
+  await user.selectOptions(picker, 'Touch:B')
+  expect(onChange).toHaveBeenLastCalledWith({ bindings: { jump: ['Space', 'Touch:A', 'Touch:B'] }, labels: {} })
 })
 
 const STATS: ProjectStats = { points: 3, alive: true, title: 'hi' }
