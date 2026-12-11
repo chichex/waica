@@ -16,8 +16,12 @@ A semantic input name an archetype declares (`left`, `jump`, `attack`) that beha
 _Avoid_: key, button, control
 
 **Animation Contract**:
-An archetype's declaration of which animation clips a role's states require and how a missing clip resolves through fallbacks. Direction-aware archetypes resolve clips per state × facing, with mirroring as a declarable fallback.
+An archetype's declaration of which animation clips a role's states require and how a missing clip resolves through fallbacks. Direction-aware archetypes resolve clips per state × facing, with mirroring as a declarable fallback. The manifest's `animation` is its single source: the runtime, `validate_project` and the editor read the same declaration.
 _Avoid_: clip list, animation set
+
+**Direction Gap**:
+A facing at which a clip drawn for other facings plays another state's clip or nothing, under a directional Animation Contract; named by the art that fills it (`walk-n`), which also covers the facings mirrored from it. A clip drawn for no facing has no gap: it plays its facing-less clip or degrades to another state's on purpose. `validate_project` reports one as `missing-direction`.
+_Avoid_: missing facing, missing direction (for the concept; it is the finding's code)
 
 **Facing**:
 The compass direction (`n`, `ne`, `e`, …) an entity reports so its current state resolves to a directional clip. It is read off motion as seen on screen — a motor's screen-relative input or a patrol's projected rail — never off logical axes. In a 3D scene facing is the entity's yaw about +y, turned toward its walk, not a compass clip: no directional clips and no flips.

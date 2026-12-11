@@ -1,4 +1,4 @@
-import { resolveDirectionalSource, type DirectionalAnimation, type DirectionalClipSource } from './directional.js'
+import { directionalClipSources, type DirectionalAnimation, type DirectionalClipSource } from './directional.js'
 
 /**
  * How one declared facing of a clip resolves under a directional contract,
@@ -42,9 +42,9 @@ function coverageKind(source: DirectionalClipSource, clip: string, facing: strin
 
 /** How `clip` resolves at every facing `animation` declares, against the clips a Clip Target has. */
 export function clipCoverage(animation: DirectionalAnimation, clips: Iterable<string>, clip: string): FacingCoverage[] {
-  const available = new Set(clips)
+  const resolve = directionalClipSources(animation, clips)
   return animation.directions.map((facing) => {
-    const source = resolveDirectionalSource(animation, available, clip, facing)
+    const source = resolve(clip, facing)
     return { facing, kind: coverageKind(source, clip, facing), clip: source.clip, flip: source.flip }
   })
 }

@@ -54,6 +54,7 @@ function PrefabAppearance({
   ...props
 }: PrefabInspectorProps & { appearance: SceneComponentJson }) {
   const { prefab, onProp, onSetSize } = props
+  const archetype = useArchetype()
   return (
     <AppearanceSection
       key={props.refName}
@@ -63,7 +64,7 @@ function PrefabAppearance({
       onViewportVisibleChange={(visible) => props.onViewportVisibility('appearance', visible)}
       clipsWarning={
         prefab.type === 'character'
-          ? characterClipsWarning(appearance, prefab.components)
+          ? characterClipsWarning(appearance, prefab.components, archetype.animation)
           : undefined
       }
       art={props.art}

@@ -1403,6 +1403,44 @@ button.ed-crumb:hover {
   color: var(--danger);
 }
 
+/* Required clips facing by facing, under a directional animation contract (issue #202). */
+.ed-facing-table {
+  border-collapse: collapse;
+  font-size: var(--font-size-11);
+  margin: var(--space-4) 0;
+}
+
+.ed-facing-table th,
+.ed-facing-table td {
+  padding: 2px 6px;
+  text-align: center;
+}
+
+.ed-facing-table th[scope='row'] {
+  text-align: left;
+  font-weight: normal;
+}
+
+.ed-facing-table thead th {
+  color: var(--text-dim);
+  font-weight: normal;
+}
+
+.ed-facing.is-drawn {
+  color: var(--ok);
+}
+
+.ed-facing.is-borrowed,
+.ed-facing.is-plain,
+.ed-facing.is-stand-in {
+  color: var(--text-dim);
+}
+
+.ed-facing.is-gap,
+.ed-facing.is-missing {
+  color: var(--danger);
+}
+
 /* ---------- Panels ---------- */
 
 .ed-panel {

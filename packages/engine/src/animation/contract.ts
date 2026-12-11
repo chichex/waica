@@ -3,7 +3,7 @@
  * needs and how to degrade when one is missing. It's the centerpiece of
  * the "the engine tells you which assets you need" thesis (DESIGN.md §2
  * and §4): the game works from minute zero with whatever is there, and
- * the editor (H2) will show the gaps as a checklist.
+ * the editor and validate_project show the gaps (clip-coverage.ts).
  */
 export interface AnimationContract {
   /** Clips the archetype expects to exist. */

@@ -44,7 +44,11 @@ export interface ArchetypeManifest {
   bindings: Readonly<InputBindings>
   actionLabels: Readonly<Record<string, string>>
   bundle: ArchetypeBundle
-  /** Directional animation contract, for genres where characters face around. */
+  /**
+   * Directional animation contract, for genres where characters face around:
+   * the single source the runtime installs (`installDirectionalAnimation`)
+   * and `validate_project` and the editor check characters against.
+   */
   animation?: DirectionalAnimation
   /**
    * The archetype's own looping music bed, as a "waica:" registry uri —

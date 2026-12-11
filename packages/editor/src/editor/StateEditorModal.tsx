@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { StateJson } from '@waica/engine'
+import { useArchetype } from '../project/archetype'
+import { clipChoices, clipShortfall, type ClipShortfall } from '../project/clip-contract'
 import { stateCodeStatus, type MachineProps, type StateCodeStatus } from '../project/states'
 import { MissingOption, missingOptionClass } from './missing-option'
 import { ModalBackdrop } from './ModalBackdrop'
@@ -124,8 +126,14 @@ interface StateAnimationFieldProps {
   onChange: (clip: string) => void
 }
 
-/** The state's clip override (empty = the clip named like the state), with the no-animation warning. */
+/**
+ * The state's clip override (empty = the clip named like the state), with the
+ * no-animation warning. Under a directional contract the clips drawn per
+ * facing are offered by their plain name, which resolves by facing, and a
+ * clip drawn for some facings warns about the others (issue #202).
+ */
 function StateAnimationField({ clip, clips, nextName, onChange }: StateAnimationFieldProps) {
+  const { animation } = useArchetype()
   if (!clips) {
     // Unknown clips are not checked: no warning, the name is typed (issue #173 CA-7).
     return (
@@ -135,35 +143,44 @@ function StateAnimationField({ clip, clips, nextName, onChange }: StateAnimation
       </label>
     )
   }
-  const clipMissing = clip !== '' && !clips.includes(clip)
+  const choices = clipChoices(clips, animation)
+  const clipMissing = clip !== '' && clipShortfall(clips, clip, animation).kind === 'clip'
+  const sameName = clipShortfall(clips, nextName, animation).kind === 'clip' ? `same name (${nextName}) — missing` : `same name (${nextName})`
   return (
     <>
       <label className="ed-row">
         <span>animation</span>
-        <select
-          className={missingOptionClass(clipMissing)}
-          value={clip}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">
-            {clips.includes(nextName) ? `same name (${nextName})` : `same name (${nextName}) — missing`}
-          </option>
-          {clipMissing && <MissingOption value={clip} />}
-          {clips.map((c) => (
+        <select className={missingOptionClass(clipMissing)} value={clip} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{sameName}</option>
+          {clip !== '' && !choices.includes(clip) && (clipMissing ? <MissingOption value={clip} /> : <option value={clip}>{clip}</option>)}
+          {choices.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
         </select>
       </label>
-      {!clips.includes(clip || nextName) && (
-        <div className="ed-hint ed-warn">
-          ⚠ No animation for this state — when it starts, the current animation keeps
-          playing. Create a “{clip || nextName}” clip in the Animation editor, or pick one
-          above.
-        </div>
-      )}
+      <ClipShortfallHint clip={clip || nextName} shortfall={clipShortfall(clips, clip || nextName, animation)} />
     </>
+  )
+}
+
+/** Why the state plays no animation, or none at some facings; nothing when its clip is there. */
+function ClipShortfallHint({ clip, shortfall }: { clip: string; shortfall: ClipShortfall }) {
+  if (shortfall.kind === 'none') return null
+  if (shortfall.kind === 'directions') {
+    return (
+      <div className="ed-hint ed-warn">
+        ⚠ Missing {shortfall.clips.join(', ')} — facing that way, the state plays another state’s animation
+        or keeps the current one. Draw {shortfall.clips.length > 1 ? 'them' : 'it'} in the Animation editor.
+      </div>
+    )
+  }
+  return (
+    <div className="ed-hint ed-warn">
+      ⚠ No animation for this state — when it starts, the current animation keeps playing. Create a “{clip}”
+      clip in the Animation editor, or pick one above.
+    </div>
   )
 }
 

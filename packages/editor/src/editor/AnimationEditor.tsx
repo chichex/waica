@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
-import type { AnimationContract } from '@waica/engine'
+import type { DirectionalAnimation } from '@waica/engine'
 import { sanitizeAnimated, sheetsOf, totalFrames, type AnimatedProps } from '../project/clips'
 import { sheetBases, slicePatch } from './animation-draft'
-import { ClipList, RequiredClips } from './ClipList'
+import { ClipList } from './ClipList'
 import { ClipPreview } from './ClipPreview'
 import { ModalBackdrop } from './ModalBackdrop'
+import { RequiredClips } from './RequiredClips'
 import { SheetPane } from './SheetPane'
 import { SheetPicker } from './SheetPicker'
 import { useAnimationDraft, type AnimationDraft } from './use-animation-draft'
@@ -18,8 +19,10 @@ export interface AnimationEditorProps {
   /** Shown in the header: the prefab ref or entity name being edited. */
   title: string
   initial: AnimatedProps
-  /** Required-clips checklist (characters only). */
-  contract?: AnimationContract
+  /** The clips the character's states play, for the required-clips checklist (characters only). */
+  required?: readonly string[]
+  /** The archetype's directional contract: the checklist then goes facing by facing. */
+  animation?: DirectionalAnimation
   art: ArtItem[]
   urlFor(uri: string): string
   onImportArt(files: DroppedFile[]): Promise<void>
@@ -36,7 +39,7 @@ export interface AnimationEditorProps {
  * ClipPlayer over background-position.
  */
 export function AnimationEditor(props: AnimationEditorProps) {
-  const { title, contract, art, urlFor, onImportArt, onSave, onCancel } = props
+  const { title, required, animation, art, urlFor, onImportArt, onSave, onCancel } = props
   const editor = useAnimationDraft(props.initial)
   const { draft, selectedClip } = editor
   const { picking, setPicking, chooseTexture, importSheet } = useSheetPicking(editor, onImportArt, onCancel)
@@ -82,7 +85,7 @@ export function AnimationEditor(props: AnimationEditorProps) {
           <div className="ed-modal-right">
             <ClipList editor={editor} frameCount={totalFrames(draft)} />
             <ClipPreview sheets={sheets} clip={clip} dims={dims} urlFor={urlFor} pixelated={pixelated} />
-            {contract && <RequiredClips contract={contract} clips={draft.clips} />}
+            {required && required.length > 0 && <RequiredClips required={required} clips={draft.clips} animation={animation} />}
           </div>
         </div>
 

@@ -1,13 +1,15 @@
-import type { PrefabJson } from '@waica/engine'
+import { drawnFacings, type PrefabJson } from '@waica/engine'
 import {
   ISO_PLAYER_STATE_GRAPH,
   NPC_STATE_GRAPH,
   PATROLLER_STATE_GRAPH,
 } from '@waica/behaviors'
+import { ISOMETRIC_ANIMATION } from './animation.js'
 import { ISOMETRIC_EFFECT_PREFABS, SWORD_SPARKS } from './effect-prefabs.js'
 import { ISOMETRIC_TORCH_PREFAB, ISOMETRIC_WALLS_PREFAB } from './dungeon.js'
 
-const SHIPPED_DIRECTIONS = ['n', 'ne', 'e', 'se', 's'] as const
+/** The facings the Puny sheets draw, one row each from the top: the contract's, less the three it mirrors (issue #202). */
+const SHIPPED_DIRECTIONS = drawnFacings(ISOMETRIC_ANIMATION)
 /** One row per shipped facing: idle · walk×3 · attack×3 · hurt×2 · death×2. */
 const SHEET_COLUMNS = 11
 const SOUTH_ROW = SHIPPED_DIRECTIONS.indexOf('s') * SHEET_COLUMNS

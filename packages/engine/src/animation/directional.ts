@@ -78,35 +78,38 @@ export function resolveDirectionalClip(
   state: string,
   facing: string,
 ): ResolvedDirectionalClip {
-  const { clip, flip } = resolveDirectionalSource(animation, available, state, facing)
+  const { clip, flip } = directionalClipSources(animation, available)(state, facing)
   return { clip, flip }
 }
 
-/** `resolveDirectionalClip`, also naming the state and the facing the resolved art was drawn for. */
-export function resolveDirectionalSource(
+/**
+ * `resolveDirectionalClip` against one set of clips, as a function of state
+ * × facing that also names the state and the facing the resolved art was
+ * drawn for.
+ */
+export function directionalClipSources(
   animation: DirectionalAnimation,
   available: Iterable<string>,
-  state: string,
-  facing: string,
-): DirectionalClipSource {
-  if (!animation.directions.includes(facing)) return { ...UNRESOLVED }
+): (state: string, facing: string) => DirectionalClipSource {
   const set = new Set(available)
+  return (state, facing) => {
+    if (!animation.directions.includes(facing)) return { ...UNRESOLVED }
+    const direct = directionalChain(animation, set, state, facing)
+    if (direct) return direct
 
-  const direct = directionalChain(animation, set, state, facing)
-  if (direct) return direct
-
-  const seenStates = new Set<string>()
-  let candidate: string | undefined = state
-  while (candidate && !seenStates.has(candidate)) {
-    seenStates.add(candidate)
-    if (candidate !== state) {
-      const viaDirection = directionalChain(animation, set, candidate, facing)
-      if (viaDirection) return viaDirection
+    const seenStates = new Set<string>()
+    let candidate: string | undefined = state
+    while (candidate && !seenStates.has(candidate)) {
+      seenStates.add(candidate)
+      if (candidate !== state) {
+        const viaDirection = directionalChain(animation, set, candidate, facing)
+        if (viaDirection) return viaDirection
+      }
+      if (set.has(candidate)) return { clip: candidate, flip: false, state: candidate, direction: undefined }
+      candidate = animation.contract.fallbacks[candidate]
     }
-    if (set.has(candidate)) return { clip: candidate, flip: false, state: candidate, direction: undefined }
-    candidate = animation.contract.fallbacks[candidate]
+    return { ...UNRESOLVED }
   }
-  return { ...UNRESOLVED }
 }
 
 let installed: DirectionalAnimation | null = null
