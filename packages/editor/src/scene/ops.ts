@@ -198,12 +198,10 @@ export function dissolveFolder(scene: SceneJson, name: string): SceneJson {
   return next
 }
 
-/** Removes the folder AND every entity in it. */
+/** Removes the folder AND every entity in it, with what hangs from them (ADR 0050). */
 export function deleteFolder(scene: SceneJson, name: string): SceneJson {
-  const next = {
-    ...scene,
-    entities: scene.entities.filter((e) => e.folder !== name),
-  }
+  const members = scene.entities.filter((e) => e.folder === name).map((e) => e.name)
+  const next = { ...removeEntities(scene, members) }
   const folders = (scene.folders ?? []).filter((f) => f !== name)
   if (folders.length > 0) next.folders = folders
   else delete next.folders

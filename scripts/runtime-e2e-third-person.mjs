@@ -128,8 +128,9 @@ function assertGateSword(snapshot) {
   assert.ok(skeleton && sword && blade, `the snapshot must hold the Gate skeleton, its sword and the blade; ${JSON.stringify({ skeleton, sword, blade })}`)
   assert.equal(sword.parent, skeleton.id, `the sword must hang from the Gate skeleton; ${JSON.stringify({ skeleton, sword })}`)
   assert.equal(blade.parent, sword.id, 'the blade must hang from the sword')
-  const reach = Math.hypot(...sword.position.map((value, axis) => value - skeleton.position[axis]))
-  assert.ok(reach > 0.2 && reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify({ reach, skeleton: skeleton.position, sword: sword.position })}`)
+  const [at, feet] = [sword.transform.position, skeleton.transform.position]
+  const reach = Math.hypot(at.x - feet.x, at.y - feet.y, at.z - feet.z)
+  assert.ok(reach > 0.2 && reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify({ reach, feet, at })}`)
 }
 
 /** The snapshot of the demo: space, the orbit camera following the Player, a Model per level piece, the Sun, four torches and the courtyard spot (issue #204 CA-14). */

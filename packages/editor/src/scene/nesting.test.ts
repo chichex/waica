@@ -1,7 +1,7 @@
 import type { SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
 import { descendantNames, entityDepths, nestedBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
-import { removeEntities, renameEntity } from './ops'
+import { deleteFolder, removeEntities, renameEntity } from './ops'
 
 // Issue #299, ADR 0050: the scene stays a flat list where a child names its
 // parent; the editor indents it, edits the link and keeps what hangs together.
@@ -83,8 +83,10 @@ describe('the scene ops a parent touches', () => {
     expect(next.entities.map((entity) => [entity.name, entity.parent])).toEqual([['Ship', undefined], ['Hull', 'Ship'], ['Mast', 'Hull'], ['Buoy', undefined]])
   })
 
-  it('deleting an entity deletes what hangs from it, as destroying it does', () => {
+  it('deleting an entity deletes what hangs from it, as destroying it does, and so does deleting its folder', () => {
     expect(removeEntities(SHIP, ['Deck']).entities.map((entity) => entity.name)).toEqual(['Ship', 'Buoy'])
+    const foldered = scene([{ name: 'Cart', folder: 'props' }, { name: 'Crate', parent: 'Cart' }, { name: 'Hero' }])
+    expect(deleteFolder({ ...foldered, folders: ['props'] }, 'props')).toEqual({ waicaScene: 3, entities: [{ name: 'Hero' }] })
   })
 })
 
