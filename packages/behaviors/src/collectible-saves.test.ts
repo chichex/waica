@@ -66,18 +66,7 @@ describe('Collectible params', () => {
   })
 })
 
-describe('a Collectible that stays collected', () => {
-  it('records its name under its scene in game.saves.data, and entering the scene again leaves it out', () => {
-    const game = makeGame({ remember: true })
-    game.loadSceneByName('main')
-    collect(game, 'Coin-1')
-    expect(game.saves.data[COLLECTED_KEY]).toEqual({ main: ['Coin-1'] })
-    game.loadSceneByName('cave')
-    game.loadSceneByName('main')
-    expect(coinNames(game)).toEqual(['Coin-2'])
-    expect(game.stats.get('points')).toBe(1)
-  })
-
+describe('a Collectible spawned after its scene loaded', () => {
   it('records only a pickup its scene loaded with: a spawned one (loot) never takes out an authored namesake (third review of PR #310)', () => {
     const game = makeGame({ remember: true })
     game.loadSceneByName('main')
@@ -87,6 +76,19 @@ describe('a Collectible that stays collected', () => {
     expect(game.saves.data[COLLECTED_KEY]).toBeUndefined()
     game.loadSceneByName('main')
     expect(coinNames(game)).toEqual(['Coin-1', 'Coin-2'])
+    expect(game.stats.get('points')).toBe(1)
+  })
+})
+
+describe('a Collectible that stays collected', () => {
+  it('records its name under its scene in game.saves.data, and entering the scene again leaves it out', () => {
+    const game = makeGame({ remember: true })
+    game.loadSceneByName('main')
+    collect(game, 'Coin-1')
+    expect(game.saves.data[COLLECTED_KEY]).toEqual({ main: ['Coin-1'] })
+    game.loadSceneByName('cave')
+    game.loadSceneByName('main')
+    expect(coinNames(game)).toEqual(['Coin-2'])
     expect(game.stats.get('points')).toBe(1)
   })
 
