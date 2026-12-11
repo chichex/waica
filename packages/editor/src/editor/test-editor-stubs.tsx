@@ -10,7 +10,7 @@ import type { SceneJson, TransformJson } from '@waica/engine'
  * Animator plays it, else why not. A test resets it before it opens the Editor.
  */
 export const stubViewportHandle = {
-  previews: [] as Array<[string, string, string, number]>,
+  previews: [] as Array<[string, string, string | undefined, number | undefined]>,
   stops: [] as Array<[string, string]>,
   refusal: null as 'play' | 'not-loaded' | 'not-built' | null,
   reset(): void {
@@ -43,7 +43,7 @@ function stubHandle() {
     applyMove: () => {},
     applyTransform: () => {},
     game: () => null,
-    previewBlend: ({ entity, blend, param, value }: { entity: string; blend: string; param: string; value: number }) => {
+    previewBlend: ({ entity, blend, param, value }: { entity: string; blend: string; param?: string; value?: number }) => {
       stubViewportHandle.previews.push([entity, blend, param, value])
       return stubViewportHandle.refusal
     },
@@ -61,6 +61,7 @@ export function viewportStubModule() {
       return (
         <section aria-label="viewport">
           <p>{`viewport mode: ${mode}`}</p>
+          <p>{`viewport space: ${scene.render?.space ?? '2d'}`}</p>
           <ul aria-label="viewport entities">
             {scene.entities.map((entity) => (
               <li key={entity.name}>{entity.name}</li>

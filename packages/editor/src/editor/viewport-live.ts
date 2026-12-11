@@ -56,6 +56,11 @@ export interface ViewportLive {
   gizmo?: GizmoSettings
   /** Commits the transforms a released gizmo drag left (issue #173 CA-19, CA-21). */
   onTransformed?: (changes: TransformChange[]) => void
+  /**
+   * The Prefab Stage (issue #297): in 3D it has no scene camera to show and no
+   * gizmo, lights itself while the prefab brings no light, and frames the prefab.
+   */
+  prefabStage?: boolean
 }
 
 /** One entity's transform after a gizmo drag, as scene JSON. */

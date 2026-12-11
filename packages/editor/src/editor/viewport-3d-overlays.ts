@@ -62,7 +62,13 @@ const GRID_HALF_CELLS = 50
 const MAJOR_EVERY = 10
 const GRID_COLORS = { minor: 0x34345a, major: 0x5c5c92, xAxis: 0xd8484f, zAxis: 0x4a74e0 }
 
-/** The unit XZ grid at y=0: 101 lines along X and 101 along Z, the X axis red and the Z axis blue. */
+/**
+ * The unit XZ grid at y=0: 101 lines along X and 101 along Z, the X axis red
+ * and the Z axis blue. Each line is drawn cell by cell: SwiftShader (the
+ * renderer of CI and the e2e) drew nothing of a whole line with an end behind
+ * the camera, which hid the grid around the camera, under a framed prefab
+ * (issue #297).
+ */
 function gridLines(): THREE.BufferGeometry {
   const positions: number[] = []
   const colors: number[] = []
@@ -74,8 +80,10 @@ function gridLines(): THREE.BufferGeometry {
   }
   for (let cell = -GRID_HALF_CELLS; cell <= GRID_HALF_CELLS; cell += 1) {
     const plain = cell % MAJOR_EVERY === 0 ? GRID_COLORS.major : GRID_COLORS.minor
-    line([-GRID_HALF_CELLS, 0, cell], [GRID_HALF_CELLS, 0, cell], cell === 0 ? GRID_COLORS.xAxis : plain)
-    line([cell, 0, -GRID_HALF_CELLS], [cell, 0, GRID_HALF_CELLS], cell === 0 ? GRID_COLORS.zAxis : plain)
+    for (let step = -GRID_HALF_CELLS; step < GRID_HALF_CELLS; step += 1) {
+      line([step, 0, cell], [step + 1, 0, cell], cell === 0 ? GRID_COLORS.xAxis : plain)
+      line([cell, 0, step], [cell, 0, step + 1], cell === 0 ? GRID_COLORS.zAxis : plain)
+    }
   }
   return new THREE.BufferGeometry()
     .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
