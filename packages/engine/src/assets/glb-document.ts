@@ -60,3 +60,21 @@ export function gltfClipNames(document: Record<string, unknown>): string[] {
     return typeof name === 'string' && name ? name : `animation_${index}`
   })
 }
+
+/**
+ * A glTF node's name as three's loader keeps it (`PropertyBinding.sanitizeNodeName`):
+ * whitespace becomes `_` and `[`, `]`, `.`, `:` and `/` are dropped, so the
+ * glb's `handslot.r` is three's `handslotr`. What a bone is found by (ADR 0050).
+ */
+export function gltfNodeName(name: string): string {
+  return name.replace(/\s/g, '_').replace(/[[\].:/]/g, '')
+}
+
+/** The names of a glTF document's named nodes (bones among them), in file order, as three's loader keeps them (see `gltfNodeName`). */
+export function gltfNodeNames(document: Record<string, unknown>): string[] {
+  const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []
+  return nodes.flatMap((node) => {
+    const name = isRecord(node) ? node.name : undefined
+    return typeof name === 'string' && name ? [gltfNodeName(name)] : []
+  })
+}

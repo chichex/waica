@@ -20,6 +20,7 @@ import {
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
+import { validateSceneNesting } from './scene-nesting-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { validateStateMachines } from './state-machine-validation.js'
 import { holdsTexture } from './texture-reference-validation.js'
@@ -99,6 +100,12 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
         !!entry.entity && typeof entry.entity === 'object' && !Array.isArray(entry.entity),
     )
   validateSceneCamera(scene, entities.map(({ entity }) => entity), scope)
+  validateSceneNesting(entities.map(({ entity }) => entity), {
+    file: scope.file,
+    space: resolveSceneSpace(scene.render),
+    context: scope.context,
+    componentsOf: (entity) => resolvedEntityComponents(entity, typeof entity.prefab === 'string' ? scope.prefabs.get(entity.prefab) : undefined),
+  })
   // Render policies are validated even when their effects are switched off.
   for (const issue of [...sceneRenderIssues(scene.render), ...sceneShadowIssues(scene.render)]) {
     add(scope.context, 'error', 'invalid-scene-render', issue.message, scope.file, issue.field)

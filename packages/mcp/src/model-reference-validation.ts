@@ -4,6 +4,7 @@ import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE } from './glb-document.js'
 import { projectSoundRefs } from './param-reference-resolution.js'
+import { projectModelNodes } from './scene-nesting-validation.js'
 import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
 
@@ -37,7 +38,7 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -47,6 +48,7 @@ export async function projectArtRefs(
     textureRefs: await projectTextureRefs(projectPath, art, files),
     modelRefs: modelRefsOf(art, modelFiles),
     modelClips: await projectModelClips(projectPath, modelFiles, archetype),
+    modelNodes: await projectModelNodes(projectPath, modelFiles, archetype),
   }
 }
 

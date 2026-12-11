@@ -1,4 +1,4 @@
 // What tooling reads from a Project's files, in one barrel: the art its build
 // bundles and the clips its model files hold.
-export { GLB_HEAD_BYTES, glbClipNames, glbJsonChunk, gltfClipNames, parseGlbDocument, parseGltfDocument } from './glb-clip-names.js'
+export { GLB_HEAD_BYTES, glbClipNames, glbJsonChunk, gltfClipNames, gltfNodeName, gltfNodeNames, parseGlbDocument, parseGltfDocument } from './glb-clip-names.js'
 export { globsArtSubfolders, isBundledArtPath, withArtSubfolders } from './project-art.js'
