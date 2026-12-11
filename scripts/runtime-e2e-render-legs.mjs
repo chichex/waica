@@ -51,14 +51,14 @@ export function isSoftwareRenderer(identity) {
 
 /** Runs in the page: the adapter (WebGPU) or the unmasked renderer string (WebGL2) the leg's Chrome draws on. */
 async function rendererIdentity(backend) {
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  await new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)))
   if (backend === 'webgpu') {
-    const adapter = await navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' })
+    const adapter = await globalThis.navigator.gpu?.requestAdapter({ featureLevel: 'compatibility' })
     if (!adapter) return 'no WebGPU adapter'
     const { vendor, architecture, description, isFallbackAdapter } = adapter.info
     return `WebGPU: ${[vendor, architecture, description].filter(Boolean).join(' ')}${isFallbackAdapter ? ' (fallback adapter)' : ''}`
   }
-  const gl = document.createElement('canvas').getContext('webgl2')
+  const gl = globalThis.document.createElement('canvas').getContext('webgl2')
   if (!gl) return 'no WebGL2 context'
   const info = gl.getExtension('WEBGL_debug_renderer_info')
   return `WebGL2: ${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`

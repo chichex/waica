@@ -113,7 +113,9 @@ describe('chromeLaunchArgs', () => {
     expect(args).toContain('--disable-gpu-compositing')
     expect(args).not.toContain('--use-vulkan=swiftshader')
   })
+})
 
+describe('chromeLaunchArgs and the browser e2e', () => {
   it('launches WebGPU with the switches the browser e2e uses, so a bench and an e2e on one host draw alike', () => {
     const script = `
       import { HOST_GPU_SWITCHES, SWIFTSHADER_VULKAN_SWITCHES } from './scripts/runtime-e2e-render-legs.mjs';

@@ -63,7 +63,7 @@ it('puts both legs on the host GPU with --gpu, each still left with exactly one 
 })
 
 it('refuses --gpu off Linux instead of launching switches that host has no use for', () => {
-  expect(legsFor(['--gpu'], 'darwin')).toEqual({ error: expect.stringMatching(/--gpu selects ANGLE on Vulkan, for a Linux host; this host is darwin/) })
+  expect(legsFor(['--gpu'], 'darwin')).toEqual({ error: expect.stringMatching(/--gpu selects ANGLE on Vulkan, for a Linux host; this host is darwin/) as unknown })
 })
 
 it('rejects a mistyped --gpu instead of quietly running on SwiftShader', () => {
