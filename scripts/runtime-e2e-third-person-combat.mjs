@@ -32,14 +32,15 @@ async function peek({ helpers, client, project }, names) {
   return Object.fromEntries(names.map((name) => [name, read(name)]))
 }
 
-/** Steps one frame at a time until `done(peeked)` holds, at most `limit` frames; returns that snapshot. */
+/** Steps one frame at a time until `done(peeked)` holds, at most `limit` frames; returns that snapshot, or throws with the last one. */
 async function stepUntil(context, run, { names, done, limit, what }) {
+  let peeked
   for (let frame = 0; frame <= limit; frame += 1) {
-    const peeked = await peek(context, names)
+    peeked = await peek(context, names)
     if (done(peeked)) return peeked
     await run.control('step')
   }
-  throw new Error(`${what} never happened within ${limit} frames`)
+  throw new Error(`${what} never happened within ${limit} frames; ${JSON.stringify(peeked)}`)
 }
 
 const FIGHTERS = ['Player', 'Skeleton Gate']

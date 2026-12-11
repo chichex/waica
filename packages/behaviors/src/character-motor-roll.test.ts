@@ -68,6 +68,19 @@ it('rolls along the facing at dodgeSpeed for dodgeDuration when there is no inpu
   expect(Math.abs(end.x - start.x)).toBeLessThan(0.05)
 })
 
+it('faces the roll at once, even one started away from the facing (issue #207)', async () => {
+  const fixture = await playground()
+  const node = defined(fixture.game.find('Player')).node
+  expect(node.rotation.y).toBeCloseTo(0, 9)
+
+  act(fixture, 'hold', 'up')
+  act(fixture, 'press', 'dodge')
+  fixture.step(1)
+
+  // Rolling toward -z from facing +z: half a turn in the roll's first step, not 9° of it at the default turnSpeed.
+  expect(Math.abs(node.rotation.y)).toBeCloseTo(Math.PI, 9)
+})
+
 it('rolls along the input direction and ignores other movement input meanwhile (CA-14)', async () => {
   const fixture = await playground()
   const start = where(fixture)

@@ -23,7 +23,8 @@ const DEGREES = Math.PI / 180
  * spawned with, so give it a Collider that looks the same from every side —
  * a capsule or a sphere with no x/z `offset`. A dodge press on the ground
  * rolls (issue #181 CA-14): `dodgeDuration` seconds at `dodgeSpeed` along the
- * input, or the facing with none, ignoring other movement and opening a
+ * input, or the facing with none, facing that way from its first step (issue
+ * #207: a dodge clip's root motion follows the facing), ignoring other movement and opening a
  * beside `Health`'s invulnerability for as long, then `dodgeCooldown` seconds
  * before the next. A melee hit pushes it (knockBackFrom), except mid-roll. With no
  * kinematic body beside it, it does nothing (`validate_project` reports it).
@@ -159,16 +160,17 @@ export class CharacterMotor extends Component {
     const length = Math.hypot(wish.x, wish.z)
     const yaw = this.entity.node.rotation.y
     this.rollDirection = length > 0 ? { x: wish.x / length, z: wish.z / length } : { x: Math.sin(yaw), z: Math.cos(yaw) }
+    // The roll faces its way at once (issue #207): a dodge clip with root motion travels where the model faces.
+    turnYawToward(this.entity.node, this.rollDirection.x, this.rollDirection.z, 0, 0)
     this.rollLeft = this.dodgeDuration
     this.entity.get(Health)?.guard(this.dodgeDuration)
     return true
   }
 
-  /** One step of the roll; its end starts the cooldown. */
+  /** One step of the roll, facing the way it started; its end starts the cooldown. */
   private roll(body: RigidBody, dt: number): void {
     const { x, z } = this.rollDirection
     body.desiredVelocity = { x: x * this.dodgeSpeed, z: z * this.dodgeSpeed }
-    turnYawToward(this.entity.node, x, z, this.turnSpeed, dt)
     this.rollLeft -= dt
     if (this.rollLeft > SIMULATION_TIME_EPSILON) return
     this.rollLeft = 0
