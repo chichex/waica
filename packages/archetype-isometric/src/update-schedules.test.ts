@@ -39,11 +39,11 @@ const EXPECTED_ORDERS: Record<string, string[]> = {
   'objects/tree': [],
   'objects/rock': [],
   'objects/torch': ['AnimatedSprite'],
-  'objects/wall': [],
   'objects/wind': ['ParticleEmitter'],
   'objects/hurt-smoke': ['ParticleEmitter'],
   'objects/cave-dust': ['ParticleEmitter'],
   'tiles/ground': [],
+  'tiles/walls': [],
 }
 
 describe('isometric component update schedules', () => {

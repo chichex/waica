@@ -110,6 +110,8 @@ Every field is optional. It merges them into the block, keeps every other key of
 
 It checks 2D movement params the same way (issue #286): a `Solid` whose `oneWay` is not `true` or `false` produces `invalid-solid-param` (a string such as `"false"` would be truthy at runtime), and a `PlatformerMotor` whose `maxSlope` is not a number from 0 to 89 produces `invalid-platformer-motor-param`. Like the Hitbox checks, both read prefab props, inline components and changed instance overrides, and a scene instance does not repeat its prefab's finding.
 
+A `Tilemap`'s Tall Tiles (issue #288) are checked the same way: one `invalid-tilemap-param` error per problem, with `ref` ending in `Tilemap.tallTiles` or `Tilemap.tallLayer`, for `tallTiles` that is not a list of `{ tile, height }` with a whole `tile` from 0 and a whole `height` from 1, a tile listed twice (only its first entry is drawn), a tile outside the tileset or a stack taller than the rows above it (judged only where the same props give `cols` and `rows`, so an override that sets `tallTiles` alone is checked for its shape only), and a `tallLayer` that is not a finite number (the engine draws it as 0).
+
 These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or `Projectile`.
 
 ## Animation clip validation

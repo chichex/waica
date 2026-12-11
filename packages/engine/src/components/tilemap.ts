@@ -15,6 +15,12 @@ import { Solid } from './solid.js'
 import { reportRejection } from '../report-rejection.js'
 import { markOccludersChanged } from '../scene-lighting.js'
 import { TRANSPARENT_TEXEL_ALPHA } from '../render-layers.js'
+import type { YSortBatchParticipant, YSortEntry } from '../render-sort.js'
+import { spriteBatchesOf } from '../sprite-batches.js'
+import { TallTileDrawables, type TallTileArt, type TallTileUv } from '../tall-tile-drawables.js'
+import { tallTileHeights, tallTilePlacements, type TallTile } from '../tall-tile-layout.js'
+
+export { tallTileHeights, tallTileProblems, type TallTile } from '../tall-tile-layout.js'
 
 /** Vertex positions, UVs and triangle indices for a Tilemap's mesh. */
 interface TileMeshBuffers {
@@ -23,8 +29,11 @@ interface TileMeshBuffers {
   indices: number[]
 }
 
-/** One authorable cell map rendered as a single merged geometry. */
-export class Tilemap extends Component implements SolidSource {
+/**
+ * One authorable cell map rendered as a single merged geometry, except its
+ * Tall Tiles: each stands up from its cell and y-sorts on its own (ADR 0041).
+ */
+export class Tilemap extends Component implements SolidSource, YSortBatchParticipant {
   static override componentName = 'Tilemap'
   static override space: ComponentSpace = '2d'
   static override params = {
@@ -36,8 +45,9 @@ export class Tilemap extends Component implements SolidSource {
     mapHeight: { label: 'map height', min: 1, step: 1 },
     cellSize: { label: 'cell size', min: 0.05, step: 0.25 },
     layer: { label: 'layer', min: -5, max: 5, step: 1 },
+    tallLayer: { label: 'tall layer', min: -5, max: 5, step: 1 },
   }
-  static override transient = ['mesh', 'loadedTexture', 'derivedSolids']
+  static override transient = ['mesh', 'loadedTexture', 'derivedSolids', 'tallHeights', 'tallDrawables']
 
   readonly [SOLID_SOURCE_SYMBOL] = true
 
@@ -194,15 +204,57 @@ export class Tilemap extends Component implements SolidSource {
     this.rebuildGeometry()
   }
 
+  /** The tiles of the tileset that stand up out of the map: `{ tile, height }`, `tile` the painted base. */
+  private _tallTiles: TallTile[] = []
+  get tallTiles(): TallTile[] {
+    return this._tallTiles
+  }
+  set tallTiles(value: TallTile[]) {
+    this._tallTiles = Array.isArray(value) ? [...value] : []
+    this.tallHeights = tallTileHeights(this._tallTiles)
+    this.rebuildGeometry()
+  }
+
+  /**
+   * The layer band the Tall Tiles stand and y-sort in, beside the sprites
+   * around them. Anything but a finite number is 0: a NaN band would give
+   * every y-sort entry of the band below it a NaN z.
+   */
+  private _tallLayer = 0
+  get tallLayer(): number {
+    return this._tallLayer
+  }
+  set tallLayer(value: number) {
+    this._tallLayer = Number.isFinite(value) ? value : 0
+    this.rebuildTallTiles()
+  }
+
   private mesh?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   private loadedTexture?: THREE.Texture
   private derivedSolids: Solid[] = []
+  private tallHeights = new Map<number, number>()
+  private tallDrawables?: TallTileDrawables
 
   override onReady(): void {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.makeMaterial())
     this.entity.node.add(this.mesh)
     this.rebuildMaterial()
+    // After the material, so the Tall Tiles are first built once, by rebuildMap.
+    this.tallDrawables = new TallTileDrawables(this.entity.node)
     this.rebuildMap()
+  }
+
+  /** One y-sort entry per painted Tall Tile, at its cell's centre; flat tiles take no part. */
+  ySortEntries(): readonly YSortEntry[] {
+    return this.tallDrawables?.ySortEntries(this.entity.node.position.y) ?? []
+  }
+
+  setSortZs(values: readonly number[]): void {
+    this.tallDrawables?.setSortZs(values)
+  }
+
+  setSortZ(z: number): void {
+    this.tallDrawables?.setSortZ(z)
   }
 
   override onProjectionChange(): void {
@@ -210,6 +262,8 @@ export class Tilemap extends Component implements SolidSource {
   }
 
   override onDestroy(): void {
+    this.tallDrawables?.clear()
+    this.tallDrawables = undefined
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
     this.mesh?.material.dispose()
@@ -257,8 +311,12 @@ export class Tilemap extends Component implements SolidSource {
     this.loadedTexture = undefined
     mesh.material.dispose()
     mesh.material = this.makeMaterial()
-    if (!this.texture) return
-    const requested = this.texture
+    if (this.texture) this.loadTexture(mesh, this.texture)
+    this.rebuildTallTiles()
+  }
+
+  /** Puts this map's own clone of `requested` on the material, and settles the geometry on its outcome. */
+  private loadTexture(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, requested: string): void {
     // Its own clone of the cached base (game.assets, ADR 0019). The image's
     // pixel size drives the UVs, so the geometry is rebuilt once the texture
     // settles — on a cache hit too, whose settlement is already resolved —
@@ -284,7 +342,7 @@ export class Tilemap extends Component implements SolidSource {
   /**
    * CA-4's failure rule: an image that never arrives leaves the flat
    * `color`, not a white map over an empty texture. Only reached while the
-   * failed clone is still the current one (see rebuildMaterial).
+   * failed clone is still the current one (see loadTexture).
    */
   private dropFailedTexture(): void {
     const mesh = this.mesh
@@ -294,6 +352,7 @@ export class Tilemap extends Component implements SolidSource {
     mesh.material.map = null
     mesh.material.color.setHex(this.color)
     mesh.material.needsUpdate = true
+    this.rebuildTallTiles()
   }
 
   private makeMaterial(): THREE.MeshBasicMaterial {
@@ -315,7 +374,7 @@ export class Tilemap extends Component implements SolidSource {
       const sheet = this.sheetSize()
       for (let index = 0; index < width * height; index++) {
         const tile = this.cells[index] ?? -1
-        if (!Number.isFinite(tile) || tile < 0) continue
+        if (!Number.isFinite(tile) || tile < 0 || this.tallHeights.has(tile)) continue
         this.pushTileQuad(buffers.positions, index % width, Math.floor(index / width))
         buffers.uvs.push(...this.tileUvs(tile, sheet))
         const vertex = buffers.positions.length / 3 - 4
@@ -330,6 +389,44 @@ export class Tilemap extends Component implements SolidSource {
     mesh.geometry = geometry
     // WebGPURenderer issues a zero-count draw (WebGLRenderer skipped it): no tile, no draw.
     mesh.visible = buffers.indices.length > 0
+    this.rebuildTallTiles()
+  }
+
+  /** Replaces the Tall Tiles' quads with those the map, sheet and art now call for. */
+  private rebuildTallTiles(): void {
+    const drawables = this.tallDrawables
+    const mesh = this.mesh
+    if (!drawables || !mesh) return
+    const layout = {
+      mapWidth: this.mapWidth,
+      mapHeight: this.mapHeight,
+      cellSize: this.cellSize,
+      cells: this.cells,
+      cols: this.cols,
+      isometric: this.game.projection === 'isometric',
+    }
+    const sheet = this.sheetSize()
+    drawables.rebuild(tallTilePlacements(layout, this.tallHeights), {
+      art: this.tallTileArt(mesh.material),
+      uvOf: (tile) => this.tileUv(tile, sheet),
+      layer: this.tallLayer,
+    })
+  }
+
+  /**
+   * The Sprite Batch the Tall Tiles join: the sheet while it is loading or
+   * loaded, the flat color without one or once it failed (CA-4's failure
+   * rule). With the scene's batching off, the map's own material.
+   */
+  private tallTileArt(material: THREE.MeshBasicMaterial): TallTileArt {
+    const batches = spriteBatchesOf(this.game)
+    if (!batches?.enabled) return { material }
+    const textured = this.texture !== '' && this.loadedTexture !== undefined
+    return {
+      batches,
+      key: { texture: textured ? this.texture : null, pixelArt: this.pixelArt, shape: 'rectangle' },
+      color: textured ? 0xffffff : this.color,
+    }
   }
 
   /** The loaded sheet image's size, or one pixel per sheet cell until it arrives. */
@@ -369,9 +466,9 @@ export class Tilemap extends Component implements SolidSource {
     )
   }
 
-  /** The UVs of a tile's sheet cell, in the quad's corner order. */
-  private tileUvs(tile: number, sheet: { width: number; height: number }): number[] {
-    const frame = sheetCell(sheet.width, sheet.height, this.cols, this.rows, tile, {
+  /** A tile's pixel rect in the sheet. */
+  private tileFrame(tile: number, sheet: { width: number; height: number }) {
+    return sheetCell(sheet.width, sheet.height, this.cols, this.rows, tile, {
       gridOffsetX: this.gridOffsetX,
       gridOffsetY: this.gridOffsetY,
       spacingX: this.spacingX,
@@ -379,6 +476,20 @@ export class Tilemap extends Component implements SolidSource {
       cellWidth: this.cellWidth,
       cellHeight: this.cellHeight,
     })
+  }
+
+  /** A tile's sheet cell as a map UV transform, for a Tall Tile quad. */
+  private tileUv(tile: number, sheet: { width: number; height: number }): TallTileUv {
+    const frame = this.tileFrame(tile, sheet)
+    return {
+      repeat: new THREE.Vector2(frame.width / sheet.width, frame.height / sheet.height),
+      offset: new THREE.Vector2(frame.x / sheet.width, 1 - (frame.y + frame.height) / sheet.height),
+    }
+  }
+
+  /** The UVs of a tile's sheet cell, in the quad's corner order. */
+  private tileUvs(tile: number, sheet: { width: number; height: number }): number[] {
+    const frame = this.tileFrame(tile, sheet)
     const left = frame.x / sheet.width
     const right = (frame.x + frame.width) / sheet.width
     const bottom = 1 - (frame.y + frame.height) / sheet.height

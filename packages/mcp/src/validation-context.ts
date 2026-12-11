@@ -50,6 +50,7 @@ export type FindingCode =
   | 'invalid-character-motor-param'
   | 'invalid-checkpoint-param'
   | 'invalid-solid-param'
+  | 'invalid-tilemap-param'
   | 'invalid-platformer-motor-param'
   | 'invalid-spawner-param'
   | 'invalid-light-param'

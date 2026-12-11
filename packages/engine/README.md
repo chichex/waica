@@ -38,6 +38,15 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **`validate_project`** reports a `oneWay` that is not true or false as `invalid-solid-param` and a `maxSlope` outside 0 to 89 as `invalid-platformer-motor-param`.
 - **`@waica/archetype-platformer`** adds the `tiles/ledge` (a one-way platform) and `tiles/ramp` (a polygon `Solid` drawn by `waica-ramp.png`) prefabs, and its demo scene a ledge under the coin that used to be out of reach, and a ramp up to a plateau at the right wall. A project created earlier keeps its own scene and prefabs.
 
+Tilemaps get **Tall Tiles** (issue #288, ADR 0041): tiles that stand up out of the map and y-sort with the sprites. A map that declares none draws exactly as before.
+
+- **`Tilemap.tallTiles`** (new, default `[]`) lists `{ tile, height }`: `tile` is the painted base cell of the tileset, `height` how many sheet cells stack upward from it. **`Tilemap.tallLayer`** (new, default `0`) is the layer band they stand and y-sort in. See [Tall Tiles](#tall-tiles-2d).
+- **A `Tilemap` is a y-sort batch participant** (`isYSortBatchParticipant` is now true for it), contributing one entry per painted Tall Tile and none otherwise. Its Tall Tile quads are added to its entity's node after its merged mesh, which stays `node.children[0]`.
+- **New exports**: `tallTileHeights`, `tallTileProblems` and the `TallTile` type.
+- **`authoringDefaults`** of `Tilemap` gains `tallTiles: []` and `tallLayer: 0`, so a test pinning those defaults adds them.
+- **`validate_project`** reports Tall Tiles it cannot draw as written, and a `tallLayer` that is not a number, as `invalid-tilemap-param`.
+- **`@waica/archetype-isometric`** adds the `tiles/walls` prefab (a Tilemap whose tileset is the wall cube, one Tall Tile two cells high and solid) and drops `objects/wall`: the dungeon paints its walls with one `Walls` Tilemap instead of 43 wall entities, and its `Ground` override sets `solidTiles: []`. A project created earlier keeps its own `objects/wall` prefab and wall entities, which draw as before.
+
 ## Migrating to 0.31.0: animation blending
 
 The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as it did, the Clip Target contract and the `StateMachine` are unchanged, and a single clip played from the start poses exactly as before; what changes:
@@ -283,6 +292,35 @@ The cues that hook a `StateMachine` must come after it and after the `ParticleEm
 Under batching, the object a sprite adds to its entity is a hidden placement anchor that is never drawn. Hide or show a batched sprite through its entity (`entity.node.visible`, as `Health` blinking does); the anchor's own `visible` is not read for the batched draw, and setting it to true makes three also draw the anchor as a plain quad (without the sprite's tint or frame) — leave it alone, or use `render.batch: false` when code needs one real mesh per sprite.
 
 How much batching saves depends on how interleaved a scene is: one texture over the whole scene draws in one call, while a top-down scene that alternates many textures by y gains little. Runtime Snapshots are unchanged — batches are not entities, and sprites report the same state either way.
+
+## Tall Tiles (2D)
+
+A Tilemap draws its tiles as one flat layer, except its **Tall Tiles** (ADR 0041): a tree, a pillar or a wall that stands up out of the map, in front of a character standing behind it and behind one standing in front of it.
+
+```json
+{
+  "type": "Tilemap",
+  "props": {
+    "texture": "src/art/walls.png",
+    "cols": 1,
+    "rows": 2,
+    "mapWidth": 2,
+    "mapHeight": 2,
+    "cells": [-1, 1, 1, -1],
+    "solidTiles": [1],
+    "tallTiles": [{ "tile": 1, "height": 2 }],
+    "tallLayer": 0
+  }
+}
+```
+
+- **Marking a tile.** Each entry of `tallTiles` is `{ tile, height }`. `tile` is the sheet cell you paint, the Tall Tile's base; the `height − 1` cells above it in the same sheet column (`tile − cols`, `tile − 2 × cols`, …) are stacked on it. Above, the 1×2 sheet's bottom cell (tile 1) is a wall's base and its top cell (tile 0) is drawn on top of it. A height of 1 is a one-cell tile that still y-sorts, like a fence or a bush. An entry that is not two whole numbers, or repeats a tile, is skipped; `validate_project` reports it (`invalid-tilemap-param`).
+- **Sorting.** Each painted Tall Tile is one y-sort entry, at the centre of its cell (projected on the isometric grid), where an entity standing on that cell sorts, in the `tallLayer` band (default 0, where sprites stand; a value that is not a finite number counts as 0). The whole stack shares that one anchor. Flat tiles keep drawing at `layer` and take no part. Tall Tiles sort whenever the scene does (`render.sort: 'y'`); in a scene that does not, they stand at `tallLayer × 0.01` like a sprite of that layer.
+- **Drawing.** Each sheet cell of a stack is drawn on the flat tile's quad (the cell, or on the isometric grid its diamond's 2:1 box), one quad height higher per level. The quads are Sprite Batch instances of the tileset's texture, so a row of Tall Tiles of one tileset draws in one call; with `render.batch: false` each quad is a mesh sharing the Tilemap's material. A Tilemap with no texture, or whose texture failed, draws them in its `color`.
+- **What they do not change.** Collision and light occlusion still come from `solidTiles`, cell by cell; the stacked cells above a Tall Tile block nothing. The Pointer does not pick Tall Tiles, as it does not pick flat tiles.
+- **Cost.** Only Tall Tiles pay: one y-sort entry each per frame, and one hidden anchor and instance slot per quad. Off-camera quads are culled like sprites.
+
+The isometric archetype's `tiles/walls` prefab is one: the dungeon's walls are a Tilemap of it.
 
 ## Lighting and Post Effects
 

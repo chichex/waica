@@ -108,6 +108,15 @@ describe('isometric stock art', () => {
     }
   })
 
+  it('cuts the wall cube into a 64x32 sheet of two cells, the base under the top (issue #288)', () => {
+    const tilemap = defined(defined(ISOMETRIC_PREFABS['tiles/walls']).components[0]).props as AppearanceProps
+    const size = pngSize(artFileFor(defined(tilemap.texture)))
+    expect([size.width, size.height]).toEqual([defined(tilemap.cols) * 64, defined(tilemap.rows) * 32])
+    expect([tilemap.cellWidth, tilemap.cellHeight]).toEqual([64, 32])
+    expect(tilemap.spacingX ?? 0).toBe(0)
+    expect(tilemap.spacingY ?? 0).toBe(0)
+  })
+
   it('lowers every character quad so the boots stand on the footprint', () => {
     // The Puny bodies leave nine transparent texels under the boots; drawn
     // at 16 texels per unit that is 9/16 of a unit the sprite would otherwise
@@ -151,7 +160,7 @@ describe('isometric stock art', () => {
   })
 
   it('draws textured props at their PNG aspect', () => {
-    for (const ref of ['objects/tree', 'objects/rock', 'objects/crate', 'objects/wall']) {
+    for (const ref of ['objects/tree', 'objects/rock', 'objects/crate']) {
       const sprite = defined(defined(ISOMETRIC_PREFABS[ref]).components.find(
         (candidate) => candidate.type === 'Sprite',
       )).props as AppearanceProps
@@ -172,14 +181,16 @@ describe('isometric stock art', () => {
       densities[ref] = [32 / defined(sprite.width), 32 / defined(sprite.height)]
     }
 
-    const tilemap = defined(defined(ISOMETRIC_PREFABS['tiles/ground']).components[0])
-      .props as AppearanceProps
-    densities['tiles/ground'] = [
-      defined(tilemap.cellWidth) / (2 * defined(tilemap.cellSize)),
-      defined(tilemap.cellHeight) / defined(tilemap.cellSize),
-    ]
+    // A tile, flat or a Tall Tile's cell, covers its diamond's 2:1 box: 2 cell sizes wide, 1 tall.
+    for (const ref of ['tiles/ground', 'tiles/walls']) {
+      const tilemap = defined(defined(ISOMETRIC_PREFABS[ref]).components[0]).props as AppearanceProps
+      densities[ref] = [
+        defined(tilemap.cellWidth) / (2 * defined(tilemap.cellSize)),
+        defined(tilemap.cellHeight) / defined(tilemap.cellSize),
+      ]
+    }
 
-    for (const ref of ['objects/tree', 'objects/rock', 'objects/crate', 'objects/wall']) {
+    for (const ref of ['objects/tree', 'objects/rock', 'objects/crate']) {
       const sprite = defined(defined(ISOMETRIC_PREFABS[ref]).components.find(
         (candidate) => candidate.type === 'Sprite',
       )).props as AppearanceProps
@@ -193,10 +204,10 @@ describe('isometric stock art', () => {
       'characters/villager': [16, 16],
       'characters/orc': [16, 16],
       'tiles/ground': [32, 32],
+      'tiles/walls': [32, 32],
       'objects/tree': [32, 32],
       'objects/rock': [32, 32],
       'objects/crate': [32, 32],
-      'objects/wall': [32, 32],
       'objects/torch': [32, 32],
     })
   })

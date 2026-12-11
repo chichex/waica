@@ -188,6 +188,8 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     cells: [],
     solidTiles: [],
     layer: 0,
+    tallTiles: [],
+    tallLayer: 0,
   },
   Solid: {
     shape: 'rectangle',

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ArtItem } from './use-project-art'
 import { ArtSearchGrid } from './ArtPicker'
 import { NumberField } from './NumberField'
+import { formatTallTiles, parseTallTiles, tallHeightsOf } from './tall-tiles-field'
 
 interface Props {
   id: string
@@ -80,6 +81,32 @@ function MapRows({ id, props, onProp }: { id: string; props: TilemapProps; onPro
           }}
         />
       </label>
+      <TallTileRows id={id} props={props} onProp={onProp} />
+    </>
+  )
+}
+
+/** Which tiles stand up out of the map and y-sort (ADR 0041), and the layer band they stand in. */
+function TallTileRows({ id, props, onProp }: { id: string; props: TilemapProps; onProp: OnProp }) {
+  const text = formatTallTiles(props.tallTiles)
+  return (
+    <>
+      <label className="ed-row">
+        <span>tall tiles</span>
+        <input
+          type="text"
+          placeholder="tile:height"
+          defaultValue={text}
+          key={`${id}.tallTiles.${text}`}
+          // Only an edit commits: the field shows the valid entries alone, so a
+          // blur with the text unchanged would drop the ones it cannot show.
+          onBlur={(event) => {
+            if (event.currentTarget.value !== text) onProp('tallTiles', parseTallTiles(event.currentTarget.value))
+          }}
+        />
+      </label>
+      <div className="ed-hint">base tile:height in cells, e.g. 5:2 · they y-sort with the sprites</div>
+      <NumberRow key={`${id}.tallLayer`} props={props} onProp={onProp} propKey="tallLayer" label="tall layer" fallback={0} />
     </>
   )
 }
@@ -217,6 +244,7 @@ function TileBrush({
 }) {
   const cols = Math.max(1, Math.floor(numeric(props, 'cols', 1)))
   const rows = Math.max(1, Math.floor(numeric(props, 'rows', 1)))
+  const tall = tallHeightsOf(props)
   return (
     <>
       <div className="ed-tilemap-picker" aria-label="Brush tile">
@@ -224,9 +252,10 @@ function TileBrush({
           <button
             type="button"
             data-tile-index={tile}
-            className={tile === selectedTile ? 'is-selected' : ''}
+            data-tall-height={tall.get(tile)}
+            className={[tile === selectedTile ? 'is-selected' : '', tall.has(tile) ? 'is-tall' : ''].join(' ').trim()}
             key={tile}
-            title={`Tile ${tile}`}
+            title={tall.has(tile) ? `Tile ${tile}, ${tall.get(tile)} cells tall` : `Tile ${tile}`}
             style={tileStyle(props, urlFor, tile)}
             onClick={() => onSelectTile(tile)}
           >
