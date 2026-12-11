@@ -1,11 +1,12 @@
 import type { DragEvent } from 'react'
 import type { SceneEntityJson } from '@waica/engine'
 import type { ArchetypeManifest } from '../project/archetype'
+import type { NestedRow } from '../scene/nesting'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { entityIcon } from './icons'
 import { RenameInput } from './RenameInput'
-import { edgeOf, type SceneTreeDrag } from './scene-tree-drag'
+import { edgeOf, entitySlotOf, type SceneTreeDrag } from './scene-tree-drag'
 
 /** The Explorer props the scene tree's rows read and call. */
 export type SceneTreeProps = Pick<
@@ -23,6 +24,7 @@ export type SceneTreeProps = Pick<
   | 'onDissolveFolder'
   | 'onDeleteFolder'
   | 'onReorderEntity'
+  | 'onParentEntity'
   | 'onReorderEntities'
   | 'onDuplicateEntity'
   | 'onDeleteEntity'
@@ -36,6 +38,8 @@ export interface SceneTree {
   archetype: ArchetypeManifest
   /** The scene's folder names, in tree order. */
   folders: string[]
+  /** A list of entities (the root level, or a folder) as the tree's branches: children under their parents (ADR 0050). */
+  nest: (group: readonly SceneEntityJson[]) => Map<SceneEntityJson, NestedRow[]>
   /** Shift-click range: from the anchor (the selected entity) to the clicked row. */
   rangeTo: (name: string) => string[]
   dnd: SceneTreeDrag
@@ -73,6 +77,10 @@ function entityMenu(entity: SceneEntityJson, { props, folders, renaming }: Scene
     }))
   if (entity.folder) {
     moveTo.push({ label: 'Move to root', icon: '⤴', onClick: () => props.onReorderEntity(entity.name, 'end') })
+  }
+  const { parent } = entity
+  if (parent !== undefined) {
+    moveTo.push({ label: `Detach from ${parent}`, icon: '⛓', onClick: () => props.onParentEntity(entity.name, null) })
   }
   return [
     { label: 'Rename', icon: '✏️', onClick: () => renaming.setEditing({ kind: 'entity', name: entity.name }) },
@@ -112,7 +120,7 @@ function entityDragHandlers(entity: SceneEntityJson, inFolder: boolean, { props,
     },
     onDragEnd: dnd.endDrag,
     onDragOver: (e: DragEvent): void => {
-      if (acceptsDrag(dnd.drag, entity, inFolder)) dnd.overSlot(e, `e:${entity.name}`, edgeOf(e))
+      if (acceptsDrag(dnd.drag, entity, inFolder)) dnd.overSlot(e, `e:${entity.name}`, entitySlotOf(e, dnd.drag))
     },
     onDrop: dnd.dropAt,
   }
@@ -122,16 +130,21 @@ interface EntityRowProps {
   entity: SceneEntityJson
   /** Rows inside a folder are indented, and folders can't be dropped between them. */
   inFolder: boolean
+  /** How deep the entity hangs (ADR 0050): each level indents the row one more step. */
+  depth?: number
   tree: SceneTree
 }
 
+/** The indent class of a row `depth` levels deep; past 4 the rows stop stepping in. */
+const depthCls = (depth: number | undefined): string => (depth ? ` is-depth-${Math.min(depth, 4)}` : '')
+
 /** One entity of the scene tree: select, range, toggle, rename, drag and its menu. */
-export function EntityRow({ entity, inFolder, tree }: EntityRowProps) {
+export function EntityRow({ entity, inFolder, depth, tree }: EntityRowProps) {
   const { props, dnd, renaming } = tree
   const icon = <span className="ed-x-ico">{entityIcon(entity, props.prefabLib, tree.archetype)}</span>
   if (renaming.editing?.kind === 'entity' && renaming.editing.name === entity.name) {
     return (
-      <div className={`ed-x-item is-editing ${inFolder ? 'is-in-folder' : ''}`}>
+      <div className={`ed-x-item is-editing ${inFolder ? 'is-in-folder' : ''}${depthCls(depth)}`}>
         {icon}
         <RenameInput
           value={entity.name}
@@ -148,7 +161,7 @@ export function EntityRow({ entity, inFolder, tree }: EntityRowProps) {
   const selected = props.view?.kind === 'scene' && (props.selected === entity.name || inMulti)
   return (
     <button
-      className={`ed-x-item ${inFolder ? 'is-in-folder' : ''} ${selected ? 'is-selected' : ''}${dnd.hintCls(`e:${entity.name}`)}`}
+      className={`ed-x-item ${inFolder ? 'is-in-folder' : ''} ${selected ? 'is-selected' : ''}${depthCls(depth)}${dnd.hintCls(`e:${entity.name}`)}`}
       {...entityDragHandlers(entity, inFolder, tree)}
       onClick={(e) => {
         if (e.shiftKey) props.onRangeEntities(tree.rangeTo(entity.name))
@@ -199,7 +212,8 @@ export function FolderRow({ name, entities, tree }: { name: string; entities: Sc
       ) : (
         <FolderButton name={name} count={entities.length} expanded={expanded} tree={tree} />
       )}
-      {expanded && entities.map((entity) => <EntityRow key={entity.name} entity={entity} inFolder tree={tree} />)}
+      {expanded &&
+        [...tree.nest(entities).values()].flat().map(({ entity, depth }) => <EntityRow key={entity.name} entity={entity} depth={depth} inFolder tree={tree} />)}
     </div>
   )
 }

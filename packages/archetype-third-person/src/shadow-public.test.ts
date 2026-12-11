@@ -11,7 +11,7 @@ it.each([
 })
 
 it.each([
-  { start: 'demo', scene: ARCHETYPE.scene, modelCount: 60, torches: ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'], spots: ['Courtyard Spot'] },
+  { start: 'demo', scene: ARCHETYPE.scene, modelCount: 62, torches: ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'], spots: ['Courtyard Spot'] },
   { start: 'blank', scene: ARCHETYPE.blankScene, modelCount: 2, torches: [], spots: [] },
 ])('keeps every Model, Sun, torch and spot in the resolved $start shadow topology', ({ scene, modelCount, torches, spots }) => {
   const components = scene.entities.flatMap((entity) =>

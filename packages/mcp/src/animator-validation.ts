@@ -1,43 +1,17 @@
-import path from 'node:path'
-import { glbClipNames, gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
+import { gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
 import { objectRecord } from './component-metadata.js'
-import { readGlbHead, readModelDocument } from './glb-document.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
-/** A model file's clip names: a `.glb`'s through the engine's reader of its JSON chunk (issue #173 CA-3), a `.gltf`'s from its document; null when unreadable. */
-async function modelClipNames(file: string): Promise<readonly string[] | null> {
-  if (/\.glb$/i.test(file)) {
-    const head = await readGlbHead(file)
-    return head && glbClipNames(head)
-  }
-  const document = await readModelDocument(file)
-  return document && gltfClipNames(document)
-}
-
 /**
- * The clip names of the given model files under the project's src/art/ (the
- * set `projectModelRefs` lists), by their `src/art/<path>` path, read from
- * each file's JSON chunk (issue #166 CA-9), and of the archetype's own
- * models, by their `waica:` uri, read from its package's assets/ (issue
- * #202). A file that cannot be read is absent from the map, so the clip
- * checks stay quiet and only `missing-model` speaks for it.
+ * The clip names of the project's and the archetype's model files (issue
+ * #166 CA-9, issue #202), from their glTF documents as `projectModelDocuments`
+ * reads them once, by the same keys. A file that could not be read is absent
+ * from the map, so the clip checks stay quiet and only `missing-model` speaks
+ * for it.
  */
-export async function projectModelClips(
-  projectPath: string,
-  modelFiles: readonly string[],
-  archetypeModels: ArchetypeModels,
-): Promise<ReadonlyMap<string, readonly string[]>> {
-  const clips = new Map<string, readonly string[]>()
-  for (const file of modelFiles) {
-    const names = await modelClipNames(path.join(projectPath, 'src/art', file))
-    if (names) clips.set(`src/art/${file}`, names)
-  }
-  for (const art of archetypeModels.art.filter((entry) => entry.kind === 'model')) {
-    const names = await modelClipNames(path.join(archetypeModels.root, 'assets', art.file))
-    if (names) clips.set(art.uri, names)
-  }
-  return clips
+export function projectModelClips(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, readonly string[]> {
+  return new Map([...documents].map(([key, document]) => [key, gltfClipNames(document)]))
 }
 
 /** The active archetype's stock art and its package root, whose assets/ holds the files. */

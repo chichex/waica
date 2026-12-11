@@ -5,14 +5,15 @@
 // lasts, snaps while Ctrl is held, and on release commits every dragged
 // entity's transform at once.
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { applyTransformJson, THREE, type Entity, type Game } from '@waica/engine'
+import { applyWorldTransformJson, authoredTransform, THREE, type Entity, type Game } from '@waica/engine'
 import type { RefObject } from 'react'
 import type { EditorCamera } from './editor-camera'
-import { draggedTransforms, type DraggedEntity, type Pose } from './group-transform'
+import { draggedTransforms, rounded, type DraggedEntity, type Pose } from './group-transform'
 import { selectedNames } from './viewport-3d-overlays'
 import { addOverlay } from './viewport-selection-gizmos'
 import type { GizmoSettings } from './editor-view-settings'
-import type { ViewportLive } from './viewport-live'
+import { withoutCarried } from './viewport-entity-gesture'
+import type { TransformChange, ViewportLive } from './viewport-live'
 
 const poseOf = (object: THREE.Object3D): Pose => ({
   position: object.position.clone(),
@@ -76,6 +77,20 @@ function snapOnCtrl(element: HTMLElement, live: RefObject<ViewportLive>, control
   }
 }
 
+const triple = ([x, y, z]: [number, number, number]): [number, number, number] => [rounded(x), rounded(y), rounded(z)]
+
+/**
+ * What a release commits for one dragged entity: a root's transform as
+ * dragged; a child's local one (ADR 0050), read back from the live entity the
+ * drag moved in the world, rounded the same way.
+ */
+function committedTransform(game: Game, change: TransformChange): TransformChange {
+  const entity = game.find(change.name)
+  if (!entity?.parent) return change
+  const { position, rotation, scale } = authoredTransform(entity)
+  return { name: change.name, transform: { position: triple(position), rotation: triple(rotation), scale: triple(scale) } }
+}
+
 /** Whether a pivot is exactly where the drag found it: a click on a handle without moving commits nothing. */
 const samePose = (a: Pose, b: Pose): boolean => a.position.equals(b.position) && a.quaternion.equals(b.quaternion) && a.scale.equals(b.scale)
 
@@ -92,18 +107,19 @@ function followDrags(gizmo: TransformControls, pivot: THREE.Object3D, scope: { g
     const grabbed = event.value === true
     editor.controls.enabled = !grabbed
     if (grabbed) {
-      const entities = selectedNames(live.current).flatMap((name) => game.find(name) ?? [])
+      const entities = withoutCarried(selectedNames(live.current).flatMap((name) => game.find(name) ?? []))
       drag = { entities: entities.map(entityStart), pivot: poseOf(pivot) }
       return
     }
     const changes = drag && samePose(drag.pivot, poseOf(pivot)) ? [] : dragged()
     drag = null
-    if (changes.length > 0) live.current.onTransformed?.(changes)
+    if (changes.length > 0) live.current.onTransformed?.(changes.map((change) => committedTransform(game, change)))
   })
   gizmo.addEventListener('objectChange', () => {
     for (const { name, transform } of dragged()) {
       const entity = game.find(name)
-      if (entity) applyTransformJson(entity, transform)
+      // World values: a child takes them into its local transform as it is next placed (ADR 0050).
+      if (entity) applyWorldTransformJson(entity, transform)
     }
   })
 }

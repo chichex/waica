@@ -29,7 +29,7 @@ export type CameraProp = (key: string, value: unknown) => void
 /** What the inspector is editing, mirroring the explorer view. */
 export type InspectorSelection =
   | { kind: 'scene'; name: string; scene: SceneJson }
-  | { kind: 'entity'; entity: SceneEntityJson; sceneName: string; space?: SceneSpace }
+  | { kind: 'entity'; entity: SceneEntityJson; sceneName: string; space?: SceneSpace; parents?: readonly string[] }
   | { kind: 'multi'; entities: SceneEntityJson[]; sceneName: string }
   | { kind: 'camera'; camera: SceneCameraJson | undefined; entityNames: string[]; space?: SceneSpace }
   | { kind: 'prefab'; ref: string; prefab: PrefabJson }
@@ -67,6 +67,10 @@ export interface InspectorProps {
   onMove(name: string, position: [number, number]): void
   /** A 3D scene's position (X/Y/Z), rotation (degrees) or scale row. */
   onTransform?(name: string, patch: TransformJson): void
+  /** Hangs the entity from another, keeping where it stands, or makes it a root with null (ADR 0050). */
+  onParent?(name: string, parent: string | null): void
+  /** Hangs a 3D child from a bone of its parent's Model, or from the parent itself with null. */
+  onBone?(name: string, bone: string | null): void
   onProp(entity: string, componentType: string, key: string, value: unknown): void
   /** Applies multiple component property patches to an entity in a single undo step (issue #245). */
   onPatchProps?(entity: string, patches: readonly ComponentPropPatch[]): void

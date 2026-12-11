@@ -10,6 +10,7 @@ import { Game } from '../game.js'
 import { resetFakeRendering } from '../test-renderer.js'
 import type { SaveValue } from './save-file.js'
 import { captureEntities, restoreEntities } from './saved-entities.js'
+import { defined } from '../test-support.js'
 
 // Review of PR #310 (ADR 0037): of entities that share a name, capture and
 // restore pick the same one, whatever state it holds at the moment.
@@ -87,5 +88,50 @@ describe('entities that share a name', () => {
     const loaded = world([{ name: 'Twin', lever: 'down' }, { name: 'Twin', lever: 'down' }])
     restoreEntities(loaded.entities, saved)
     expect(levers(loaded)).toEqual([true, false])
+  })
+})
+
+// Issue #299, ADR 0050: a child is saved by its path, its ancestors' names first.
+describe('entities that hang from others', () => {
+  /** Two shelves, each holding a Lever named the same: only the path tells them apart. */
+  function shelves(pulled: 'Left' | 'Right' | null): Game {
+    const game = world([{ name: 'Left' }, { name: 'Right' }])
+    for (const shelf of ['Left', 'Right']) {
+      const lever = game.spawn('Lever')
+      lever.add(Lever).pulled = shelf === pulled
+      lever.attach(game.entities.find((entity) => entity.name === shelf) ?? null)
+    }
+    return game
+  }
+
+  it('save each by its path and restore it into the entity at that path', () => {
+    const saved = captureEntities(shelves('Right').entities)
+    expect(saved).toEqual([{ path: ['Right', 'Lever'], components: { Lever: { pulled: true } } }])
+
+    const loaded = shelves(null)
+    restoreEntities(loaded.entities, saved)
+    expect(loaded.entities.filter((entity) => entity.name === 'Lever').map((entity) => [entity.parent?.name, entity.get(Lever)?.pulled])).toEqual([
+      ['Left', false],
+      ['Right', true],
+    ])
+  })
+
+  it('name the path of two children that share it in the warning, unambiguously', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = shelves(null)
+    const left = defined(game.entities.find((entity) => entity.name === 'Left'))
+    for (const lever of game.entities.filter((entity) => entity.name === 'Lever')) {
+      lever.attach(left)
+      defined(lever.get(Lever)).pulled = true
+    }
+    captureEntities(game.entities)
+    expect(warn).toHaveBeenCalledWith('[waica] saves: two entities at the path ["Left","Lever"] keep state; only the first is saved')
+  })
+
+  it('miss an entity whose path changed', () => {
+    const saved = captureEntities(shelves('Right').entities)
+    const loaded = world([{ name: 'Lever', lever: 'down' }])
+    restoreEntities(loaded.entities, saved)
+    expect(levers(loaded)).toEqual([false])
   })
 })

@@ -72,6 +72,7 @@ function baseProps(
     onDissolveFolder: vi.fn(),
     onDeleteFolder: vi.fn(),
     onReorderEntity: vi.fn(),
+    onParentEntity: vi.fn(),
     onReorderFolder: vi.fn(),
     onOpenPrefab: vi.fn(),
     onOpenScript: vi.fn(),
