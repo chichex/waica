@@ -37,7 +37,11 @@ export interface DroppedFile {
   relativePath: string
 }
 
-/** What an import wrote that the build will not resolve, as uris. */
+/**
+ * Writes art files into the Project; resolves to the uris it wrote that the
+ * build will not resolve. The editor's always answers with a set; `void` lets
+ * another importer report none.
+ */
 export type ImportArt = (files: DroppedFile[]) => Promise<ReadonlySet<string> | void>
 
 export interface ProjectArt {
@@ -46,7 +50,7 @@ export interface ProjectArt {
   loads: number
   /** Re-scans src/art and public (after an import or delete). */
   refresh(): void
-  /** Writes image files to src/art (preserving each one's relativePath) and re-scans. */
+  /** Writes art files to src/art (preserving each one's relativePath) and re-scans; see ImportArt. */
   importArt: ImportArt
   /** Displayable URL for a stored texture uri (art match, then archetype assets). */
   urlFor(uri: string): string
@@ -132,12 +136,17 @@ export function pickerLabel(item: ArtItem): string {
   return item.path.startsWith('src/art/') ? artDisplayPath(item) : item.label
 }
 
-/** Imports dropped files; the uri to give a prop for `chosen`, or null when the build would not resolve it. */
+/**
+ * Imports dropped files; the uri to give a prop for `chosen`. Null when the
+ * build would not resolve it, and says so where the user dropped it.
+ */
 export async function importForPick(files: DroppedFile[], chosen: DroppedFile, importArt: ImportArt): Promise<string | null> {
   const unbuilt = await importArt(files)
   // importArt writes to src/art/<relativePath>, so the stored uri is deterministic.
   const uri = `src/art/${chosen.relativePath}`
-  return unbuilt?.has(uri) ? null : uri
+  if (!unbuilt?.has(uri)) return uri
+  window.alert(`Imported ${uri}, but not selected: src/main.ts does not bundle it. See the Art panel.`)
+  return null
 }
 
 /** Whether the Project's own src/main.ts bundles subfolders of src/art/. */
@@ -279,11 +288,11 @@ function useArtImport(
     null,
   )
   const importArt = useCallback(
-    async (files: DroppedFile[]): Promise<ReadonlySet<string> | void> => {
+    async (files: DroppedFile[]): Promise<ReadonlySet<string>> => {
       const importable = files.filter(
         (f) => IMAGE_RE.test(f.file.name) || AUDIO_RE.test(f.file.name) || MODEL_RE.test(f.file.name),
       )
-      if (!importable.length) return
+      if (!importable.length) return new Set()
       setImportProgress({ done: 0, total: importable.length })
       let done = 0
       for (const { file, relativePath } of importable) {

@@ -50,13 +50,19 @@ describe('art in src/art subfolders (ADR 0049)', () => {
     expect(art().art).toHaveLength(2)
   })
 
-  it('never picks an imported file the build would skip', async () => {
+  it('never picks an imported file the build would skip, and says why', async () => {
+    const alert = vi.fn()
+    vi.stubGlobal('alert', alert)
     const bat = { file: new File(['x'], 'bat.png'), relativePath: 'foes/bat.png' }
     const flat = await mount(await projectWith(FLAT))
     expect(await importForPick([bat], bat, flat().importArt)).toBeNull()
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('src/art/foes/bat.png'))
+    alert.mockClear()
     cleanup()
     const recursive = await mount(await projectWith(RECURSIVE))
     expect(await importForPick([bat], bat, recursive().importArt)).toBe('src/art/foes/bat.png')
+    expect(alert).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })
 
@@ -111,12 +117,45 @@ describe('ArtSubfoldersNotice', () => {
     expect(new TextDecoder().decode((await fs.readFile('src/main.ts')) ?? undefined)).toBe(RECURSIVE)
   })
 
+})
+
+describe('ArtSubfoldersNotice, pressed again', () => {
+  const skipped = [item('src/art/enemies/slime.png', 'image', { unbuilt: true })]
+
+  it('takes a second click before the rescan as already done', async () => {
+    const fs = await projectWith(FLAT)
+    const onFixed = vi.fn()
+    render(<ArtSubfoldersNotice fs={fs} art={skipped} onFixed={onFixed} />)
+    const button = screen.getByRole('button', { name: 'Include subfolders' })
+
+    fireEvent.click(button)
+    await waitFor(() => expect(onFixed).toHaveBeenCalledTimes(1))
+    fireEvent.click(button)
+
+    await waitFor(() => expect(onFixed).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText(/by hand/)).toBeNull()
+  })
+
+  it('rescans on the same button once the glob was changed by hand', async () => {
+    const fs = await projectWith("import.meta.glob('./art/*.png')\n")
+    const onFixed = vi.fn()
+    render(<ArtSubfoldersNotice fs={fs} art={skipped} onFixed={onFixed} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Include subfolders' }))
+    await screen.findByText(/by hand/)
+
+    await fs.writeFile('src/main.ts', new TextEncoder().encode(RECURSIVE))
+    fireEvent.click(screen.getByRole('button', { name: 'Include subfolders' }))
+
+    await waitFor(() => expect(onFixed).toHaveBeenCalled())
+    expect(screen.queryByText(/by hand/)).toBeNull()
+  })
+
   it('says what to change by hand when src/main.ts has another glob', async () => {
     const fs = await projectWith("import.meta.glob('./art/*.png')\n")
     render(<ArtSubfoldersNotice fs={fs} art={skipped} onFixed={() => {}} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Include subfolders' }))
 
-    expect(await screen.findByText(/change it by hand/)).toBeDefined()
+    expect(await screen.findByText(/by hand/)).toBeDefined()
   })
 })

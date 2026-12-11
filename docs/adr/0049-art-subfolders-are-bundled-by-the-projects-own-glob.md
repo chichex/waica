@@ -12,4 +12,4 @@ Rewriting `main.ts` without asking, on load or on import, was rejected: it is th
 
 ## Consequences
 
-Everything under `src/art/` ships, source files kept in a subfolder included, as files directly in it already did. The tools recognize a recursive glob by its text (a string starting `./art/**` or `/src/art/**`, comment lines skipped) and only in `src/main.ts`: a Project that bundles its art some other way is treated as one level deep. A recursive glob narrowed by extension (`./art/**/*.png`) counts as reaching every subfolder.
+Everything under `src/art/` ships, source files kept in a subfolder included, as files directly in it already did. The tools recognize a recursive glob by its text (a string starting `./art/**` or `/src/art/**`, comments skipped) and only in `src/main.ts`: a Project that bundles its art some other way is treated as one level deep. A recursive glob narrowed by extension (`./art/**/*.png`) counts as reaching every subfolder.

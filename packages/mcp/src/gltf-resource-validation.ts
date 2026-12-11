@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { projectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
 import { add, type ValidationContext } from './validation-context.js'
 
@@ -24,8 +23,8 @@ function externalUris(document: Record<string, unknown>): string[] {
  * relative uris resolve nowhere and the Model loads empty. A `.glb`, or a
  * `.gltf` whose buffers and images are `data:` uris, is self-contained.
  */
-export async function validateGltfResources(projectPath: string, context: Pick<ValidationContext, 'findings'>): Promise<void> {
-  for (const file of (await projectArtFiles(projectPath)).bundled) {
+export async function validateGltfResources(projectPath: string, context: Pick<ValidationContext, 'findings' | 'artFiles'>): Promise<void> {
+  for (const file of context.artFiles.bundled) {
     if (!/\.gltf$/i.test(file)) continue
     const relative = `src/art/${file}`
     let document: unknown

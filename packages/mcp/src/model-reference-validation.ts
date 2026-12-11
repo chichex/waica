@@ -33,11 +33,11 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 export async function projectArtRefs(
   projectPath: string,
   art: readonly ArchetypeArt[],
-): Promise<Pick<ValidationContext, 'unbundledArt' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips'>> {
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
   return {
-    unbundledArt: files.unbundled,
+    artFiles: files,
     soundRefs: await projectSoundRefs(projectPath, art, files),
     textureRefs: await projectTextureRefs(projectPath, art, files),
     modelRefs: modelRefsOf(art, modelFiles),
@@ -65,7 +65,7 @@ export function checkModelParam(check: ModelParamCheck, context: ValidationConte
     context,
     'error',
     'missing-model',
-    `Component "${componentType}" param "${param}" references missing model "${value}".${artGlobHint(value, context.unbundledArt)}`,
+    `Component "${componentType}" param "${param}" references missing model "${value}".${artGlobHint(value, context.artFiles)}`,
     file,
     `${componentType}.${param}`,
   )

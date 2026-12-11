@@ -32,8 +32,8 @@ export interface ParamReferenceResolutionContext {
   animation: DirectionalAnimation | undefined
   bindings: Record<string, string[]>
   declaredStats: ReadonlySet<string>
-  /** Art the project holds but does not bundle, for the message — see projectArtFiles. */
-  unbundledArt?: ReadonlySet<string>
+  /** The files of src/art, for the message about one the build skips — see projectArtFiles. */
+  artFiles?: ProjectArtFiles
   /** Every sound uri a `ref: 'sound'` param may validly name — see projectSoundRefs. */
   soundRefs: ReadonlySet<string>
   /** The project's UI piece names (src/ui/*.html stems) a `ref: 'ui'` param may name. */
@@ -118,7 +118,7 @@ export function resolveParamReference(
   return {
     severity: rule.severity,
     code: rule.code,
-    message: `Component "${componentType}" param "${param}" references ${rule.target} "${value}"${rule.ending ?? '.'}${check.ref === 'sound' ? artGlobHint(value, context.unbundledArt) : ''}`,
+    message: `Component "${componentType}" param "${param}" references ${rule.target} "${value}"${rule.ending ?? '.'}${check.ref === 'sound' ? artGlobHint(value, context.artFiles) : ''}`,
     file: check.file,
     ref: check.field,
   }

@@ -10,18 +10,26 @@ const ART_DIR = 'src/art/'
 const RECURSIVE_GLOB_RE = /['"`](?:\.\/|\/src\/)art\/\*\*(?:\/|['"`])/
 
 /** The one-level glob that Projects made before ADR 0049 carry. */
-const FLAT_GLOB_RE = /(import\.meta\.glob(?:<string>)?\(\s*)(['"])\.\/art\/\*\2/
+const FLAT_GLOB_RE = /(import\.meta\.glob(?:<string>)?\(\s*)(['"])\.\/art\/\*\2/g
 
-const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*)/
+/**
+ * A string, kept as the first group, or a comment. Strings are matched first, so
+ * the "//" of a url and the "/*" of a glob open no comment.
+ */
+const STRING_OR_COMMENT_RE = /('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
+
+const withoutComments = (source: string): string => source.replace(STRING_OR_COMMENT_RE, (_match, text?: string) => text ?? '')
 
 /** Whether this `src/main.ts` bundles the art in subfolders of src/art/. */
 export function globsArtSubfolders(mainSource: string): boolean {
-  return mainSource.split('\n').some((line) => !COMMENT_LINE_RE.test(line) && RECURSIVE_GLOB_RE.test(line))
+  return RECURSIVE_GLOB_RE.test(withoutComments(mainSource))
 }
 
 /** `mainSource` with the one-level art glob made recursive; null when it holds none. */
 export function withArtSubfolders(mainSource: string): string | null {
-  return FLAT_GLOB_RE.test(mainSource) ? mainSource.replace(FLAT_GLOB_RE, '$1$2./art/**/*$2') : null
+  // A commented-out copy is rewritten along with the live line, and alone it is nothing to rewrite.
+  if (withoutComments(mainSource).search(FLAT_GLOB_RE) === -1) return null
+  return mainSource.replace(FLAT_GLOB_RE, '$1$2./art/**/*$2')
 }
 
 /** Whether the build resolves this project path; `subfolders` is what globsArtSubfolders said. */

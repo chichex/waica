@@ -17,9 +17,29 @@ describe('globsArtSubfolders', () => {
 
   it('is false for the one-level glob, a commented-out one, an exclusion and no glob', () => {
     expect(globsArtSubfolders(OLD)).toBe(false)
-    expect(globsArtSubfolders("  // import.meta.glob('./art/**/*')\n * './art/**/*'")).toBe(false)
+    expect(globsArtSubfolders("  // import.meta.glob('./art/**/*')")).toBe(false)
     expect(globsArtSubfolders("import.meta.glob(['./art/*', '!./art/**/*.psd'])")).toBe(false)
     expect(globsArtSubfolders('')).toBe(false)
+  })
+})
+
+describe('comments around the glob', () => {
+  const FLAT = "import.meta.glob('./art/*')"
+
+  it('ignores a recursive glob named in a trailing or block comment', () => {
+    expect(globsArtSubfolders(`${FLAT} // was './art/**/*'`)).toBe(false)
+    expect(globsArtSubfolders(`/*\n  import.meta.glob('./art/**')\n*/\n${FLAT}`)).toBe(false)
+  })
+
+  it('still reads a glob that follows a url or a comment on its line', () => {
+    expect(globsArtSubfolders("const a = 'http://x'; import.meta.glob('./art/**/*')")).toBe(true)
+    expect(globsArtSubfolders("/* art */ import.meta.glob('./art/**/*')")).toBe(true)
+  })
+
+  it('rewrites the live glob past a commented-out one, and nothing when only a comment has it', () => {
+    const rewritten = withArtSubfolders(`// ${FLAT}\n${FLAT}\n`)
+    expect(globsArtSubfolders(rewritten ?? '')).toBe(true)
+    expect(withArtSubfolders(`// ${FLAT}\n`)).toBeNull()
   })
 })
 

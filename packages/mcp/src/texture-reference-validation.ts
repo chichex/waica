@@ -115,7 +115,7 @@ function reportMissingTexture(
     context,
     'error',
     'missing-texture',
-    `Component "${componentType}" param "${name}" references missing texture "${value}".${artGlobHint(value, context.unbundledArt) || textureHint(value, context.textureRefs)}`,
+    `Component "${componentType}" param "${name}" references missing texture "${value}".${artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
     file,
     `${componentType}.${name}`,
   )

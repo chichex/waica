@@ -70,6 +70,14 @@ it('reports art in subfolders and names the glob to change when src/main.ts glob
   expect(findings.find(({ file }) => file === 'src/objects/d.object.json')?.message).not.toContain('./art/**/*')
 })
 
+it('does not claim a one-level glob when src/main.ts has none to rewrite', async () => {
+  const findings = await artFindings("import.meta.glob('./art/*.png')\n")
+  const texture = findings.find(({ file }) => file === 'src/objects/a.object.json')
+
+  expect(texture?.message).toContain("src/main.ts does not bundle it: glob './art/**/*' there")
+  expect(texture?.message).not.toContain("globs './art/*'")
+})
+
 it('resolves demo art moved into a subfolder of a Project create_project made', async () => {
   const { project } = await createAndValidateDemo('platformer', roots)
   const prefabFile = path.join(project, 'src/objects/coin.object.json')
