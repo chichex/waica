@@ -208,6 +208,12 @@
       }
     },
     {
+      "type": "Dialogue",
+      "props": {
+        "lines": []
+      }
+    },
+    {
       "type": "Solid",
       "props": {
         "width": 0.8,

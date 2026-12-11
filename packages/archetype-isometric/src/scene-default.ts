@@ -39,7 +39,16 @@ export const ISOMETRIC_SCENE: SceneJson = {
       name: 'Villager',
       prefab: 'characters/villager',
       position: [6, 9],
-      overrides: { Interactable: { line: 'The water sparkles, but it blocks the trail.' } },
+      overrides: {
+        // A conversation, one line per interact press (issue #201).
+        Dialogue: {
+          lines: [
+            'The water sparkles, but it blocks the trail.',
+            'They say the door in the far corner leads down into a cave.',
+            'Mind the orc on your way.',
+          ],
+        },
+      },
     },
     {
       name: 'Orc',

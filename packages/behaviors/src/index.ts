@@ -22,6 +22,7 @@ export {
   Interactable,
   interactUpdate,
 } from './interactable.js'
+export { Dialogue, isDialogueEndEvent, type DialogueAfter, type DialogueEndEvent } from './dialogue.js'
 export { Collectible } from './collectible.js'
 export { Door, type DoorEvent, type DoorTrigger } from './door.js'
 export { SceneTransition } from './scene-transition.js'

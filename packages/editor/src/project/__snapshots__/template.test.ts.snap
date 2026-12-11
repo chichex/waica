@@ -3268,6 +3268,12 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
       }
     },
     {
+      "type": "Dialogue",
+      "props": {
+        "lines": []
+      }
+    },
+    {
       "type": "Solid",
       "props": {
         "width": 0.8,
@@ -4574,8 +4580,12 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         9
       ],
       "overrides": {
-        "Interactable": {
-          "line": "The water sparkles, but it blocks the trail."
+        "Dialogue": {
+          "lines": [
+            "The water sparkles, but it blocks the trail.",
+            "They say the door in the far corner leads down into a cave.",
+            "Mind the orc on your way."
+          ]
         }
       }
     },
