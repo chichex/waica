@@ -6,7 +6,6 @@
 // and the pose hash both Render Backend legs must agree on.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 /**
  * The demo Knight's clips (the archetype's KNIGHT_CLIPS): idle, walk and run
@@ -78,7 +77,7 @@ export function heaviestClip(weights) {
  * frame draws, two screenshots 20 frames apart that differ in pixels (the
  * demo plays it with no skeleton around).
  */
-export async function exerciseIdle({ control, look, screenshot }, { inspector, renderBackend, keep, idleDuration }) {
+export async function exerciseIdle({ control, look, screenshot }, { inspector, keep, idleDuration }) {
   const first = animationOf(await look('Player'))
   assert.equal(first.state, 'idle', `the Player must idle at rest; ${JSON.stringify(first)}`)
   assert.equal(first.loaded, true, `the Animator must have loaded the knight; ${JSON.stringify(first)}`)
@@ -89,7 +88,6 @@ export async function exerciseIdle({ control, look, screenshot }, { inspector, r
   const delta = forwardDelta(first.time, later.time, idleDuration)
   assert.ok(Math.abs(delta - 10 / 60) <= 1e-3, `ten frames must advance the clip 10/60 s; ${JSON.stringify({ first, later, delta, idleDuration })}`)
   assert.notEqual(later.poseHash, first.poseHash, `ten frames must change the pose; ${JSON.stringify({ first, later })}`)
-  if (expectsBlankLighting(renderBackend)) return { delta, differingIdlePixels: null }
   const before = await screenshot()
   await control('step', { frames: 20 })
   const after = await screenshot()

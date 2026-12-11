@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { RENDER_BACKEND_LEGS, runRuntimeE2e } from './runtime-e2e.mjs'
-import { runtimeE2eRunOptions, selectedSubLegs } from './runtime-e2e-policy.mjs'
+import { runRuntimeE2e } from './runtime-e2e.mjs'
+import { runtimeE2eRenderLegs, runtimeE2eRunOptions, selectedSubLegs } from './runtime-e2e-policy.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -14,14 +14,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 // never hides the other's result; any failure still fails the gate. A leg
 // with none (WebGPU in the shadows group without --webgpu-shadows) would
 // verify nothing, so it is skipped and says so.
+// `--gpu` runs both legs on the host's GPU instead of SwiftShader (issue #304).
 const failures = []
 const results = []
 const ran = []
-const legs = RENDER_BACKEND_LEGS.map((renderLeg) => {
+const legs = runtimeE2eRenderLegs(process.argv.slice(2)).map((renderLeg) => {
   const runOptions = runtimeE2eRunOptions(renderLeg.backend, process.argv.slice(2))
   return { renderLeg, runOptions, subLegs: selectedSubLegs(runOptions) }
 })
-console.log(`waica runtime e2e policy: ${JSON.stringify(legs.map(({ renderLeg, runOptions }) => ({ backend: renderLeg.backend, ...runOptions })))}`)
+console.log(`waica runtime e2e policy: ${JSON.stringify(legs.map(({ renderLeg, runOptions }) => ({ backend: renderLeg.backend, chromeArgs: renderLeg.chromeArgs, ...runOptions })))}`)
 for (const { renderLeg, runOptions, subLegs } of legs) {
   if (subLegs.length === 0) {
     console.log(`waica runtime e2e (checkout-${renderLeg.backend}): SKIPPED, no sub-leg is selected on this Render Backend, so nothing was verified on it`)

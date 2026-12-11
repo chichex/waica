@@ -1,4 +1,5 @@
 import { RUNTIME_E2E_SUB_LEGS } from './runtime-e2e.mjs'
+import { renderBackendLegs } from './runtime-e2e-render-legs.mjs'
 
 /**
  * The runtime e2e's sub-legs (RUNTIME_E2E_SUB_LEGS, named after runRuntimeE2e's
@@ -28,17 +29,26 @@ function knownGroup(name) {
   throw new Error(`unknown runtime e2e group: ${String(name)} (known: ${Object.keys(RUNTIME_E2E_GROUPS).join(', ')})`)
 }
 
-/** `[--] [--webgpu-shadows] [--group <name>]...`; anything else is a mistake, never a smaller run. */
+/** `[--] [--webgpu-shadows] [--gpu] [--group <name>]...`; anything else is a mistake, never a smaller run. */
 function parseArguments(argv) {
   const rest = argv[0] === '--' ? argv.slice(1) : [...argv]
-  const parsed = { webgpuShadows: false, groups: [] }
+  const parsed = { webgpuShadows: false, gpu: false, groups: [] }
   while (rest.length > 0) {
     const arg = rest.shift()
     if (arg === '--webgpu-shadows') parsed.webgpuShadows = true
+    else if (arg === '--gpu') parsed.gpu = true
     else if (arg === '--group') parsed.groups.push(knownGroup(rest.shift()))
     else throw new Error(`unknown runtime e2e argument: ${arg}`)
   }
   return parsed
+}
+
+/**
+ * The Render Backend legs `pnpm test:e2e <args>` runs: on SwiftShader by default, on the
+ * host's GPU with `--gpu` (issue #304, ADR 0053), which the release gate uses.
+ */
+export function runtimeE2eRenderLegs(argv = [], platform = process.platform, env = process.env) {
+  return renderBackendLegs({ gpu: parseArguments(argv).gpu, platform, env })
 }
 
 /** Only new shadow pixels are capability-dependent; both legacy backend legs remain required. */

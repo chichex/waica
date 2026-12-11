@@ -90,22 +90,7 @@ async function compareInteriorInPage({ left, right }) {
   return result
 }
 
-/**
- * Expected failure, narrowly (PR #150, https://github.com/chichex/waica/issues/151):
- * on CI's headless Linux WebGPU every lighting/post frame comes out blank —
- * no failed step, no page error — while the webgl2 leg and every local run
- * draw it. Only there, only for the dungeon frames and the two diagnostic
- * variants, the leg asserts they are still blank and fails the moment they
- * render, so the fix removes this exception. This relaxes the #140 grill's
- * decision 10 (a WebGPU leg never skips) for these samples alone: main lit
- * at Ambient Light 1, the snapshot and every other webgpu assertion stay
- * required.
- */
-export function expectsBlankLighting(renderBackend, env = process.env, platform = process.platform) {
-  return renderBackend === 'webgpu' && Boolean(env.CI) && platform === 'linux'
-}
-
-/** Whether every sample is opaque white: the CI symptom of issue #151. */
+/** Whether every sample is opaque white: a frame that drew nothing over the white page. */
 const blankSamples = (samples) => Object.values(samples).every((pixel) => pixel[0] === 255 && pixel[1] === 255 && pixel[2] === 255)
 
 export const brightness = (pixel) => pixel[0] + pixel[1] + pixel[2]
@@ -225,17 +210,6 @@ const DUNGEON_VARIANTS = {
   },
 }
 
-/**
- * Frames with lighting components (Lights, an Emissive flame) or a Post
- * Effect: the ones issue #151 leaves blank on CI's Linux WebGPU. The unlit
- * dungeon is one of them — it keeps its Lights and flame, and run
- * 37827344540 showed it blank too, so the cause is not the light-map pass.
- */
-const LIT_OR_POST_FRAMES = [
-  'shipped', 'ambientOnly', 'fullAmbient', 'fullAmbientNoVignette', 'identityPost', 'noPost',
-  'rockInFront', 'unlitNoPost', 'ambientOnlyNoPost', 'mainWithVignette',
-]
-
 /** Every frame the leg reads: each dungeon variant, and main with a vignette and no Light. */
 async function captureFrames({ helpers, client, project, chrome, label }) {
   const frames = {}
@@ -315,23 +289,8 @@ async function dungeonAssertions({ frames, samples, inspector, unlitMain }) {
   return summary
 }
 
-/**
- * Issue #151's expected failure: the snapshot still holds, and every lighting
- * or Post Effect frame (LIT_OR_POST_FRAMES, the review's new samples
- * included) must still be blank. Main with Ambient Light 1 stays required.
- */
-function expectedBlank({ samples }) {
-  const rendering = LIT_OR_POST_FRAMES.filter((name) => !blankSamples(samples[name]))
-  assert.deepEqual(
-    rendering,
-    [],
-    `issue #151 is fixed for ${rendering.join(', ')}: these frames now render on CI's Linux WebGPU, so remove expectsBlankLighting's exception and let the CA-15 assertions run; ${JSON.stringify(samples)}`,
-  )
-  return { expectedBlank: 'https://github.com/chichex/waica/issues/151', frames: LIT_OR_POST_FRAMES }
-}
-
 /** The whole lighting leg; `helpers` are runtime-e2e.mjs's own. */
-export async function runLightingLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, renderBackend }) {
+export async function runLightingLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers }) {
   const project = await helpers.makeDemoProject({
     client, root, parent, viteBin, engineRoot, archetype: 'isometric', name: 'waica-lighting',
   })
@@ -344,9 +303,7 @@ export async function runLightingLeg({ client, root, parent, chrome, viteBin, en
     for (const [name, frame] of Object.entries(frames)) {
       samples[name] = await inspector.evaluate(samplesInPage, { base64: frame.image, points: DUNGEON_SAMPLES })
     }
-    const dungeon = expectsBlankLighting(renderBackend)
-      ? expectedBlank({ samples })
-      : await dungeonAssertions({ frames, samples, inspector, unlitMain: parity.unlit })
+    const dungeon = await dungeonAssertions({ frames, samples, inspector, unlitMain: parity.unlit })
     return { lighting: { ambientOneDifferingPixels: parity.differing, dungeon } }
   } finally {
     await inspector.close()

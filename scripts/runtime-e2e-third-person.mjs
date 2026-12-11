@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
-import { brightness, expectsBlankLighting, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { brightness, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
@@ -238,20 +238,8 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/**
- * The pixel checks, where the frame reliably draws. On CI's Linux WebGPU
- * (issue #151) this frame is blank in some runs and drawn in others, so
- * there its range is only reported, like the editor-3d leg's pixels; the
- * snapshot, physics, camera, combat and respawn stay required on it.
- */
+/** The pixel checks, required on both Render Backends (CI's WebGPU leg draws since issue #304). */
 async function assertPixels(context, shipped) {
-  if (expectsBlankLighting(context.renderBackend)) {
-    const { min, max } = await context.inspector.range(shipped.image)
-    return {
-      reportedOnly: 'https://github.com/chichex/waica/issues/151', range: { min, max },
-      ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
-    }
-  }
   const legacy = await capture(context, shadowOff)
   await context.keep('shadow-off-lit', legacy.image)
   const pool = await assertFrame({ inspector: context.inspector, image: legacy.image, samples: legacy.samples })
@@ -274,7 +262,7 @@ async function assertPixels(context, shipped) {
  * the scene and decodes pixels, so the only one that opens the PNG inspector.
  */
 async function lookAround(context) {
-  const { helpers, playwright, project, chrome, renderBackend, keep } = context
+  const { helpers, playwright, project, chrome, keep } = context
   const scene = JSON.parse(await readFile(path.join(project, `src/scenes/${SCENE}.scene.json`), 'utf8'))
   const inspector = await helpers.openPngInspector(playwright, chrome.executablePath)
   const looking = { ...context, inspector }
@@ -286,7 +274,7 @@ async function lookAround(context) {
     const poseHashAt = { frame: FRAME, hash: poseHashOf(shipped.snapshot) }
     assert.match(poseHashAt.hash ?? '', /^[0-9a-f]{8}$/, `the snapshot at frame ${FRAME} must carry the Player's pose hash; ${JSON.stringify(poseHashAt)}`)
     const idleDuration = await clipDuration(path.join(project, 'src/art/knight.glb'), CLIPS.idle)
-    const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, renderBackend, keep, idleDuration })
+    const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, keep, idleDuration })
     const pixels = await assertPixels(looking, shipped)
     const camera = await exerciseCameraCollision(looking)
     return { animation: { ...play.animation, poseHashAt }, play, pixels, camera }
@@ -309,12 +297,12 @@ function assertKnownParts(parts) {
 }
 
 /** The third-person leg, whole or only some of its `parts`; `helpers` are runtime-e2e.mjs's own. */
-export async function runThirdPersonLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, renderBackend, includeShadows = true, parts = Object.keys(PARTS) }) {
+export async function runThirdPersonLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, includeShadows = true, parts = Object.keys(PARTS) }) {
   assertKnownParts(parts)
   const validation = parts.includes('look') ? { validation: await assertValidates({ helpers, client, parent }) } : {}
   const project = await helpers.makeDemoProject({ client, root, parent, viteBin, engineRoot, archetype: 'third-person', name: 'waica-third-person' })
   const keep = (name, image) => helpers.keepScreenshot(`${label}-third-person-${name}.png`, image)
-  const context = { helpers, client, project, chrome, playwright, renderBackend, keep, includeShadows }
+  const context = { helpers, client, project, chrome, playwright, keep, includeShadows }
   const thirdPerson = { ...validation }
   for (const part of parts) Object.assign(thirdPerson, await PARTS[part](context))
   return { thirdPerson }

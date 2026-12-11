@@ -1,0 +1,34 @@
+{
+  "scenario": "static-sprites-5000",
+  "commit": "4b4eb2d8",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 1,
+    "meshes": 5001,
+    "visibleMeshes": 1,
+    "geometries": 2,
+    "materials": 1,
+    "textures": 1,
+    "textureSources": 1,
+    "entitiesSpawned": 5000,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 1,
+    "geometriesCreated": 2
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 4.700000047683716,
+    "p95Ms": 5.700000047683716,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 11,
+      "totalMs": 3.711
+    }
+  }
+}

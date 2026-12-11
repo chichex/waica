@@ -9,7 +9,6 @@
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const RESOLUTION = { width: 320, height: 180 }
 const PAGE = { width: 700, height: 400 }
@@ -108,7 +107,7 @@ function assertDrawnView(view) {
 }
 
 /** The whole leg; `helpers` are runtime-e2e.mjs's own. */
-export async function runPixelPerfectLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, renderBackend }) {
+export async function runPixelPerfectLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers }) {
   const project = await helpers.makeDemoProject({
     client, root, parent, viteBin, engineRoot, archetype: 'platformer', name: 'waica-pixel-perfect',
   })
@@ -125,29 +124,18 @@ export async function runPixelPerfectLeg({ client, root, parent, chrome, viteBin
     assert.equal(smooth.view.drawn, undefined, 'a scene that is not pixel-perfect reports no drawn center')
     const frame = await inspector.evaluate(blocksInPage, { base64: crisp.image, rect })
     const control = await inspector.evaluate(blocksInPage, { base64: smooth.image, rect })
-    return { pixelPerfect: assertFrames({ frame, control, rect, view, renderBackend }) }
+    return { pixelPerfect: assertFrames({ frame, control, rect, view }) }
   } finally {
     await inspector.close()
   }
 }
 
-/**
- * The pixel-perfect frame is made of whole 2×2 Frame Pixels inside a one-color letterbox; the control is not.
- * On CI's Linux WebGPU a frame can come out blank (issue #151, as the lighting leg's Post Effect frames do): there a
- * blank frame or control passes, reported, and the checks a blank page still meets hold.
- */
-export function assertFrames({ frame, control, rect, view, renderBackend }) {
+/** The pixel-perfect frame is made of whole 2×2 Frame Pixels inside a one-color letterbox; the control is not. */
+export function assertFrames({ frame, control, rect, view }) {
   const detail = JSON.stringify({ rect, frame, control })
   assert.equal(frame.unevenBlocks, 0, `every Frame Pixel must be one ${rect.scale}×${rect.scale} square of the page; ${detail}`)
   assert.equal(frame.marginColors, 1, `the letterbox around the whole-scale frame must be one color; ${detail}`)
-  const blank = { frame: frame.colors === 1, control: control.colors === 1 }
-  const blankAllowed = expectsBlankLighting(renderBackend)
-  if (!(blank.control && blankAllowed)) {
-    assert.ok(control.unevenBlocks > 0, `the control (not pixel-perfect) must not be made of whole Frame Pixels, or the check proves nothing; ${detail}`)
-  }
-  if (!(blank.frame && blankAllowed)) {
-    assert.ok(frame.colors > 1, `the pixel-perfect frame must show the scene, not one flat color; ${detail}`)
-  }
-  const expectedBlank = blank.frame || blank.control ? { expectedBlank: 'https://github.com/chichex/waica/issues/151', blank } : {}
-  return { rect, view, frame, control, ...expectedBlank }
+  assert.ok(control.unevenBlocks > 0, `the control (not pixel-perfect) must not be made of whole Frame Pixels, or the check proves nothing; ${detail}`)
+  assert.ok(frame.colors > 1, `the pixel-perfect frame must show the scene, not one flat color; ${detail}`)
+  return { rect, view, frame, control }
 }

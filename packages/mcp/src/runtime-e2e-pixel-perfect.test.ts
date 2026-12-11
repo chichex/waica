@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
 /** Runs one expression over scripts/runtime-e2e-pixel-perfect.mjs's exports in native Node, as the e2e does. */
-function evaluate(expression: string, ci = ''): unknown {
+function evaluate(expression: string, env: Record<string, string> = {}): unknown {
   const script = `
     import * as leg from './scripts/runtime-e2e-pixel-perfect.mjs';
     let result;
@@ -13,7 +13,7 @@ function evaluate(expression: string, ci = ''): unknown {
     console.log(JSON.stringify(result));
   `
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
-    cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: ci },
+    cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env },
   }))
 }
 
@@ -22,8 +22,8 @@ const VIEW = { position: [3.21, -1], drawn: [3.2, -1], framePixel: 1 / 15 }
 const CRISP = { width: 700, height: 400, blocks: 57_600, unevenBlocks: 0, colors: 40, marginColors: 1 }
 const SMOOTH = { ...CRISP, unevenBlocks: 900 }
 
-function frames(frame: object, control: object = SMOOTH, on = { renderBackend: 'webgl2', ci: '' }): unknown {
-  return evaluate(`leg.assertFrames(${JSON.stringify({ frame, control, rect: RECT, view: VIEW, renderBackend: on.renderBackend })})`, on.ci)
+function frames(frame: object, control: object = SMOOTH): unknown {
+  return evaluate(`leg.assertFrames(${JSON.stringify({ frame, control, rect: RECT, view: VIEW })})`)
 }
 
 it('places the frame where the engine does: the largest whole scale, centred, floored', () => {
@@ -46,18 +46,15 @@ it.each([
   ['a Frame Pixel split across screen pixels', { ...CRISP, unevenBlocks: 1 }, SMOOTH, 'one 2×2 square'],
   ['a letterbox of two colors', { ...CRISP, marginColors: 2 }, SMOOTH, 'letterbox'],
   ['a control the check cannot tell apart', CRISP, CRISP, 'proves nothing'],
-  ['a blank frame off CI', { ...CRISP, colors: 1 }, SMOOTH, 'one flat color'],
+  ['a blank frame', { ...CRISP, colors: 1 }, SMOOTH, 'one flat color'],
 ] as const)('rejects %s', (...[, frame, control, message]) => {
   expect(frames(frame, control)).toMatchObject({ error: expect.stringContaining(message) as unknown })
 })
 
-// expectsBlankLighting's own condition: CI, Linux, WebGPU (issue #151).
-it.runIf(process.platform === 'linux')('lets a blank frame and control pass, reported, only on the Linux WebGPU of CI', () => {
+// Issue #304: CI's Linux WebGPU leg draws now, so issue #151's blank-frame exception is gone there too.
+it('rejects a blank frame and control on the WebGPU leg of a Linux CI as anywhere else', () => {
   const blank = { ...CRISP, colors: 1 }
   const blankControl = { ...SMOOTH, unevenBlocks: 0, colors: 1 }
-  expect(frames(blank, blankControl, { renderBackend: 'webgpu', ci: '1' })).toMatchObject({
-    value: { expectedBlank: 'https://github.com/chichex/waica/issues/151', blank: { frame: true, control: true } },
-  })
-  expect(frames(blank, blankControl, { renderBackend: 'webgl2', ci: '1' })).toMatchObject({ error: expect.stringContaining('proves nothing') as unknown })
-  expect(frames({ ...blank, unevenBlocks: 1 }, blankControl, { renderBackend: 'webgpu', ci: '1' })).toMatchObject({ error: expect.stringContaining('one 2×2 square') as unknown })
+  const args = JSON.stringify({ frame: blank, control: blankControl, rect: RECT, view: VIEW, renderBackend: 'webgpu' })
+  expect(evaluate(`leg.assertFrames(${args})`, { CI: '1' })).toMatchObject({ error: expect.stringContaining('proves nothing') as unknown })
 })

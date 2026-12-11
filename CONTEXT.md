@@ -218,6 +218,10 @@ _Avoid_: instanced mesh, sprite pool, atlas
 The GPU API a Game draws through: `webgpu` when the browser offers it, otherwise `webgl2`. The browser decides — a game never picks one — and a Game draws nothing until its renderer is ready on one of them; a Run Session reports which one it got.
 _Avoid_: renderer, graphics API, driver
 
+**WebGPU Release Gate**:
+The checks a release passes on a real GPU before its tag, because CI draws WebGPU on SwiftShader only: the browser e2e and the benchmark with `--gpu` on the benchmark host, both Render Backends, WebGPU shadow pixels included (ADR 0053). A leg that lands on a software renderer, or whose frames never reach a capture, fails it; it never passes as one.
+_Avoid_: GPU CI, smoke test
+
 **Ambient Light**:
 The light level a scene has where no light reaches: full light leaves the art as drawn, darker values dim everything that is lit. A scene declares its starting level and a game changes it while the scene runs (a day/night cycle); it dies with its scene. A scene that declares no lighting is drawn exactly as an unlit one.
 _Avoid_: darkness, global light, brightness

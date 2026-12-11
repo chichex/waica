@@ -7,14 +7,13 @@
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
 // the file the editor saves, then opens the Knight's and the torch's prefabs on
-// their 3D Prefab Stage (issue #297). Pixels are compared only where the frame
-// draws (not on CI's Linux WebGPU, issue #151).
+// their 3D Prefab Stage (issue #297). Its pixels are compared on both Render
+// Backends (CI's WebGPU leg draws since issue #304).
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
 
@@ -137,6 +136,12 @@ async function selectKnight(page) {
 
 /** The page points of the gizmo's X arrow handle and of a point 100 px further along the drawn X axis. */
 async function xArrow(page) {
+  // The gizmo attaches to the selection, in the toolbar's mode, once per frame: on a slow
+  // leg (WebGPU on SwiftShader in CI) no frame may have run since the click and the W yet.
+  await page.waitForFunction(() => {
+    const helper = globalThis.__waicaEditor.viewportGame()?.scene.children.find((child) => child.name === 'waica:editor-gizmo')
+    return helper?.controls.object !== undefined && helper.controls.mode === 'translate'
+  }, undefined, { timeout: 10_000 })
   const world = await page.evaluate(() => {
     const game = globalThis.__waicaEditor.viewportGame()
     const helper = game.scene.children.find((child) => child.name === 'waica:editor-gizmo')
@@ -315,15 +320,11 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     await helpers.keepScreenshot(`${label}-editor-3d-after-orbit.png`, afterOrbit)
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
-    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label, renderLeg })
+    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label })
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
-    // CI's Linux WebGPU draws a blank frame (issue #151): its pixels, and the page errors its backend raises, are only reported there.
-    if (expectsBlankLighting(renderLeg?.backend)) {
-      return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, pageErrors: [...pageErrors], expectedBlank: 'https://github.com/chichex/waica/issues/151' }, ...(await shadowFlow()) }
-    }
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
-    assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels where the frame draws; ${differing} did`)
+    assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
     return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, differingAfterOrbit: differing }, ...(await shadowFlow()) }
   } finally {

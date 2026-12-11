@@ -1,0 +1,43 @@
+{
+  "scenario": "shadows-sun-on-50",
+  "commit": "4b4eb2d8",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 101,
+    "meshes": 51,
+    "visibleMeshes": 51,
+    "geometries": 51,
+    "materials": 51,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 52,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 51,
+    "geometriesCreated": 51
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 1.1999998092651367,
+    "p95Ms": 1.5,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 4,
+      "totalMs": 1.661
+    }
+  },
+  "shadow": {
+    "composition": "sun",
+    "quality": "medium",
+    "enabled": true,
+    "casters": 50,
+    "lights": 1,
+    "warmupFrames": 5,
+    "measuredFrames": 60
+  }
+}

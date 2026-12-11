@@ -6,10 +6,9 @@
 // bottom of the view (under the camera too), a middle drag orbits the stage,
 // the Locomotion blend and a clip preview play on the prefab itself, and the
 // prefab file stays byte for byte as it was. The torch, which brings its own
-// PointLight, is lit by it alone. Pixels are compared only where the frame draws
-// (not on CI's Linux WebGPU, issue #151): there they are only reported.
+// PointLight, is lit by it alone. Its pixels are compared on both Render Backends
+// (CI's WebGPU leg draws since issue #304).
 import assert from 'node:assert/strict'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const PLAYER_PREFAB_PATH = 'src/characters/player.character.json'
 const KEY_LIGHT = 'waica:editor-stage-light'
@@ -241,8 +240,8 @@ async function torchStage(page, helpers, label) {
   return torch
 }
 
-/** The flow; pixels are only reported where the frame is expected blank (CI's Linux WebGPU, issue #151). */
-export async function runPrefabStageFlow({ page, inspector, helpers, label, renderLeg }) {
+/** The flow, with its pixel checks on both Render Backends. */
+export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
   const prefabBefore = await readText(page, PLAYER_PREFAB_PATH)
   const knight = await openStage(page, 'player')
   assert.deepEqual(knight.entities, ['player'], 'the stage shows the prefab alone')
@@ -277,7 +276,6 @@ export async function runPrefabStageFlow({ page, inspector, helpers, label, rend
     preview: await inspector.evaluate(diffBoxInPage, { left: orbited, right: posed }),
   }
   const report = { knight, torch, camera, blend, clip, gridReach: grid.box ? grid.box.maxY / grid.height : 0, pixels: Object.fromEntries(Object.entries(pixels).map(([key, value]) => [key, value.count])) }
-  if (expectsBlankLighting(renderLeg?.backend)) return { ...report, expectedBlank: 'https://github.com/chichex/waica/issues/151' }
   assertKnightPixels(pixels)
   return report
 }

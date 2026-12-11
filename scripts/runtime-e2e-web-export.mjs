@@ -11,7 +11,8 @@
 // subfolder of src/art first, so the build must carry it (issue #322, ADR
 // 0049). Played again on a touch screen (issue #298, ADR 0045), the platformer
 // shows its Touch Controls: the stick moves the Player and A makes it jump.
-// Logical state only, never pixels (#151).
+// It checks logical state, not pixels: the pixel-perfect and third-person legs
+// check the pixels of the same two demos.
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -20,7 +21,6 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { expectsBlankLighting } from './runtime-e2e-lighting.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -294,8 +294,6 @@ async function checkInBrowser({ chrome, playwright, renderLeg, site, spec }) {
     await page.close()
     const result = spec.touch ? { ...played, touch: await playByTouch(await openSite(browser, { site, pageErrors, hasTouch: true })) } : played
     assert.deepEqual(site.outside, [], 'the exported game must ask for nothing outside its folder')
-    // CI's Linux WebGPU loses its SwiftShader device (issues #151, #262): its page errors are only reported there, as the editor-3d leg does.
-    if (expectsBlankLighting(renderLeg?.backend)) return { ...result, pageErrors, expectedBlank: 'https://github.com/chichex/waica/issues/151' }
     assert.deepEqual(pageErrors, [], 'the exported game must raise no page error')
     return result
   } finally {

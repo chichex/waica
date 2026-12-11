@@ -67,8 +67,8 @@ function selectionOf(value: unknown): Selection {
  */
 function probe(argsLists: ReadonlyArray<readonly string[]>): Probe {
   const script = `
-    import { RUNTIME_E2E_GROUPS, runtimeE2eRunOptions, selectedSubLegs } from './scripts/runtime-e2e-policy.mjs';
-    import { RENDER_BACKEND_LEGS, RUNTIME_E2E_SUB_LEGS, runRuntimeE2e } from './scripts/runtime-e2e.mjs';
+    import { RUNTIME_E2E_GROUPS, runtimeE2eRenderLegs, runtimeE2eRunOptions, selectedSubLegs } from './scripts/runtime-e2e-policy.mjs';
+    import { RUNTIME_E2E_SUB_LEGS, runRuntimeE2e } from './scripts/runtime-e2e.mjs';
     const source = runRuntimeE2e.toString();
     const parameters = [...new Set(source.slice(0, source.indexOf(') {')).match(/\\binclude[A-Z]\\w*/g))];
     const legOn = (backend, args) => {
@@ -77,7 +77,7 @@ function probe(argsLists: ReadonlyArray<readonly string[]>): Probe {
     };
     const select = (args) => {
       try {
-        return { legs: RENDER_BACKEND_LEGS.map(({ backend }) => legOn(backend, args)) };
+        return { legs: runtimeE2eRenderLegs([], 'linux', {}).map(({ backend }) => legOn(backend, args)) };
       } catch (error) {
         return { error: error.message };
       }
@@ -291,13 +291,15 @@ function jobBlock(workflow: string, job: string): string {
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
 
-it('runs every e2e group as its own CI job, on both backends, and verify needs them all', () => {
+// Issue #304: CI's WebGPU leg draws on SwiftShader, so it runs the strict WebGPU shadow
+// suites too; the host's GPU (--gpu) stays the WebGPU Release Gate's (ADR 0053).
+it('runs every e2e group as its own CI job, on both backends with WebGPU shadows, and verify needs them all', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')
   const e2e = jobBlock(workflow, 'e2e')
   const matrix = /^ {8}group: \[([^\]]*)\]$/m.exec(e2e)?.[1]
   expect(matrix?.split(',').map((group) => group.trim())).toEqual(groups)
-  expect(e2e).toContain('run: pnpm test:e2e --group ${{ matrix.group }}')
-  expect(e2e).not.toMatch(/--backend|--webgpu-shadows/)
+  expect(e2e).toContain('run: pnpm test:e2e --webgpu-shadows --group ${{ matrix.group }}')
+  expect(e2e).not.toMatch(/--backend|--gpu\b/)
   const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(workflow, 'verify'))?.[1]
   expect(needs?.split(',').map((job) => job.trim())).toContain('e2e')
 })

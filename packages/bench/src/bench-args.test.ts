@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { benchHostRefusal, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
 
@@ -81,8 +83,8 @@ describe('chromeLaunchArgs', () => {
     expect(webgl).not.toContain('--enable-unsafe-webgpu')
     expect(webgpu).toContain('--enable-unsafe-webgpu')
     expect(webgpu).not.toContain('--disable-features=WebGPUService')
-    expect(webgl.includes('--use-angle=vulkan')).toBe(gpu)
-    expect(webgpu.includes('--use-angle=vulkan')).toBe(gpu)
+    expect(webgl.includes('--ignore-gpu-blocklist')).toBe(gpu)
+    expect(webgpu.includes('--ignore-gpu-blocklist')).toBe(gpu)
   })
 
   it('renders in software with SwiftShader by default', () => {
@@ -94,5 +96,39 @@ describe('chromeLaunchArgs', () => {
     expect(args).toContain('--use-angle=vulkan')
     expect(args).toContain('--ignore-gpu-blocklist')
     expect(args).not.toContain('--enable-unsafe-swiftshader')
+  })
+
+  // Issue #304: headless, a GPU process without Vulkan has no shared image that can
+  // hold a WebGPU canvas's swap chain, so the first frame loses the device. ANGLE on
+  // SwiftShader, not on the system's Vulkan: a CI runner has no Vulkan driver, and
+  // ANGLE on Vulkan there fails for want of VK_KHR_surface.
+  it('gives WebGPU on SwiftShader a Vulkan GPU process, all on SwiftShader', () => {
+    const webgpu = chromeLaunchArgs(false, 'webgpu')
+    expect(webgpu).toEqual(expect.arrayContaining(['--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader']))
+    expect(webgpu).not.toContain('--use-angle=vulkan')
+    expect(chromeLaunchArgs(false, 'webgl2')).toEqual(['--enable-unsafe-swiftshader', '--disable-features=WebGPUService'])
+  })
+
+  // Issue #304: headless, the GPU compositor cannot make a Vulkan surface and falls
+  // back to software; a page that asks for a WebGPU adapter before then gets none.
+  it.each([undefined, 'webgl2', 'webgpu'] as const)('starts --gpu with software compositing (backend %s)', (backend) => {
+    const args = chromeLaunchArgs(true, backend)
+    expect(args).toContain('--disable-gpu-compositing')
+    expect(args).not.toContain('--use-vulkan=swiftshader')
+  })
+})
+
+describe('chromeLaunchArgs and the browser e2e', () => {
+  it('launches WebGPU with the switches the browser e2e uses, so a bench and an e2e on one host draw alike', () => {
+    const script = `
+      import { HOST_GPU_SWITCHES, SWIFTSHADER_VULKAN_SWITCHES } from './scripts/runtime-e2e-render-legs.mjs';
+      console.log(JSON.stringify({ gpu: HOST_GPU_SWITCHES, swiftShader: SWIFTSHADER_VULKAN_SWITCHES }));
+    `
+    const e2e = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { gpu: string[]; swiftShader: string[] }
+    // The bench reads no pixels, so it starts with software compositing (see chromeLaunchArgs).
+    expect(chromeLaunchArgs(true, 'webgpu')).toEqual([...e2e.gpu, '--disable-gpu-compositing', '--enable-unsafe-webgpu'])
+    expect(chromeLaunchArgs(false, 'webgpu')).toEqual(['--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', ...e2e.swiftShader])
   })
 })
