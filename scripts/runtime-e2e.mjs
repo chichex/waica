@@ -26,6 +26,7 @@ import { runEditorFallbackLeg } from './runtime-e2e-editor-fallback.mjs'
 import { runWebExportLeg } from './runtime-e2e-web-export.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
+import { assertHostGpu } from './runtime-e2e-render-legs.mjs'
 
 const execFileAsync = promisify(execFile)
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
@@ -324,16 +325,8 @@ export async function call(client, name, args, timeout = 60_000) {
   return result
 }
 
-/**
- * Issue #140 (CA-9, ADR 0025): the browser picks the Render Backend, so each
- * e2e leg launches Chrome with the switches that leave it exactly one, and
- * every Run Session of the leg must report that one. A WebGPU leg that gets
- * WebGL2 (or no adapter at all) fails; it never skips.
- */
-export const RENDER_BACKEND_LEGS = [
-  { backend: 'webgl2', chromeArgs: ['--disable-features=WebGPUService'] },
-  { backend: 'webgpu', chromeArgs: ['--enable-unsafe-webgpu'] },
-]
+// Issue #140 (CA-9, ADR 0025): each leg's switches leave Chrome exactly one Render Backend.
+export { RENDER_BACKEND_LEGS } from './runtime-e2e-render-legs.mjs'
 
 const legBackends = new WeakMap()
 
@@ -2110,6 +2103,8 @@ export async function runRuntimeE2e({
   const requireFromEditor = createRequire(path.join(root, 'packages/editor/package.json'))
   const viteRoot = await findPackageRoot(requireFromEditor.resolve('vite'), 'vite')
   const viteBin = path.join(viteRoot, 'bin/vite.js')
+  // Issue #304: a `--gpu` leg that lands on SwiftShader fails here, never passes as a software run.
+  const gpuRenderer = renderLeg?.gpu ? await assertHostGpu({ playwright, executablePath: chrome.executablePath, renderLeg }) : undefined
   const temporaryParent = await mkdtemp(path.join(tmpdir(), `waica-${label}-e2e-`))
   const happy = await makeFixture({ parent: temporaryParent, engineRoot, viteBin })
   const projection = includeProjection
@@ -2278,6 +2273,7 @@ export async function runRuntimeE2e({
     const result = {
       label,
       ...(renderLeg ? { renderBackend: renderLeg.backend, chromeArgs: renderLeg.chromeArgs } : {}),
+      ...(gpuRenderer ? { gpuRenderer } : {}),
       chromeExecutable: chrome.executablePath,
       chromeVersion: chrome.version,
       durationMs: Date.now() - startedAt,

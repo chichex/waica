@@ -37,6 +37,11 @@ it('accepts a leading pnpm argument separator without changing either backend le
   ])
 })
 
+it('runs the same checks on the host GPU as on SwiftShader: --gpu moves the legs, not the policy (issue #304)', () => {
+  expect(selection(['--gpu'])).toEqual(selection([]))
+  expect(selection(['--', '--gpu', '--webgpu-shadows'])).toEqual(selection(['--webgpu-shadows']))
+})
+
 it('rejects mistyped requests instead of silently omitting the manual coverage', () => {
   expect(() => selection(['--webgpu-shadow'])).toThrow(/unknown runtime e2e argument/)
 })

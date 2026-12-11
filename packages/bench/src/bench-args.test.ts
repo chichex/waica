@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { benchHostRefusal, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
 
@@ -110,5 +112,17 @@ describe('chromeLaunchArgs', () => {
     const args = chromeLaunchArgs(true, backend)
     expect(args).toContain('--disable-gpu-compositing')
     expect(args).not.toContain('--use-vulkan=swiftshader')
+  })
+
+  it('launches WebGPU with the switches the browser e2e uses, so a bench and an e2e on one host draw alike', () => {
+    const script = `
+      import { HOST_GPU_SWITCHES, SWIFTSHADER_VULKAN_SWITCHES } from './scripts/runtime-e2e-render-legs.mjs';
+      console.log(JSON.stringify({ gpu: HOST_GPU_SWITCHES, swiftShader: SWIFTSHADER_VULKAN_SWITCHES }));
+    `
+    const e2e = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: fileURLToPath(new URL('../../../', import.meta.url)), encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { gpu: string[]; swiftShader: string[] }
+    expect(chromeLaunchArgs(true, 'webgpu')).toEqual([...e2e.gpu, '--enable-unsafe-webgpu'])
+    expect(chromeLaunchArgs(false, 'webgpu')).toEqual(['--enable-unsafe-swiftshader', '--enable-unsafe-webgpu', ...e2e.swiftShader])
   })
 })
