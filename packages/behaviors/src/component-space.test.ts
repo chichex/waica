@@ -68,6 +68,7 @@ const NEUTRAL_BEHAVIORS = [
   'Respawnable',
   'SceneTransition',
   'Shooter', // which fires it.
+  'Spawner', // Issue #201: spawns at a position in either space.
 ]
 
 describe('behavior component space markers (CA-2)', () => {

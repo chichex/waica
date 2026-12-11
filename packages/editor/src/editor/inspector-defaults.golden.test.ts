@@ -184,12 +184,13 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   Projectile: { speed: 12, damage: 1, range: 12, hitSound: '' },
   Shooter: { projectile: '', action: '', aim: 'facing', range: 8, cooldown: 0.5, muzzle: 0.6, shotSound: '' },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black' },
+  Spawner: { prefab: '', interval: 3, max: 3, total: 0, range: 0, offset: [0, 0, 0], spawnSound: '' },
 }
 
 describe('Inspector component rows (golden, behavior preservation)', () => {
   const archetype = resolveArchetype('platformer')
 
-  it('lists exactly the 30 platformer registry components in the golden', () => {
+  it('lists exactly the 31 platformer registry components in the golden', () => {
     expect(Object.keys(archetype.registry.components).sort()).toEqual(
       Object.keys(GOLDEN).sort(),
     )

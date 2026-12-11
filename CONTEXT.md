@@ -238,6 +238,10 @@ _Avoid_: character controller (Rapier's, which the engine drives), player moveme
 A 3D scene's perspective camera when its block names an entity to `follow`: it looks at that entity from a distance, a yaw and a pitch it keeps until the player turns it — with the locked mouse, the orbit Actions or the wheel — and once per Simulation Step it moves in front of any fixed level geometry between it and the entity (characters and moving bodies never push it). A camera-relative mover walks "forward" away from it.
 _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 
+**Spawner**:
+An entity that spawns a prefab every few seconds while it may: while fewer than its `max` spawns are alive, it has spawns left and, when it has a range, a player is near. Each spawn is named after it and announced as a `spawn` event.
+_Avoid_: spawn point (where a Respawnable started), wave, generator
+
 **Checkpoint**:
 A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death.
 _Avoid_: save point, spawn point (where a Respawnable started)

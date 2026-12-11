@@ -9,6 +9,7 @@ export const TOPDOWN_ART_URLS: Record<string, string> = {
   'waica-hero.png': new URL('../assets/waica-hero.png', import.meta.url).href,
   'waica-npc.png': new URL('../assets/waica-npc.png', import.meta.url).href,
   'waica-blob.png': new URL('../assets/waica-blob.png', import.meta.url).href,
+  'waica-pool.png': new URL('../assets/waica-pool.png', import.meta.url).href,
   'waica-potion.png': new URL('../assets/waica-potion.png', import.meta.url).href,
   'waica-grass.png': new URL('../assets/waica-grass.png', import.meta.url).href,
   'waica-path.png': new URL('../assets/waica-path.png', import.meta.url).href,

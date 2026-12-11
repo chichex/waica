@@ -1,5 +1,5 @@
-import { CharacterMotor, type Checkpoint, type PlatformerMotor } from '@waica/behaviors'
-import { authoringDefaults, Collider, RigidBody, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { CharacterMotor } from '@waica/behaviors'
+import { authoringDefaults, Collider, RigidBody, type ComponentClass, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { colliderCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
 import type { FindingCode, ValidationFinding } from './validation-context.js'
@@ -38,13 +38,9 @@ function specProblem({ name, spec, numeric }: { name: string; spec: ParamSpec; n
 }
 
 /** The authored params of `Class` (those its inspector declares) that break their own spec, in the spec's order. */
-export function specProblems(
-  Class: typeof Collider | typeof RigidBody | typeof CharacterMotor | typeof Checkpoint | typeof PlatformerMotor,
-  record: Record<string, unknown>,
-  skip: readonly string[],
-): Array<[string, string]> {
+export function specProblems(Class: ComponentClass, record: Record<string, unknown>, skip: readonly string[]): Array<[string, string]> {
   const defaults = authoringDefaults(Class)
-  const params: Readonly<Record<string, ParamSpec>> = Class.params
+  const params: Readonly<Record<string, ParamSpec>> = Class.params ?? {}
   const found: Array<[string, string]> = []
   for (const [name, spec] of Object.entries(params)) {
     if (skip.includes(name) || !Object.hasOwn(record, name)) continue

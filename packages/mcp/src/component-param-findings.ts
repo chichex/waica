@@ -9,6 +9,7 @@ import { sunParamFindings } from './sun-param-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
 import { platformerMotorParamFindings, solidParamFindings } from './solid-param-validation.js'
 import { spotParamFindings } from './spot-param-validation.js'
+import { spawnerParamFindings } from './spawner-param-validation.js'
 import type { ValidationContext, ValidationFinding } from './validation-context.js'
 
 type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
@@ -21,6 +22,7 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
   ['Checkpoint', checkpointParamFindings],
   ['Solid', solidParamFindings],
   ['PlatformerMotor', platformerMotorParamFindings],
+  ['Spawner', spawnerParamFindings],
   ['Light', lightParamFindings],
   ['Sun', sunParamFindings],
   ['SpotLight', spotParamFindings],
@@ -28,7 +30,7 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
 
 /**
  * Validates specialized authored component data at the scene/prefab boundary,
- * including collision/physics, spawn offsets, lighting/shadow parameters and
+ * including collision/physics, spawn offsets, spawners, lighting/shadow parameters and
  * ignored Model shape data.
  */
 export function checkComponentParams(

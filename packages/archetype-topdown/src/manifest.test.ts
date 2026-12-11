@@ -18,6 +18,7 @@ const TOPDOWN_ENTITY_ICONS: Readonly<Record<string, string>> = {
   Interactable: '💬',
   Collectible: '🧪',
   Hazard: '👾',
+  Spawner: '🫧',
 }
 
 describe('topdown archetype manifest', () => {
