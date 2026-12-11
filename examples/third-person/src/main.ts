@@ -66,9 +66,9 @@ for (const [path, html] of Object.entries(uiFiles)) {
   ui[path.slice('./ui/'.length, -'.html'.length)] = html
 }
 
-// Your art (src/art/*): a Model's src stores the project path
+// Your art (src/art/, subfolders included): a Model's src stores the project path
 // ('src/art/knight.glb'); this map turns each into a served, build-safe URL.
-const artFiles = import.meta.glob<string>('./art/*', {
+const artFiles = import.meta.glob<string>('./art/**/*', {
   eager: true,
   query: '?url',
   import: 'default',

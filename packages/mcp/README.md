@@ -126,7 +126,11 @@ When the Clip Target is an `Animator` (a 3D model, ADR 0029; blends, ADR 0033), 
 
 ## Sound reference validation
 
-`validate_project` reports an error-severity `missing-sound` finding — symmetric with `broken-prefab-ref` — when a component param declared `ref: 'sound'` (e.g. `MeleeAttack.swingSound`, `Health.hurtSound`) names a uri that resolves to neither the active archetype's own declared sound art nor a `.ogg` file sitting **directly** in the project's `src/art/`. Both constraints are deliberate and match what the runtime can actually reach: the hosts glob `./art/*`, which never crosses a `/`, so a sound nested in a subfolder resolves to nothing and 404s; and a non-`.ogg` file would never decode as one. Validation refuses to bless either. An unset prop reports nothing. `describe_archetype`'s `art` entries each carry a `kind: 'image' | 'sound' | 'model'`, so a caller can tell which of an archetype's stock-art uris are valid sound refs, or glTF models, without inspecting file extensions.
+`validate_project` reports an error-severity `missing-sound` finding — symmetric with `broken-prefab-ref` — when a component param declared `ref: 'sound'` (e.g. `MeleeAttack.swingSound`, `Health.hurtSound`) names a uri that resolves to neither the active archetype's own declared sound art nor a `.ogg` file the project's build bundles from `src/art/` (see below). A non-`.ogg` file would never decode as one, so validation refuses to bless it. An unset prop reports nothing. `describe_archetype`'s `art` entries each carry a `kind: 'image' | 'sound' | 'model'`, so a caller can tell which of an archetype's stock-art uris are valid sound refs, or glTF models, without inspecting file extensions.
+
+## Which files of src/art count
+
+Subfolders count when the project's `src/main.ts` globs them (`import.meta.glob('./art/**/*')`, what `create_project` writes, ADR 0049): `src/art/enemies/slime.png` is then a valid reference. A project made with the older `'./art/*'` glob bundles only the files directly in `src/art/`; a reference to a nested file is reported as missing, and the message names the glob to change. Dot files, dot folders and `node_modules` never count, as Vite's glob skips them. The same set decides `missing-sound`, `missing-texture`, `missing-model` and `gltf-external-resource`.
 
 ## Texture path validation
 
@@ -136,7 +140,7 @@ A value is valid when it is:
 
 - empty (the flat color);
 - one of the active archetype's `image` art uris, such as `waica:coin`;
-- `src/art/<file>`: an image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.svg`) sitting **directly** in `src/art/`, for the reason sounds are (see above);
+- `src/art/<file>`: an image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.svg`) the build bundles from `src/art/` (see above);
 - the path Vite serves an image under `public/` at: `/img/logo.png`, `img/logo.png` or `./img/logo.png` for `public/img/logo.png`, with or without a query or fragment, percent-encoded or not. `public/img/logo.png` itself does not load and is reported. A Project that sets its own Vite `base` (a subfolder of a site) should write it without the leading slash: `/img/logo.png` then points at the site root, and the validator does not read the Vite config;
 - an `http:`, `https:`, protocol-relative or `data:` url. It leaves the Project, so it is not checked.
 
