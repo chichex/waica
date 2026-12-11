@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { COMPONENT_SPACES, componentSpaceOf, resolveDirectionalClip, type BrowserArchetypeManifest } from '@waica/engine'
+import { COMPONENT_SPACES, componentSpaceOf, directionGaps, isPlayableClip, type BrowserArchetypeManifest } from '@waica/engine'
 import { ARCHETYPE as PLATFORMER } from '../../archetype-platformer/src/index.js'
 import { ARCHETYPE as TOPDOWN } from '../../archetype-topdown/src/index.js'
 import { ARCHETYPE as ISOMETRIC } from '../../archetype-isometric/src/index.js'
@@ -120,13 +120,10 @@ describe.each(MANIFESTS.map((manifest) => [manifest.id, manifest] as const))(
           }
           if (state === '*') continue
           const clip = definition.clip ?? state
-          const playable =
-            clips.includes(clip) ||
-            (archetype.animation !== undefined &&
-              archetype.animation.directions.every(
-                (dir) => resolveDirectionalClip(defined(archetype.animation), clips, clip, dir).clip,
-              ))
-          expect(playable, `${ref}: state "${state}" needs a playable clip "${clip}"`).toBe(true)
+          expect(isPlayableClip(clips, clip, archetype.animation), `${ref}: state "${state}" needs a playable clip "${clip}"`).toBe(true)
+          // Issue #202: a clip drawn for some facings is drawn for every facing the contract draws.
+          const gaps = archetype.animation ? directionGaps(archetype.animation, clips, clip).map((gap) => gap.clip) : []
+          expect(gaps, `${ref}: state "${state}" leaves facings out`).toEqual([])
         }
       }
     })

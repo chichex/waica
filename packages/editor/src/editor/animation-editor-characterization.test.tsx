@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { AnimationContract } from '@waica/engine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnimatedProps } from '../project/clips'
 import { AnimationEditor } from './AnimationEditor'
@@ -39,13 +38,13 @@ function editorSpies() {
   }
 }
 
-function renderEditor(initial: AnimatedProps, contract?: AnimationContract): ReturnType<typeof editorSpies> {
+function renderEditor(initial: AnimatedProps, required?: readonly string[]): ReturnType<typeof editorSpies> {
   const spies = editorSpies()
   render(
     <AnimationEditor
       title="characters/hero"
       initial={initial}
-      contract={contract}
+      required={required}
       art={ART}
       urlFor={(uri) => `blob:${uri}`}
       onImportArt={spies.onImportArt}
@@ -155,7 +154,7 @@ describe('AnimationEditor (characterization): preview, contract and closing', ()
   })
 
   it('checks the required clips of a contract', () => {
-    renderEditor(SHEET, { required: ['walk', 'jump'], fallbacks: {} })
+    renderEditor(SHEET, ['walk', 'jump'])
 
     const list = defined(screen.getByText('Required clips').parentElement)
     expect(within(list).getByText('✓')).toBeDefined()

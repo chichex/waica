@@ -1,6 +1,7 @@
-import type { ClipDef, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
+import type { ClipDef, DirectionalAnimation, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
 import type { ArchetypeManifest } from '../../project/archetype'
 import { missingDriver } from '../../project/chassis'
+import { clipShortfall, missingClipNames } from '../../project/clip-contract'
 import { classDefaults } from '../../project/component-defaults'
 import { resolveComponents } from '../../scene/ops'
 import { blendsOf } from './animator-blends-edit'
@@ -125,22 +126,27 @@ export function knownClips(
 /**
  * Clips the character's states expect but its sprite is missing, as an
  * inline warning. Each StateMachine state plays the clip of its own name
- * (or its `clip` override) on enter. Nothing beside a Model that names a
- * file: its clips are the glb's, which the state list checks on its own
- * (`knownClips`, from the glb read in the editor).
+ * (or its `clip` override) on enter, resolved by facing under the
+ * archetype's directional contract: a clip drawn for some facings is missing
+ * the directional clips of the others (`walk-n`, issue #202). Nothing beside
+ * a Model that names a file: its clips are the glb's, which the state list
+ * checks on its own (`knownClips`, from the glb read in the editor).
  */
 export function characterClipsWarning(
   appearance: SceneComponentJson,
   components: SceneComponentJson[],
+  animation?: DirectionalAnimation,
 ): string | undefined {
   if (clipsUnknown(components)) return undefined
   const machine = components.find((c) => c.type === 'StateMachine')
   const states = (machine?.props?.states ?? {}) as Record<string, StateJson | undefined>
-  const clips = new Set(Object.keys(clipsOf(appearance)))
+  const clips = Object.keys(clipsOf(appearance))
   const missing = Object.entries(states)
     .filter(([name]) => name !== '*')
-    .map(([name, state]) => state?.clip ?? name)
-    .filter((clip) => !clips.has(clip))
+    .flatMap(([name, state]) => {
+      const clip = state?.clip ?? name
+      return missingClipNames(clip, clipShortfall(clips, clip, animation))
+    })
   return missing.length ? `missing clips: ${[...new Set(missing)].join(', ')}` : undefined
 }
 

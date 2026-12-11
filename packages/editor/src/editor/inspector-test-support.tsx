@@ -113,14 +113,15 @@ function inspectorProps(
   }
 }
 
-/** Renders the platformer Inspector under StrictMode and returns its spied props. */
+/** Renders the Inspector of the archetype (platformer by default) under StrictMode and returns its spied props. */
 export function renderInspector(
   selection: InspectorSelection,
   overrides: Partial<SpiedInspectorProps> = {},
+  archetype = 'platformer',
 ): SpiedInspectorProps {
   const props = inspectorProps(selection, overrides)
   render(
-    <ArchetypeContext.Provider value={resolveArchetype('platformer')}>
+    <ArchetypeContext.Provider value={resolveArchetype(archetype)}>
       <Inspector {...props} />
     </ArchetypeContext.Provider>,
     { reactStrictMode: true },

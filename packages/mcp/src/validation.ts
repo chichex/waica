@@ -1,7 +1,7 @@
 import type { ComponentClass, PrefabJson, SceneJson } from '@waica/engine'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { discoverArchetypes, pickArchetype } from './archetypes.js'
+import { discoverArchetypes, pickArchetype, type ResolvedArchetype } from './archetypes.js'
 import { collisionCategoryFindings } from './collision-category-validation.js'
 import { colliderParamFindings } from './physics-param-validation.js'
 import { checkComponentParams } from './component-param-findings.js'
@@ -148,7 +148,7 @@ export async function validateProject(
   const activeId = activeArchetypeId(fixed, findings)
   const sources = await loadSources(projectPath, activeId, options)
   reportComponentLoadFailures(sources.loadedProjectComponents.failures, findings)
-  const manifest = pickArchetype(sources.archetypes, activeId, projectPath).manifest
+  const archetype = pickArchetype(sources.archetypes, activeId, projectPath)
 
   // Every scene name the Project declares (a file's stem), so a
   // SceneTransition's target can be checked before any prefab or scene is
@@ -161,7 +161,7 @@ export async function validateProject(
   const context = await validationContext(projectPath, {
     findings,
     fixed,
-    manifest,
+    archetype,
     sources,
     prefabRefs: new Set(prefabs.keys()),
     uiPieces: new Set(uiFiles.map((file) => file.slice(0, -'.html'.length))),
@@ -281,13 +281,13 @@ async function validationContext(
   inputs: {
     findings: ValidationFinding[]
     fixed: ReadonlyMap<string, unknown>
-    manifest: ValidationContext['manifest']
+    archetype: ResolvedArchetype
     sources: LoadedSources
     prefabRefs: Set<string>
     uiPieces: ReadonlySet<string>
   },
 ): Promise<ValidationContext> {
-  const { findings, fixed, manifest, sources } = inputs
+  const { findings, fixed, sources, archetype: { manifest, loaded } } = inputs
   const stateFiles = new Set(
     (await directFiles(path.join(projectPath, 'src/states'), '.ts')).map((file) =>
       file.slice(0, -'.ts'.length),
@@ -299,7 +299,7 @@ async function validationContext(
   // CA-13: every uri a `ref: 'sound'` param may validly name — the
   // archetype's own declared sound art plus whatever actually lives under
   // the project's src/art/ (see param-reference-resolution.ts).
-  const artRefs = await projectArtRefs(projectPath, manifest.art)
+  const artRefs = await projectArtRefs(projectPath, { root: loaded.packageRoot, art: manifest.art })
   const { componentRegistry, componentMetadata } = componentCatalog(manifest, sources)
   return {
     findings,

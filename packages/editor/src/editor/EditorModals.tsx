@@ -1,4 +1,5 @@
 import type { SceneComponentJson, StateJson } from '@waica/engine'
+import { useArchetype } from '../project/archetype'
 import { toAnimatedProps } from '../project/clips'
 import { machineProps } from '../project/states'
 import { reportRejection } from '../report-rejection'
@@ -71,16 +72,17 @@ function requiredClips(components: SceneComponentJson[] | undefined): string[] {
 
 function AnimationModal({ core, target }: { core: EditorCore; target: AnimTarget }) {
   const [, setAnimTarget] = core.modals.animTarget
+  const { animation } = useArchetype()
   const components = targetComponents(core, target)
   const comp = components?.find((c) => c.type === 'AnimatedSprite')
   if (!comp) return null
-  // Only a prefab carries the state graph the checklist comes from.
-  const required = target.kind === 'prefab' ? requiredClips(components) : []
   return (
     <AnimationEditor
       title={target.kind === 'prefab' ? target.ref : target.name}
       initial={toAnimatedProps(comp.props)}
-      contract={required.length ? { required, fallbacks: {} } : undefined}
+      // Only a prefab carries the state graph the checklist comes from.
+      required={target.kind === 'prefab' ? requiredClips(components) : undefined}
+      animation={animation}
       // The frame/sheet picker chooses a texture, never a sound.
       art={core.art.art.filter(isPickableImage)}
       urlFor={core.art.urlFor}
