@@ -6,7 +6,7 @@ import { ISOMETRIC_DUNGEON_SCENE } from './dungeon'
 import { ISOMETRIC_CAVE_SCENE, ISOMETRIC_SCENE } from './scene-default'
 import { defined } from '../../engine/src/test-support'
 
-interface GroundOverride {
+interface MapOverride {
   mapWidth: number
   mapHeight: number
   cells: number[]
@@ -21,18 +21,31 @@ function torches(): SceneEntityJson[] {
   return ISOMETRIC_DUNGEON_SCENE.entities.filter((entity) => entity.prefab === 'objects/torch')
 }
 
-/** The dungeon ground's solid cells as the light-map sees them (cell size 1, origin 0). */
+/** A dungeon Tilemap entity's map, as its scene overrides it. */
+function mapOf(name: string): MapOverride {
+  const entity = defined(ISOMETRIC_DUNGEON_SCENE.entities.find((candidate) => candidate.name === name))
+  return entity.overrides?.['Tilemap'] as unknown as MapOverride
+}
+
+/** Which cells of a dungeon Tilemap entity are solid, its prefab's solidTiles unless overridden. */
+function solidCells(name: string, prefab: string): number[] {
+  const map = mapOf(name)
+  const solidTiles = new Set(map.solidTiles ?? (componentProps(prefab, 'Tilemap')['solidTiles'] as number[]))
+  return map.cells.map((tile) => (solidTiles.has(tile) ? 1 : 0))
+}
+
+/** The solid cells of the dungeon's ground and walls as the light-map sees them (cell size 1, origin 0). */
 function dungeonGrid(): OccluderGrid {
-  const ground = defined(ISOMETRIC_DUNGEON_SCENE.entities.find((entity) => entity.name === 'Ground'))
-  const map = ground.overrides?.['Tilemap'] as unknown as GroundOverride
-  const solidTiles = new Set(map.solidTiles ?? (componentProps('tiles/ground', 'Tilemap')['solidTiles'] as number[]))
+  const ground = mapOf('Ground')
+  const floor = solidCells('Ground', 'tiles/ground')
+  const walls = solidCells('Walls', 'tiles/walls')
   return {
     originX: 0,
     originY: 0,
     cellSize: 1,
-    columns: map.mapWidth,
-    rows: map.mapHeight,
-    solid: Uint8Array.from(map.cells, (tile) => (solidTiles.has(tile) ? 1 : 0)),
+    columns: ground.mapWidth,
+    rows: ground.mapHeight,
+    solid: Uint8Array.from(floor, (solid, index) => solid | (walls[index] ?? 0)),
   }
 }
 
@@ -83,21 +96,29 @@ it('dungeon (CA-14, round 3): stands every torch on a floor cell, never on a sol
   }
 })
 
-it('dungeon (CA-14, round 3): a stone floor, and a wall cube on every solid cell', () => {
-  const ground = defined(ISOMETRIC_DUNGEON_SCENE.entities.find((entity) => entity.name === 'Ground'))
-  const map = ground.overrides?.['Tilemap'] as unknown as GroundOverride
-  const grid = dungeonGrid()
-  const floorTiles = new Set(map.cells.filter((_, index) => grid.solid[index] === 0))
-  expect(floorTiles).toEqual(new Set([4]))
-  const walls = ISOMETRIC_DUNGEON_SCENE.entities.filter((entity) => entity.prefab === 'objects/wall')
-  const wallCells = new Set(walls.map((wall) => {
-    const [x, y] = defined(wall.position)
-    expect([x % 1, y % 1], wall.name).toEqual([0.5, 0.5])
-    return Math.floor(y) * grid.columns + Math.floor(x)
-  }))
-  const solidCells = new Set([...grid.solid].flatMap((value, index) => (value === 1 ? [index] : [])))
-  expect(wallCells).toEqual(solidCells)
-  expect(componentProps('objects/wall', 'Sprite')['texture']).toBe('waica:iso-wall')
+it('dungeon (CA-14, round 3): a stone floor, and a solid wall cube on every wall cell', () => {
+  expect(new Set(mapOf('Ground').cells)).toEqual(new Set([4]))
+  expect(solidCells('Ground', 'tiles/ground')).not.toContain(1)
+  const walls = mapOf('Walls')
+  expect([walls.mapWidth, walls.mapHeight]).toEqual([mapOf('Ground').mapWidth, mapOf('Ground').mapHeight])
+  const wallCells = walls.cells.flatMap((tile, index) => (tile === -1 ? [] : [index]))
+  expect(new Set(walls.cells)).toEqual(new Set([-1, 1]))
+  expect(solidCells('Walls', 'tiles/walls').flatMap((solid, index) => (solid === 1 ? [index] : []))).toEqual(wallCells)
+  expect(wallCells).toHaveLength(43)
+})
+
+it('dungeon (issue #288): draws its walls as Tall Tiles of one Tilemap, not one entity per cube', () => {
+  const walls = defined(ISOMETRIC_DUNGEON_SCENE.entities.find((entity) => entity.name === 'Walls'))
+  expect(walls.prefab).toBe('tiles/walls')
+  expect(walls.position).toEqual([0, 0])
+  const tilemap = componentProps('tiles/walls', 'Tilemap')
+  expect(tilemap['texture']).toBe('waica:iso-wall')
+  // The 64×64 cube in two 64×32 cells: the base (tile 1) under its top (tile 0).
+  expect([tilemap['cols'], tilemap['rows'], tilemap['cellWidth'], tilemap['cellHeight']]).toEqual([1, 2, 64, 32])
+  expect(tilemap['tallTiles']).toEqual([{ tile: 1, height: 2 }])
+  expect(tilemap['solidTiles']).toEqual([1])
+  expect(ISOMETRIC_DUNGEON_SCENE.entities.filter((entity) => entity.name.startsWith('Wall-'))).toEqual([])
+  expect(ISOMETRIC_DUNGEON_SCENE.render?.sort).toBe('y')
 })
 
 it('dungeon (CA-14): puts solid wall tiles between its torches and a chamber behind them', () => {

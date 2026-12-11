@@ -152,7 +152,8 @@ function description(row: ComponentRow): ProjectComponentDescription {
   const defaults: Record<string, unknown> = {}
   for (const param of row.params) {
     params[param.name] = {
-      ref: param.ref,
+      ...(param.ref ? { ref: param.ref } : {}),
+      ...(param.kind ? { kind: param.kind } : {}),
       ...(param.hasOptions ? { options: [] } : {}),
     } as ParamSpec
     if (param.default !== undefined) defaults[param.name] = param.default

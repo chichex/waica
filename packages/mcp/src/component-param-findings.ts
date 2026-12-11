@@ -11,6 +11,7 @@ import { shadowParamFindings } from './shadow-param-validation.js'
 import { platformerMotorParamFindings, solidParamFindings } from './solid-param-validation.js'
 import { spotParamFindings } from './spot-param-validation.js'
 import { spawnerParamFindings } from './spawner-param-validation.js'
+import { tilemapParamFindings } from './tilemap-param-validation.js'
 import type { ValidationContext, ValidationFinding } from './validation-context.js'
 
 type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
@@ -24,6 +25,7 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
   ['Solid', solidParamFindings],
   ['PlatformerMotor', platformerMotorParamFindings],
   ['MovingPlatform', movingPlatformParamFindings],
+  ['Tilemap', tilemapParamFindings],
   ['Spawner', spawnerParamFindings],
   ['Light', lightParamFindings],
   ['Sun', sunParamFindings],
@@ -32,8 +34,8 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
 
 /**
  * Validates specialized authored component data at the scene/prefab boundary,
- * including collision/physics, spawn offsets, spawners, moving platforms, lighting/shadow parameters and
- * ignored Model shape data.
+ * including collision/physics, spawn offsets, spawners, moving platforms,
+ * Tall Tiles, lighting/shadow parameters and ignored Model shape data.
  */
 export function checkComponentParams(
   component: SceneComponentJson,

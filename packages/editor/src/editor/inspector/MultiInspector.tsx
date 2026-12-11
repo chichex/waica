@@ -16,6 +16,15 @@ import {
 
 type OnMultiProp = InspectorProps['onMultiProp']
 
+/** Components whose image is picked one entity at a time (appearance and tileset), never in bulk. */
+const PICKS_OWN_TEXTURE = new Set(['Sprite', 'AnimatedSprite', 'Tilemap'])
+
+/** Whether a prop belongs to the animation editor or to a single entity's image picker. */
+function hidesInBulk(type: string, key: string, paramKind: string | undefined): boolean {
+  if (key === 'texture' && PICKS_OWN_TEXTURE.has(type)) return true
+  return (ANIMATION_KEYS.has(key) || key === 'texture') && paramKind !== 'texture'
+}
+
 function paramValuesEqual(left: unknown, right: unknown): boolean {
   if (!Array.isArray(left) || !Array.isArray(right)) return Object.is(left, right)
   return (
@@ -83,7 +92,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
   const keys = [...new Set(comps.flatMap((c) => componentKeys(c, archetype)))].filter((key) => {
     if (isLightShadowOverride(type, key)) return false
     const paramKind = specs[key]?.kind
-    if ((ANIMATION_KEYS.has(key) || key === 'texture') && paramKind !== 'texture') return false
+    if (hidesInBulk(type, key, paramKind)) return false
     if (paramKind === 'string-list' || paramKind === 'vector2') return true
     const sample = comps.map((c) => valueOf(c, key)).find((v) => v !== undefined)
     const kind = typeof sample

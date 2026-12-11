@@ -110,6 +110,8 @@ Every field is optional. It merges them into the block, keeps every other key of
 
 It checks 2D movement params the same way (issue #286): a `Solid` whose `oneWay` is not `true` or `false` produces `invalid-solid-param` (a string such as `"false"` would be truthy at runtime), and a `PlatformerMotor` whose `maxSlope` is not a number from 0 to 89 produces `invalid-platformer-motor-param`. Like the Hitbox checks, both read prefab props, inline components and changed instance overrides, and a scene instance does not repeat its prefab's finding.
 
+A `Tilemap`'s Tall Tiles (issue #288) are checked the same way: one `invalid-tilemap-param` error per problem, with `ref` ending in `Tilemap.tallTiles` or `Tilemap.tallLayer`, for `tallTiles` that is not a list of `{ tile, height }` with a whole `tile` from 0 and a whole `height` from 1, a tile listed twice (only its first entry is drawn), a tile outside the tileset or a stack taller than the rows above it (judged only where the same props give `cols` and `rows`, so an override that sets `tallTiles` alone is checked for its shape only), and a `tallLayer` that is not a finite number (the engine draws it as 0).
+
 These authoring diagnostics complement the engine's quiet fail-closed runtime behavior. They do not create a layer registry, normalize values, or rewrite Project files. See `@waica/engine`'s Hitbox migration table before upgrading a Project that uses `Collectible`, `Hazard`, overlap `SceneTransition`, or `Projectile`.
 
 ## Animation clip validation
@@ -125,6 +127,20 @@ When the Clip Target is an `Animator` (a 3D model, ADR 0029; blends, ADR 0033), 
 ## Sound reference validation
 
 `validate_project` reports an error-severity `missing-sound` finding — symmetric with `broken-prefab-ref` — when a component param declared `ref: 'sound'` (e.g. `MeleeAttack.swingSound`, `Health.hurtSound`) names a uri that resolves to neither the active archetype's own declared sound art nor a `.ogg` file sitting **directly** in the project's `src/art/`. Both constraints are deliberate and match what the runtime can actually reach: the hosts glob `./art/*`, which never crosses a `/`, so a sound nested in a subfolder resolves to nothing and 404s; and a non-`.ogg` file would never decode as one. Validation refuses to bless either. An unset prop reports nothing. `describe_archetype`'s `art` entries each carry a `kind: 'image' | 'sound' | 'model'`, so a caller can tell which of an archetype's stock-art uris are valid sound refs, or glTF models, without inspecting file extensions.
+
+## Texture path validation
+
+`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` texture, `ClickToMove.markerTexture`, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
+
+A value is valid when it is:
+
+- empty (the flat color);
+- one of the active archetype's `image` art uris, such as `waica:coin`;
+- `src/art/<file>`: an image (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.svg`) sitting **directly** in `src/art/`, for the reason sounds are (see above);
+- the path Vite serves an image under `public/` at: `/img/logo.png`, `img/logo.png` or `./img/logo.png` for `public/img/logo.png`, with or without a query or fragment, percent-encoded or not. `public/img/logo.png` itself does not load and is reported. A Project that sets its own Vite `base` (a subfolder of a site) should write it without the leading slash: `/img/logo.png` then points at the site root, and the validator does not read the Vite config;
+- an `http:`, `https:`, protocol-relative or `data:` url. It leaves the Project, so it is not checked.
+
+Symlinks are followed, as Vite follows them. A `public/` that cannot be read holds no image, and the rest of the validation goes on. The match is case-sensitive on every operating system, because the published game's server is: `src/art/hero.png` for a file named `Hero.png` is reported and the message names the real file. `public/waica.params.json` overrides are not checked.
 
 ## UI piece reference validation
 

@@ -123,8 +123,12 @@ The first contact between a physical ray and a Solid, recording its Logical Coor
 _Avoid_: entity hit, visual pick
 
 **Tilemap**:
-An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in.
+An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in. Its flat tiles draw as one layer; its Tall Tiles stand up and y-sort.
 _Avoid_: tile layer, tile grid entities
+
+**Tall Tile**:
+A tile of a Tilemap's tileset that stands up out of the map instead of lying flat: a tree, a pillar, a wall. It is declared once per tileset with its height in sheet cells, the painted cell being its base and the cells above it in the sheet stacked on it; wherever it is painted it sorts as one thing anchored at the centre of its cell, in front of what stands behind it and behind what stands in front. It changes only drawing: whether it blocks is still the Tilemap's solid tiles.
+_Avoid_: tall sprite, object tile, upper layer, foreground tile
 
 **Move Order**:
 The pointer-issued objective a grid player is currently pursuing: a logical point to reach or a live entity to engage (interact or attack). Each click replaces it; any directional movement input (keyboard or stick, past the dead zone), arrival, or the target vanishing cancels it.

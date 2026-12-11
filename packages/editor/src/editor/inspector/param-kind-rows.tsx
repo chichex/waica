@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { IMAGE_RE, type ArtItem, type DroppedFile } from '../use-project-art'
+import { IMAGE_RE, isPickableImage, type ArtItem, type DroppedFile } from '../use-project-art'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
 import { RefTargetsContext } from './ref-targets-context'
@@ -187,7 +187,7 @@ function EmptyTexture({ dropping, dragProps, onOpen }: {
 export function TextureParamRow({ name, value, onChange }: ParamKindRowProps) {
   const [choosing, setChoosing] = useState(false)
   const { texture } = useContext(RefTargetsContext)
-  const art = texture.art.filter((item) => item.kind === 'image')
+  const art = texture.art.filter(isPickableImage)
   const uri = typeof value === 'string' ? value : ''
   const choose = (next: string): void => {
     onChange(next)

@@ -136,8 +136,9 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   },
   // Issue #166 CA-11: the Animator's params reach the inspector through the generic rows.
   Animator: { initialClip: '', fade: 0.15 },
-  Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false },
-  AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false },
+  Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
+  // Issue #290 declares `texture` so validate_project checks it; the appearance section still draws it as its picker.
+  AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
   // Issue #286: a one-way Solid stops only a body coming down onto it.
   Solid: { offsetX: 0, offsetY: 0, oneWay: false },
   Hitbox: { layer: 'default', collidesWith: ['*'], offsetX: 0, offsetY: 0 },
