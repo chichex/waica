@@ -1,4 +1,4 @@
-import { missingClips, type AnimationContract, type ClipDef } from '@waica/engine'
+import type { ClipDef } from '@waica/engine'
 import { NumberField } from './NumberField'
 import type { AnimationDraft } from './use-animation-draft'
 
@@ -138,33 +138,6 @@ function ClipFrameChips({
           {f}
         </button>
       ))}
-    </div>
-  )
-}
-
-/** The archetype's required clips, checked off against the draft's. */
-export function RequiredClips({
-  contract,
-  clips,
-}: {
-  contract: AnimationContract
-  clips: Record<string, ClipDef>
-}) {
-  return (
-    <div className="ed-contract-list">
-      <header className="ed-sec-head">Required clips</header>
-      {contract.required.map((name) => {
-        const ok = name in clips
-        return (
-          <div key={name} className="ed-row">
-            <span>{name}</span>
-            <span className={ok ? 'ed-clip-ok' : 'ed-clip-missing'}>{ok ? '✓' : '✗ missing'}</span>
-          </div>
-        )
-      })}
-      {missingClips(contract, Object.keys(clips)).length > 0 && (
-        <div className="ed-hint">a state without its clip keeps the previous animation at runtime</div>
-      )}
     </div>
   )
 }

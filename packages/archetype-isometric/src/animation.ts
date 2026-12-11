@@ -6,6 +6,7 @@ import type { DirectionalAnimation } from '@waica/engine'
  * idle, still facing the right way.
  */
 export const ISOMETRIC_ANIMATION: DirectionalAnimation = {
+  // The drawn facings, in this order, are the Puny sheets' rows from the top (prefabs.ts).
   directions: ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'],
   fallbacks: {
     w: { dir: 'e', flip: true },

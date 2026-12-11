@@ -1,9 +1,9 @@
-import { resolveDirectionalClip, type SceneComponentJson, type StateJson } from '@waica/engine'
+import { directionGaps, isPlayableClip, resolveDirectionalClip, type SceneComponentJson, type StateJson } from '@waica/engine'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { animatorPlayable } from './animator-validation.js'
-import { isPlayableClip } from './clip-resolution.js'
 import { siblingClipLoops } from './component-validation.js'
+import { reportDirectionGaps } from './direction-gap-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { isBoundAction } from './param-reference-resolution.js'
 import { directFiles } from './project-path.js'
@@ -164,19 +164,29 @@ function initialState(machine: SceneComponentJson, realNames: readonly string[])
 }
 
 function validateStateClip({ name, explicitClip, clip }: MachineState, scope: MachineScope): void {
+  if (!scope.clips) return
+  const animation = scope.context.manifest.animation
+  const ref = explicitClip === undefined ? (scope.ref ?? name) : `StateMachine.states.${name}.clip`
+  // A clip drawn for some facings is checked facing by facing (issue #202);
+  // one drawn for none is present, or not, as a whole.
+  const gaps = animation ? directionGaps(animation, scope.clips, clip) : []
+  if (gaps.length > 0) {
+    reportDirectionGaps(gaps, { state: name, explicit: explicitClip !== undefined, file: scope.file, ref, context: scope.context })
+    return
+  }
   // No "empty means none" special case here: the runtime looks up
   // `this.states[state]?.clip ?? state`, and '' survives that nullish
   // coalesce, so an explicit empty clip is looked up literally and must
   // be validated like any other explicit value (unlike Collectible.stat,
   // which the runtime genuinely treats as unset).
-  if (scope.clips && !isPlayableClip(scope.clips, clip, scope.context.manifest.animation)) {
+  if (!isPlayableClip(scope.clips, clip, animation)) {
     add(
       scope.context,
       explicitClip === undefined ? 'warning' : 'error',
       'missing-clip',
       `State "${name}" uses missing animation clip "${clip}".`,
       scope.file,
-      explicitClip === undefined ? (scope.ref ?? name) : `StateMachine.states.${name}.clip`,
+      ref,
     )
   }
 }

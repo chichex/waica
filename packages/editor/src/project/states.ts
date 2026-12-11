@@ -1,5 +1,6 @@
-import { logicSet, type SceneComponentJson, type StateJson } from '@waica/engine'
+import { logicSet, type DirectionalAnimation, type SceneComponentJson, type StateJson } from '@waica/engine'
 import type { ProjectFS } from '../fs/project-fs'
+import { clipShortfall } from './clip-contract'
 
 /**
  * Editor-side helpers for the StateMachine component: normalized props,
@@ -103,30 +104,54 @@ export interface StateIssue {
 }
 
 /**
- * Everything worth flagging about one state, most severe first. `clips` is
- * the sprite's clip list, or null when the clips are unknown to the editor —
- * an entity drawing a Model plays the clips of its glb, which the editor does
- * not parse (issue #166 CA-11) — so no clip warning is raised then.
+ * The ⚠ for a state whose clip the sprite lacks: as a whole, or at the
+ * facings a clip drawn for others leaves out under the archetype's
+ * directional contract (issue #202). None while the clips are unknown.
  */
-export function stateIssues(
-  name: string,
-  machine: MachineProps,
-  clips: readonly string[] | null,
-  stateFiles: string[],
-): StateIssue[] {
-  const issues: StateIssue[] = []
-  const def = machine.states[name]
-  const clip = def?.clip ?? name
-  if (clips !== null && !clips.includes(clip)) {
-    issues.push({
+function clipIssue(clip: string, clips: readonly string[] | null, animation: DirectionalAnimation | undefined): StateIssue | undefined {
+  if (clips === null) return undefined
+  const shortfall = clipShortfall(clips, clip, animation)
+  if (shortfall.kind === 'none') return undefined
+  if (shortfall.kind === 'clip') {
+    return {
       level: 'warn',
       text: 'No animation for this state',
       detail:
         `This character's sprite has no clip named "${clip}". When the state starts, ` +
         `the current animation just keeps playing. Create a "${clip}" clip in the ` +
         `Animation editor, or pick another clip for this state.`,
-    })
+    }
   }
+  const names = shortfall.clips.map((name) => `"${name}"`).join(', ')
+  return {
+    level: 'warn',
+    text: `Missing ${shortfall.clips.join(', ')}`,
+    detail:
+      `This character's sprite draws "${clip}" for some facings but has no ${names}, ` +
+      `so facing that way it plays another state's animation, or keeps the current one. ` +
+      `Draw ${shortfall.clips.length > 1 ? 'them' : 'it'} in the Animation editor.`,
+  }
+}
+
+/**
+ * Everything worth flagging about one state, most severe first. `clips` is
+ * the sprite's clip list, or null when the clips are unknown to the editor —
+ * an entity drawing a Model plays the clips of its glb, which the editor does
+ * not parse (issue #166 CA-11) — so no clip warning is raised then.
+ * `animation` is the archetype's directional contract, which resolves a
+ * state's clip by facing.
+ */
+export function stateIssues(
+  name: string,
+  machine: MachineProps,
+  clips: readonly string[] | null,
+  stateFiles: string[],
+  animation?: DirectionalAnimation,
+): StateIssue[] {
+  const issues: StateIssue[] = []
+  const def = machine.states[name]
+  const missingClip = clipIssue(def?.clip ?? name, clips, animation)
+  if (missingClip) issues.push(missingClip)
   for (const edge of def?.transitions ?? []) {
     if (edge.to !== '*' && !machine.states[edge.to]) {
       issues.push({

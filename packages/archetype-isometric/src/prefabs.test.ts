@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { drawnFacings } from '@waica/engine'
+import { ISOMETRIC_ANIMATION } from './animation'
 import { ISOMETRIC_CAVE_MAP_HEIGHT, ISOMETRIC_CAVE_MAP_WIDTH, ISOMETRIC_PREFABS } from './prefabs'
 import { ISOMETRIC_REGISTRY_DATA } from './registry-data'
 import { defined, match } from '../../engine/src/test-support'
@@ -170,6 +172,12 @@ describe('the isometric prefabs express the genre model', () => {
         expect(clips.filter((clip) => /-(w|nw|sw)$/.test(clip)), ref).toEqual([])
       }
     }
+  })
+
+  it('draws one Puny sheet row per facing its animation contract draws, from the top (issue #202)', () => {
+    const hero = props('characters/player', 'AnimatedSprite') as { clips: Record<string, { frames: number[] }> }
+    expect(drawnFacings(ISOMETRIC_ANIMATION)).toEqual(['n', 'ne', 'e', 'se', 's'])
+    expect(drawnFacings(ISOMETRIC_ANIMATION).map((facing) => hero.clips[`idle-${facing}`]?.frames)).toEqual([[0], [11], [22], [33], [44]])
   })
 
   it('registers every prefab component plus the reusable character behaviors', () => {
