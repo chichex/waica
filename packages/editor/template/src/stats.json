@@ -4,6 +4,7 @@
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }

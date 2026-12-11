@@ -90,11 +90,13 @@ export class Saves {
   apply(save: SaveFile): boolean {
     const before = { stats: Object.fromEntries(this.game.stats.entries()), data: this.data }
     let stopWaiting = (): void => {}
+    let kept = false
     try {
       this.putProgress(save.stats, structuredClone(save.data))
       if (save.scene === null) {
         this.restoreEntities(save)
-        return true
+        kept = true
+        return kept
       }
       const scene = save.scene
       // The next scene the Game loads is this one, unless a load that drops the queued swap gets there first.
@@ -102,15 +104,15 @@ export class Saves {
         stopWaiting()
         if (name === scene) this.restoreEntities(save)
       })
-      if (this.game.loadSceneByName(scene)) return true
-    } catch (error) {
-      stopWaiting()
-      this.putProgressBack(before)
-      throw error
+      kept = this.game.loadSceneByName(scene)
+      return kept
+    } finally {
+      // Refused or thrown: nothing waits for the scene, and the previous progress is back (a throw goes on up).
+      if (!kept) {
+        stopWaiting()
+        this.putProgressBack(before)
+      }
     }
-    stopWaiting()
-    this.putProgressBack(before)
-    return false
   }
 
   /** Captures the Game and writes it to `slot`. Resolves whether the write succeeded. */

@@ -28,7 +28,8 @@
       "type": "Door",
       "props": {
         "trigger": "interact",
-        "key": "keys"
+        "key": "keys",
+        "openStat": "gateOpen"
       }
     }
   ]

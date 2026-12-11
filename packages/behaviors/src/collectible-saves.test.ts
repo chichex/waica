@@ -78,6 +78,18 @@ describe('a Collectible that stays collected', () => {
     expect(game.stats.get('points')).toBe(1)
   })
 
+  it('records only a pickup its scene loaded with: a spawned one (loot) never takes out an authored namesake (third review of PR #310)', () => {
+    const game = makeGame({ remember: true })
+    game.loadSceneByName('main')
+    const loot = game.spawn('Coin-1')
+    loot.add(Collectible, { remember: true })
+    defined(loot.get(Collectible)).onCollide(defined(game.find('Player')))
+    expect(game.saves.data[COLLECTED_KEY]).toBeUndefined()
+    game.loadSceneByName('main')
+    expect(coinNames(game)).toEqual(['Coin-1', 'Coin-2'])
+    expect(game.stats.get('points')).toBe(1)
+  })
+
   it('comes back, as before, without remember or autosave, and records nothing', () => {
     const game = makeGame({})
     game.loadSceneByName('main')

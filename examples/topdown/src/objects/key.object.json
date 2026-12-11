@@ -36,7 +36,8 @@
       "type": "Collectible",
       "props": {
         "value": 1,
-        "stat": "keys"
+        "stat": "keys",
+        "autosave": true
       }
     }
   ]

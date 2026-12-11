@@ -322,7 +322,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
@@ -1044,7 +1045,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "type": "Door",
       "props": {
         "trigger": "interact",
-        "key": "keys"
+        "key": "keys",
+        "openStat": "gateOpen"
       }
     }
   ]
@@ -1088,7 +1090,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       "type": "Collectible",
       "props": {
         "value": 1,
-        "stat": "keys"
+        "stat": "keys",
+        "autosave": true
       }
     }
   ]
@@ -1590,7 +1593,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
@@ -2246,7 +2250,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
@@ -4686,7 +4691,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
@@ -5487,7 +5493,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
@@ -6474,7 +6481,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "points": 0,
     "lives": 3,
     "health": 3,
-    "keys": 0
+    "keys": 0,
+    "gateOpen": false
   }
 }
 ",
