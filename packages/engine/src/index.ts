@@ -90,9 +90,9 @@ export {
 } from './scene-space.js'
 export type { SceneSpace, SpaceMarked } from './scene-space.js'
 export type { RuntimeSnapshotView } from './runtime-view-snapshot.js'
-export { applyTransformJson } from './entity-transform.js'
-export type { PositionJson, TransformJson } from './entity-transform.js'
-export { Entity } from './entity.js'
+export { applyTransformJson, applyWorldTransformJson, authoredTransform } from './entity-transform.js'
+export type { FullTransformJson, PositionJson, TransformJson } from './entity-transform.js'
+export { Entity, type EntityAttachOptions, type LocalTransform } from './entity.js'
 export { COMPONENT_SPACES, Component } from './component.js'
 export { authoringDefaults } from './authoring-defaults.js'
 export type {
@@ -261,10 +261,10 @@ export type {
 } from './spatial-query.js'
 export type { CastVolume3d, Point3d, QueryColliders3d, QueryVolume3d, RayHit3d } from './spatial-query-3d.js'
 export { Emitter } from './events.js'
-export { loadScene, spawnFromJson, resolveEntityComponents, resolveProps } from './scene.js'
+export { loadScene, spawnFromJson, resolveEntityComponents, resolveProps, sceneHierarchy, sceneSpawnOrder } from './scene.js'
 export type {
   SceneJson, SceneEntityJson, SceneComponentJson, SceneRegistry, SceneRenderJson,
-  SceneLightingJson, ScenePostJson, SceneShadowsJson, ShadowQuality, PrefabJson,
+  SceneLightingJson, ScenePostJson, SceneShadowsJson, ShadowQuality, PrefabJson, SceneHierarchy, SceneHierarchyIssue,
 } from './scene.js'
 export { ClipPlayer } from './animation/clip-player.js'
 export type { ClipDef } from './animation/clip-player.js'

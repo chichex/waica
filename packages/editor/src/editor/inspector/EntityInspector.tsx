@@ -30,6 +30,8 @@ export type EntityInspectorProps = Omit<
   entity: SceneEntityJson
   /** The open scene's space; absent is a 2D scene. */
   space?: SceneSpace
+  /** The entities this one may hang from (ADR 0050). */
+  parents?: readonly string[]
 }
 
 /** Instance-override readers and writers for one entity's components. */

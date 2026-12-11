@@ -96,6 +96,8 @@ export interface ExplorerProps {
   /** Removes the folder AND its entities. */
   onDeleteFolder: (name: string) => void
   onReorderEntity: (name: string, target: DropTarget) => void
+  /** Hangs an entity from another where it stands, or makes it a root with null (ADR 0050). */
+  onParentEntity: (name: string, parent: string | null) => void
   onReorderFolder: (name: string, target: Exclude<DropTarget, { into: string }>) => void
   onOpenPrefab: (ref: string) => void
   onOpenScript: (name: string) => void
