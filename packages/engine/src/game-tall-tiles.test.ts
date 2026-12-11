@@ -156,6 +156,45 @@ it('draws a texture-less map, and one whose sheet failed, in its flat color', as
   }
 })
 
+it('moves its quads to the batch of its new art when the texture, pixelArt or color change', async () => {
+  const game = await readyGame()
+  const tilemap = spawnWallMap(game, { pixelArt: false, color: 0x336699 })
+  await flush()
+  const drawn = () => {
+    renderFrame(game)
+    return instances(game)
+  }
+  expect(drawn().map((record) => record.map?.magFilter)).toEqual([THREE.LinearFilter, THREE.LinearFilter])
+
+  tilemap.pixelArt = true
+  await flush()
+  expect(drawn().map((record) => record.map?.magFilter)).toEqual([THREE.NearestFilter, THREE.NearestFilter])
+
+  const flat = (hex: number) => new THREE.Color().setHex(hex).toArray().map(Math.fround)
+  tilemap.texture = ''
+  expect(drawn().map((record) => [record.map, record.color])).toEqual([[null, flat(0x336699)], [null, flat(0x336699)]])
+  tilemap.color = 0x112233
+  expect(drawn().map((record) => record.color)).toEqual([flat(0x112233), flat(0x112233)])
+  game.dispose()
+})
+
+it('rebuilds its quads for the new projection when the scene changes it', async () => {
+  const game = await readyGame()
+  spawnWallMap(game)
+  await flush()
+  game.setSceneRender({ projection: 'isometric' })
+  expect(tallQuads(game).map((quad) => [quad.position.x, quad.position.y, quad.scale.x, quad.scale.y])).toEqual([
+    [0, -1.5, 2, 1],
+    [0, -0.5, 2, 1],
+  ])
+  game.setSceneRender({})
+  expect(tallQuads(game).map((quad) => [quad.position.x, quad.position.y, quad.scale.x, quad.scale.y])).toEqual([
+    [1.5, 1.5, 1, 1],
+    [1.5, 2.5, 1, 1],
+  ])
+  game.dispose()
+})
+
 it('attaches its quads once when it becomes ready, and once more when its sheet settles', async () => {
   const game = await readyGame()
   const attach = vi.spyOn(defined(spriteBatchesOf(game)), 'attach')
