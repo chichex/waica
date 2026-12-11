@@ -5,6 +5,7 @@
 import chaser from '../../../behaviors/src/chaser.ts?raw'
 import collectible from '../../../behaviors/src/collectible.ts?raw'
 import colliderCentre from '../../../behaviors/src/collider-centre.ts?raw'
+import dialogue from '../../../behaviors/src/dialogue.ts?raw'
 import door from '../../../behaviors/src/door.ts?raw'
 import doorReach from '../../../behaviors/src/door-reach.ts?raw'
 import facing from '../../../behaviors/src/facing.ts?raw'
@@ -68,6 +69,7 @@ export function inlineShared(file: string, source: string, shared: SharedSource[
 export const SCRIPT_SOURCES: Record<string, ScriptSource> = {
   Chaser: { file: 'chaser.ts', source: chaser },
   Collectible: { file: 'collectible.ts', source: collectible },
+  Dialogue: { file: 'dialogue.ts', source: dialogue },
   Door: { file: 'door.ts', source: inlineShared('door.ts', door, [COLLIDER_CENTRE, DOOR_REACH]) },
   GridMotor: { file: 'grid-motor.ts', source: gridMotor },
   Hazard: { file: 'hazard.ts', source: hazard },

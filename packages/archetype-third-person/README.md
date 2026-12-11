@@ -26,8 +26,9 @@ npx @waica/cli            # New project → 3D → Third person
   attack and the dodge fade in over 0.05 s, the death over 0.3 s.
 - **Combat.** `MeleeAttack` strikes a box in front of the Knight's yaw;
   skeletons (the `enemy` role) patrol, chase, wind up, strike, flinch and
-  die. Hits push back and blink the model; a hit on the Knight also shakes
-  the camera (`HitShake`).
+  die. They patrol and chase around the columns and up the platform's step
+  (a Route over the 3D Navigation Grid, ADR 0038). Hits push back and blink
+  the model; a hit on the Knight also shakes the camera (`HitShake`).
 - **Checkpoints.** Touch a banner hung on a wall to make it your respawn
   point; dying fades out and back in on the floor in front of it with full
   health (the Checkpoint's `spawnOffset`). Touching one also autosaves

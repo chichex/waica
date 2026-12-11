@@ -3,12 +3,21 @@ import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import type { BodyRecord } from './physics-3d/body-sync.js'
 import type { PhysicsWorld } from './physics-3d/physics-world.js'
-import { recordsAtPoint, recordsInVolume, worldRayHits, type Point3d, type QueryVolume3d } from './physics-3d/world-queries.js'
+import {
+  recordsAtPoint,
+  recordsInVolume,
+  worldRayHits,
+  worldShapeCast,
+  type CastVolume3d,
+  type Point3d,
+  type QueryVolume3d,
+  type WorldRayHit,
+} from './physics-3d/world-queries.js'
 import type { ComponentClasses, NearestSpatialQueryFilter, SpatialQueryFilter } from './spatial-query.js'
 
-export type { Point3d, QueryColliders3d, QueryVolume3d } from './physics-3d/world-queries.js'
+export type { CastVolume3d, Point3d, QueryColliders3d, QueryVolume3d } from './physics-3d/world-queries.js'
 
-/** The first solid collider a 3D ray reached, with its entity and the crossing (issue #159 CA-21). */
+/** The first solid collider a 3D ray or a swept volume reached, with its entity and the crossing (issue #159 CA-21, issue #208). */
 export interface RayHit3d<T extends Entity = Entity> {
   readonly entity: T
   readonly collider: Collider
@@ -47,6 +56,18 @@ function isVolume3d(value: unknown): value is QueryVolume3d {
   return shape === 'box' && typeof size === 'object' && size !== null && ['x', 'y', 'z'].every((axis) => isExtent(Reflect.get(size, axis)))
 }
 
+/** A direction's unit vector, or null for one that is not a finite, non-zero `{ x, y, z }`. */
+function unitOf(direction: Point3d): Point3d | null {
+  const length = isPoint3d(direction) ? Math.hypot(direction.x, direction.y, direction.z) : 0
+  if (!(length > 0) || !Number.isFinite(length)) return null
+  return { x: direction.x / length, y: direction.y / length, z: direction.z / length }
+}
+
+const isReach = (maxDistance: number): boolean => maxDistance >= 0 && Number.isFinite(maxDistance)
+
+/** The public form of a world hit. */
+const hitOf = ({ record, distance, point, normal }: WorldRayHit): RayHit3d => ({ entity: record.entity, collider: record.collider, distance, point, normal })
+
 /** The farthest a nearest query looks: its `maxDistance`, or no limit. */
 const rangeOf = (filter: NearestFilter): number => filter?.maxDistance ?? Infinity
 
@@ -68,14 +89,31 @@ export class SpatialQuery3d {
   ray(aim: { origin: Point3d; direction: Point3d }, maxDistance: number, filter?: Filter): RayHit3d | null {
     const { origin, direction } = aim
     const world = this.worldNow()
-    const length = isPoint3d(direction) ? Math.hypot(direction.x, direction.y, direction.z) : 0
-    if (!world || !isPoint3d(origin) || length === 0 || !(maxDistance >= 0) || !Number.isFinite(maxDistance)) return null
-    const unit = { x: direction.x / length, y: direction.y / length, z: direction.z / length }
+    const unit = unitOf(direction)
+    if (!world || !isPoint3d(origin) || !unit || !isReach(maxDistance)) return null
     const hits = worldRayHits(world, { origin, direction: unit, maxDistance }, (record) => this.eligible(record, filter, false))
     // The user's `where` runs here, outside Rapier's borrow of the world: the first hit it keeps wins.
     const hit = hits.find(({ record }) => this.wanted(record, filter))
-    if (!hit) return null
-    return { entity: hit.record.entity, collider: hit.record.collider, distance: hit.distance, point: hit.point, normal: hit.normal }
+    return hit ? hitOf(hit) : null
+  }
+
+  /**
+   * Sweeps a box or sphere along `direction` (any length) for `maxDistance`
+   * world units: the first solid collider it meets, sensors never blocking it,
+   * as `ray` reads them (issue #208). Rapier answers only the nearest, so a
+   * hit `where` turns down is set aside and the sweep runs again past it.
+   */
+  cast(volume: CastVolume3d, aim: { direction: Point3d; maxDistance: number }, filter?: Filter): RayHit3d | null {
+    const world = this.worldNow()
+    const direction = unitOf(aim.direction)
+    if (!world || !isVolume3d(volume) || !direction || !isReach(aim.maxDistance)) return null
+    const declined = new Set<BodyRecord>()
+    const sweep = { volume, direction, maxDistance: aim.maxDistance }
+    for (;;) {
+      const hit = worldShapeCast(world, sweep, (record) => !declined.has(record) && this.eligible(record, filter, false))
+      if (!hit || this.wanted(hit.record, filter)) return hit ? hitOf(hit) : null
+      declined.add(hit.record)
+    }
   }
 
   area(volume: QueryVolume3d, filter?: Filter): Entity[] {

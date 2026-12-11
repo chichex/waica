@@ -33,6 +33,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `Collectible` | A pickup: adds to a stat, heals, then disappears; it can stay taken through a load and save the game. See [Pickups and the inventory](#pickups-and-the-inventory). | both |
 | `Door` | Blocks the way until it opens, with or without a key. See [Doors and keys](#doors-and-keys). | both |
 | `Interactable` | A line the player triggers with the interact Action. | 2d |
+| `Dialogue` | A conversation on an `Interactable`: one line per interact press. See [Dialogue](#dialogue). | 2d |
 | `SceneTransition` | Replaces the scene on overlap or interact, with an optional fade; with `autosave` it saves the game once the next scene loaded. | both |
 | `Checkpoint` | The player respawns here after touching it. A Save keeps the active one, and with `autosave` touching it saves the game. | both |
 | `Respawnable` | Remembers where its entity spawned and puts it back. | both |
@@ -365,3 +366,66 @@ Limits:
   spawns. An egg that spawns hens that spawn eggs stops at the eggs.
 - Its counts live only while the scene runs. A scene loaded again starts
   them from zero.
+
+## Dialogue
+
+A `Dialogue` turns an `Interactable` into a conversation. It goes after
+the `Interactable` on the same entity, and warns when there is none. Each
+interact press shows its next line in the NPC's speech bubble (the
+`npc-bubble` piece, or the `npc-line` screen piece when a project has no
+bubble). The press after the last line closes the bubble, and the
+"Press E" prompt comes back.
+
+| Param | Default | What it does |
+|---|---|---|
+| `lines` | `[]` | What it says, one line per press. Empty: it says the `Interactable`'s `line`, as before. |
+| `after` | `'restart'` | Once heard to the end: `'restart'` starts the next conversation from the top; `'last'` makes it just the last line. |
+
+Hearing the last line ends the conversation. Once that line is on screen,
+the `Dialogue` emits `dialogue:end` on `game.events` with
+`{ speaker, player }`, so a handler may remove the speaker or swap the
+scene. Walking out of the `Interactable`'s radius mid-conversation breaks
+it off: the next press starts it over, and nothing is emitted. `dialogue.finished` counts the
+times it was heard to the end, and `dialogue.talking` tells whether a
+conversation is under way.
+
+`isDialogueEndEvent` narrows the event's payload, which handlers receive as
+`unknown`. For example, a villager that hands over a key once heard to the
+end:
+
+```ts
+import { isDialogueEndEvent } from '@waica/behaviors'
+
+game.events.on('dialogue:end', (payload) => {
+  if (isDialogueEndEvent(payload) && payload.speaker.name === 'Villager') game.stats.set('keys', 1)
+})
+```
+
+The isometric demo's villager, a prefab whose `Dialogue` has no lines,
+gets its conversation from a scene override:
+
+```json
+{
+  "name": "Villager",
+  "prefab": "characters/villager",
+  "position": [6, 9],
+  "overrides": {
+    "Dialogue": {
+      "lines": [
+        "The water sparkles, but it blocks the trail.",
+        "They say the door in the far corner leads down into a cave.",
+        "Mind the orc on your way."
+      ]
+    }
+  }
+}
+```
+
+Limits:
+
+- Lines are plain text: no choices, no speaker names, no typewriter effect.
+- It runs where `Interactable` runs: in 2D scenes.
+- Every press fires the entity's `onInteract`, the closing one included.
+  So a `SceneTransition` with `trigger: 'interact'` on the speaker swaps
+  the scene on the first line. To leave after the conversation, swap it
+  from a `dialogue:end` handler.

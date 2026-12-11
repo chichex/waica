@@ -76,7 +76,8 @@ it('paces a horizontal Patrol on x between origin ± distance through desired ve
   const fixture = await arena([walker('Rat', [1, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 2, speed: 4 } })])
   const rat = defined(fixture.game.find('Rat'))
 
-  const seen = track(fixture, 'Rat', 150)
+  // A cycle and a half: out to 3, back to -1 and halfway out again, mid-walk.
+  const seen = track(fixture, 'Rat', 135)
 
   const xs = seen.map(({ x }) => x)
   expect(Math.max(...xs)).toBeGreaterThan(3 - 0.1)
@@ -119,22 +120,33 @@ it('stands still while the player is out of range (CA-19)', async () => {
   expect(seen.every(({ x, z }) => Math.abs(x) < 1e-3 && Math.abs(z) < 1e-3)).toBe(true)
 })
 
-it('lets a wall stop a Chaser (CA-19)', async () => {
+it('walks a Chaser around a wall between it and the player, which only stopped it before issue #208 (CA-19)', async () => {
   const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 2], components: [{ type: 'Collider', props: { size: [6, 2, 0.2] } }] }
   const fixture = await arena([walker('Ghoul', [0, 0], { type: 'Chaser', props: { range: 10, speed: 4 } }), prey([0, 5]), wall])
 
-  const seen = track(fixture, 'Ghoul', 90)
+  const seen = track(fixture, 'Ghoul', 180)
 
-  expect(defined(seen.at(-1)).z).toBeLessThan(2 - 0.1 - 0.4 + 0.02)
+  // Past the wall's end (x ±3 plus the body) and on to the player on its far side.
+  expect(Math.max(...seen.map(({ x }) => Math.abs(x)))).toBeGreaterThan(3 + 0.4)
+  const end = defined(seen.at(-1))
+  expect(Math.hypot(end.x, end.z - 5)).toBeLessThan(1)
 })
 
-it('turns a Patrol around when something blocks its rail before the end (CA-19)', async () => {
-  const wall: SceneEntityJson = { name: 'Wall', position: [1.5, 1, 0], components: [{ type: 'Collider', props: { size: [0.2, 2, 4] } }] }
-  const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3, speed: 4 } }), wall])
+it('turns a Patrol around when a body blocks its rail before the end (CA-19)', async () => {
+  const sentry: SceneEntityJson = {
+    name: 'Sentry',
+    position: [1.5, 0.9, 0],
+    components: [
+      { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } },
+      { type: 'RigidBody', props: { type: 'kinematic' } },
+    ],
+  }
+  const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3, speed: 4 } }), sentry])
 
   const xs = track(fixture, 'Rat', 150).map(({ x }) => x)
 
-  expect(Math.max(...xs)).toBeLessThan(1.5 - 0.1 - 0.4 + 0.02)
+  // A body is not level: the Route walks at it, the controller stops the Patrol there and it turns around.
+  expect(Math.max(...xs)).toBeLessThan(1.5 - 0.8 + 0.05)
   expect(Math.min(...xs)).toBeLessThan(-3 + 0.1)
 })
 

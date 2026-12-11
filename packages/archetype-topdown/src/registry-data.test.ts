@@ -226,6 +226,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     line: 'Hello, traveler!',
     radius: 1.5,
   },
+  Dialogue: { lines: [], after: 'restart' },
   Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: {
     trigger: 'touch',
@@ -297,7 +298,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 32 registered components', () => {
+  it('covers exactly the 33 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

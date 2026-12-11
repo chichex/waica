@@ -221,6 +221,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   // Issue #181 CA-16, CA-17: height and knockbackSpeed are read only in a 3D scene.
   MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' },
   Interactable: { line: 'Hello, traveler!', radius: 1.5 },
+  Dialogue: { lines: [], after: 'restart' },
   Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
   Patrol: { axis: 'horizontal', distance: 3, speed: 2 },

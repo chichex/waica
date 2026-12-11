@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findPath, nearestReachableCell, planPath, reachableCells } from './pathfinding'
+import { findPath, nearestReachableCell, planPath, reachableCells, walkToward } from './pathfinding'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid'
 import { defined } from '../../engine/src/test-support'
 
@@ -123,6 +123,37 @@ describe('reachableCells / nearestReachableCell', () => {
   })
 })
 
+describe('walkToward — one search to the goal or as near as it gets (issue #208)', () => {
+  const grid = gridFromRows([
+    '.....',
+    '.###.',
+    '.#.#.',
+    '.###.',
+    '.....',
+  ])
+  const start = { column: 0, row: 0 }
+
+  it('walks the path findPath walks to a goal in reach', () => {
+    const goal = { column: 4, row: 4 }
+
+    expect(walkToward(grid, start, { cell: goal, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: findPath(grid, start, goal), reaches: true })
+  })
+
+  it('ends at the reachable cell nearest a goal out of reach, on the cheapest walk there', () => {
+    // The walled-in cell (2, 2): the ring's cells (2, 0), (0, 2), (4, 2) and (2, 4) are all 2 from its centre; the lowest row wins.
+    const walk = walkToward(grid, start, { cell: { column: 2, row: 2 }, point: { x: 2.5, y: 2.5 } })
+
+    expect(walk.reaches).toBe(false)
+    expect(walk.cells).toEqual(findPath(grid, start, defined(nearestReachableCell(grid, start, { x: 2.5, y: 2.5 }))))
+    expect(walk.cells.at(-1)).toEqual({ column: 2, row: 0 })
+  })
+
+  it('heads for the nearest reachable cell without a goal cell, and walks nowhere from a blocked start', () => {
+    expect(walkToward(grid, start, { cell: null, point: { x: 4.9, y: 2.5 } }).cells.at(-1)).toEqual({ column: 4, row: 2 })
+    expect(walkToward(grid, { column: 1, row: 1 }, { cell: { column: 4, row: 4 }, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: [], reaches: false })
+  })
+})
+
 describe('planPath — click resolution (CA-3)', () => {
   it('paths straight to a reachable, walkable destination', () => {
     const grid = gridFromRows(['.....'])
@@ -160,5 +191,47 @@ describe('planPath — click resolution (CA-3)', () => {
     const plan = planPath(grid, { x: 0.5, y: 0.5 }, { x: 2.5, y: 0.5 })
 
     expect(plan).toBeNull()
+  })
+})
+
+describe('a grid with a step rule (issue #208)', () => {
+  /** The ASCII grid, with a height per cell from its digit ('.' is 0): a mover steps between cells at most 1 apart. */
+  function terraced(rows: readonly string[]): NavigationGrid {
+    const heightOf = (cell: GridCell): number => Number(rows[cell.row]?.[cell.column]?.replace('.', '0') ?? 0)
+    return { ...gridFromRows(rows), canStep: (from, to) => Math.abs(heightOf(from) - heightOf(to)) <= 1 }
+  }
+
+  it('climbs a terrace one level at a time instead of walking up its cliff', () => {
+    const grid = terraced([
+      '.....',
+      '..222',
+      '.1222',
+    ])
+
+    const path = defined(findPath(grid, { column: 0, row: 0 }, { column: 4, row: 2 }))
+
+    // From the top row the 2s are a cliff; the only way up is the 1 at (1, 2).
+    expect(path).toContainEqual({ column: 1, row: 2 })
+    expect(path.at(-1)).toEqual({ column: 4, row: 2 })
+  })
+
+  it('offers no diagonal past a cardinal cell it cannot step onto', () => {
+    const grid = terraced([
+      '.2',
+      '..',
+    ])
+
+    // (0,0) → (1,1) would cut past the 2 at (1,0): the path goes around through (0,1).
+    expect(findPath(grid, { column: 0, row: 0 }, { column: 1, row: 1 })).toEqual([{ column: 0, row: 1 }, { column: 1, row: 1 }])
+  })
+
+  it('floods only what the rule lets a mover reach', () => {
+    const grid = terraced([
+      '.3',
+      '..',
+    ])
+
+    expect(reachableCells(grid, { column: 0, row: 0 })).not.toContainEqual({ column: 1, row: 0 })
+    expect(nearestReachableCell(grid, { column: 0, row: 0 }, { x: 1.5, y: 0.5 })).not.toEqual({ column: 1, row: 0 })
   })
 })

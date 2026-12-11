@@ -1,0 +1,205 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest'
+
+// The engine's own copy of three, by path: this package does not depend on three.
+vi.mock(
+  new URL('../../engine/node_modules/three/build/three.webgpu.js', import.meta.url).pathname,
+  async (importOriginal) =>
+    (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
+)
+
+import type { Game, SceneEntityJson } from '@waica/engine'
+import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
+import { FLOOR, physicsFixture } from '../../engine/src/test-physics-3d.js'
+import { defined } from '../../engine/src/test-support.js'
+import type { GridCell } from './navigation-grid.js'
+import { findPath } from './pathfinding.js'
+import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
+
+// Issue #208: the 3D Navigation Grid, sampled from the fixed level.
+
+use3dTestEnvironment()
+
+/** A body like the tests' walkers: a 0.4 capsule 1.8 tall whose feet are at y 0. */
+const AGENT: NavigationAgent3d = { radius: 0.4, height: 1.8, feet: -0.9, stepHeight: 0.3, maxSlope: 45 }
+
+/** A fixed box of `size` whose bottom stands on `y` at x, z. */
+function box(name: string, [x, y, z]: [number, number, number], size: [number, number, number]): SceneEntityJson {
+  return { name, position: [x, y + size[1] / 2, z], components: [{ type: 'Collider', props: { size } }] }
+}
+
+/** The box turned by `degrees` about x: a ramp rising toward +z for a negative turn. */
+const tilted = (entity: SceneEntityJson, degrees: number): SceneEntityJson => ({ ...entity, rotation: [degrees, 0, 0] })
+
+async function level(entities: SceneEntityJson[]): Promise<Game> {
+  const fixture = await physicsFixture([FLOOR, ...entities])
+  fixture.step(1)
+  return fixture.game
+}
+
+/** A grid around the origin, from feet at y 0 to (0, 0, 5). */
+const gridOf = (game: Game): NavigationGrid3d => buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 } }, AGENT)
+
+/** The cell around a point on xz. */
+const at = (grid: NavigationGrid3d, x: number, z: number): GridCell => defined(grid.cellAt({ x, y: z }))
+
+describe('navigationAgentOf (issue #208)', () => {
+  it('reads the footprint, height and feet off a capsule standing on its position, and the step and slope off its body', async () => {
+    const fixture = await physicsFixture([
+      {
+        name: 'Knight',
+        position: [0, 0, 0],
+        scale: [2, 1, 1],
+        components: [
+          { type: 'Collider', props: { shape: 'capsule', radius: 0.5, height: 2.2, offset: [0, 1.1, 0] } },
+          { type: 'RigidBody', props: { type: 'kinematic', stepHeight: 0.4, maxSlope: 30 } },
+        ],
+      },
+    ])
+
+    expect(navigationAgentOf(defined(fixture.game.find('Knight')))).toEqual({ radius: 1, height: 2.2, feet: 0, stepHeight: 0.4, maxSlope: 30 })
+  })
+
+  it('has no agent for an entity without a solid Collider and a RigidBody', async () => {
+    const fixture = await physicsFixture([
+      { name: 'Wall', components: [{ type: 'Collider' }] },
+      { name: 'Ghost', components: [{ type: 'Collider', props: { sensor: true } }, { type: 'RigidBody', props: { type: 'kinematic' } }] },
+    ])
+
+    expect(navigationAgentOf(defined(fixture.game.find('Wall')))).toBeNull()
+    expect(navigationAgentOf(defined(fixture.game.find('Ghost')))).toBeNull()
+  })
+
+  it('puts the feet at the bottom of a solid Collider, and at the position without one', async () => {
+    const fixture = await physicsFixture([
+      { name: 'Centred', position: [1, 0.9, 2], components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } }] },
+      { name: 'Standing', position: [1, 0, 2], components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, offset: [0, 0.9, 0] } }] },
+      { name: 'Marker', position: [1, 0.9, 2] },
+    ])
+    const feet = (name: string): number => feetOf(defined(fixture.game.find(name))).y
+
+    expect(feet('Centred')).toBeCloseTo(0, 9)
+    expect(feet('Standing')).toBeCloseTo(0, 9)
+    expect(feet('Marker')).toBe(0.9)
+  })
+})
+
+describe('buildNavigationGrid3d: the lattice, walls and steps (issue #208)', () => {
+  it('lays half-unit cells on the world lattice around both ends, plus the margin', async () => {
+    const grid = gridOf(await level([]))
+
+    expect(grid.spec.cellSize).toBe(NAVIGATION_CELL_3D)
+    expect(grid.cellCenter(at(grid, 0.1, 0.1))).toEqual({ x: 0.25, y: 0.25 })
+    expect(grid.cellCenter(at(grid, -0.1, 4.9))).toEqual({ x: -0.25, y: 4.75 })
+    expect(grid.cellAt({ x: -6.1, y: 0 })).toBeNull()
+    expect(grid.cellAt({ x: 0, y: 11.6 })).toBeNull()
+  })
+
+  it('stands on the floor and keeps the body clear of a wall: the cells within its radius are not walkable', async () => {
+    const grid = gridOf(await level([box('Wall', [0, 0, 2], [6, 2, 0.2])]))
+
+    expect(grid.groundOf(at(grid, 0.1, 0.1))).toBeCloseTo(0, 3)
+    expect(grid.isWalkable(at(grid, 0.1, 1.2))).toBe(true)
+    // z 1.9 to 2.1, and a 0.4 body: the cells reaching into z 1.5 to 2.5 are not walkable.
+    expect(grid.isWalkable(at(grid, 0.1, 1.7))).toBe(false)
+    expect(grid.isWalkable(at(grid, 0.1, 2.2))).toBe(false)
+    expect(grid.isWalkable(at(grid, 0.1, 2.7))).toBe(true)
+    // Past the wall's end at x 3.
+    expect(grid.isWalkable(at(grid, 3.6, 2))).toBe(true)
+  })
+
+  it('steps onto a ledge within the step height and not onto a taller one', async () => {
+    // Both span z -3.1 to -1.1; the step is 0.25 high, the ledge 0.45, over a 0.3 step height.
+    const grid = gridOf(await level([box('Step', [-2, 0, -2.1], [2, 0.25, 2]), box('Ledge', [2, 0, -2.1], [2, 0.45, 2])]))
+    const onStep = at(grid, -2.25, -2.25)
+    const onLedge = at(grid, 2.25, -2.25)
+
+    expect(grid.groundOf(onStep)).toBeCloseTo(0.25, 3)
+    expect(grid.canStep(at(grid, -2.25, -0.75), at(grid, -2.25, -1.25))).toBe(true)
+    expect(findPath(grid, at(grid, -2.25, 0.25), onStep)).not.toBeNull()
+    expect(grid.groundOf(onLedge)).toBeCloseTo(0.45, 3)
+    // The body standing beside the ledge would reach into it: those cells are not walkable, and nothing else leads up.
+    expect(grid.isWalkable(at(grid, 2.25, -0.75))).toBe(false)
+    expect(findPath(grid, at(grid, 2.25, 0.25), onLedge)).toBeNull()
+    expect(grid.supports(onStep, 0)).toBe(true)
+    expect(grid.supports(onLedge, 0)).toBe(false)
+  })
+
+})
+
+describe('buildNavigationGrid3d: slopes and overhangs (issue #208)', () => {
+  it('stands on a ramp within the slope limit, climbing it cell by cell, and not on a steeper one', async () => {
+    const grid = gridOf(
+      await level([tilted(box('Ramp', [-2, -1, 3], [2, 2, 4]), -30), tilted(box('Cliff', [2, -1, 3], [2, 2, 4]), -60)]),
+    )
+    // Both rise toward +z from the floor at z 1 (30°) and 1.85 (60°).
+    const low = at(grid, -2.25, 2.25)
+    const high = at(grid, -2.25, 2.75)
+
+    expect(grid.isWalkable(low)).toBe(true)
+    expect(defined(grid.groundOf(high))).toBeGreaterThan(defined(grid.groundOf(low)) + 0.2)
+    expect(grid.canStep(low, high)).toBe(true)
+    expect(grid.isWalkable(at(grid, 2.25, 2.25))).toBe(false)
+  })
+
+  it('stands a wide body on a ramp it climbs: the ramp rising under its footprint is not in its way', async () => {
+    const game = await level([tilted(box('Ramp', [0, -1, 3], [4, 2, 4]), -35)])
+    const wide = buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 } }, { ...AGENT, radius: 0.75 })
+    // Mid-ramp, the uphill edge of a 0.75 footprint stands 0.35 above the cell's own highest point: more than a step.
+    const low = at(wide, 0.25, 2.25)
+    const high = at(wide, 0.25, 2.75)
+
+    expect(wide.isWalkable(low)).toBe(true)
+    expect(wide.isWalkable(high)).toBe(true)
+    expect(wide.canStep(low, high)).toBe(true)
+  })
+
+  it('walks under a beam above the body, and not under a lower one', async () => {
+    const grid = gridOf(await level([box('High beam', [-2, 2, 2], [2, 0.2, 2]), box('Low beam', [2, 1.2, 2], [2, 0.2, 2])]))
+
+    expect(grid.groundOf(at(grid, -2.25, 2.25))).toBeCloseTo(0, 3)
+    // The low beam is a ledge nobody steps onto from the floor.
+    expect(grid.supports(at(grid, 2.25, 2.25), 0)).toBe(false)
+  })
+
+})
+
+describe('buildNavigationGrid3d: what it reads, and when (issue #208)', () => {
+  it('reads only the fixed level: sensors and bodies are not in the way', async () => {
+    const grid = gridOf(
+      await level([
+        { name: 'Trigger', position: [0, 1, 2], components: [{ type: 'Collider', props: { sensor: true, size: [4, 2, 4] } }] },
+        { name: 'Crate', position: [2, 0.5, 0], components: [{ type: 'Collider' }, { type: 'RigidBody', props: { gravityScale: 0 } }] },
+      ]),
+    )
+
+    expect(grid.isWalkable(at(grid, 0.1, 2.1))).toBe(true)
+    expect(grid.isWalkable(at(grid, 2.1, 0.1))).toBe(true)
+  })
+
+  it('samples a cell only when asked, and once', async () => {
+    const game = await level([])
+    const cast = vi.spyOn(game.query, 'cast')
+    const grid = gridOf(game)
+    expect(cast).not.toHaveBeenCalled()
+
+    grid.isWalkable(at(grid, 0.1, 0.1))
+    const once = cast.mock.calls.length
+    grid.groundOf(at(grid, 0.1, 0.1))
+    grid.supports(at(grid, 0.1, 0.1), 0)
+
+    expect(once).toBe(2)
+    expect(cast).toHaveBeenCalledTimes(once)
+  })
+
+  it('has nothing to stand on past the floor’s edge or before the physics module arrives', async () => {
+    // The floor ends at x 20.
+    const edge = buildNavigationGrid3d(await level([]), { from: { x: 19, y: 0, z: 0 }, to: { x: 22, y: 0, z: 0 } }, AGENT)
+    const loading = await physicsFixture([FLOOR], { settle: false, game: { physics: () => new Promise(() => {}) } })
+    const early = gridOf(loading.game)
+
+    expect(edge.isWalkable(at(edge, 19.1, 0.1))).toBe(true)
+    expect(edge.isWalkable(at(edge, 21.1, 0.1))).toBe(false)
+    expect(early.isWalkable(at(early, 0.1, 0.1))).toBe(false)
+  })
+})

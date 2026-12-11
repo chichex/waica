@@ -1,0 +1,208 @@
+import { SIMULATION_STEP, type Entity, type Point3d } from '@waica/engine'
+import type { PlanarVelocity } from './knockback-3d.js'
+import type { GridCell, GridPoint } from './navigation-grid.js'
+import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationGrid3d } from './navigation-grid-3d.js'
+import { walksOnto, walkToward } from './pathfinding.js'
+
+/** Simulation Steps between two plans of a Route that reaches its goal: a quarter second. */
+const REPLAN_STEPS = 15
+/** Simulation Steps between two plans of a Route that only gets as near as it can, which keeps giving the same answer. */
+const NEAREST_REPLAN_STEPS = 60
+/** How far the goal may move from where the last plan took it before the Route plans again at once. */
+const REPLAN_DRIFT = 1
+/** Within this of a waypoint, the Route turns toward the next one. */
+const WAYPOINT_REACHED = 0.3
+/** Within this of its goal, a Route walking straight at it has arrived (the 3D Chaser's old dead band); within half a stride, for a mover whose stride is longer. */
+export const ROUTE_ARRIVAL = 0.1
+/** The line test looks at every quarter cell along the line, so it never steps over a cell. */
+const LINE_SAMPLE = NAVIGATION_CELL_3D / 4
+
+/** A point on the ground plane (`x`, `z` as `x`, `y`) and the height of the feet that stand there. */
+export interface Foothold extends GridPoint {
+  feet: number
+}
+
+/** What a plan tells a Route to do: walk straight at the goal, or along waypoints that do (`reaches`) or get as near as they can. */
+export type RoutePlan = { kind: 'straight' } | { kind: 'waypoints'; waypoints: GridPoint[]; reaches: boolean }
+
+const STRAIGHT: RoutePlan = { kind: 'straight' }
+
+const sameCell = (a: GridCell | null, b: GridCell | null): boolean => a !== null && b !== null && a.column === b.column && a.row === b.row
+const distance = (a: GridPoint, b: GridPoint): number => Math.hypot(b.x - a.x, b.y - a.y)
+
+/**
+ * Whether a mover standing at `from` may walk the straight line to `to` on
+ * the grid: every cell the line crosses walkable and each a step from the
+ * last (diagonals as A* takes them). The mover's own cell counts only when it
+ * stands on it (its feet within a step of its ground); the goal's own cell
+ * may be one nobody stands in, such as a target hugging a wall.
+ */
+export function lineIsClear(grid: NavigationGrid3d, from: Foothold, to: GridPoint): boolean {
+  const goal = grid.cellAt(to)
+  let previous = grid.cellAt(from)
+  if (!previous || !goal) return false
+  let standing = grid.supports(previous, from.feet) ? previous : null
+  const samples = Math.max(1, Math.ceil(distance(from, to) / LINE_SAMPLE))
+  for (let sample = 1; sample <= samples; sample += 1) {
+    const t = sample / samples
+    const cell = grid.cellAt({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
+    if (!cell) return false
+    if (sameCell(cell, previous)) continue
+    previous = cell
+    const onto = standing ? walksOnto(grid, standing, cell) : grid.supports(cell, from.feet)
+    if (!onto) return sameCell(cell, goal) && !grid.isWalkable(cell)
+    standing = cell
+  }
+  return true
+}
+
+/** The cell a plan starts from: the mover's own when it stands on it, else the nearest neighbor within a step of its feet. */
+function startCell(grid: NavigationGrid3d, from: Foothold): GridCell | null {
+  const own = grid.cellAt(from)
+  if (!own) return null
+  if (grid.supports(own, from.feet)) return own
+  return nearestAround(grid, from, (cell) => grid.supports(cell, from.feet))
+}
+
+/** The cell a plan heads for: the goal's own when walkable, else its nearest walkable neighbor. */
+function goalCell(grid: NavigationGrid3d, to: GridPoint): GridCell | null {
+  const own = grid.cellAt(to)
+  if (!own) return null
+  return grid.isWalkable(own) ? own : nearestAround(grid, to, (cell) => grid.isWalkable(cell))
+}
+
+/** Of the eight cells around the one holding `point`, the one nearest `point` that `accepts`; ties keep the first in row, then column order. */
+function nearestAround(grid: NavigationGrid3d, point: GridPoint, accepts: (cell: GridCell) => boolean): GridCell | null {
+  const cell = grid.cellAt(point)
+  if (!cell) return null
+  let best: GridCell | null = null
+  let bestDistance = Infinity
+  for (let row = cell.row - 1; row <= cell.row + 1; row += 1) {
+    for (let column = cell.column - 1; column <= cell.column + 1; column += 1) {
+      const around = { column, row }
+      const center = grid.cellCenter(around)
+      if (!center || sameCell(around, cell) || !accepts(around)) continue
+      const away = distance(center, point)
+      if (away < bestDistance) [best, bestDistance] = [around, away]
+    }
+  }
+  return best
+}
+
+/** The cells' centers, keeping only the corners a straight walk cannot cut: each waypoint is the farthest the last one sees. */
+function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCell[]): GridPoint[] {
+  const centers = cells.flatMap((cell) => {
+    const center = grid.cellCenter(cell)
+    return center ? [{ ...center, feet: grid.groundOf(cell) ?? from.feet }] : []
+  })
+  const waypoints: GridPoint[] = []
+  let anchor = from
+  let next = 0
+  while (next < centers.length) {
+    let farthest = next
+    while (farthest + 1 < centers.length && lineIsClear(grid, anchor, centers[farthest + 1] ?? anchor)) farthest += 1
+    anchor = centers[farthest] ?? anchor
+    waypoints.push({ x: anchor.x, y: anchor.y })
+    next = farthest + 1
+  }
+  return waypoints
+}
+
+/**
+ * Plans a mover's walk from `from` to `to` over a 3D Navigation Grid (issue
+ * #208, ADR 0038): straight when the line between them is clear; otherwise
+ * A* from the cell it stands on to the goal's cell (or, out of reach, the
+ * nearest reachable one), smoothed into waypoints. Straight, too, when it
+ * stands on no cell (in the air, or before the physics module arrives).
+ */
+export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: GridPoint): RoutePlan {
+  if (lineIsClear(grid, from, to)) return STRAIGHT
+  const start = startCell(grid, from)
+  if (!start) return STRAIGHT
+  const { cells, reaches } = walkToward(grid, start, { cell: goalCell(grid, to), point: to })
+  const walk = sameCell(grid.cellAt(from), start) ? cells : [start, ...cells]
+  return { kind: 'waypoints', waypoints: smoothed(grid, from, walk), reaches }
+}
+
+/** The unit direction from `at` to `to` on the ground plane, or null within `arrival` of it. */
+function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity | null {
+  const away = distance(at, to)
+  return away <= arrival ? null : { x: (to.x - at.x) / away, z: (to.y - at.y) / away }
+}
+
+/**
+ * The way a 3D mover walks to a goal around the fixed level (issue #208, ADR
+ * 0038): `Chaser` and `Patrol` each keep one. It plans over a fresh 3D
+ * Navigation Grid every quarter second (every second while it can only get
+ * near the goal), and at once when the goal moves more than a unit or when
+ * its mover comes back to it after steps away; between plans it walks
+ * straight at the goal or from waypoint to waypoint. Plain state counted in
+ * Simulation Steps, so a run replays exactly.
+ */
+export class Route3d {
+  private plan: RoutePlan = STRAIGHT
+  /** Where the goal was (on xz) when the plan was made; null before any plan, or after `reset`. */
+  private plannedFor: GridPoint | null = null
+  private sincePlan = 0
+  /** The Simulation Step of the last `next`: a Route not followed every step plans afresh. */
+  private lastStep = -Infinity
+
+  /** Forgets the plan: the next step plans afresh. */
+  reset(): void {
+    this.plannedFor = null
+  }
+
+  /**
+   * Where `entity` walks this step on its way to `goal`, the feet of the
+   * point it heads for (see `feetOf`): a unit direction on xz, or null once
+   * nothing is left to walk (within ROUTE_ARRIVAL of the goal, or half its
+   * `stride` when that is longer, or at the nearest point it can reach when
+   * the goal is out of reach). `stride` is how far it walks in one step: a
+   * goal nearer than half of it is reached, as one more step would only carry
+   * it past.
+   */
+  next(entity: Entity, goal: Point3d, stride = 0): PlanarVelocity | null {
+    const to = { x: goal.x, y: goal.z }
+    this.followEvery(entity)
+    if (this.due(to)) this.replan(entity, goal)
+    this.sincePlan += 1
+    const at = { x: entity.position.x, y: entity.position.z }
+    const arrival = Math.max(ROUTE_ARRIVAL, stride / 2)
+    if (this.plan.kind === 'straight') return toward(at, to, arrival)
+    const { waypoints, reaches } = this.plan
+    while (waypoints.length > 1 && distance(at, waypoints[0] ?? at) <= WAYPOINT_REACHED) waypoints.shift()
+    const waypoint = waypoints[0]
+    if (waypoint && distance(at, waypoint) > WAYPOINT_REACHED) return toward(at, waypoint, 0)
+    if (!reaches) return null
+    // At the goal's cell: the goal is in plain reach from here.
+    this.plan = STRAIGHT
+    return toward(at, to, arrival)
+  }
+
+  /** Forgets the plan when the last `next` was steps ago: a hurt, a strike or a chase may have moved the mover off it meanwhile. */
+  private followEvery(entity: Entity): void {
+    const step = Math.round(entity.game.time.now / SIMULATION_STEP)
+    if (step - this.lastStep > 1) this.reset()
+    this.lastStep = step
+  }
+
+  private due(to: GridPoint): boolean {
+    if (!this.plannedFor) return true
+    const interval = this.plan.kind === 'waypoints' && !this.plan.reaches ? NEAREST_REPLAN_STEPS : REPLAN_STEPS
+    return this.sincePlan >= interval || distance(this.plannedFor, to) > REPLAN_DRIFT
+  }
+
+  private replan(entity: Entity, goal: Point3d): void {
+    this.plannedFor = { x: goal.x, y: goal.z }
+    this.sincePlan = 0
+    const agent = navigationAgentOf(entity)
+    if (!agent) {
+      this.plan = STRAIGHT
+      return
+    }
+    const { x, y, z } = entity.position
+    const feet = y + agent.feet
+    const grid = buildNavigationGrid3d(entity.game, { from: { x, y: feet, z }, to: goal }, agent)
+    this.plan = planRoute3d(grid, { x, y: z, feet }, { x: goal.x, y: goal.z })
+  }
+}
