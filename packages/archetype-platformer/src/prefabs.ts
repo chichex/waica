@@ -121,6 +121,34 @@ export const PLATFORMER_PREFABS: Record<string, PrefabJson> = {
       { type: 'Collectible', props: { value: 1, autosave: true } },
     ],
   },
+  // A cannon that fires along its facing (issue #201): west at scale -1. It
+  // fires on its own while the player is within 7 units, every 1.6 s, and its
+  // Solid is a step the player can stand on.
+  'objects/turret': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { width: 1, height: 1, color: 0x6d597a } },
+      { type: 'Solid', props: { width: 1, height: 1 } },
+      {
+        type: 'Shooter',
+        props: { projectile: 'objects/cannonball', range: 7, cooldown: 1.6, muzzle: 0.7 },
+      },
+    ],
+  },
+  // Slow enough to jump over; it hurts the player and stops at a Solid.
+  'objects/cannonball': {
+    waicaPrefab: 1,
+    type: 'object',
+    components: [
+      { type: 'Sprite', props: { width: 0.35, height: 0.35, color: 0xe76f51, layer: 3 } },
+      {
+        type: 'Hitbox',
+        props: { layer: 'projectile', collidesWith: ['player'], width: 0.3, height: 0.3 },
+      },
+      { type: 'Projectile', props: { speed: 6, range: 9 } },
+    ],
+  },
   'tiles/platform': {
     waicaPrefab: 1,
     type: 'tile',

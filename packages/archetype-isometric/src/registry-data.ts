@@ -31,8 +31,10 @@ import {
   Lifetime,
   MeleeAttack,
   Patrol,
+  Projectile,
   Respawnable,
   SceneTransition,
+  Shooter,
   SwingSparks,
 } from '@waica/behaviors'
 import { ISOMETRIC_ART } from './art.js'
@@ -74,6 +76,8 @@ export const ISOMETRIC_REGISTRY_DATA: SceneRegistry = {
     Health,
     Respawnable,
     Lifetime,
+    Projectile,
+    Shooter,
     ClickToMove,
     SceneTransition,
   },

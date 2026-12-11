@@ -272,6 +272,21 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   Lifetime: {
     seconds: 1,
   },
+  Projectile: {
+    speed: 12,
+    damage: 1,
+    range: 12,
+    hitSound: '',
+  },
+  Shooter: {
+    projectile: '',
+    action: '',
+    aim: 'facing',
+    range: 8,
+    cooldown: 0.5,
+    muzzle: 0.6,
+    shotSound: '',
+  },
   DustPuffs: { jumpCount: 5, landCount: 12 },
   SceneTransition: { scene: '', trigger: 'overlap', fadeSeconds: 0, fadeColor: 'black', autosave: false },
 }
@@ -290,7 +305,7 @@ describe('PLATFORMER_REGISTRY_DATA ui', () => {
 })
 
 describe('PLATFORMER_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 28 registered components', () => {
+  it('covers exactly the 30 registered components', () => {
     expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )
