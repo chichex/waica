@@ -47,7 +47,7 @@ const EXPECTED_PARTICLE_DEFAULTS = {
 }
 
 describe('listComponents', () => {
-  it('describes all 31 platformer classes (Light since issue #78, Model, Sun and PointLight since issue #154, Collider, RigidBody and CharacterMotor since issue #159, Animator since issue #166, SpotLight since issue #204, Door, Projectile, Shooter and Spawner since issue #201) and only the declared display names', async () => {
+  it('describes all 32 platformer classes (Light since issue #78, Model, Sun and PointLight since issue #154, Collider, RigidBody and CharacterMotor since issue #159, Animator since issue #166, SpotLight since issue #204, Door, Projectile, Shooter and Spawner since issue #201, MovingPlatform since issue #315) and only the declared display names', async () => {
     const project = await makeProject({
       'src/components/dash.ts': `export class Dash { static componentName = 'Dash' }\n`,
       'src/roles/guard.ts': `// project role\n`,
@@ -58,7 +58,7 @@ describe('listComponents', () => {
 
     const result = await listComponents(project)
 
-    expect(result.components).toHaveLength(31)
+    expect(result.components).toHaveLength(32)
     expect(result.components.map((component) => component.componentName)).toEqual(
       expect.arrayContaining([
         'Sprite',
@@ -92,6 +92,7 @@ describe('listComponents', () => {
         'Shooter',
         'SceneTransition',
         'Spawner',
+        'MovingPlatform',
       ]),
     )
     expect(
@@ -221,7 +222,7 @@ describe('listComponents', () => {
       path: 'src/components/explodes.ts',
       validated: false,
     })
-    expect(result.components).toHaveLength(31)
+    expect(result.components).toHaveLength(32)
   })
 
   it('attributes mixed-source components by their stable package contract', async () => {
@@ -245,7 +246,7 @@ describe('listComponents', () => {
 
     const result = await listComponents(project)
 
-    expect(result.components).toHaveLength(31)
+    expect(result.components).toHaveLength(32)
     expect(result.warnings.join('\n')).toMatch(/package\.json.*parse|parse.*package\.json/i)
   })
 

@@ -99,7 +99,7 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Static physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above.
+Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders.
 _Avoid_: Hitbox, sprite bounds
 
 **One-way Solid**:
@@ -109,6 +109,14 @@ _Avoid_: platform (any Solid can be stood on), semisolid, pass-through platform
 **Walkable Slope**:
 A Solid surface no steeper than a platformer motor's max slope, in degrees: the motor walks up and down it at full speed and stays on the ground. Steepness is judged over a short fixed run, so it never depends on speed; a steeper surface stops the motor like a wall.
 _Avoid_: ramp (the demo's prefab is one shape of it), incline, step
+
+**Moving Platform**:
+A Solid that travels a path of points, from where it starts through each point and back the way it came or round a loop, at a steady speed, pausing at each point. Moving, it carries its Riders and pushes the bodies it runs into out of its way; a Rider it pushes against another Solid with no room left is squashed, which is lethal damage. A One-way Solid can move too: it carries what stands on it and lifts what it rises into from above, and lets everything else through. 2D only: a 3D character does not ride.
+_Avoid_: mover, elevator (a lift is one path), kinematic platform
+
+**Rider**:
+A body that moving Solids carry while it stands on them and push when they run into it: a component that opts in, such as a platformer motor's hitbox. A body already inside a Solid, or dropping through it, is neither carried nor pushed by it.
+_Avoid_: passenger, actor
 
 **Ray Hit**:
 The first contact between a physical ray and a Solid, recording its Logical Coordinates, traveled distance, outward normal, owning entity, and exact shape. A Tilemap-derived Solid is a point-in-time shape reference, not a durable cell identity.

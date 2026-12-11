@@ -49,6 +49,7 @@ export type FindingCode =
   | 'invalid-checkpoint-param'
   | 'invalid-solid-param'
   | 'invalid-platformer-motor-param'
+  | 'invalid-moving-platform-param'
   | 'invalid-spawner-param'
   | 'invalid-light-param'
   | 'invalid-sun-param'

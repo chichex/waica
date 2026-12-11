@@ -45,6 +45,7 @@ const TWO_D_BEHAVIORS = [
   'Hazard',
   'Interactable',
   'IsoMotor',
+  'MovingPlatform', // Issue #315: it moves its Solid through the 2D solver.
   'PlatformerMotor',
   'SwingSparks',
   'TopDownMotor',

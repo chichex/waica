@@ -6330,18 +6330,20 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       }
     },
     {
-      "name": "Platform-1",
-      "prefab": "tiles/platform",
+      "name": "Shuttle-1",
+      "prefab": "tiles/shuttle",
       "position": [
-        5,
+        3.5,
         -2.5
       ],
       "overrides": {
-        "Sprite": {
-          "width": 4
-        },
-        "Solid": {
-          "width": 4
+        "MovingPlatform": {
+          "path": [
+            [
+              3,
+              0
+            ]
+          ]
         }
       }
     },
@@ -6360,6 +6362,24 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
         -5.5,
         -2.125
       ]
+    },
+    {
+      "name": "Lift-1",
+      "prefab": "tiles/lift",
+      "position": [
+        -12.5,
+        -2.5
+      ],
+      "overrides": {
+        "MovingPlatform": {
+          "path": [
+            [
+              0,
+              5
+            ]
+          ]
+        }
+      }
     },
     {
       "name": "Platform-4",
@@ -6484,6 +6504,14 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
       ]
     },
     {
+      "name": "Coin-7",
+      "prefab": "objects/coin",
+      "position": [
+        -12.5,
+        3.3
+      ]
+    },
+    {
       "name": "Slime-1",
       "prefab": "characters/slime",
       "position": [
@@ -6600,6 +6628,42 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
   ]
 }
 ",
+  "src/tiles/lift.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "color": 16032353
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 3,
+        "height": 0.25,
+        "oneWay": true
+      }
+    },
+    {
+      "type": "MovingPlatform",
+      "props": {
+        "path": [
+          [
+            0,
+            4
+          ]
+        ],
+        "speed": 1.5,
+        "pause": 1
+      }
+    }
+  ]
+}
+",
   "src/tiles/platform.tile.json": "{
   "waicaPrefab": 1,
   "type": "tile",
@@ -6655,6 +6719,41 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
             0.5
           ]
         ]
+      }
+    }
+  ]
+}
+",
+  "src/tiles/shuttle.tile.json": "{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    {
+      "type": "Sprite",
+      "props": {
+        "width": 3,
+        "height": 0.5,
+        "color": 15320170
+      }
+    },
+    {
+      "type": "Solid",
+      "props": {
+        "width": 3,
+        "height": 0.5
+      }
+    },
+    {
+      "type": "MovingPlatform",
+      "props": {
+        "path": [
+          [
+            4,
+            0
+          ]
+        ],
+        "speed": 2,
+        "pause": 0.5
       }
     }
   ]

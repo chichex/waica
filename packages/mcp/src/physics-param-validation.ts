@@ -13,6 +13,12 @@ const isVector3 = (value: unknown, accepts: (part: unknown) => boolean): boolean
 
 const isPositive = (value: unknown): boolean => isFiniteNumber(value) && value > 0
 
+/** A `vector2-list` value: at least one `[x, y]` pair of finite numbers. */
+const isVector2List = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((point) => Array.isArray(point) && point.length === 2 && point.every(isFiniteNumber))
+
 /** Why `value` breaks the range the param's spec declares, or null when it fits. */
 function rangeProblem(name: string, spec: ParamSpec, value: unknown): string | null {
   if (!isFiniteNumber(value)) return `${name} must be a finite number; got ${shown(value)}.`
@@ -26,7 +32,7 @@ function rangeProblem(name: string, spec: ParamSpec, value: unknown): string | n
 
 /**
  * Why `value` breaks what the param's own spec declares — its `options`, its
- * `vector3` kind, or the range of a number — or null. Read from the class, so
+ * `vector3` or `vector2-list` kind, or the range of a number — or null. Read from the class, so
  * the inspector and `validate_project` never disagree on a range.
  */
 function specProblem({ name, spec, numeric }: { name: string; spec: ParamSpec; numeric: boolean }, value: unknown): string | null {
@@ -34,6 +40,9 @@ function specProblem({ name, spec, numeric }: { name: string; spec: ParamSpec; n
     return typeof value === 'string' && spec.options.includes(value) ? null : `${name} must be one of ${spec.options.join(', ')}; got ${shown(value)}.`
   }
   if (spec.kind === 'vector3') return isVector3(value, isFiniteNumber) ? null : `${name} must be three finite numbers [x, y, z]; got ${shown(value)}.`
+  if (spec.kind === 'vector2-list') {
+    return isVector2List(value) ? null : `${name} must be a list of at least one [x, y] point of finite numbers; got ${shown(value)}.`
+  }
   return numeric ? rangeProblem(name, spec, value) : null
 }
 

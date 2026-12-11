@@ -46,16 +46,26 @@ export const PLATFORMER_SCENE: SceneJson = {
       position: [16, -5],
       overrides: { Sprite: { width: 16, height: 2 }, Solid: { width: 16, height: 2 } },
     },
+    // Moves back and forth over the pit between the two grounds: ride it
+    // across, through Coin-3 above its path (issue #315).
     {
-      name: 'Platform-1',
-      prefab: 'tiles/platform',
-      position: [5, -2.5],
-      overrides: { Sprite: { width: 4 }, Solid: { width: 4 } },
+      name: 'Shuttle-1',
+      prefab: 'tiles/shuttle',
+      position: [3.5, -2.5],
+      overrides: { MovingPlatform: { path: [[3, 0]] } },
     },
     { name: 'Platform-2', prefab: 'tiles/platform', position: [9.5, -0.5] },
     // One-way: jump up through it from the ground, stand on it to reach
     // Coin-1, and hold down while jumping to drop back through.
     { name: 'Ledge-1', prefab: 'tiles/ledge', position: [-5.5, -2.125] },
+    // A one-way lift by the left wall up to Coin-7: jump up through it from
+    // the ground, ride it, or hold down while jumping to drop off it.
+    {
+      name: 'Lift-1',
+      prefab: 'tiles/lift',
+      position: [-12.5, -2.5],
+      overrides: { MovingPlatform: { path: [[0, 5]] } },
+    },
     {
       name: 'Platform-4',
       prefab: 'tiles/block',
@@ -88,6 +98,7 @@ export const PLATFORMER_SCENE: SceneJson = {
     { name: 'Coin-4', prefab: 'objects/coin', position: [9.5, 0.3] },
     { name: 'Coin-5', prefab: 'objects/coin', position: [14, 2.3] },
     { name: 'Coin-6', prefab: 'objects/coin', position: [22.5, -1.2] },
+    { name: 'Coin-7', prefab: 'objects/coin', position: [-12.5, 3.3] },
     {
       name: 'Slime-1',
       prefab: 'characters/slime',

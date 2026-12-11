@@ -40,6 +40,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `OutOfBounds` | Kills or removes what falls below a height. | both |
 | `Lifetime` | Destroys its entity after some seconds. | both |
 | `Spawner` | Spawns a prefab every few seconds, up to a number alive at once. See [Spawners](#spawners). | both |
+| `MovingPlatform` | Moves its `Solid` along a path, carrying the player standing on it and pushing what it runs into. See [Moving platforms](#moving-platforms). | 2d |
 | `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid. | 2d |
 | `SwingSparks`, `DamagePuff`, `DustPuffs`, `DustTrail` | Particle cues on a sibling `ParticleEmitter`. | 2d |
 
@@ -366,6 +367,68 @@ Limits:
   spawns. An egg that spawns hens that spawn eggs stops at the eggs.
 - Its counts live only while the scene runs. A scene loaded again starts
   them from zero.
+
+## Moving platforms
+
+A `MovingPlatform` moves its entity along a path (ADR 0042): a shuttle over
+a pit, a lift, a block that goes round a square. Beside a `Solid` it is a
+moving platform.
+
+| Param | Default | What it does |
+|---|---|---|
+| `path` | `[[4, 0]]` | The points it travels through, as `[x, y]` offsets from where it starts. Where it is placed is its first point. |
+| `speed` | `2` | Units per second along the path. |
+| `pause` | `0` | Seconds it stands at each point it reaches, the start included. |
+| `loop` | `false` | From the last point straight back to the start and round again, instead of back the way it came. |
+
+So `[[4, 0]]` goes four units right and back, `[[0, 4]]` is a lift, and
+`[[3, 0], [3, 3], [0, 3]]` with `loop: true` goes round a square. Every
+Simulation Step moves it the same distance along its path, so it travels
+the same way on every run.
+
+Moving, its `Solid` carries the player standing on it, sideways, up and
+down, and pushes a player it runs into out of its way. A player it pushes
+against another Solid with no room left is squashed: it takes lethal damage
+to its `Health`, and dies like any other death (a player in its
+invulnerability window survives, and the platform passes over it). A
+one-way `Solid` moves too: the player jumps up through it, stands on it and
+rides it, and drops through it with down and jump; it never pushes or
+squashes. What rides is a `PlatformerMotor`; a component of a project's own
+rides by implementing `getSolidRider()` (see the engine README).
+
+The platformer archetype's `tiles/shuttle` is a solid platform four units
+right and back, and its `tiles/lift` a one-way platform four units up and
+down:
+
+```json
+{
+  "waicaPrefab": 1,
+  "type": "tile",
+  "components": [
+    { "type": "Sprite", "props": { "width": 3, "height": 0.25, "color": 16032353 } },
+    { "type": "Solid", "props": { "width": 3, "height": 0.25, "oneWay": true } },
+    { "type": "MovingPlatform", "props": { "path": [[0, 4]], "speed": 1.5, "pause": 1 } }
+  ]
+}
+```
+
+The editor edits the path one row of x and y per point, with buttons that
+add a point and drop the last. `validate_project` reports a `path` that is
+not a list of at least one `[x, y]` pair of finite numbers, a `speed` or
+`pause` outside the bounds the inspector allows (a `speed` under 0.25), and
+a `loop` that is not true or false, as `invalid-moving-platform-param`.
+
+Limits:
+
+- 2D only. In 3D a character does not ride.
+- It moves on its own, from the moment its scene starts: nothing starts or
+  stops it yet, and a scene loaded again starts it from its first point.
+- A platform moved by a script setting its entity's position carries
+  nothing; a script moves a Solid with `moveSolid` from `@waica/engine`.
+- A jump off a moving platform keeps only the player's own speed.
+- A player standing on two moving platforms at once is carried by both, and
+  a platform carries no `Solid`: keep platforms that move apart from each
+  other.
 
 ## Dialogue
 

@@ -15,7 +15,7 @@ const SLOPE_PROBE = 1 / 32
 /** Lets a slope exactly as steep as the limit count as walkable despite rounding. */
 const SLOPE_MARGIN = 1 + 1e-6
 /** How far below its feet a body still counts as standing on a Solid. */
-const UNDERFOOT = 1 / 64
+export const UNDERFOOT = 1 / 64
 const LIFT_ITERATIONS = 14
 
 /** The body a walk or a snap moves, and the Solids it ignores. */
