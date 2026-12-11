@@ -67,7 +67,7 @@ export class ClickToMove extends Component {
     markerWidth: { label: 'Marker width', min: 0.1, max: 2, step: 0.05 },
     markerHeight: { label: 'Marker height', min: 0.1, max: 2, step: 0.05 },
     markerColor: { label: 'Marker color' },
-    markerTexture: { label: 'Marker texture' },
+    markerTexture: { label: 'Marker texture', kind: 'texture' as const },
   }
   static override transient = ['order', 'marker']
 

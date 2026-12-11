@@ -115,8 +115,12 @@ The first contact between a physical ray and a Solid, recording its Logical Coor
 _Avoid_: entity hit, visual pick
 
 **Tilemap**:
-An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in.
+An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in. Its flat tiles draw as one layer; its Tall Tiles stand up and y-sort.
 _Avoid_: tile layer, tile grid entities
+
+**Tall Tile**:
+A tile of a Tilemap's tileset that stands up out of the map instead of lying flat: a tree, a pillar, a wall. It is declared once per tileset with its height in sheet cells, the painted cell being its base and the cells above it in the sheet stacked on it; wherever it is painted it sorts as one thing anchored at the centre of its cell, in front of what stands behind it and behind what stands in front. It changes only drawing: whether it blocks is still the Tilemap's solid tiles.
+_Avoid_: tall sprite, object tile, upper layer, foreground tile
 
 **Move Order**:
 The pointer-issued objective a grid player is currently pursuing: a logical point to reach or a live entity to engage (interact or attack). Each click replaces it; any directional movement input (keyboard or stick, past the dead zone), arrival, or the target vanishing cancels it.
@@ -301,3 +305,7 @@ _Avoid_: filter, shader, post-processing, Camera Effect
 **Host Platform**:
 What a Game runs inside: the browser, or the desktop shell `waica export desktop` packages it into. The Game reaches it through one replaceable seam (`GameOptions.platform`) to quit, go fullscreen and record achievements, and gets an honest answer on either. On the web `game.canQuit` and `game.achievements.available` are false; in the desktop shell `quit()` closes the app, and achievements are available only in a build exported with Steam while a Steam client runs. The page never touches Node: the shell's main process answers each call over IPC.
 _Avoid_: Electron API, Steam API (the seam names neither)
+
+**Web Export**:
+A Project's own build with relative URLs, so it runs from whatever folder a host serves it from: `waica export web` writes it as a folder and as a zip with `index.html` at its root, the shape itch.io takes for an HTML game. It is what `npm run build` writes, but for where its URLs point; the editor's Export button builds the command for it.
+_Avoid_: HTML export, web build (for `npm run build`'s `dist/`, which keeps root URLs)

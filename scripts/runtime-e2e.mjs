@@ -22,6 +22,7 @@ import { stdioRpc } from './stdio-rpc.mjs'
 import { runLightingLeg } from './runtime-e2e-lighting.mjs'
 import { runPixelPerfectLeg } from './runtime-e2e-pixel-perfect.mjs'
 import { runEditor3dLeg } from './runtime-e2e-editor-3d.mjs'
+import { runWebExportLeg } from './runtime-e2e-web-export.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
 
@@ -2063,8 +2064,8 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
  */
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-  'Lighting', 'PixelPerfect', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d', 'Negative',
-  'SignalShutdown',
+  'Lighting', 'PixelPerfect', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
+  'WebExport', 'Negative', 'SignalShutdown',
 ])
 
 export async function runRuntimeE2e({
@@ -2091,6 +2092,7 @@ export async function runRuntimeE2e({
   includeShadowLeg = includeShadows,
   includeEditor3d = true,
   includeEditorShadows = includeEditor3d,
+  includeWebExport = true,
   includeSignalShutdown = true,
   renderLeg,
 }) {
@@ -2256,6 +2258,10 @@ export async function runRuntimeE2e({
     const editor3dResult = includeEditor3d
       ? await runEditor3dLeg({ root, viteBin, chrome, playwright, label, helpers: { keepScreenshot, openPngInspector }, renderLeg, includeShadows: includeEditorShadows, mcp: { call, client, parent: temporaryParent } })
       : {}
+    // The Project exported with `waica export web`, served from a folder inside a cross-origin iframe (issue #306).
+    const webExportResult = includeWebExport
+      ? await runWebExportLeg({ root, cliPath, chrome, playwright, renderLeg, helpers: { copyPackage, materializeRuntimeDependencies }, mcp: { call, client, parent: temporaryParent } })
+      : {}
     if (negative) await runNegativeReadiness({ client, fixture: negative, chrome })
     let signalShutdownResult = {}
     if (includeSignalShutdown) {
@@ -2281,6 +2287,7 @@ export async function runRuntimeE2e({
       ...thirdPersonResult,
       ...shadowResult,
       ...editor3dResult,
+      ...webExportResult,
       ...signalShutdownResult,
     }
     console.log(`waica runtime e2e (${label}): ${JSON.stringify(result)}`)

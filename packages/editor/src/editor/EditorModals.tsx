@@ -5,20 +5,21 @@ import { reportRejection } from '../report-rejection'
 import { AnimationEditor } from './AnimationEditor'
 import { createStateFile } from './code-file-commands'
 import { steamDeclaration } from './export-command'
-import { ExportDesktopModal } from './ExportDesktopModal'
+import { ExportModal } from './ExportModal'
 import type { EditorCore } from './editor-commits'
 import { useKnownClips } from './glb-clips'
 import type { AnimTarget } from './Inspector'
 import { saveAnimationClips, saveStateMachinePatch } from './modal-commands'
 import { spawnPrefab, suggestedIdentity } from './prefab-commands'
+import { isPickableImage } from './use-project-art'
 import { RolePickerModal, StateEditorModal, type StateTarget } from './StateMachinePanel'
 
-/** The editor's modals: the clip editor, the state editor, the new-character role picker and the desktop export. */
+/** The editor's modals: the clip editor, the state editor, the new-character role picker and the export. */
 export function EditorModals({ core }: { core: EditorCore }) {
   const [animTarget] = core.modals.animTarget
   const [stateTarget] = core.modals.stateTarget
   const [rolePicking, setRolePicking] = core.modals.rolePicking
-  const [exportingDesktop, setExportingDesktop] = core.modals.exportingDesktop
+  const [exporting, setExporting] = core.modals.exporting
   const [prefabLib] = core.library.prefabLib
   return (
     <>
@@ -34,11 +35,11 @@ export function EditorModals({ core }: { core: EditorCore }) {
           onCancel={() => setRolePicking(false)}
         />
       )}
-      {exportingDesktop && (
-        <ExportDesktopModal
+      {exporting && (
+        <ExportModal
           steam={steamDeclaration(core.settings.gameSettings?.desktop)}
           fs={core.fs}
-          onClose={() => setExportingDesktop(false)}
+          onClose={() => setExporting(false)}
         />
       )}
     </>
@@ -81,7 +82,7 @@ function AnimationModal({ core, target }: { core: EditorCore; target: AnimTarget
       initial={toAnimatedProps(comp.props)}
       contract={required.length ? { required, fallbacks: {} } : undefined}
       // The frame/sheet picker chooses a texture, never a sound.
-      art={core.art.art.filter((item) => item.kind === 'image')}
+      art={core.art.art.filter(isPickableImage)}
       urlFor={core.art.urlFor}
       onImportArt={core.art.importArt}
       onSave={(next) => saveAnimationClips(core, next)}

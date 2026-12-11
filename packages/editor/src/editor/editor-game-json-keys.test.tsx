@@ -66,8 +66,9 @@ describe('the export modal reads Steam from disk when it opens (review of PR 218
   it('offers the Steam toggle for a desktop.steam written after the project opened', async () => {
     const { fs, user } = await openAtMainScene(project({ 'src/game.json': JSON.stringify(OPENED) }))
     await configureDesktopMeanwhile(fs)
-    await user.click(screen.getByRole('button', { name: 'Export desktop' }))
-    const dialog = screen.getByRole('dialog', { name: 'Export desktop' })
+    await user.click(screen.getByRole('button', { name: 'Export' }))
+    const dialog = screen.getByRole('dialog', { name: 'Export' })
+    await user.click(within(dialog).getByRole('radio', { name: /^Desktop/ }))
     expect(await within(dialog).findByRole('checkbox', { name: 'Include Steamworks (app 480)' })).toBeDefined()
   })
 })

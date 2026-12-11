@@ -20,6 +20,7 @@ export const RUNTIME_E2E_GROUPS = Object.freeze({
   'third-person-respawn': Object.freeze(['ThirdPersonRespawn']),
   shadows: Object.freeze(['ShadowLeg']),
   editor: Object.freeze(['Editor3d']),
+  'web-export': Object.freeze(['WebExport']),
 })
 
 function knownGroup(name) {

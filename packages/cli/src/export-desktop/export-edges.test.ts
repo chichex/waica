@@ -1,17 +1,18 @@
 // The export's edges (issue #200, review of PR #215): `waica export --help`,
 // a display name with characters a file name cannot hold, progress while
 // packager works, the error for a `desktop` that is not an object, and a
-// Project whose vite.config.ts sets its own `base`.
+// Project whose vite.config.ts sets its own `base` (export/vite-build.test.ts
+// runs the real spawn).
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCli } from '../run-cli.js'
 import { parseExportArgs } from './args.js'
-import { runExportCommand } from './command.js'
+import { runExportCommand } from '../export/command.js'
 import { resolveShellConfig } from './desktop-config.js'
 import { exportDesktop } from './export.js'
-import { appResources, cleanupTemp, fakeDeps, makeProject, tempDir, writeTree } from './test-export.js'
-import { viteBuild } from './vite-build.js'
+import { appResources, fakeDeps } from './test-export.js'
+import { cleanupTemp, makeProject } from '../export/test-project.js'
 
 afterEach(cleanupTemp)
 
@@ -71,13 +72,9 @@ describe("game.json's desktop block that is not an object (review of #215)", () 
 
 describe("the Project's own vite build (review of #215)", () => {
   it('builds with base "/" whatever vite.config.ts says, since the shell serves dist/ at app://game/', async () => {
-    const project = await tempDir()
-    const argvFile = path.join(project, 'argv.json')
-    await writeTree(project, {
-      'node_modules/vite/bin/vite.js': `require('node:fs').writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)))\n`,
-    })
-    await viteBuild(project, path.join(project, 'out'))
-    const argv: unknown = JSON.parse(await readFile(argvFile, 'utf8'))
-    expect(argv).toEqual(['build', '--outDir', path.join(project, 'out'), '--emptyOutDir', '--base', '/'])
+    const dir = await makeProject()
+    const fake = await fakeDeps()
+    await exportDesktop({ ...parseExportArgs([dir]), platforms: ['linux'] }, fake.deps)
+    expect(fake.builds.map(({ base }) => base)).toEqual(['/'])
   })
 })

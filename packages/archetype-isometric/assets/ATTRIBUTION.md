@@ -97,8 +97,10 @@ remain at the human-approved 16 texels per render unit.
 The dungeon (issue #78) draws its stone floor with index 4 (`border`) of
 `waica-iso-ground.png`, the grey stone with a cross at `(960,640,1024,672)`:
 no new floor art. The wall cube is native at 32 texels per render unit (2×2
-units), so its base diamond is exactly one 64×32 cell; its Sprite sets
-`anchorY: 0.25`, the base diamond's centre.
+units). The `tiles/walls` Tilemap (issue #288) slices it as a 1×2 sheet of
+64×32 cells, `cols: 1, rows: 2`, with no file of its own: tile 1, the bottom
+half, holds the cube's footprint diamond and is a Tall Tile two cells high,
+so tile 0, the top half, is stacked on it.
 
 ## Animated Pixel Torch
 

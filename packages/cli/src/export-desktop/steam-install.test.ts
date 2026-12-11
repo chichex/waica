@@ -6,7 +6,7 @@ import { chmod, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { npmCommand, npmInstall } from './steam-install.js'
-import { cleanupTemp, tempDir, writeTree } from './test-export.js'
+import { cleanupTemp, tempDir, writeTree } from '../export/test-project.js'
 
 afterEach(async () => {
   vi.unstubAllEnvs()

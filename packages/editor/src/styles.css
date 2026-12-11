@@ -2444,6 +2444,24 @@ button.ed-crumb:hover {
   outline-offset: 1px;
 }
 
+/*
+ * A Tall Tile's base (ADR 0041): an arrow up in the corner the index badge
+ * leaves free. Decorative: the empty alternative text keeps it out of the
+ * button's accessible name, which the title already describes.
+ */
+.ed-tilemap-picker button.is-tall::before {
+  content: '↑';
+  content: '↑' / '';
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-3);
+  background: var(--bg-label);
+  color: white;
+  font-size: var(--font-size-9);
+}
+
 .ed-tilemap-picker button span {
   position: absolute;
   right: 2px;
@@ -2797,7 +2815,7 @@ button.ed-crumb:hover {
   opacity: 0.5;
 }
 
-/* Export desktop (issue #200): the command builder modal. */
+/* Export (issues #200, #306): the command builder modal, for the web or the desktop. */
 .ed-modal-export {
   width: min(560px, 92vw);
 }
@@ -2861,4 +2879,14 @@ button.ed-crumb:hover {
 .ed-export-guide {
   color: var(--accent-2);
   font-size: var(--font-size-12);
+}
+
+.ed-export-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--font-size-12);
+}
+
+.ed-export-note code {
+  font-family: var(--font-mono);
 }

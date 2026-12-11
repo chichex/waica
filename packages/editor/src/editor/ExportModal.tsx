@@ -5,10 +5,13 @@ import { GAME_PATH } from '../project/game'
 import { reportRejection } from '../report-rejection'
 import {
   DESKTOP_GUIDE,
+  desktopExportCommand,
   EXPORT_PLATFORMS,
-  exportCommand,
   steamDeclaration,
+  WEB_EXPORT_COMMAND,
+  WEB_GUIDE,
   type ExportPlatformId,
+  type ExportTarget,
   type SteamDeclaration,
 } from './export-command'
 import { ModalBackdrop } from './ModalBackdrop'
@@ -51,7 +54,7 @@ function useSteamOnDisk(remembered: SteamDeclaration, fs: Pick<ProjectFS, 'readT
       const game = text === null ? null : readJsonObject(text)
       if (open && game) setOnDisk({ steam: steamDeclaration(game.desktop) })
     })
-    reportRejection(read, 'read src/game.json for the desktop export')
+    reportRejection(read, 'read src/game.json for the export')
     return () => {
       open = false
     }
@@ -59,8 +62,8 @@ function useSteamOnDisk(remembered: SteamDeclaration, fs: Pick<ProjectFS, 'readT
   return onDisk ? onDisk.steam : remembered
 }
 
-/** The platforms and the Steam switch the user picked, and the command they make. */
-function useExportChoice(steam: SteamDeclaration) {
+/** The platforms and the Steam switch the user picked, and the desktop command they make. */
+function useDesktopChoice(steam: SteamDeclaration) {
   const [platforms, setPlatforms] = useState<ReadonlySet<ExportPlatformId>>(() => new Set(EXPORT_PLATFORMS.map(({ id }) => id)))
   const [steamOn, setSteamOn] = useState(true)
   const togglePlatform = (id: ExportPlatformId): void => {
@@ -68,8 +71,28 @@ function useExportChoice(steam: SteamDeclaration) {
     if (!next.delete(id)) next.add(id)
     setPlatforms(next)
   }
-  const command = exportCommand({ platforms, steam: steam === null ? null : steamOn })
+  const command = desktopExportCommand({ platforms, steam: steam === null ? null : steamOn })
   return { platforms, steamOn, command, togglePlatform, toggleSteam: () => setSteamOn(!steamOn) }
+}
+
+const TARGETS: ReadonlyArray<{ id: ExportTarget; label: string }> = [
+  { id: 'web', label: 'Web (itch.io or any static host)' },
+  { id: 'desktop', label: 'Desktop (Linux, Windows, macOS)' },
+]
+
+function TargetChoice({ target, onPick }: { target: ExportTarget; onPick: (target: ExportTarget) => void }) {
+  const group = useId()
+  return (
+    <fieldset className="ed-export-row">
+      <legend>Target</legend>
+      {TARGETS.map(({ id, label }) => (
+        <label key={id} className="ed-export-check">
+          <input type="radio" name={group} checked={target === id} onChange={() => onPick(id)} />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  )
 }
 
 function PlatformChecks({ platforms, onToggle }: { platforms: ReadonlySet<ExportPlatformId>; onToggle: (id: ExportPlatformId) => void }) {
@@ -128,7 +151,39 @@ function CommandField({ command }: { command: string | null }) {
   )
 }
 
-interface ExportDesktopModalProps {
+/** The desktop target's options: the platforms, and Steam when game.json declares it. */
+function DesktopOptions({ steam, choice }: { steam: SteamDeclaration; choice: ReturnType<typeof useDesktopChoice> }) {
+  return (
+    <>
+      <PlatformChecks platforms={choice.platforms} onToggle={choice.togglePlatform} />
+      {steam !== null && <SteamCheck appId={steam.appId} on={choice.steamOn} onToggle={choice.toggleSteam} />}
+    </>
+  )
+}
+
+/** The web target has no option: what it writes, and where that goes. */
+function WebOutput() {
+  return (
+    <p className="ed-export-note">
+      Writes <code>export/&lt;name&gt;-web/</code> and its <code>.zip</code>, with index.html at its root: upload the zip to
+      itch.io as an HTML game, or the folder to any static host.
+    </p>
+  )
+}
+
+function GuideLink({ target }: { target: ExportTarget }) {
+  return target === 'web' ? (
+    <a className="ed-export-guide" href={WEB_GUIDE} target="_blank" rel="noreferrer">
+      Upload to itch.io and static hosts: docs/web-export.md ↗
+    </a>
+  ) : (
+    <a className="ed-export-guide" href={DESKTOP_GUIDE} target="_blank" rel="noreferrer">
+      Signing and store upload: docs/desktop-export.md ↗
+    </a>
+  )
+}
+
+interface ExportModalProps {
   /** game.json's Steam as the editor read it; null without a `desktop.steam` block. */
   steam: SteamDeclaration
   /** The project, to re-read game.json as the modal opens; without it `steam` is the answer. */
@@ -137,12 +192,14 @@ interface ExportDesktopModalProps {
 }
 
 /**
- * Builds the `waica export desktop` command for the project (issue 200
- * CA-24, CA-25): it runs nothing, it only hands the command to the clipboard.
+ * Builds the `waica export web` or `waica export desktop` command for the
+ * project (issue #200 CA-24, CA-25; issue #306, ADR 0039): it runs nothing,
+ * it only hands the command to the clipboard. It opens on the web target.
  */
-export function ExportDesktopModal({ steam: remembered, fs, onClose }: ExportDesktopModalProps) {
+export function ExportModal({ steam: remembered, fs, onClose }: ExportModalProps) {
   const steam = useSteamOnDisk(remembered, fs)
-  const choice = useExportChoice(steam)
+  const desktop = useDesktopChoice(steam)
+  const [target, setTarget] = useState<ExportTarget>('web')
   const titleId = useId()
   const dialog = useRef<HTMLDivElement>(null)
   useEscapeKey(onClose)
@@ -151,18 +208,16 @@ export function ExportDesktopModal({ steam: remembered, fs, onClose }: ExportDes
     <ModalBackdrop onDismiss={onClose}>
       <div ref={dialog} className="ed-modal ed-modal-export" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="ed-modal-head">
-          <span id={titleId}>Export desktop</span>
-          <button className="ed-mini" aria-label="Close export desktop" onClick={onClose}>
+          <span id={titleId}>Export</span>
+          <button className="ed-mini" aria-label="Close export" onClick={onClose}>
             ✕
           </button>
         </header>
         <div className="ed-modal-body ed-export-body">
-          <PlatformChecks platforms={choice.platforms} onToggle={choice.togglePlatform} />
-          {steam !== null && <SteamCheck appId={steam.appId} on={choice.steamOn} onToggle={choice.toggleSteam} />}
-          <CommandField command={choice.command} />
-          <a className="ed-export-guide" href={DESKTOP_GUIDE} target="_blank" rel="noreferrer">
-            Signing and store upload: docs/desktop-export.md ↗
-          </a>
+          <TargetChoice target={target} onPick={setTarget} />
+          {target === 'web' ? <WebOutput /> : <DesktopOptions steam={steam} choice={desktop} />}
+          <CommandField command={target === 'web' ? WEB_EXPORT_COMMAND : desktop.command} />
+          <GuideLink target={target} />
         </div>
         <footer className="ed-modal-foot">
           <button className="ed-mini" onClick={onClose}>

@@ -16,10 +16,10 @@ npm run dev
 ## Export for the web
 
 ```bash
-npm run build
+npx @waica/cli export web .
 ```
 
-The `dist/` folder is ready to upload to itch.io or any static hosting.
+Builds the game with relative URLs into `export/<name>-web/` and `export/<name>-web.zip`, whose `index.html` sits at the root of the zip: upload the zip to itch.io as an HTML game, or the folder to any static host. Upload steps: [the web export guide](https://github.com/chichex/waica/blob/main/docs/web-export.md). `npm run build` still writes `dist/`, for hosting at the root of a site.
 
 ## Export for the desktop
 

@@ -6,9 +6,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCli } from '../run-cli.js'
 import { parseExportArgs } from './args.js'
-import { runExportCommand } from './command.js'
+import { runExportCommand } from '../export/command.js'
 import { exportDesktop } from './export.js'
-import { cleanupTemp, fakeDeps, makeProject } from './test-export.js'
+import { fakeDeps } from './test-export.js'
+import { cleanupTemp, makeProject } from '../export/test-project.js'
 
 afterEach(cleanupTemp)
 
@@ -16,7 +17,7 @@ afterEach(cleanupTemp)
 async function exportCli(argv: string[], deps: Awaited<ReturnType<typeof fakeDeps>>['deps']) {
   const lines: string[] = []
   const exit: { exitCode?: number } = {}
-  await runCli(() => runExportCommand(['desktop', ...argv], deps), {
+  await runCli(() => runExportCommand(['desktop', ...argv], { desktop: deps }), {
     stderr: { write: (text: string) => lines.push(text) },
     process: exit,
   })

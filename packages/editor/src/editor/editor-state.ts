@@ -34,8 +34,8 @@ export interface EditorModals {
   stateTarget: State<StateTarget | null>
   /** New-character flow: the role picker modal is open. */
   rolePicking: State<boolean>
-  /** The Export desktop modal is open (issue #200). */
-  exportingDesktop: State<boolean>
+  /** The Export modal is open (issues #200, #306). */
+  exporting: State<boolean>
 }
 
 /** How the stage renders: what shows, and the brush a tilemap paints with. */
@@ -81,7 +81,7 @@ export function useEditorState(fs: ProjectFS): EditorState {
     animTarget: useState<AnimTarget | null>(null),
     stateTarget: useState<StateTarget | null>(null),
     rolePicking: useState(false),
-    exportingDesktop: useState(false),
+    exporting: useState(false),
   }
   const stage = useStageOptions()
   const preview = useSoundPreview()

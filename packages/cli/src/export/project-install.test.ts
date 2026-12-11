@@ -6,7 +6,7 @@ import { chmod, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectPackageManager, installCommand, installDependencies, type PackageManager } from './project-install.js'
-import { cleanupTemp, tempDir, writeTree } from './test-export.js'
+import { cleanupTemp, tempDir, writeTree } from './test-project.js'
 
 afterEach(async () => {
   vi.unstubAllEnvs()

@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import * as engine from '../index.js'
+
+const { GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, parseGlbDocument, parseGltfDocument } = engine
+
+interface GlbParts {
+  magic?: string
+  version?: number
+  chunkType?: string
+  /** The JSON chunk length the header announces, when it should disagree with the bytes. */
+  announced?: number
+}
+
+/** A glb whose first chunk holds `content`, behind a 12-byte header and an 8-byte chunk header. */
+function glbOf(content: string | Uint8Array, parts: GlbParts = {}): Uint8Array {
+  const { magic = 'glTF', version = 2, chunkType = 'JSON', announced } = parts
+  const body = typeof content === 'string' ? new TextEncoder().encode(content) : content
+  const bytes = new Uint8Array(20 + body.length)
+  const view = new DataView(bytes.buffer)
+  bytes.set(new TextEncoder().encode(magic), 0)
+  view.setUint32(4, version, true)
+  view.setUint32(8, bytes.length, true)
+  view.setUint32(12, announced ?? body.length, true)
+  bytes.set(new TextEncoder().encode(chunkType), 16)
+  bytes.set(body, 20)
+  return bytes
+}
+
+const JSON_TEXT = '{"asset":{"version":"2.0"}}'
+const DOCUMENT = { asset: { version: '2.0' } }
+
+/** `{"name":"<0xff>"}`: valid JSON around a byte that is not UTF-8. */
+const BAD_BYTE_IN_STRING = Uint8Array.from([...new TextEncoder().encode('{"name":"'), 0xff, ...new TextEncoder().encode('"}')])
+
+describe('parseGlbDocument (issue #212)', () => {
+  it('reads the JSON chunk, also from a view into a larger buffer', () => {
+    const glb = glbOf(JSON_TEXT)
+    const padded = new Uint8Array(glb.length + 7)
+    padded.set(glb, 7)
+
+    expect(parseGlbDocument(glb)).toEqual(DOCUMENT)
+    expect(parseGlbDocument(padded.subarray(7))).toEqual(DOCUMENT)
+  })
+
+  it('gives null for a wrong magic', () => {
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { magic: 'nope' }))).toBeNull()
+  })
+
+  it('does not check the version number: a JSON first chunk is read whatever the header says', () => {
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { version: 7 }))).toEqual(DOCUMENT)
+  })
+
+  it('gives null for a version 1 glb, whose content format (0) sits where the chunk type does', () => {
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { version: 1, chunkType: '\0\0\0\0' }))).toBeNull()
+  })
+
+  it('gives null for a JSON chunk length past the end', () => {
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { announced: JSON_TEXT.length + 1 }))).toBeNull()
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { announced: 0xffffffff }))).toBeNull()
+  })
+
+  it('gives null for a missing JSON chunk: no bytes, a bare header, or another chunk first', () => {
+    expect(parseGlbDocument(new Uint8Array(0))).toBeNull()
+    expect(parseGlbDocument(glbOf(JSON_TEXT).subarray(0, 12))).toBeNull()
+    expect(parseGlbDocument(glbOf(JSON_TEXT).subarray(0, 19))).toBeNull()
+    expect(parseGlbDocument(glbOf(JSON_TEXT, { chunkType: 'BIN\0' }))).toBeNull()
+    expect(parseGlbDocument(glbOf(''))).toBeNull()
+  })
+
+  it('gives null for content that is not a JSON object', () => {
+    for (const content of ['{ nope', '[1, 2]', '"text"', '3', 'null', `${JSON_TEXT}\0`]) {
+      expect(parseGlbDocument(glbOf(content)), content).toBeNull()
+    }
+  })
+
+  it('gives null for bytes that decode to no JSON, and replaces a non-UTF-8 byte inside a string with U+FFFD', () => {
+    expect(parseGlbDocument(glbOf(Uint8Array.from([0xff, 0xfe, 0x00, 0x01])))).toBeNull()
+    expect(parseGlbDocument(glbOf(BAD_BYTE_IN_STRING))).toEqual({ name: '�' })
+  })
+})
+
+describe('glbJsonChunk (issue #212)', () => {
+  it('locates the JSON chunk from the first GLB_HEAD_BYTES alone, whatever follows', () => {
+    expect(GLB_HEAD_BYTES).toBe(20)
+    expect(glbJsonChunk(glbOf(JSON_TEXT).subarray(0, GLB_HEAD_BYTES))).toEqual({ start: 20, length: JSON_TEXT.length })
+  })
+
+  it('gives null for fewer bytes, a wrong magic or another first chunk', () => {
+    expect(glbJsonChunk(glbOf(JSON_TEXT).subarray(0, GLB_HEAD_BYTES - 1))).toBeNull()
+    expect(glbJsonChunk(glbOf(JSON_TEXT, { magic: 'nope' }))).toBeNull()
+    expect(glbJsonChunk(glbOf(JSON_TEXT, { chunkType: 'BIN\0' }))).toBeNull()
+  })
+})
+
+describe('parseGltfDocument and gltfClipNames (issue #212)', () => {
+  it('reads a .gltf text that is a JSON object, and gives null for anything else', () => {
+    expect(parseGltfDocument(JSON_TEXT)).toEqual(DOCUMENT)
+    expect(parseGltfDocument('[1]')).toBeNull()
+    expect(parseGltfDocument('{ nope')).toBeNull()
+  })
+
+  it('names clips as three does, and tolerates animations of the wrong shape', () => {
+    expect(gltfClipNames({ animations: [{ name: 'run' }, {}, null, { name: 3 }] })).toEqual(['run', 'animation_1', 'animation_2', 'animation_3'])
+    expect(gltfClipNames({ animations: 'run' })).toEqual([])
+    expect(gltfClipNames({})).toEqual([])
+  })
+})

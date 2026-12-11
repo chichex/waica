@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { clipNamesOf, parseGlbDocument, readModelDocument, skinsOf } from './glb-document.js'
+import { readModelDocument, skinsOf } from './glb-document.js'
 
 /** A glb holding `json` as its JSON chunk and a BIN chunk of `binaryBytes` zeros (none by default), the way the generator scripts write one. */
 function glbOf(json: unknown, magic = 'glTF', binaryBytes = 0): Uint8Array {
@@ -32,24 +32,7 @@ const DOCUMENT = {
 const roots: string[] = []
 afterEach(async () => Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))))
 
-describe('parseGlbDocument (issue #166 CA-9)', () => {
-  it('reads the JSON chunk behind the 12-byte header', () => {
-    expect(parseGlbDocument(glbOf(DOCUMENT))).toEqual(DOCUMENT)
-  })
-
-  it('returns null for bytes that are not a glb, or too short to hold a chunk', () => {
-    expect(parseGlbDocument(glbOf(DOCUMENT, 'nope'))).toBeNull()
-    expect(parseGlbDocument(new Uint8Array(8))).toBeNull()
-    expect(parseGlbDocument(new TextEncoder().encode('{"asset":{}}'))).toBeNull()
-  })
-})
-
-describe('clipNamesOf and skinsOf (issue #166 CA-9)', () => {
-  it('names every animation, an unnamed one as three does (animation_<index>)', () => {
-    expect(clipNamesOf(DOCUMENT)).toEqual(['idle', 'walk', 'animation_2'])
-    expect(clipNamesOf({ asset: {} })).toEqual([])
-  })
-
+describe('skinsOf (issue #166 CA-9)', () => {
   it('lists the skins with their joint counts', () => {
     expect(skinsOf(DOCUMENT)).toEqual([{ joints: 3 }])
     expect(skinsOf({})).toEqual([])
@@ -81,5 +64,17 @@ describe('readModelDocument (issue #166 CA-9)', () => {
     expect(await readModelDocument(path.join(root, 'heavy.glb'))).toEqual(DOCUMENT)
     expect(await readModelDocument(path.join(root, 'cut.glb'))).toBeNull()
     expect(await readModelDocument(path.join(root, 'header-only.glb'))).toBeNull()
+  })
+
+  it('gives null for a .glb whose header is invalid or announces a JSON chunk past the end of the file (issue #212)', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'waica-glb-'))
+    roots.push(root)
+    const huge = Buffer.from(glbOf(DOCUMENT))
+    huge.writeUInt32LE(0xffffffff, 12)
+    await writeFile(path.join(root, 'huge.glb'), huge)
+    await writeFile(path.join(root, 'magic.glb'), glbOf(DOCUMENT, 'nope'))
+    await writeFile(path.join(root, 'empty.glb'), new Uint8Array(0))
+
+    for (const file of ['huge.glb', 'magic.glb', 'empty.glb']) expect(await readModelDocument(path.join(root, file)), file).toBeNull()
   })
 })
