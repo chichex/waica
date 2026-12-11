@@ -16,23 +16,26 @@ function key(cell: GridCell): string {
   return `${cell.column},${cell.row}`
 }
 
+/** Whether a mover may walk from `cell` onto its walkable neighbor `next` (the grid's step rule, if it has one). */
+function enters(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
+  return grid.isWalkable(next) && (grid.canStep?.(cell, next) ?? true)
+}
+
 /**
- * Walkable neighbors of a cell, corner-cutting forbidden: a diagonal step is
- * only offered when both adjacent cardinal cells are walkable too (CA-3).
+ * Whether a mover may walk from `cell` onto `next`, one of its eight
+ * neighbors, as A* moves: onto a walkable cell, corner-cutting forbidden (a
+ * diagonal step needs both cardinal cells beside it walkable too, CA-3) and,
+ * on a grid with a step rule, each of them reachable from `cell` (issue #208).
  */
+export function walksOnto(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
+  if (!enters(grid, cell, next)) return false
+  if (next.column === cell.column || next.row === cell.row) return true
+  return enters(grid, cell, { column: next.column, row: cell.row }) && enters(grid, cell, { column: cell.column, row: next.row })
+}
+
+/** The neighbors of a cell a mover may walk onto, in NEIGHBORS order. */
 function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
-  const result: GridCell[] = []
-  for (const [dc, dr] of NEIGHBORS) {
-    const next = { column: cell.column + dc, row: cell.row + dr }
-    if (!grid.isWalkable(next)) continue
-    if (dc !== 0 && dr !== 0) {
-      const cardinalA = { column: cell.column + dc, row: cell.row }
-      const cardinalB = { column: cell.column, row: cell.row + dr }
-      if (!grid.isWalkable(cardinalA) || !grid.isWalkable(cardinalB)) continue
-    }
-    result.push(next)
-  }
-  return result
+  return NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr })).filter((next) => walksOnto(grid, cell, next))
 }
 
 function stepCost(dc: number, dr: number): number {
@@ -73,6 +76,113 @@ export function reachableCells(grid: NavigationGrid, start: GridCell): GridCell[
   return [...visited.values()]
 }
 
+/** A cell waiting in A*'s open list, with its f score and when it first entered the list. */
+interface OpenEntry {
+  cell: GridCell
+  key: string
+  f: number
+  order: number
+}
+
+const before = (a: OpenEntry, b: OpenEntry): boolean => a.f < b.f || (a.f === b.f && a.order < b.order)
+
+/**
+ * A*'s open list as a binary heap: it hands out the lowest f first, and of
+ * equal f the cell that entered the list first, the order a scan of the list
+ * in insertion order picks them (issue #208: a scan costs as much as the list
+ * at every pick, and a search that fails picks every reachable cell).
+ */
+class OpenList {
+  private readonly heap: OpenEntry[] = []
+
+  push(entry: OpenEntry): void {
+    const heap = this.heap
+    heap.push(entry)
+    let index = heap.length - 1
+    while (index > 0) {
+      const parent = (index - 1) >> 1
+      const above = heap[parent]
+      if (!above || !before(entry, above)) break
+      heap[index] = above
+      index = parent
+    }
+    heap[index] = entry
+  }
+
+  pop(): OpenEntry | undefined {
+    const heap = this.heap
+    const top = heap[0]
+    const last = heap.pop()
+    if (!top || !last || heap.length === 0) return top
+    let index = 0
+    for (;;) {
+      const left = 2 * index + 1
+      const child = left + 1 < heap.length && before(heap[left + 1] ?? last, heap[left] ?? last) ? left + 1 : left
+      const below = heap[child]
+      if (!below || !before(below, last)) break
+      heap[index] = below
+      index = child
+    }
+    heap[index] = last
+    return top
+  }
+}
+
+/** What an A* search leaves: whether it reached its goal, how it came to each cell, and every cell it took (all reachable ones, when it failed). */
+interface Search {
+  found: boolean
+  cameFrom: ReadonlyMap<string, GridCell>
+  closed: ReadonlyMap<string, GridCell>
+}
+
+/**
+ * A* from `start` toward `goal`, 8-way with corner-cutting forbidden (CA-3).
+ * Without a goal it takes every reachable cell, nearest first. A cell is
+ * taken once: the octile heuristic never overestimates a step, so its first
+ * cost is its cheapest.
+ */
+function search(grid: NavigationGrid, start: GridCell, goal: GridCell | null): Search {
+  const goalKey = goal ? key(goal) : null
+  const startKey = key(start)
+  const gScore = new Map<string, number>([[startKey, 0]])
+  const entered = new Map<string, number>()
+  const cameFrom = new Map<string, GridCell>()
+  const closed = new Map<string, GridCell>()
+  const open = new OpenList()
+  const enqueue = (cell: GridCell, cellKey: string, g: number): void => {
+    const order = entered.get(cellKey) ?? entered.size
+    entered.set(cellKey, order)
+    open.push({ cell, key: cellKey, f: g + (goal ? octile(cell, goal) : 0), order })
+  }
+  enqueue(start, startKey, 0)
+  for (let entry = open.pop(); entry; entry = open.pop()) {
+    // A cell whose cost dropped while it waited is in the list twice: the cheaper entry comes out first.
+    if (closed.has(entry.key)) continue
+    if (entry.key === goalKey) return { found: true, cameFrom, closed }
+    closed.set(entry.key, entry.cell)
+    const currentG = scoreOf(gScore, entry.key)
+    for (const next of neighbors(grid, entry.cell)) {
+      const nextKey = key(next)
+      if (closed.has(nextKey)) continue
+      const tentativeG = currentG + stepCost(next.column - entry.cell.column, next.row - entry.cell.row)
+      if (tentativeG < (gScore.get(nextKey) ?? Infinity)) {
+        cameFrom.set(nextKey, entry.cell)
+        gScore.set(nextKey, tentativeG)
+        enqueue(next, nextKey, tentativeG)
+      }
+    }
+  }
+  return { found: false, cameFrom, closed }
+}
+
+/** The cells a search walked from (excluding) its start to (including) `end`. */
+function tracedTo(cameFrom: ReadonlyMap<string, GridCell>, end: GridCell): GridCell[] {
+  const path: GridCell[] = []
+  for (let cell: GridCell | undefined = end; cell; cell = cameFrom.get(key(cell))) path.unshift(cell)
+  path.shift() // drop the start cell — the mover is already there.
+  return path
+}
+
 /**
  * A* over the Navigation Grid, 8-way with corner-cutting forbidden (CA-3).
  * Returns the cell path from (excluding) `start` to (including) `goal`, or
@@ -81,52 +191,32 @@ export function reachableCells(grid: NavigationGrid, start: GridCell): GridCell[
 export function findPath(grid: NavigationGrid, start: GridCell, goal: GridCell): GridCell[] | null {
   if (!grid.isWalkable(start) || !grid.isWalkable(goal)) return null
   if (start.column === goal.column && start.row === goal.row) return []
+  const { found, cameFrom } = search(grid, start, goal)
+  return found ? tracedTo(cameFrom, goal) : null
+}
 
-  const startKey = key(start)
-  const goalKey = key(goal)
-  const gScore = new Map<string, number>([[startKey, 0]])
-  const cameFrom = new Map<string, GridCell>()
-  const open = new Map<string, GridCell>([[startKey, start]])
-  const closed = new Set<string>()
+/** Where a walk heads: a point, and the cell it walks into to get there (null when it has none to walk into). */
+export interface WalkGoal {
+  cell: GridCell | null
+  point: GridPoint
+}
 
-  while (open.size > 0) {
-    let currentKey = ''
-    let current: GridCell | undefined
-    let bestF = Infinity
-    for (const [k, cell] of open) {
-      const f = scoreOf(gScore, k) + octile(cell, goal)
-      if (f < bestF) {
-        bestF = f
-        currentKey = k
-        current = cell
-      }
-    }
-    if (!current) break
-    if (currentKey === goalKey) {
-      const path: GridCell[] = [current]
-      let trace = currentKey
-      for (let previous = cameFrom.get(trace); previous; previous = cameFrom.get(trace)) {
-        path.unshift(previous)
-        trace = key(previous)
-      }
-      path.shift() // drop the start cell — the mover is already there.
-      return path
-    }
-    open.delete(currentKey)
-    closed.add(currentKey)
-    const currentG = scoreOf(gScore, currentKey)
-    for (const next of neighbors(grid, current)) {
-      const nextKey = key(next)
-      if (closed.has(nextKey)) continue
-      const tentativeG = currentG + stepCost(next.column - current.column, next.row - current.row)
-      if (tentativeG < (gScore.get(nextKey) ?? Infinity)) {
-        cameFrom.set(nextKey, current)
-        gScore.set(nextKey, tentativeG)
-        open.set(nextKey, next)
-      }
-    }
-  }
-  return null
+/**
+ * The cheapest walk from `start` to the goal's cell (`reaches`), or, with
+ * that out of reach or null, to the reachable cell nearest the goal's point
+ * (issue #208): what `findPath`, `nearestReachableCell` and `findPath` again
+ * find, in one search, since one that fails has already taken every
+ * reachable cell and the cheapest way to each. Empty and not reaching when
+ * `start` is not walkable.
+ */
+export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal): { cells: GridCell[]; reaches: boolean } {
+  if (!grid.isWalkable(start)) return { cells: [], reaches: false }
+  const aim = goal.cell && grid.isWalkable(goal.cell) ? goal.cell : null
+  if (aim && aim.column === start.column && aim.row === start.row) return { cells: [], reaches: true }
+  const { found, cameFrom, closed } = search(grid, start, aim)
+  if (found && aim) return { cells: tracedTo(cameFrom, aim), reaches: true }
+  const nearest = nearestOf(grid, closed.values(), goal.point)
+  return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 
 function squaredDistance(a: GridPoint, b: GridPoint): number {
@@ -135,19 +225,11 @@ function squaredDistance(a: GridPoint, b: GridPoint): number {
   return dx * dx + dy * dy
 }
 
-/**
- * The reachable-from-`start` cell whose center is nearest the logical point
- * `to` — the CA-3 fallback for an unreachable or out-of-grid destination.
- * Ties keep the lowest row then column, for determinism.
- */
-export function nearestReachableCell(
-  grid: NavigationGrid,
-  start: GridCell,
-  to: GridPoint,
-): GridCell | null {
+/** Of `cells`, the one whose center is nearest the logical point `to`; ties keep the lowest row then column, for determinism. */
+function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, to: GridPoint): GridCell | null {
   let best: GridCell | null = null
   let bestDistance = Infinity
-  for (const cell of reachableCells(grid, start)) {
+  for (const cell of cells) {
     const center = grid.cellCenter(cell)
     if (!center) continue
     const distance = squaredDistance(center, to)
@@ -162,6 +244,19 @@ export function nearestReachableCell(
     }
   }
   return best
+}
+
+/**
+ * The reachable-from-`start` cell whose center is nearest the logical point
+ * `to` — the CA-3 fallback for an unreachable or out-of-grid destination.
+ * Ties keep the lowest row then column, for determinism.
+ */
+export function nearestReachableCell(
+  grid: NavigationGrid,
+  start: GridCell,
+  to: GridPoint,
+): GridCell | null {
+  return nearestOf(grid, reachableCells(grid, start), to)
 }
 
 export interface PlannedPath {

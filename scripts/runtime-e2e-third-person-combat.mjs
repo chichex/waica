@@ -2,7 +2,8 @@
 // the Runtime Bridge one Simulation Step at a time: a skeleton's strike lands,
 // a roll through the next one leaves the Player's health as it was, the
 // Player's own strikes kill the skeleton, and a Player killed after touching a
-// checkpoint comes back there with full health.
+// checkpoint comes back there with full health. Issue #208: a skeleton walks
+// round to the platform's step and up it to the Player standing there.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -117,6 +118,35 @@ export async function exerciseCombat(context) {
     const rolled = await rollThroughStrike(context, run, hit)
     const killed = await killSkeleton(context, run)
     return { healthAfterHit: hit, healthAfterRoll: rolled, rounds: killed.rounds, skeletonState: killed.skeleton.state }
+  })
+}
+
+/** Skeleton East on the floor west of the raised platform, and the Player on the platform's east side, clear of the goal chest. */
+const onThePlatform = (scene) => {
+  scene.entities = scene.entities.filter((entity) => entity.prefab !== 'characters/skeleton' || entity.name === 'Skeleton East')
+  scene.entities.find((entity) => entity.name === 'Skeleton East').position = [3, 0, -6]
+  scene.entities.find((entity) => entity.name === 'Player').position = [7.75, 0.5, -5.5]
+}
+
+const CHASE = ['Player', 'Skeleton East']
+
+/**
+ * Issue #208: the skeleton reaches a Player standing on the platform. The
+ * straight line crosses the platform's 0.45 edge, which no body climbs, so it
+ * must walk round to the step and up it; it winds up standing on the platform.
+ */
+export async function exerciseChase(context) {
+  return withSession(context, onThePlatform, async (run) => {
+    for (let chunk = 0; chunk < 60; chunk += 1) {
+      const seen = await peek(context, CHASE)
+      const skeleton = seen['Skeleton East']
+      if (skeleton.state === 'windup') {
+        assert.ok(skeleton.position.y > 0.4 && skeleton.position.x > 3.8, `the skeleton must wind up on the platform; ${JSON.stringify(seen)}`)
+        return { windupAfterSteps: chunk * 10, skeletonAt: skeleton.position }
+      }
+      await run.control('step', { frames: 10 })
+    }
+    throw new Error(`the skeleton never reached the Player on the platform; ${JSON.stringify(await peek(context, CHASE))}`)
   })
 }
 

@@ -38,6 +38,11 @@ export interface NavigationGrid {
   cellAt(point: GridPoint): GridCell | null
   /** The logical center of a cell; null for a cell outside the grid. */
   cellCenter(cell: GridCell): GridPoint | null
+  /**
+   * Whether a mover may step between two neighboring walkable cells; absent,
+   * any two may. A 3D grid's height rule (issue #208): a 2D grid has none.
+   */
+  canStep?(from: GridCell, to: GridCell): boolean
 }
 
 function findTilemap(game: Game): Tilemap | undefined {
