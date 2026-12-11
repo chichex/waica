@@ -1,8 +1,8 @@
 import path from 'node:path'
-import { glbClipNames, type SceneComponentJson } from '@waica/engine'
+import { glbClipNames, gltfClipNames, type SceneComponentJson } from '@waica/engine'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
 import { objectRecord } from './component-metadata.js'
-import { clipNamesOf, readGlbHead, readModelDocument } from './glb-document.js'
+import { readGlbHead, readModelDocument } from './glb-document.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
 /** A model file's clip names: a `.glb`'s through the engine's reader of its JSON chunk (issue #173 CA-3), a `.gltf`'s from its document; null when unreadable. */
@@ -12,7 +12,7 @@ async function modelClipNames(file: string): Promise<readonly string[] | null> {
     return head && glbClipNames(head)
   }
   const document = await readModelDocument(file)
-  return document && clipNamesOf(document)
+  return document && gltfClipNames(document)
 }
 
 /**
