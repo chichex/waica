@@ -8,6 +8,7 @@ import {
   stateNames,
   type MachineProps,
 } from '../project/states'
+import { useArchetype } from '../project/archetype'
 import { RESERVED_STATE_NAMES } from './state-draft'
 
 // The modals the card opens live in their own modules; they stay importable
@@ -176,6 +177,7 @@ interface StateListProps {
 
 /** One row per state: open it, its warnings (⚠/ⓘ with the full explanation), delete it. */
 function StateList({ machine, clips, stateFiles, onEditState, onDeleteState }: StateListProps) {
+  const { animation } = useArchetype()
   const names = stateNames(machine)
   return (
     <div className="ed-sm-states">
@@ -189,7 +191,7 @@ function StateList({ machine, clips, stateFiles, onEditState, onDeleteState }: S
           >
             {name}
           </button>
-          {stateIssues(name, machine, clips, stateFiles).map((issue) => (
+          {stateIssues(name, machine, clips, stateFiles, animation).map((issue) => (
             <span
               key={issue.text}
               className={`ed-sm-issue ${issue.level === 'warn' ? 'is-warn' : ''}`}

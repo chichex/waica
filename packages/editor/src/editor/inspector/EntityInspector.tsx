@@ -56,6 +56,7 @@ function EntityAppearance({
   prefab: PrefabJson | undefined
 }) {
   const { entity, prefabs, onSizeAppearance } = props
+  const archetype = useArchetype()
   const [x, y] = entity.position ?? [0, 0]
   const { overridesOf, resetOf, applyOf } = instanceOverrides(
     entity,
@@ -86,7 +87,7 @@ function EntityAppearance({
       onViewportVisibleChange={(visible) => props.onViewportVisibility('appearance', visible)}
       overridden={overridesOf(appearance.type)}
       clipsWarning={
-        prefab?.type === 'character' ? characterClipsWarning(appearance, components) : undefined
+        prefab?.type === 'character' ? characterClipsWarning(appearance, components, archetype.animation) : undefined
       }
       art={props.art}
       urlFor={props.urlFor}

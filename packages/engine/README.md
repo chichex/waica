@@ -79,6 +79,14 @@ A game can be played on a phone or a tablet (issue #298, ADR 0045). A project wh
 - **New exports**: `TOUCH_CODES`, `TOUCH_CODE_PREFIX`, `TouchControls`, `TOUCH_CONTROLS_PIECE`, `TouchControlsMode` and `GameUiOptions`.
 - **`@waica/archetype-platformer`**, **`@waica/archetype-topdown`** and **`@waica/archetype-isometric`** bind `Touch:` codes (the stick, A, and in isometric B). A project created earlier keeps its own `src/controls.json` and adds them there, by hand or with the editor's **+ touch** picker, to show the controls.
 
+## Migrating to 0.33.0: animation-contract checks
+
+A character's clips are checked against its archetype's directional Animation Contract facing by facing (issue #202, ADR 0047). Nothing changes at run time; what changes:
+
+- **`clipCoverage(animation, clips, clip)`** (new) says, for each facing the contract declares, where the clip that plays there comes from: `drawn` (its own `<clip>-<facing>`), `borrowed` (another facing's, through the directional fallbacks, mirrored when `flip`), `plain` (the facing-less `<clip>`), `stand-in` (another state's, through the state fallbacks) or `missing`. It runs the walk `resolveDirectionalClip` runs, which is unchanged.
+- **`directionGaps(animation, clips, clip)`** (new) lists the Direction Gaps of a clip drawn for some facings: one per clip to draw, with the facings it covers. **`drawnFacings(animation)`** (new) lists the facings a sheet draws, the ones no directional fallback covers. **`isPlayableClip(clips, clip, animation)`** (new here, from the MCP) tells whether a clip plays at every facing.
+- **`validate_project`** reports a Direction Gap as `missing-direction`: a warning where another state's clip stands in, and, where nothing plays, an error for a written-out clip as `missing-clip` was. It also checks a state's clip names against an archetype's own `waica:` glb model. The editor's clip warnings follow the contract too: in the top-down and isometric archetypes they no longer report the stock characters' clips as missing.
+
 ## Migrating to 0.31.0: animation blending
 
 The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as it did, the Clip Target contract and the `StateMachine` are unchanged, and a single clip played from the start poses exactly as before; what changes:
