@@ -8,6 +8,14 @@ npx @waica/cli
 
 The package is scoped because the bare npm name is unavailable; its installed binary is still `waica`. The command serves the editor at `http://localhost:5178` and opens a browser. Projects are plain files saved directly to a selected folder.
 
+Chrome and Edge pick that folder themselves, through the File System Access API. Safari and Firefox do not have it: start the editor on the folder instead, and the CLI reads and writes its files for the editor, in any browser:
+
+```sh
+npx @waica/cli my-game
+```
+
+The editor opens the folder's Project straight away, or offers to create one in it while it is empty, and its toolbar says where every save goes: `your folder`, `folder via waica CLI` or `in-memory demo`.
+
 Waica is pre-1.0: a minor release may break projects created with the previous one, and individual breaks are not announced until 1.0.
 
 ## MCP server
@@ -84,16 +92,19 @@ It installs the Project's dependencies first when it has no `node_modules` (npm,
 
 | Flag | What it does |
 |---|---|
+| `[folder]` | The folder the editor edits, in any browser: this process reads and writes its files for it. It must exist. |
 | `--port <n>` | Preferred editor port (default 5178; the next free one is used if occupied). |
 | `--no-open` | Do not open the editor in a browser. |
 | `--version` | Print the version. |
 | `--help` | Show help. |
 
-The only commands are `mcp`, `export web` and `export desktop`.
+The only commands are `mcp`, `export web` and `export desktop`; a folder named like one is written as a path (`waica ./mcp`).
 
 ## Editor behavior
 
-- **Already running?** If the selected port belongs to another Waica editor, an interactive process can stop and replace it. Without a TTY it reuses that editor. A port held by another application falls back to the next free port.
+- **Already running?** If the selected port belongs to another Waica editor, an interactive process can stop and replace it. Without a TTY it reuses that editor, unless this one was given a folder, which the running one cannot serve: then it takes the next free port. A port held by another application falls back to the next free port.
+- **The folder's files stay on this computer.** The server listens on `127.0.0.1` only, and its file API (under `/__waica/project`) answers only the editor pages it served: a request must come from `localhost:<port>` or `127.0.0.1:<port>`, carry the editor's own header, and never come from another origin, so a web page cannot read or write the folder through it. Every path stays inside the folder: `..`, absolute paths, `.git`, `node_modules` and symbolic links that lead out are refused. Without a folder there is no file API.
+- **Open the editor at the address the CLI prints.** The file API answers only `localhost:<port>` and `127.0.0.1:<port>` on the port it listens on; that is what stops a DNS-rebound page. Through a forwarded port under another number or name (an SSH tunnel to another port, a Codespaces URL), the editor shows only the demo; forward the same port number instead (`ssh -L 5178:localhost:5178`).
 - **Updates.** Startup performs a short, offline-tolerant npm version check. Interactive global installs can update in place; npx and non-interactive runs print the update command instead.
 
 ## What's in the box

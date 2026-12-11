@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { ProjectFS } from '../fs/project-fs'
+import type { ServedProject } from '../fs/served-fs'
 import type { StoredSession } from '../fs/session'
 import { reportRejection } from '../report-rejection'
 import { ArchetypePicker } from './ArchetypePicker'
 import { createProject, openDemo, openProjectFolder } from './home-projects'
 import { RecentProjects } from './RecentProjects'
+import { ServedFolderCard } from './ServedFolderCard'
 import { useRecents } from './use-recents'
 
 export function Home({
@@ -12,6 +14,7 @@ export function Home({
   resume,
   onResume,
   onDeleted,
+  served = null,
 }: {
   onOpen(fs: ProjectFS): void
   /** Last session needing a click to re-grant folder access (App.tsx). */
@@ -19,6 +22,8 @@ export function Home({
   onResume?(): void
   /** A project folder was deleted from disk: App.tsx drops any session on it. */
   onDeleted?(name: string): void
+  /** The folder the waica CLI serves this page with, if any (ADR 0048). */
+  served?: ServedProject | null
 }) {
   const canFS = typeof window.showDirectoryPicker === 'function'
   const [busy, setBusy] = useState<string | null>(null)
@@ -33,6 +38,7 @@ export function Home({
       </div>
 
       {resume && <ResumeCard name={resume.name} onResume={onResume} />}
+      {served && <ServedFolderCard served={served} busy={!!busy} sink={{ onOpen, setBusy }} />}
 
       <HomeCards
         canFS={canFS}
@@ -43,12 +49,7 @@ export function Home({
       />
 
       {busy && <p className="home-busy">{busy}</p>}
-      {!canFS && (
-        <p className="home-warn">
-          Creating and opening real folders requires Chrome or Edge (File System Access API). The
-          demo works in any browser.
-        </p>
-      )}
+      {!canFS && <NoFolderAccess served={served !== null} />}
 
       <RecentProjects recents={recents} busy={!!busy} />
 
@@ -62,6 +63,23 @@ export function Home({
         />
       )}
     </div>
+  )
+}
+
+/** Why Create and Open are off in this browser, and the way to a real folder that works in it. */
+function NoFolderAccess({ served }: { served: boolean }) {
+  return (
+    <p className="home-warn">
+      This browser cannot open folders by itself: the File System Access API is only in Chrome and Edge.{' '}
+      {served ? (
+        <>It edits the folder the waica CLI serves instead, above.</>
+      ) : (
+        <>
+          To edit a real folder in it, start the editor on that folder: <code>npx @waica/cli my-game</code>. The
+          demo works in any browser.
+        </>
+      )}
+    </p>
   )
 }
 

@@ -185,8 +185,13 @@ select {
   transition: transform var(--duration-fast);
 }
 
-.home-resume:hover {
+.home-resume:hover:not(:disabled) {
   transform: translateY(-2px);
+}
+
+.home-resume:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .home-resume-text {
@@ -546,7 +551,7 @@ select {
   color: var(--text-dim);
 }
 
-.ed-demo-chip {
+.ed-mode-chip {
   font-style: normal;
   font-size: var(--font-size-11);
   margin-left: var(--space-8);

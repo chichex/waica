@@ -2,8 +2,12 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { defined } from '../../../engine/src/test-support'
+import { ServedFS } from '../fs/served-fs'
+import { fakeServedApi } from '../fs/test-served-api'
+import { saveWorkspace } from './workspace'
 import {
   installEditorGlobals,
+  LEVEL,
   MAIN,
   openAtMainScene,
   openEditor,
@@ -34,6 +38,19 @@ describe('Editor characterization: toolbar and workspace', () => {
     )
     expect(screen.getByRole('button', { name: '▶ Play' })).toHaveProperty('disabled', true)
     expect(screen.getByText('saved ✓')).toBeDefined()
+  })
+
+  it('names the storage mode: a served folder, its path on hover (issue #305)', async () => {
+    const api = fakeServedApi({
+      'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer' }),
+      [MAIN]: JSON.stringify({ waicaScene: 3, entities: [] }),
+    })
+    vi.stubGlobal('fetch', api.fetcher)
+    openEditor(new ServedFS(api.project, api.fetcher))
+
+    const chip = await screen.findByText('folder via waica CLI')
+    expect(chip.getAttribute('title')).toBe('Saved to /home/me/served-game by the waica CLI that serves this page: keep it running.')
+    expect(screen.queryByText('in-memory demo')).toBeNull()
   })
 
   it('reopens the saved scene with its breadcrumb and entities', async () => {
@@ -67,6 +84,28 @@ describe('Editor characterization: entity history', () => {
     })
   })
 
+})
+
+describe('Editor characterization: the page hides (review of PR #326)', () => {
+  it('sends the pending edit of a served folder at once, as a request that outlives the page', async () => {
+    const memory = project()
+    const files: Record<string, string> = {}
+    for (const path of [MAIN, LEVEL, 'src/game.json', 'src/objects/crate.object.json']) files[path] = (await memory.readText(path)) ?? ''
+    const api = fakeServedApi(files)
+    vi.stubGlobal('fetch', api.fetcher)
+    const served = new ServedFS(api.project, api.fetcher)
+    saveWorkspace(served.name, MAIN, { kind: 'scene', path: MAIN })
+    const { user } = openEditor(served)
+    await vi.waitFor(() => expect(viewportEntities()).toEqual(['Hero', 'Box']))
+
+    await user.click(screen.getByRole('button', { name: 'move first entity' }))
+    const before = api.requests.length
+    window.dispatchEvent(new Event('pagehide'))
+
+    // No await: the write must be on its way before the page's last event returns.
+    const sent = api.requests.slice(before).find((request) => request.method === 'PUT' && request.url.endsWith(encodeURIComponent(MAIN)))
+    expect(sent?.keepalive).toBe(true)
+  })
 })
 
 describe('Editor characterization: viewport edits', () => {

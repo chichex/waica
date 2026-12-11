@@ -102,6 +102,7 @@ export function observeWrites(fs: ProjectFS, onWrite: (path: string) => void): P
   return {
     name: fs.name,
     kind: fs.kind,
+    diskPath: fs.diskPath,
     readText: (path) => fs.readText(path),
     readFile: (path) => fs.readFile(path),
     tree: () => fs.tree(),

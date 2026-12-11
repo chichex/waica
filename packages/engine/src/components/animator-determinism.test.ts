@@ -5,12 +5,17 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import * as THREE from 'three/webgpu'
+import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { md5 } from '../test-md5.js'
+import { FLOOR } from '../test-physics-3d.js'
 import { bonesOf, rigEntity, rigGame, step } from '../test-rig.js'
 import { defined } from '../test-support.js'
 import type { Game } from '../game.js'
 import { Animator } from './animator.js'
+import { Collider } from './collider.js'
+import { RigidBody } from './rigid-body.js'
 
 use3dTestEnvironment()
 
@@ -118,5 +123,78 @@ describe('the mixing is deterministic (issue #205 CA-9)', () => {
 
     expect(first).toEqual(second)
     expect(poseDigest(defined(games[0]))).not.toBe(BIND_DIGEST)
+  })
+})
+
+/** Root-motion clips over the rig's root (issue #207): a 1 s dash of 2 along +z with a hop, and a 0.5 s strafe of 1 along +x. */
+const ROOT_CLIPS = [
+  new THREE.AnimationClip('dash', 1, [new THREE.VectorKeyframeTrack('root.position', [0, 0.5, 1], [0, 0, 0, 0, 0.2, 1, 0, 0, 2])]),
+  new THREE.AnimationClip('strafe', 0.5, [new THREE.VectorKeyframeTrack('root.position', [0, 0.5], [0, 0, 0, 1, 0, 0])]),
+]
+
+/** A kinematic rig on the floor, turned 30°, 0.6 from the wall its first dash slides along; its strafe also plays inside a blend. */
+async function rootMotionRig(): Promise<Game> {
+  const animator = {
+    fade: 0.2,
+    clips: { dash: { rootMotion: true, loop: false, fade: 0.1 }, strafe: { rootMotion: true, speed: 1.3 } },
+    blends: { Move: { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'strafe', at: 1 }], smoothing: 0.15 } },
+  }
+  const walker: SceneEntityJson = {
+    ...rigEntity('Walker', animator),
+    position: [0, 0, 0],
+    rotation: [0, 30, 0],
+    components: [
+      ...(rigEntity('Walker', animator).components ?? []),
+      { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, offset: [0, 0.9, 0] } },
+      { type: 'RigidBody', props: { type: 'kinematic' } },
+    ],
+  }
+  const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 1.5], components: [{ type: 'Collider', props: { size: [6, 2, 1] } }] }
+  const game = await rigGame([FLOOR, wall, walker], { clips: ROOT_CLIPS, components: { Collider, RigidBody } })
+  await game.assets.ready()
+  return game
+}
+
+/** What the root-motion script does at a step: dashes into the wall, strafes, blends, fades and walks on top. */
+const ROOT_SCRIPT = new Map<number, (animator: Animator, body: RigidBody) => void>([
+  [0, (animator) => animator.play('dash')],
+  [40, (animator) => animator.play('strafe')],
+  [55, (animator, body) => {
+    animator.setParam('speed', 0.6)
+    animator.play('Move')
+    body.desiredVelocity = { x: -1, z: -2 }
+  }],
+  [80, (animator) => animator.setParam('speed', 1)],
+  [95, (animator, body) => {
+    animator.play('dash')
+    body.desiredVelocity = { x: 0, z: 0 }
+  }],
+])
+
+/** md5 of the walker's position rounded to 1e-6. */
+function positionDigest(game: Game): string {
+  const rounded = (value: number): string => (Math.round(value * 1e6) / 1e6).toFixed(6)
+  return md5(defined(game.find('Walker')).position.toArray().map(rounded).join(','))
+}
+
+describe('root motion is deterministic (issue #207)', () => {
+  it('gives two Games bit-identical positions after 150 steps of root motion through the controller, fades and a blend, at the committed digest', async () => {
+    const games = [await rootMotionRig(), await rootMotionRig()]
+    for (const game of games) {
+      const walker = defined(game.find('Walker'))
+      const animator = defined(walker.get(Animator))
+      const body = defined(walker.get(RigidBody))
+      for (let frame = 0; frame < 150; frame += 1) {
+        ROOT_SCRIPT.get(frame)?.(animator, body)
+        step(game, 1)
+      }
+    }
+    const [first, second] = games.map((game) => defined(defined(game).find('Walker')).position.toArray())
+
+    expect(first).toEqual(second)
+    // It moved, off both axes: the 30° yaw turns every travel.
+    expect(Math.abs(defined(defined(first)[0]))).toBeGreaterThan(0.1)
+    expect(Math.abs(defined(defined(first)[2]))).toBeGreaterThan(0.1)
+    expect(positionDigest(defined(games[0]))).toBe('f3ee9d59a19d267167c6e7b097a006fa')
   })
 })

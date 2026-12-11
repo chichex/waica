@@ -51,13 +51,23 @@ export class CharacterMotion {
     if (teleported) this.world.propagateModifiedBodyPositionsToColliders()
   }
 
-  /** Moves one kinematic body for this Simulation Step; Rapier applies the new position at `world.step()`. */
+  /**
+   * Moves one kinematic body for this Simulation Step by its desired velocity,
+   * the displacement asked for since the last step (issue #207) and its own
+   * vertical velocity; Rapier applies the new position at `world.step()`.
+   */
   move(record: BodyRecord): void {
     const { rigid, body, shape } = record
     if (!rigid) return
     // A body standing on the ground feels no gravity: pulling it into the floor every step makes it sink.
     if (!(record.grounded && record.vy <= 0)) record.vy += this.world.gravity.y * rigid.gravityScale * SIMULATION_STEP
-    const desired = { x: rigid.desiredVelocity.x * SIMULATION_STEP, y: record.vy * SIMULATION_STEP, z: rigid.desiredVelocity.z * SIMULATION_STEP }
+    const { displacement } = record
+    const desired = {
+      x: rigid.desiredVelocity.x * SIMULATION_STEP + displacement.x,
+      y: record.vy * SIMULATION_STEP,
+      z: rigid.desiredVelocity.z * SIMULATION_STEP + displacement.z,
+    }
+    record.displacement = { x: 0, z: 0 }
     const controller = this.tuned(rigid)
     controller.computeColliderMovement(shape, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS)
     const moved = controller.computedMovement()

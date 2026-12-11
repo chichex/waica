@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import type { PrefabJson, SceneJson } from '@waica/engine'
 import { defined } from '../../../engine/src/test-support'
-import { MemFS } from '../fs/project-fs'
+import { MemFS, type ProjectFS } from '../fs/project-fs'
 import { Editor } from './Editor'
 import { saveWorkspace } from './workspace'
 
@@ -74,7 +74,7 @@ export function viewportEntities(): string[] {
     .map((item) => item.textContent ?? '')
 }
 
-export function openEditor(fs: MemFS, onClose = vi.fn()) {
+export function openEditor(fs: ProjectFS, onClose = vi.fn()) {
   const user = userEvent.setup()
   const view = render(<Editor fs={fs} onClose={onClose} />, { reactStrictMode: true })
   return { user, onClose, ...view }

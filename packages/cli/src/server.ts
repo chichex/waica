@@ -1,20 +1,37 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { handleProjectApi, isProjectApi } from './project-api.js'
+import type { ProjectFolder } from './project-folder.js'
 
 export const DEFAULT_PORT = 5178
+
+/** The only address the editor's server listens on: loopback, so nothing off this computer reaches it (ADR 0048). */
+export const EDITOR_HOST = '127.0.0.1'
 
 export interface CliArgs {
   port: number
   open: boolean
   help: boolean
   version: boolean
+  /** The folder `waica <dir>` serves to the editor, as typed; null without one. */
+  project: string | null
+}
+
+/** The one folder argument `waica` takes: a second one is a mistake. */
+function projectFolderArg(taken: string | null, folder: string): string {
+  if (taken !== null) throw new Error(`one project folder at a time: "${taken}" or "${folder}"`)
+  return folder
 }
 
 export function parseArgs(argv: string[]): CliArgs {
-  const args: CliArgs = { port: DEFAULT_PORT, open: true, help: false, version: false }
+  const args: CliArgs = { port: DEFAULT_PORT, open: true, help: false, version: false, project: null }
   const rest = [...argv]
   for (let flag = rest.shift(); flag !== undefined; flag = rest.shift()) {
+    if (!flag.startsWith('-')) {
+      args.project = projectFolderArg(args.project, flag)
+      continue
+    }
     // argv is runtime input: the default case rejects any unknown flag.
     switch (flag) {
       case '--port': {
@@ -89,11 +106,20 @@ export const HEALTH_PATH = '/__waica.json'
 
 /**
  * Static server for the bundled editor: files by content type, index.html for
- * extension-less routes (the editor is a SPA).
+ * extension-less routes (the editor is a SPA). With a `project` folder it also
+ * answers the Served Folder's file API (project-api.ts); without one that API
+ * answers 404.
  */
-export function createEditorServer(root: string, version = '0.0.0'): Server {
+export function createEditorServer(
+  root: string,
+  version = '0.0.0',
+  project: ProjectFolder | null = null,
+): Server {
   return createServer((req, res) => {
-    handle(root, version, req, res).catch(() => {
+    const handled = isProjectApi(req.url ?? '/')
+      ? handleProjectApi(project, req, res)
+      : handle(root, version, req, res)
+    handled.catch(() => {
       if (!res.headersSent) res.writeHead(500)
       res.end()
     })

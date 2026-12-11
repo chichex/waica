@@ -3,7 +3,7 @@
 // and the Animator's own blends when the editor can read them, typed by hand
 // when it cannot. A stored name the glb lacks stays as it is, marked missing,
 // and is never rewritten. An override's fade (issue 205 CA-18) is empty when
-// it inherits the Animator's.
+// it inherits the Animator's; its root motion (issue #207) is stored only when on.
 import { useContext, useState, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
@@ -13,7 +13,7 @@ import { NumberField } from '../NumberField'
 import { componentDefaults, modelSrcOf, playableClips } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 
-/** An override as stored: `loop`, `speed` and `fade` (AnimatorClipOverride), plus whatever else the JSON holds. */
+/** An override as stored: `loop`, `speed`, `fade` and `rootMotion` (AnimatorClipOverride), plus whatever else the JSON holds. */
 type StoredOverride = Record<string, unknown>
 type ClipOverrides = Record<string, StoredOverride>
 
@@ -99,12 +99,26 @@ interface ClipOverrideProps {
   onRemove: () => void
 }
 
-/** The override without its `fade`: it inherits the Animator's again. */
-function withoutFade(override: StoredOverride): StoredOverride {
-  return Object.fromEntries(Object.entries(override).filter(([key]) => key !== 'fade'))
+/** The override without `key`: an emptied fade inherits the Animator's again, an unchecked root motion plays in place. */
+function omitting(override: StoredOverride, key: string): StoredOverride {
+  return Object.fromEntries(Object.entries(override).filter(([name]) => name !== key))
 }
 
-/** One override: its loop checkbox, its speed, its fade (empty inherits) and its removal. */
+/** An override's root motion (issue #207): checking it writes `rootMotion: true`, unchecking drops the key, so the clip plays in place again. */
+function RootMotionCheckbox({ override, onChange }: { override: StoredOverride; onChange: (override: StoredOverride) => void }) {
+  return (
+    <label title="Moves the entity by the clip's root travel instead of playing it in place">
+      root motion
+      <input
+        type="checkbox"
+        checked={override.rootMotion === true}
+        onChange={(e) => onChange(e.target.checked ? { ...override, rootMotion: true } : omitting(override, 'rootMotion'))}
+      />
+    </label>
+  )
+}
+
+/** One override: its loop checkbox, its speed, its fade (empty inherits), its root motion and its removal. */
 function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onRemove }: ClipOverrideProps) {
   const label = missing ? `${name} — missing ⚠` : name
   const setSpeed = (text: string): void => {
@@ -113,7 +127,7 @@ function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onR
   }
   const setFade = (text: string): void => {
     const fade = Number(text)
-    if (text.trim() === '') onChange(withoutFade(override))
+    if (text.trim() === '') onChange(omitting(override, 'fade'))
     else if (Number.isFinite(fade) && fade >= 0) onChange({ ...override, fade })
   }
   return (
@@ -138,6 +152,7 @@ function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onR
           onChange={setFade}
         />
       </label>
+      <RootMotionCheckbox override={override} onChange={onChange} />
       <button className="ed-mini" aria-label={`Remove the ${name} override`} title="Remove this override" onClick={onRemove}>
         ✕
       </button>
@@ -181,7 +196,7 @@ function AddClipOverride({ clips, taken, onAdd }: { clips: readonly string[] | n
 
 /**
  * `Animator.clips`, the "Clip overrides" row: each overridden clip (or blend)
- * with its loop, speed and fade, a remove button, and the control that adds one. Every
+ * with its loop, speed, fade and root motion, a remove button, and the control that adds one. Every
  * change writes the whole `clips` object once, so it is one commit.
  */
 export function AnimatorClipOverridesRow({ name: rowName, value, onChange }: ClipRowProps) {

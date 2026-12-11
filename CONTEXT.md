@@ -227,12 +227,16 @@ A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `g
 _Avoid_: mesh, 3D sprite, object
 
 **Animator**:
-The component that plays a Model's glTF clips: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, and **Blend**s, virtual clips that mix several by a named parameter. The **Clip Target** of a 3D scene.
+The component that plays a Model's glTF clips: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, and **Blend**s, virtual clips that mix several by a named parameter. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)
 
 **Blend**:
 A virtual clip of an **Animator** that mixes some of the file's clips by a named parameter the game sets (the `character` role's planar speed): the two clips around its value weigh linearly, smoothed step by step, and every clip of it keeps one shared phase so the feet land together. A State Machine plays it by name like any clip; it never ends.
 _Avoid_: blend tree (one dimension, no nesting), blend space, animation layer
+
+**Root Motion**:
+A clip moving its entity by the travel its root bone makes on the ground plane, instead of playing in place: opted into per clip on an **Animator**, read step by step from the clip's own keys and weighed like the pose, the root held still over the entity while the entity travels. A kinematic **Rigid Body** travels through the character controller on top of its desired velocity, so walls and slopes stop it like a walk; the root's height and turn stay in the pose.
+_Avoid_: animation-driven movement, in-place (the opposite), root bone (the bone it reads)
 
 **Sun**:
 The directional light of a 3D scene: it shines along one direction in world space, wherever its entity stands, with a color and an intensity. It casts soft PCF shadows by default. A finite, texel-stable volume follows the active camera, not the entity or world origin; scene quality and nullable per-light overrides control it.
@@ -263,7 +267,7 @@ The collision shape of an entity in a 3D scene: a box, sphere or capsule of an e
 _Avoid_: hitbox (the 2D trigger), solid (the 2D wall), physics shape
 
 **Rigid Body**:
-What makes a **Collider** move: `dynamic` falls, bounces and stacks under the scene's gravity and writes its pose to its entity every step; `kinematic` is a character, moved by the engine's character controller from a desired velocity on the ground plane and its own vertical velocity, stopping at walls, climbing steps and standing on the ground. Needs a Collider on the same entity.
+What makes a **Collider** move: `dynamic` falls, bounces and stacks under the scene's gravity and writes its pose to its entity every step; `kinematic` is a character, moved by the engine's character controller from a desired velocity on the ground plane, any **Root Motion** of the step and its own vertical velocity, stopping at walls, climbing steps and standing on the ground. Needs a Collider on the same entity.
 _Avoid_: body, DynamicBody (the 2D component), physics object
 
 **Character Motor**:
@@ -325,3 +329,11 @@ _Avoid_: Electron API, Steam API (the seam names neither)
 **Web Export**:
 A Project's own build with relative URLs, so it runs from whatever folder a host serves it from: `waica export web` writes it as a folder and as a zip with `index.html` at its root, the shape itch.io takes for an HTML game. It is what `npm run build` writes, but for where its URLs point; the editor's Export button builds the command for it.
 _Avoid_: HTML export, web build (for `npm run build`'s `dist/`, which keeps root URLs)
+
+**Storage Mode**:
+Where the files of the Project open in the editor live, named by the chip in the editor's toolbar: a picked folder (Chrome and Edge reach it through the File System Access API), a Served Folder (the waica CLI reads and writes it, in any browser), or memory (the demo, lost with the tab). An edit saves the same bytes in each; only where they go differs.
+_Avoid_: backend (a Render Backend is something else), file system type
+
+**Served Folder**:
+The one folder `waica <folder>` reads and writes for the editor, through a file API on its own localhost server that stays inside that folder and answers only the pages that server served. It is how the editor edits a Project's plain files in place on Safari and Firefox, which lack the File System Access API, and it works in every browser; the editor opens its Project as soon as the page loads, or offers to create one in it while it is empty.
+_Avoid_: remote project, server mode, workspace

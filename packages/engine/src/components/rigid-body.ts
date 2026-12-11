@@ -83,6 +83,18 @@ export class RigidBody extends Component {
     return this.game.physics.jumpOf(this.entity, speed)
   }
 
+  /**
+   * Kinematic only: moves the body by `delta` on the world x and z axes during
+   * the next Simulation Step, on top of `desiredVelocity` and through the
+   * character controller, so walls, steps and slopes apply (issue #207: an
+   * Animator's root motion moves the body through it). Calls in one step add
+   * up; the step uses them once. A delta that is not two finite numbers, or a
+   * body that is not kinematic, does nothing.
+   */
+  displace(delta: { x: number; z: number }): void {
+    this.game.physics.displace(this.entity, delta)
+  }
+
   /** Whether the body stands on something; only a kinematic body moved by the character controller can. */
   get grounded(): boolean {
     return this.game.physics.groundedOf(this.entity)

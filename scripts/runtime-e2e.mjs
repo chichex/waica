@@ -22,6 +22,7 @@ import { stdioRpc } from './stdio-rpc.mjs'
 import { runLightingLeg } from './runtime-e2e-lighting.mjs'
 import { runPixelPerfectLeg } from './runtime-e2e-pixel-perfect.mjs'
 import { runEditor3dLeg } from './runtime-e2e-editor-3d.mjs'
+import { runEditorFallbackLeg } from './runtime-e2e-editor-fallback.mjs'
 import { runWebExportLeg } from './runtime-e2e-web-export.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
@@ -2065,7 +2066,7 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
   'Lighting', 'PixelPerfect', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
-  'WebExport', 'Negative', 'SignalShutdown',
+  'EditorFallback', 'WebExport', 'Negative', 'SignalShutdown',
 ])
 
 export async function runRuntimeE2e({
@@ -2092,6 +2093,7 @@ export async function runRuntimeE2e({
   includeShadowLeg = includeShadows,
   includeEditor3d = true,
   includeEditorShadows = includeEditor3d,
+  includeEditorFallback = true,
   includeWebExport = true,
   includeSignalShutdown = true,
   renderLeg,
@@ -2258,6 +2260,10 @@ export async function runRuntimeE2e({
     const editor3dResult = includeEditor3d
       ? await runEditor3dLeg({ root, viteBin, chrome, playwright, label, helpers: { keepScreenshot, openPngInspector }, renderLeg, includeShadows: includeEditorShadows, mcp: { call, client, parent: temporaryParent } })
       : {}
+    // The editor on a browser without the File System Access API, editing the folder `waica <dir>` serves (issue #305).
+    const editorFallbackResult = includeEditorFallback
+      ? await runEditorFallbackLeg({ cliPath, chrome, playwright, renderLeg, parent: temporaryParent })
+      : {}
     // The Project exported with `waica export web`, served from a folder inside a cross-origin iframe (issue #306).
     const webExportResult = includeWebExport
       ? await runWebExportLeg({ root, cliPath, chrome, playwright, renderLeg, helpers: { copyPackage, materializeRuntimeDependencies }, mcp: { call, client, parent: temporaryParent } })
@@ -2287,6 +2293,7 @@ export async function runRuntimeE2e({
       ...thirdPersonResult,
       ...shadowResult,
       ...editor3dResult,
+      ...editorFallbackResult,
       ...webExportResult,
       ...signalShutdownResult,
     }

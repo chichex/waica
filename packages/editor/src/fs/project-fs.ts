@@ -10,14 +10,28 @@ const EXCLUDED_DIRS = new Set(['node_modules', '.git', 'dist', '.vite', '.DS_Sto
 /** Only at the project root: `waica export desktop`'s default output (the template's .gitignore has `export/`). */
 const EXCLUDED_ROOT_DIRS = new Set(['export'])
 
+/** True for an entry the editor's tree leaves out: `name` sits in the folder at project path `base` ('' at the root). */
+export function isExcludedEntry(name: string, base: string): boolean {
+  return EXCLUDED_DIRS.has(name) || (base === '' && EXCLUDED_ROOT_DIRS.has(name))
+}
+
 /**
- * File system of a project opened in the editor. Two implementations:
- * a real disk folder (File System Access API, Chromium) and in-memory
- * (demo mode / browsers without the API).
+ * Where the open Project's files live (ADR 0048), which the toolbar shows: a
+ * folder the user picked through the File System Access API (Chrome, Edge),
+ * the folder `waica <dir>` serves (any browser), or memory (the demo).
+ */
+export type StorageMode = 'picked' | 'served' | 'memory'
+
+/**
+ * File system of a project opened in the editor, one implementation per
+ * Storage Mode: `RealFS` (a picked folder), `ServedFS` (served-fs.ts) and
+ * `MemFS` (the demo).
  */
 export interface ProjectFS {
   readonly name: string
-  readonly kind: 'real' | 'memory'
+  readonly kind: StorageMode
+  /** The folder's absolute path on disk, when the editor knows it (a Served Folder's). */
+  readonly diskPath?: string
   readText(path: string): Promise<string | null>
   writeText(path: string, content: string): Promise<void>
   /** Raw bytes of a file (for binary assets like images), or null if missing. */
@@ -34,7 +48,7 @@ function sortTree(nodes: TreeNode[]): TreeNode[] {
 }
 
 export class RealFS implements ProjectFS {
-  readonly kind = 'real'
+  readonly kind = 'picked'
 
   constructor(
     readonly name: string,
@@ -122,7 +136,7 @@ export class RealFS implements ProjectFS {
     const walk = async (dir: FileSystemDirectoryHandle, base: string): Promise<TreeNode[]> => {
       const nodes: TreeNode[] = []
       for await (const [name, handle] of dir.entries()) {
-        if (EXCLUDED_DIRS.has(name) || (base === '' && EXCLUDED_ROOT_DIRS.has(name))) continue
+        if (isExcludedEntry(name, base)) continue
         const path = base ? `${base}/${name}` : name
         if (handle.kind === 'directory') {
           nodes.push({

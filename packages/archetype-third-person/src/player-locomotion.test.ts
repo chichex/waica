@@ -42,11 +42,11 @@ it('plays Locomotion in idle, walk and run, and the Knight’s own clips in the 
   })
 })
 
-it('fades into the attack and the dodge over 0.05 s and into the death over 0.3 s, keeping the one-shots (CA-15)', () => {
+it('fades into the attack and the dodge over 0.05 s and into the death over 0.3 s, keeping the one-shots, and moves the dodge by its root (CA-15, issue #207)', () => {
   expect(componentOf('characters/player', 'Animator').props?.clips).toEqual({
     Jump_Start: { loop: false },
     '1H_Melee_Attack_Chop': { loop: false, fade: 0.05 },
-    Dodge_Forward: { loop: false, fade: 0.05 },
+    Dodge_Forward: { loop: false, fade: 0.05, rootMotion: true },
     Death_A: { loop: false, fade: 0.3 },
   })
 })

@@ -24,7 +24,8 @@
           },
           "Dodge_Forward": {
             "loop": false,
-            "fade": 0.05
+            "fade": 0.05,
+            "rootMotion": true
           },
           "Death_A": {
             "loop": false,
