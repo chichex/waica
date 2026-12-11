@@ -156,6 +156,8 @@ async function attackFromAnotherOrigin(browser, { port, folder }) {
     }, { origin: `http://localhost:${port}`, api: API, header: API_HEADER })
     assert.equal(outcome.read, 'blocked', 'another origin must not read the API')
     assert.equal(outcome.write, 'blocked', 'another origin must not write through the API')
+    // A form-like POST needs no preflight: the browser sends it, but the page reads nothing back.
+    assert.match(outcome.simplePost, /^(blocked|answered 0 opaque)$/, 'a no-cors request from another origin must get no readable answer')
     assert.equal(await readFile(path.join(folder, 'src/game.json'), 'utf8'), gameBefore, 'nothing another origin sent may reach the folder')
     return outcome
   } finally {
