@@ -62,8 +62,10 @@ function primaryPointerIsCoarse(): boolean {
  * says so: `'always'`, `'never'`, or `'auto'` on a device whose primary
  * pointer is coarse and, on any other, from its first touch on the page.
  * Like every piece they draw only while the game simulates. The piece is
- * mounted the first time they show, so a project's own
- * `src/ui/touch-controls.html`, defined when its scene loads, wins.
+ * mounted the first time they show and again whenever it goes away (a
+ * scene that listed it unloads) or the project defines its own, so a
+ * project's `src/ui/touch-controls.html` wins even when its first scene
+ * loads after the game started.
  */
 export class TouchControls {
   private chosen: TouchControlsMode
@@ -96,6 +98,7 @@ export class TouchControls {
   /** The game loop, once a frame: shows or hides the controls as their mode, the device and the bindings say. */
   sync(): void {
     const wanted = this.wanted()
+    if (wanted && this.shown && this.lostPiece()) this.mount()
     if (wanted === this.shown) return
     this.shown = wanted
     if (wanted) this.mount()
@@ -122,12 +125,20 @@ export class TouchControls {
     }
   }
 
+  /** Is the piece the pad listens on gone: unmounted with a scene, or replaced by the project's own? */
+  private lostPiece(): boolean {
+    return this.pad?.root !== this.options.ui.element(TOUCH_CONTROLS_PIECE)
+  }
+
   private mount(): void {
     const { ui, input } = this.options
     if (!ui.has(TOUCH_CONTROLS_PIECE)) ui.define(TOUCH_CONTROLS_PIECE, DEFAULT_TOUCH_CONTROLS_PIECE)
     ui.show(TOUCH_CONTROLS_PIECE)
     const root = ui.element(TOUCH_CONTROLS_PIECE)
-    if (root && input && !this.pad) this.pad = new TouchPad({ root, sink: touchSinkOf(input), bound: this.bound })
+    if (!root || !input || this.pad?.root === root) return
+    // A pad on a piece that went away lets go of what it held.
+    this.pad?.dispose()
+    this.pad = new TouchPad({ root, sink: touchSinkOf(input), bound: this.bound })
   }
 
   private unmount(): void {

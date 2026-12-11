@@ -16,12 +16,14 @@ export interface TouchPadOptions {
   bound: ReadonlyMap<string, string>
 }
 
-/** The pointer that holds the stick, and the stick's centre and travel when it took hold. */
+/** The pointer that holds the stick, and the stick's centre, travel and knob travel when it took hold. */
 interface StickGrip {
   pointerId: number
   x: number
   y: number
   radius: number
+  /** How far the knob's centre goes: the travel less the knob's own radius, so it stays inside the stick. */
+  knobTravel: number
 }
 
 const STICK_CODES: readonly string[] = Object.values(TOUCH_STICK_CODES)
@@ -51,6 +53,8 @@ const preventDefault = (event: Event): void => {
  * `pointerdown` on it to that pointer's `pointerup` or `pointercancel`
  * anywhere, a button while any pointer that went down on it is still down.
  * A pointer that goes down elsewhere and slides onto a control presses nothing.
+ * When the Input lets go of every source (the page lost focus or hid), every
+ * control lets go too, and a finger still down presses again by touching again.
  */
 export class TouchPad {
   private readonly stick: HTMLElement | null
@@ -60,6 +64,7 @@ export class TouchPad {
   private readonly buttons = new Map<string, { element: HTMLElement; onDown: (event: PointerEvent) => void }>()
   /** Each pressed button's code → the pointers holding it. */
   private readonly holds = new Map<string, Set<number>>()
+  private readonly stopFollowingInput: () => void
 
   constructor(private readonly options: TouchPadOptions) {
     const { root, bound } = options
@@ -74,6 +79,12 @@ export class TouchPad {
     window.addEventListener('pointermove', this.onMove)
     window.addEventListener('pointerup', this.onUp)
     window.addEventListener('pointercancel', this.onUp)
+    this.stopFollowingInput = options.sink.onReleaseAll(() => this.release())
+  }
+
+  /** The piece's root the controls were found in. */
+  get root(): HTMLElement {
+    return this.options.root
   }
 
   /** Lets go of every control: the stick re-centres and every button rises. */
@@ -91,6 +102,7 @@ export class TouchPad {
     window.removeEventListener('pointermove', this.onMove)
     window.removeEventListener('pointerup', this.onUp)
     window.removeEventListener('pointercancel', this.onUp)
+    this.stopFollowingInput()
   }
 
   private wireButton(code: string): void {
@@ -115,6 +127,7 @@ export class TouchPad {
       x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
       radius: rect.width / 2,
+      knobTravel: rect.width / 2 - (this.knob?.getBoundingClientRect().width ?? 0) / 2,
     }
     this.moveStick(event)
   }
@@ -148,7 +161,7 @@ export class TouchPad {
     const dx = event.clientX - grip.x
     const dy = event.clientY - grip.y
     for (const [code, value] of touchStickValues(dx, dy, grip.radius)) this.options.sink.setValue(code, value)
-    const knob = touchKnobOffset(dx, dy, grip.radius)
+    const knob = touchKnobOffset(dx, dy, grip.knobTravel)
     if (this.knob) this.knob.style.transform = `translate(${knob.x}px, ${knob.y}px)`
   }
 

@@ -2,7 +2,7 @@ import { AnchoredPieces, type AnchoredPieceHandle, type AttachOptions } from './
 import type { Entity } from './entity.js'
 import type { Input } from './input.js'
 import type { Stats } from './stats.js'
-import { TouchControls, type TouchControlsMode } from './touch-controls.js'
+import { TOUCH_CONTROLS_PIECE, TouchControls, type TouchControlsMode } from './touch-controls.js'
 import { placeholders, renderStat } from './ui-bindings.js'
 
 /**
@@ -53,9 +53,16 @@ export class GameUi {
     this.touchControls = new TouchControls({ ui: this, input: options.input, mode: options.touchControls })
   }
 
-  /** Registers a piece's HTML source. Re-defining an unmounted name wins. */
+  /**
+   * Registers a piece's HTML source. Re-defining an unmounted name wins. New
+   * HTML for the touch controls unmounts theirs too, which they mount again
+   * on their next frame, so a project's piece defined after they first showed
+   * still replaces the default (ADR 0045).
+   */
   define(name: string, html: string): void {
+    const replaced = this.sources.has(name) && this.sources.get(name) !== html
     this.sources.set(name, html)
+    if (replaced && name === TOUCH_CONTROLS_PIECE) this.unmount(name)
   }
 
   defineAll(pieces: Record<string, string>): void {
@@ -152,10 +159,7 @@ export class GameUi {
   unloadScene(): void {
     this.anchored.clear()
     for (const [name, piece] of this.pieces) {
-      if (piece.scope !== 'scene') continue
-      for (const off of piece.unsubs) off()
-      piece.shell.remove()
-      this.pieces.delete(name)
+      if (piece.scope === 'scene') this.unmount(name)
     }
     this.sync()
   }
@@ -163,6 +167,14 @@ export class GameUi {
   /** Engine-internal: see anchoredPiecesOf. */
   [ANCHORED](): AnchoredPieces {
     return this.anchored
+  }
+
+  private unmount(name: string): void {
+    const piece = this.pieces.get(name)
+    if (!piece) return
+    for (const off of piece.unsubs) off()
+    piece.shell.remove()
+    this.pieces.delete(name)
   }
 
   private mount(name: string): Piece | null {

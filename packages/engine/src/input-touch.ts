@@ -67,4 +67,6 @@ export interface TouchSink {
   release(code: string): void
   /** Sets an analog source's value; 0 lets it go. */
   setValue(code: string, value: number): void
+  /** Calls `listener` each time the Input lets go of every source (the page lost focus or hid); returns what stops it. */
+  onReleaseAll(listener: () => void): () => void
 }

@@ -1,68 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Input, type InputBindings } from './input'
-import { Stats } from './stats'
-import { defined } from './test-support'
-import { TOUCH_CONTROLS_PIECE, type TouchControlsMode } from './touch-controls'
+import { controlPart, disposeTouchUis, frame, makeUi, placeStick, PLATFORMER, pointer, pointerIsCoarse } from './test-touch-controls'
+import { TOUCH_CONTROLS_PIECE } from './touch-controls'
 import { touchActionLabel } from './touch-pad'
+import { Stats } from './stats'
 import { GameUi } from './ui'
-
-const PLATFORMER: InputBindings = {
-  left: ['ArrowLeft', 'Touch:StickLeft'],
-  right: ['ArrowRight', 'Touch:StickRight'],
-  jump: ['Space', 'Touch:A'],
-  shoot: ['KeyF', 'Touch:B'],
-}
-
-const disposers: Array<() => void> = []
-
-/** A primary pointer that is coarse (a phone, a tablet) or fine (a mouse). */
-function pointerIsCoarse(coarse: boolean): void {
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (query: string) => ({ matches: coarse && query === '(pointer: coarse)', media: query }) as MediaQueryList,
-  )
-}
-
-function makeUi(bindings: InputBindings = PLATFORMER, touchControls?: TouchControlsMode) {
-  const host = document.createElement('div')
-  document.body.append(host)
-  const input = new Input(bindings)
-  const ui = new GameUi(new Stats(), () => host, { input, touchControls })
-  disposers.push(() => {
-    ui.dispose()
-    input.dispose()
-  })
-  return { ui, input, host }
-}
-
-/** The game loop's once-a-frame call. */
-function frame(ui: GameUi): void {
-  ui.setActive(true)
-}
-
-function controlPart(ui: GameUi, name: string): HTMLElement {
-  return defined(ui.element(TOUCH_CONTROLS_PIECE)?.querySelector<HTMLElement>(`[data-touch="${name}"]`))
-}
-
-interface PointerAt {
-  id?: number
-  x?: number
-  y?: number
-  type?: string
-}
-
-function pointer(target: EventTarget, kind: string, { id = 1, x = 0, y = 0, type = 'touch' }: PointerAt = {}): void {
-  target.dispatchEvent(
-    new PointerEvent(kind, { pointerId: id, clientX: x, clientY: y, button: 0, pointerType: type, bubbles: true, composed: true }),
-  )
-}
-
-/** The stick drawn 120 px wide with its top-left corner at (20, 200): centre (80, 260), travel 60. */
-function placeStick(ui: GameUi): HTMLElement {
-  const stick = controlPart(ui, 'stick')
-  vi.spyOn(stick, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 200, 120, 120))
-  return stick
-}
 
 beforeEach(() => {
   document.body.innerHTML = ''
@@ -70,7 +12,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  for (const dispose of disposers.splice(0)) dispose()
+  disposeTouchUis()
   vi.restoreAllMocks()
 })
 
@@ -122,9 +64,9 @@ describe('the touch controls mode', () => {
     expect(ui.touchControls.visible).toBe(false)
     expect(ui.has(TOUCH_CONTROLS_PIECE)).toBe(false)
     const bare = new GameUi(new Stats(), () => document.body, { touchControls: 'always' })
-    disposers.push(() => bare.dispose())
     frame(bare)
     expect(bare.touchControls.visible).toBe(false)
+    bare.dispose()
   })
 
   it('warns of an unknown mode and keeps the one it had', () => {

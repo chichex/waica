@@ -68,8 +68,7 @@ const FACTORY_CHANNELS = ['music', 'sfx'] as const
  */
 export class AudioSubsystem {
   private readonly backend: AudioBackend
-  /** Where a press unlocks: the canvas's parent, where the UI overlay mounts, or the canvas alone outside the DOM. */
-  private readonly pressHost: HTMLElement
+  private readonly canvas: HTMLCanvasElement
   private readonly resolveAsset: (uri: string) => string
   private readonly channelsMap = new Map<string, AudioChannelState>()
   private readonly live = new Set<LiveSound>()
@@ -92,13 +91,13 @@ export class AudioSubsystem {
 
   constructor(options: AudioSubsystemOptions) {
     this.backend = options.backend ?? new WebAudioBackend()
-    this.pressHost = options.canvas.parentElement ?? options.canvas
+    this.canvas = options.canvas
     this.resolveAsset = options.resolveAsset ?? ((uri) => uri)
     for (const name of FACTORY_CHANNELS) this.channelsMap.set(name, { volume: 1, muted: false })
     window.addEventListener('keydown', this.handleUnlockEvent)
-    // Capture: a press that never bubbles still passes through the host on its way down.
-    this.pressHost.addEventListener('pointerdown', this.handlePress, true)
-    this.pressHost.addEventListener('pointerup', this.handlePress, true)
+    // Capture: a press that never bubbles still passes through the window on its way down.
+    window.addEventListener('pointerdown', this.handlePress, true)
+    window.addEventListener('pointerup', this.handlePress, true)
   }
 
   /**
@@ -400,17 +399,21 @@ export class AudioSubsystem {
   /**
    * A press unlocks only when the browser counts it as a gesture that lets
    * audio start (HTML's activation-triggering events): a mouse button on its
-   * way down, a touch or a pen on its way up (ADR 0045).
+   * way down, a touch or a pen on its way up (ADR 0045). Only a press on the
+   * canvas or over it counts: inside the canvas's parent, where the UI
+   * overlay mounts, read at the press, as the canvas may join the page after
+   * the Game is made.
    */
   private handlePress = (event: PointerEvent): void => {
+    if (!event.composedPath().includes(this.canvas.parentElement ?? this.canvas)) return
     const lifts = event.pointerType === 'touch' || event.pointerType === 'pen'
     if ((event.type === 'pointerup') === lifts) this.handleUnlockEvent()
   }
 
   private stopListening(): void {
     window.removeEventListener('keydown', this.handleUnlockEvent)
-    this.pressHost.removeEventListener('pointerdown', this.handlePress, true)
-    this.pressHost.removeEventListener('pointerup', this.handlePress, true)
+    window.removeEventListener('pointerdown', this.handlePress, true)
+    window.removeEventListener('pointerup', this.handlePress, true)
   }
 
   /**

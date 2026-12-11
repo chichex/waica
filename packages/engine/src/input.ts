@@ -76,6 +76,8 @@ export class Input {
   /** The on-screen stick's halves by `Touch:` code; touch buttons press `down` as keys do. */
   private readonly touchValues = new Map<string, number>()
   private readonly touchSink: TouchSink
+  /** Told when every source lets go, so the touch controls let go of their pointers too. */
+  private readonly releaseListeners = new Set<() => void>()
 
   /** Installs exactly the action map supplied by the active archetype/project. */
   constructor(bindings: Readonly<InputBindings> = DEFAULT_BINDINGS, options: InputOptions = {}) {
@@ -97,6 +99,12 @@ export class Input {
       press: keyLike.press,
       release: keyLike.release,
       setValue: (code, value) => (value > 0 ? this.touchValues.set(code, value) : this.touchValues.delete(code)),
+      onReleaseAll: (listener) => {
+        this.releaseListeners.add(listener)
+        return () => {
+          this.releaseListeners.delete(listener)
+        }
+      },
     }
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
@@ -310,6 +318,7 @@ export class Input {
     this.justDown.clear()
     this.touchValues.clear()
     this.releasePad()
+    for (const listener of this.releaseListeners) listener()
   }
 
   private onVisibilityChange = (): void => {
