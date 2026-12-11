@@ -98,7 +98,11 @@ function TallTileRows({ id, props, onProp }: { id: string; props: TilemapProps; 
           placeholder="tile:height"
           defaultValue={text}
           key={`${id}.tallTiles.${text}`}
-          onBlur={(event) => onProp('tallTiles', parseTallTiles(event.currentTarget.value))}
+          // Only an edit commits: the field shows the valid entries alone, so a
+          // blur with the text unchanged would drop the ones it cannot show.
+          onBlur={(event) => {
+            if (event.currentTarget.value !== text) onProp('tallTiles', parseTallTiles(event.currentTarget.value))
+          }}
         />
       </label>
       <div className="ed-hint">base tile:height in cells, e.g. 5:2 · they y-sort with the sprites</div>

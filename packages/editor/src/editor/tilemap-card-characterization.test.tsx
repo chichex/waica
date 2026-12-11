@@ -102,6 +102,20 @@ it('parses tall tiles on blur into tile:height pairs and edits their layer (ADR 
   expect(spies.onProp).toHaveBeenLastCalledWith('tallLayer', 1)
 })
 
+it('leaves tall tiles it cannot show untouched when the field is only focused and left', async () => {
+  const user = userEvent.setup()
+  // An entry validate_project reports (height 0), and a map that declares no tallTiles at all.
+  for (const props of [{ ...SHEET, tallTiles: [{ tile: 3, height: 0 }] }, SHEET]) {
+    const spies = renderCard(props)
+    const tall = screen.getByRole<HTMLInputElement>('textbox', { name: 'tall tiles' })
+    expect(tall.value).toBe('')
+    await user.click(tall)
+    await user.tab()
+    expect(spies.onProp).not.toHaveBeenCalled()
+    cleanup()
+  }
+})
+
 it('marks the base of each Tall Tile in the brush', () => {
   renderCard({ ...SHEET, tallTiles: [{ tile: 4, height: 2 }] })
 
