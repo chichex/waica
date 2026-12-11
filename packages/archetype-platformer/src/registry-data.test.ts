@@ -132,6 +132,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     emissive: false,
   },
   Sprite: {
+    texture: '',
     pixelArt: false,
     width: 1,
     height: 1,

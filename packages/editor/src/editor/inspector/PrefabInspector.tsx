@@ -3,7 +3,7 @@ import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { archetypeSpace, CHASSIS, splitComponents } from '../../project/chassis'
 import type { MachineProps } from '../../project/states'
 import { TilemapCard } from '../TilemapCard'
-import type { ArtItem, DroppedFile } from '../use-project-art'
+import { isPickableImage, type ArtItem, type DroppedFile } from '../use-project-art'
 import type { ViewportComponentVisibility } from '../Viewport'
 import { AppearanceSection } from './AppearanceSection'
 import type { ComponentPropPatch } from './animator-blends-edit'
@@ -159,7 +159,7 @@ export function PrefabInspector(props: PrefabInspectorProps) {
   const archetype = useArchetype()
   const { refName, prefab } = props
   // Appearance/Tilemap pick a texture, never a sound.
-  const imageArt = props.art.filter((item) => item.kind === 'image')
+  const imageArt = props.art.filter(isPickableImage)
   const appearance = splitComponents(prefab.components).appearance
   const tilemap = prefab.components.find((component) => component.type === 'Tilemap')
   const updateSchedule = updateScheduleFor(refName, prefab.components, archetype.registry.components)

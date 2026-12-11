@@ -1,4 +1,5 @@
 import type { ArchetypeManifest, ComponentClass, ParamSpec, SceneEntityJson } from '@waica/engine'
+import type { TextureRefs } from './texture-reference-validation.js'
 
 /** A scene entity as validation reads it: the name and the rest of the shape are unchecked JSON. */
 export type LooseSceneEntity = Omit<Partial<SceneEntityJson>, 'name'> & { name?: unknown }
@@ -20,6 +21,7 @@ export type FindingCode =
   | 'invalid-blend'
   | 'invalid-clip-fade'
   | 'missing-sound'
+  | 'missing-texture'
   | 'dangling-transition-target'
   | 'unreachable-state'
   | 'no-state-code'
@@ -95,6 +97,8 @@ export interface ValidationContext {
   behaviorRoles: ReadonlyMap<string, ReadonlySet<string>>
   bindings: Record<string, string[]>
   soundRefs: ReadonlySet<string>
+  /** What a texture param may validly name — see projectTextureRefs. */
+  textureRefs: TextureRefs
   /** Every uri a `kind: 'model'` param (Model.src) may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
   /** The clip names of every readable model file under src/art, by its project path — see projectModelClips. */
