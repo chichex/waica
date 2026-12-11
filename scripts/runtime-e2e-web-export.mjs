@@ -69,6 +69,7 @@ async function nestArt({ mcp }, project, { file, prefab }) {
   assert.ok(source.includes(`src/art/${file}`), `${prefab} must use src/art/${file}`)
   await writeFile(json, source.replaceAll(`src/art/${file}`, `src/art/pickups/${file}`))
   const validated = await mcp.call(mcp.client, 'validate_project', { project_path: project })
+  assert.equal(validated.isError, undefined, `validate_project failed: ${JSON.stringify(validated)}`)
   assert.ok(!JSON.stringify(validated).includes('missing-texture'), `art in a subfolder must validate: ${JSON.stringify(validated)}`)
 }
 
