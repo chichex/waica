@@ -89,8 +89,11 @@ ${healthyComponent('AfterTimeout')}
       ),
     ])
 
+    // The deadline also covers the child's start and handshake. On a loaded CI
+    // runner a cold child missed 250 ms before it reached the hanging file, so
+    // the test failed with no change behind it; one second leaves room for that.
     const started = performance.now()
-    const result = await loadProjectComponents(project, undefined, { deadlineMs: 250 })
+    const result = await loadProjectComponents(project, undefined, { deadlineMs: 1_000 })
     const elapsed = performance.now() - started
     const rows = (await readFile(logFile, 'utf8')).trim().split('\n')
     const timedOutPids = rows.slice(0, 2).map((row) => Number(row.split(':')[1]))
@@ -98,16 +101,16 @@ ${healthyComponent('AfterTimeout')}
     expect(result.failures).toEqual([
       expect.objectContaining({
         file: 'src/components/a-hang.ts',
-        message: match.stringMatching(/250 ms.*close was observed/s),
+        message: match.stringMatching(/1000 ms.*close was observed/s),
       }),
       expect.objectContaining({
         file: 'src/components/b-hang.ts',
-        message: match.stringMatching(/250 ms.*close was observed/s),
+        message: match.stringMatching(/1000 ms.*close was observed/s),
       }),
     ])
     expect(result.components.AfterTimeout).toBeDefined()
     expect(rows.map((row) => row.split(':')[0])).toEqual(['a', 'b', 'healthy'])
-    expect(elapsed).toBeGreaterThanOrEqual(450)
+    expect(elapsed).toBeGreaterThanOrEqual(1_950)
     expect(timedOutPids.every((pid) => {
       try {
         process.kill(pid, 0)
@@ -116,7 +119,7 @@ ${healthyComponent('AfterTimeout')}
         return true
       }
     })).toBe(true)
-  })
+  }, 20_000)
 
   it('executes a shared helper once in each direct entry process', async () => {
     const project = await processProject({})
