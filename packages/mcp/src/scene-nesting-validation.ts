@@ -51,20 +51,25 @@ function listed(names: readonly string[], count = 16): string {
   return names.length > count ? `${shown} and ${names.length - count} more` : shown
 }
 
+/** A scene entity and the name findings call it by. */
+interface Named {
+  entity: LooseSceneEntity
+  ref: string
+}
+
 /** Why the bone a child names cannot be found on its parent, or null when it can (or the parent's model is unknown). */
-function boneProblem(bone: string, parent: LooseSceneEntity, parentRef: string, scope: NestingScope): string | null {
+function boneProblem(bone: string, parent: Named, scope: NestingScope): string | null {
   if (scope.space !== '3d') return `bones belong to a 3D Model, and this scene is 2d`
-  const src = modelSrcOf([...scope.componentsOf(parent)])
-  if (src === undefined) return `"${parentRef}" draws no glTF Model to have bones`
+  const src = modelSrcOf([...scope.componentsOf(parent.entity)])
+  if (src === undefined) return `"${parent.ref}" draws no glTF Model to have bones`
   const nodes = scope.context.modelNodes.get(src)
   if (!nodes || nodes.includes(gltfNodeName(bone))) return null
   return `"${src}" has no node of that name; its nodes are ${listed(nodes)}`
 }
 
-function validateBone(entity: LooseSceneEntity, index: number, parent: { entity: LooseSceneEntity; index: number } | null, scope: NestingScope): void {
+function validateBone({ entity, ref }: Named, parent: Named | null, scope: NestingScope): void {
   const bone: unknown = entity.bone
   if (bone === undefined) return
-  const ref = refOf(entity, index)
   if (typeof bone !== 'string' || bone === '') {
     add(scope.context, 'error', 'unknown-bone', `Entity "${ref}" names the bone ${JSON.stringify(bone)}; a bone is the name of a node of its parent's Model.`, scope.file, ref)
     return
@@ -75,7 +80,7 @@ function validateBone(entity: LooseSceneEntity, index: number, parent: { entity:
   }
   // A missing parent or a cycle has been reported already.
   if (!parent) return
-  const problem = boneProblem(bone, parent.entity, refOf(parent.entity, parent.index), scope)
+  const problem = boneProblem(bone, parent, scope)
   if (problem !== null) {
     add(scope.context, 'error', 'unknown-bone', `Entity "${ref}" hangs from the bone "${bone}": ${problem}. It hangs from its parent itself.`, scope.file, ref)
   }
@@ -97,7 +102,7 @@ export function validateSceneNesting(entities: readonly LooseSceneEntity[], scop
   entities.forEach((entity, index) => {
     const parentIndex = parents[index]
     const parent = parentIndex == null ? undefined : entities[parentIndex]
-    validateBone(entity, index, parent && parentIndex != null ? { entity: parent, index: parentIndex } : null, scope)
+    validateBone({ entity, ref: refOf(entity, index) }, parent && parentIndex != null ? { entity: parent, ref: refOf(parent, parentIndex) } : null, scope)
     if (parent && scope.space === '3d' && scope.componentsOf(entity).some((component) => component.type === 'RigidBody')) {
       const ref = refOf(entity, index)
       const message = `Entity "${ref}" has a RigidBody and a parent: Rapier owns its pose, so its parent does not carry it.`

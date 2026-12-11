@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react'
 import type { SceneJson } from '@waica/engine'
+import { setEntityBone, setEntityParent } from '../scene/nesting'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import type { ViewportAccess } from './use-viewport-handle'
@@ -48,7 +49,12 @@ export function entityPropHandlers(core: EditorCore, viewport: ViewportAccess) {
   } satisfies Partial<InspectorProps>
 }
 
-/** A 3D scene's X/Y/Z, rotation and scale edits: patched onto the live entity, then committed. */
+/**
+ * Where an entity stands: a 3D scene's X/Y/Z, rotation and scale edits,
+ * patched onto the live entity, then committed; and which entity it hangs
+ * from, and from which bone (ADR 0050), structural: the stage rebuilds the
+ * hierarchy.
+ */
 export function entityTransformHandlers(core: EditorCore, viewport: ViewportAccess) {
   const { scene } = core.scenes
   return {
@@ -56,6 +62,12 @@ export function entityTransformHandlers(core: EditorCore, viewport: ViewportAcce
       if (!scene) return
       viewport()?.applyTransform(name, patch)
       core.commit(ops.setEntityTransform(scene, name, patch), false, `transform:${name}:${Object.keys(patch).join(',')}`)
+    },
+    onParent: (name, parent) => {
+      if (scene) core.commit(setEntityParent(scene, name, parent), true)
+    },
+    onBone: (name, bone) => {
+      if (scene) core.commit(setEntityBone(scene, name, bone), true)
     },
   } satisfies Partial<InspectorProps>
 }

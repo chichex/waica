@@ -42,6 +42,17 @@ export function applyTransformJson(entity: Entity, json: TransformJson): void {
     settleChild(entity)
     return
   }
+  applyWorldTransformJson(entity, json)
+}
+
+/**
+ * Applies a transform in world space, whether the entity is a root or a
+ * child; a child's next resolution takes it into its local transform, in the
+ * frame its parent had when it was last placed (ADR 0050). What a drag in the
+ * editor writes.
+ */
+export function applyWorldTransformJson(entity: Entity, json: TransformJson): void {
+  const { position, rotation, scale } = json
   if (position) entity.position.set(position[0], position[1], position[2] ?? 0)
   if (rotation) entity.node.rotation.copy(eulerOf(rotation))
   if (scale) entity.node.scale.set(scale[0], scale[1], scale[2])

@@ -233,8 +233,9 @@ function viewportHandle({ gameRef, liveRef, previewRef }: HandleRefs): ViewportH
     },
     applyMove(entityName, x, y) {
       // z stays: a 3-number position's depth (and in 2D, its draw order) is not part of an XY move.
+      // A child's position is its local one, as its scene entry declares it (ADR 0050).
       const entity = gameRef.current?.find(entityName)
-      entity?.position.set(x, y, entity.position.z)
+      if (entity) applyTransformJson(entity, { position: [x, y, (entity.local?.position ?? entity.position).z] })
     },
     applyTransform(entityName, patch) {
       const entity = gameRef.current?.find(entityName)

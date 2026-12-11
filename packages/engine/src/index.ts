@@ -90,7 +90,7 @@ export {
 } from './scene-space.js'
 export type { SceneSpace, SpaceMarked } from './scene-space.js'
 export type { RuntimeSnapshotView } from './runtime-view-snapshot.js'
-export { applyTransformJson, authoredTransform } from './entity-transform.js'
+export { applyTransformJson, applyWorldTransformJson, authoredTransform } from './entity-transform.js'
 export type { FullTransformJson, PositionJson, TransformJson } from './entity-transform.js'
 export { Entity, type EntityAttachOptions, type LocalTransform } from './entity.js'
 export { COMPONENT_SPACES, Component } from './component.js'

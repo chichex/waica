@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react'
 import type { SceneJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { CAMERA_NODE, sceneTree } from '../scene/ops'
+import { nestedBranches, type NestedRow } from '../scene/nesting'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { sceneLabel } from './icons'
@@ -100,10 +101,12 @@ function SceneListItem({ path, panel }: { path: string; panel: ScenesPanelProps 
   )
 }
 
-/** Entity names as displayed, skipping collapsed folders — the space shift-ranges live in. */
-function visibleEntityNames(rows: ReturnType<typeof sceneTree>, expanded: ReadonlySet<string>): string[] {
+/** Entity names as displayed, children under their parents, skipping collapsed folders — the space shift-ranges live in. */
+function visibleEntityNames(rows: ReturnType<typeof sceneTree>, expanded: ReadonlySet<string>, nest: SceneTree['nest']): string[] {
+  const roots = nest(rows.flatMap((r) => (r.kind === 'entity' ? [r.entity] : [])))
+  const names = (branch: readonly NestedRow[] | undefined) => (branch ?? []).map(({ entity }) => entity.name)
   return rows.flatMap((r) =>
-    r.kind === 'entity' ? [r.entity.name] : expanded.has(r.name) ? r.entities.map((e) => e.name) : [],
+    r.kind === 'entity' ? names(roots.get(r.entity)) : expanded.has(r.name) ? names([...nest(r.entities).values()].flat()) : [],
   )
 }
 
@@ -111,12 +114,14 @@ function visibleEntityNames(rows: ReturnType<typeof sceneTree>, expanded: Readon
 function useSceneTree(scene: SceneJson, panel: ScenesPanelProps) {
   const archetype = useArchetype()
   const rows = sceneTree(scene)
-  const visibleEntities = visibleEntityNames(rows, panel.sceneFolders.expanded)
+  const nest: SceneTree['nest'] = (group) => nestedBranches(scene, group)
+  const visibleEntities = visibleEntityNames(rows, panel.sceneFolders.expanded, nest)
   const dnd = useSceneTreeDrag({ ...panel, openFolder: (name) => panel.sceneFolders.open(name) })
   const tree: SceneTree = {
     props: panel,
     archetype,
     folders: rows.filter((r) => r.kind === 'folder').map((r) => r.name),
+    nest,
     rangeTo: (name) => {
       const a = panel.selected ? visibleEntities.indexOf(panel.selected) : -1
       const b = visibleEntities.indexOf(name)
@@ -134,6 +139,7 @@ function useSceneTree(scene: SceneJson, panel: ScenesPanelProps) {
 function SceneSubtree({ scene, panel }: { scene: SceneJson; panel: ScenesPanelProps }) {
   const { rows, visibleEntities, tree } = useSceneTree(scene, panel)
   const { dnd } = tree
+  const roots = tree.nest(rows.flatMap((row) => (row.kind === 'entity' ? [row.entity] : [])))
   return (
     // Dimmed while the center pane shows something else: the
     // subtree stays reachable but reads as "not what you're editing".
@@ -152,7 +158,7 @@ function SceneSubtree({ scene, panel }: { scene: SceneJson; panel: ScenesPanelPr
       ))}
       {rows.map((row) =>
         row.kind === 'entity' ? (
-          <EntityRow key={row.entity.name} entity={row.entity} inFolder={false} tree={tree} />
+          (roots.get(row.entity) ?? []).map(({ entity, depth }) => <EntityRow key={entity.name} entity={entity} depth={depth} inFolder={false} tree={tree} />)
         ) : (
           <FolderRow key={`folder:${row.name}`} name={row.name} entities={row.entities} tree={tree} />
         ),

@@ -47,13 +47,21 @@ export function grabsGroup(live: ViewportLive, name: string): boolean {
   return multi.length > 1 && multi.includes(name)
 }
 
+/** The entities without the ones a parent of theirs among them already carries (ADR 0050): those move once, not twice. */
+export function withoutCarried(entities: readonly Entity[]): Entity[] {
+  const picked = new Set(entities)
+  const carried = (entity: Entity): boolean => {
+    for (let at = entity.parent; at; at = at.parent) if (picked.has(at)) return true
+    return false
+  }
+  return entities.filter((entity) => !carried(entity))
+}
+
 export function beginEntityDrag({ game, live }: EditorWorld, hit: Entity, point: CollisionPoint): EntityDrag | null {
   const [logicalX, logicalY] = logicalAt(live, point)
   const names = grabsGroup(live, hit.name) ? (live.multiSelected ?? []) : [hit.name]
-  const members = names.flatMap((name) => {
-    const entity = name === hit.name ? hit : game.find(name)
-    return entity ? [{ name, ox: logicalX - entity.position.x, oy: logicalY - entity.position.y }] : []
-  })
+  const entities = withoutCarried(names.flatMap((name) => (name === hit.name ? hit : (game.find(name) ?? []))))
+  const members = entities.map((entity) => ({ name: entity.name, ox: logicalX - entity.position.x, oy: logicalY - entity.position.y }))
   const anchor = members.find((m) => m.name === hit.name) ?? members[0]
   return anchor ? { anchor, members } : null
 }
@@ -77,15 +85,13 @@ export function dragEntities({ game, live }: EditorWorld, drag: EntityDrag, poin
   }
 }
 
-/** Where each dragged entity ended, rounded like the Inspector shows it. */
+/** Where each dragged entity ended, rounded like the Inspector shows it: a child's position is its local one (ADR 0050). */
 export function entityMoves(game: Game | null, drag: EntityDrag): Array<{ name: string; position: [number, number] }> {
   return drag.members.flatMap((m) => {
     const entity = game?.find(m.name)
     if (!entity) return []
-    const position: [number, number] = [
-      Math.round(entity.position.x * 100) / 100,
-      Math.round(entity.position.y * 100) / 100,
-    ]
+    const at = entity.local?.position ?? entity.position
+    const position: [number, number] = [Math.round(at.x * 100) / 100, Math.round(at.y * 100) / 100]
     return [{ name: m.name, position }]
   })
 }

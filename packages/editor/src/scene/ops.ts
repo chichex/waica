@@ -8,6 +8,7 @@ import {
   type SceneJson,
   type TransformJson,
 } from '@waica/engine'
+import { descendantNames } from './nesting'
 
 /** Pure mutations over the scene (the editor's source of truth). */
 
@@ -324,15 +325,17 @@ export function removeEntity(scene: SceneJson, name: string): SceneJson {
   return { ...scene, entities: scene.entities.filter((e) => e.name !== name) }
 }
 
+/** Removes the entities and what hangs from them, as destroying a parent destroys its children (ADR 0050). */
 export function removeEntities(scene: SceneJson, names: string[]): SceneJson {
-  const doomed = new Set(names)
+  const doomed = new Set([...names, ...names.flatMap((name) => descendantNames(scene, name))])
   return { ...scene, entities: scene.entities.filter((e) => !doomed.has(e.name)) }
 }
 
 export function renameEntity(scene: SceneJson, from: string, to: string): SceneJson {
   const next = {
     ...scene,
-    entities: scene.entities.map((e) => (e.name === from ? { ...e, name: to } : e)),
+    // Children name their parent: a rename keeps them hanging from it.
+    entities: scene.entities.map((e) => (e.name === from ? { ...e, name: to } : e)).map((e) => (e.parent === from ? { ...e, parent: to } : e)),
   }
   // The camera follows entities by name: renames must not break the link.
   if (scene.camera?.follow === from) return setCameraProp(next, 'follow', to)
