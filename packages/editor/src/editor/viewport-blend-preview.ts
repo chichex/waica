@@ -2,14 +2,20 @@
 // mode, where no component steps, the stage plays one blend at one value on
 // the selected entity's Animator and advances that Animator alone, one
 // Animator.previewStep per frame. Nothing else moves, and nothing is written.
+// A plain clip previews the same way, with no parameter (issue #297).
 import { Animator, type Game } from '@waica/engine'
 
-/** What the Inspector previews: a blend of one entity's Animator, its parameter held at a value. */
+/**
+ * What the Inspector previews on one entity's Animator: a blend with its
+ * parameter held at a value, or a clip of its file, which has no parameter.
+ */
 export interface BlendPreviewTarget {
   readonly entity: string
+  /** The blend (or clip) it plays: a blend is a virtual clip, played by name like any other. */
   readonly blend: string
-  readonly param: string
-  readonly value: number
+  /** The blend's parameter and the value it is held at; absent for a clip. */
+  readonly param?: string
+  readonly value?: number
 }
 
 /**
@@ -33,14 +39,19 @@ export function previewRefusal(game: Game | null, mode: 'edit' | 'play', target:
   const state = animator?.inspectState()
   if (!animator || !state?.loaded) return 'not-loaded'
   // The snapshot's params are the ones the built blends read, plus any written since.
-  return animator.clipNames.includes(target.blend) && Object.hasOwn(state.params, target.param) ? null : 'not-built'
+  const built = animator.clipNames.includes(target.blend) && (target.param === undefined || Object.hasOwn(state.params, target.param))
+  return built ? null : 'not-built'
 }
 
-/** One frame of the preview: the blend at its value on the target's Animator, advanced by `dt`. */
+/**
+ * One frame of the preview: the blend at its value (or the clip) on the
+ * target's Animator, advanced by `dt`. Asked for every frame, a one-shot clip
+ * that finished starts again, so a clip preview plays over and over.
+ */
 export function stepBlendPreview(game: Game, target: BlendPreviewTarget | null, dt: number): void {
   const animator = target ? liveAnimator(game, target.entity) : undefined
   if (!target || !animator) return
-  animator.setParam(target.param, target.value)
+  if (target.param !== undefined) animator.setParam(target.param, target.value ?? 0)
   animator.play(target.blend)
   animator.previewStep(dt)
 }

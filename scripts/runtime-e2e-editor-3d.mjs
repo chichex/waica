@@ -6,12 +6,15 @@
 // drags the gizmo's X arrow with the real mouse, undoes the drag, reads the
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
-// the file the editor saves, and its pixels change on both Render Backends.
+// the file the editor saves, then opens the Knight's and the torch's prefabs on
+// their 3D Prefab Stage (issue #297). Its pixels are compared on both Render
+// Backends (CI's WebGPU leg draws since issue #304).
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
 
 /** The third-person example's sources: a synced copy of the archetype's demo (scripts/sync-scene.mjs). */
@@ -317,13 +320,13 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     await helpers.keepScreenshot(`${label}-editor-3d-after-orbit.png`, afterOrbit)
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
+    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label })
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
     assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
-    const editor3d = { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, differingAfterOrbit: differing }
-    return { editor3d, ...(await shadowFlow()) }
+    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, differingAfterOrbit: differing }, ...(await shadowFlow()) }
   } finally {
     // Each resource closes on its own, so one failing close leaves no other open.
     const closers = [inspector && (() => inspector.close()), browser && (() => browser.close()), editor && (() => editor.close())]

@@ -98,12 +98,19 @@ interface Props {
   onDropPrefab?(ref: string, world: [number, number] | [number, number, number]): void
   /** Commits the transforms a released 3D gizmo drag left, all at once (issue #173 CA-19, CA-21). */
   onTransformed?: (changes: TransformChange[]) => void
+  /**
+   * The Prefab Stage (issue #297, ADR 0052). In a 3D scene it shows no scene
+   * camera and no gizmo or 🎥, since a prefab has neither a camera nor a pose of
+   * its own, lights itself while the prefab brings no light, and frames the prefab.
+   */
+  prefabStage?: boolean
 }
 
 interface ChromeProps {
   session: ReturnType<typeof useViewportGame>
   mode: 'edit' | 'play'
   threeD: boolean
+  prefabStage: boolean
   showCamera: boolean
   grid: GridSettings
   onGridChange?: (next: GridSettings) => void
@@ -111,18 +118,18 @@ interface ChromeProps {
 }
 
 /** The floating tools over the edit viewport: the grid's (and, in 3D, the helpers toggle and the gizmo's), and navigation. */
-function ViewportChrome({ session, mode, threeD, showCamera, grid, onGridChange, settings3d }: ChromeProps) {
+function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, onGridChange, settings3d }: ChromeProps) {
   if (mode !== 'edit') return null
   const { view3dRef } = session
   const helpers = { helpers: settings3d.helpers, onHelpersChange: settings3d.setHelpers }
   return (
     <>
       {onGridChange && <ViewportGridTools grid={grid} onGridChange={onGridChange} threeD={threeD ? helpers : undefined} />}
-      {threeD && <ViewportTransformTools gizmo={settings3d.gizmo} onGizmoChange={settings3d.setGizmo} />}
+      {threeD && !prefabStage && <ViewportTransformTools gizmo={settings3d.gizmo} onGizmoChange={settings3d.setGizmo} />}
       {threeD ? (
         <ViewportNavTools
           onZoom={(factor) => view3dRef.current?.zoom(factor)}
-          onFrameCamera={() => view3dRef.current?.resetToScene()}
+          onFrameCamera={prefabStage ? undefined : () => view3dRef.current?.resetToScene()}
           onFrameSelection={() => view3dRef.current?.frameSelection()}
         />
       ) : (
@@ -133,11 +140,11 @@ function ViewportChrome({ session, mode, threeD, showCamera, grid, onGridChange,
 }
 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
-  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed },
+  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed, prefabStage = false },
   ref,
 ) {
   const settings3d = useViewport3dSettings()
-  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed }
+  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, prefabStage }
   const session = useViewportGame(live, { epoch, mode, background, showCamera, viewHeight, onSelect })
   const { surfaceRef, uiFrameRef, uiScaleRef, view3dRef } = session
   useViewportHandle(ref, session)
@@ -165,7 +172,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
           <div ref={uiScaleRef} />
         </div>
       )}
-      <ViewportChrome session={session} mode={mode} threeD={threeD} showCamera={showCamera} grid={grid} onGridChange={onGridChange} settings3d={settings3d} />
+      <ViewportChrome session={session} mode={mode} threeD={threeD} prefabStage={prefabStage} showCamera={showCamera} grid={grid} onGridChange={onGridChange} settings3d={settings3d} />
     </>
   )
 })
