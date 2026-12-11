@@ -81,8 +81,8 @@ describe('chromeLaunchArgs', () => {
     expect(webgl).not.toContain('--enable-unsafe-webgpu')
     expect(webgpu).toContain('--enable-unsafe-webgpu')
     expect(webgpu).not.toContain('--disable-features=WebGPUService')
-    expect(webgl.includes('--use-angle=vulkan')).toBe(gpu)
-    expect(webgpu.includes('--use-angle=vulkan')).toBe(gpu)
+    expect(webgl.includes('--ignore-gpu-blocklist')).toBe(gpu)
+    expect(webgpu.includes('--ignore-gpu-blocklist')).toBe(gpu)
   })
 
   it('renders in software with SwiftShader by default', () => {
@@ -94,5 +94,21 @@ describe('chromeLaunchArgs', () => {
     expect(args).toContain('--use-angle=vulkan')
     expect(args).toContain('--ignore-gpu-blocklist')
     expect(args).not.toContain('--enable-unsafe-swiftshader')
+  })
+
+  // Issue #304: headless, a GPU process without Vulkan has no shared image that can
+  // hold a WebGPU canvas's swap chain, so the first frame loses the device.
+  it('gives WebGPU on SwiftShader a Vulkan GPU process, all on SwiftShader', () => {
+    const webgpu = chromeLaunchArgs(false, 'webgpu')
+    expect(webgpu).toEqual(expect.arrayContaining(['--use-angle=vulkan', '--enable-features=Vulkan', '--use-vulkan=swiftshader']))
+    expect(chromeLaunchArgs(false, 'webgl2')).toEqual(['--enable-unsafe-swiftshader', '--disable-features=WebGPUService'])
+  })
+
+  // Issue #304: headless, the GPU compositor cannot make a Vulkan surface and falls
+  // back to software; a page that asks for a WebGPU adapter before then gets none.
+  it.each([undefined, 'webgl2', 'webgpu'] as const)('starts --gpu with software compositing (backend %s)', (backend) => {
+    const args = chromeLaunchArgs(true, backend)
+    expect(args).toContain('--disable-gpu-compositing')
+    expect(args).not.toContain('--use-vulkan=swiftshader')
   })
 })
