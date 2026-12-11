@@ -1,8 +1,8 @@
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanupTemp, tempDir, zipEntries } from './test-export.js'
-import { zipDirectory } from './zip.js'
+import { cleanupTemp, tempDir, zipEntries } from './test-project.js'
+import { zipDirectory, zipFolderContents } from './zip.js'
 
 afterEach(cleanupTemp)
 
@@ -26,5 +26,20 @@ describe('zipDirectory (issue #200 CA-12, inference 9)', () => {
     expect((link ?? 0) & S_IFMT).toBe(S_IFLNK)
     expect((entries.get('game-darwin-arm64/game.app/Contents/MacOS/game') ?? 0) & 0o111).toBe(0o111)
     expect((entries.get('game-darwin-arm64/') ?? 0) & S_IFMT).toBe(S_IFDIR)
+  })
+})
+
+describe('zipFolderContents (issue #306, ADR 0039)', () => {
+  it("puts the folder's entries at the archive's root, with no top-level folder", async () => {
+    const root = await tempDir()
+    const folder = path.join(root, 'game-web')
+    await mkdir(path.join(folder, 'assets'), { recursive: true })
+    await writeFile(path.join(folder, 'index.html'), '<!doctype html>')
+    await writeFile(path.join(folder, 'assets', 'index-abc.js'), 'export {}')
+    await zipFolderContents(folder, path.join(root, 'game-web.zip'))
+
+    const entries = new Map(zipEntries(await readFile(path.join(root, 'game-web.zip'))).map((entry) => [entry.name, entry.mode]))
+    expect([...entries.keys()].sort()).toEqual(['assets/', 'assets/index-abc.js', 'index.html'])
+    expect((entries.get('assets/') ?? 0) & S_IFMT).toBe(S_IFDIR)
   })
 })

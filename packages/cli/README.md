@@ -53,6 +53,17 @@ A Run Session starts paused at frame 0, and — when the Project's `@waica/engin
 
 `stop_project` and MCP transport close both clean all browser and dev-process resources owned by the server. A reload reconnects to a fresh paused Game; failures terminate and clean the session.
 
+## Web export
+
+`waica export web` builds a Project for the web, ready to upload to itch.io as an HTML game or to any static host:
+
+```sh
+cd my-game
+npx @waica/cli export web .
+```
+
+It installs the Project's dependencies first when it has no `node_modules` (`--no-install` stops instead), then runs the Project's own `vite build` with relative URLs (`--base ./`), so the game runs from whatever folder its host serves it from, and writes `export/<name>-web/` and `export/<name>-web.zip` into the Project (or `--out <dir>`). The zip holds the same files with `index.html` at its root, the shape itch.io takes. Re-exporting replaces both. It warns, and still exports, when the build goes over itch.io's limits (1,000 files, 500 MB, 200 MB per file, 240 characters per path), or when the game loads `'/waica.params.json'` from the root of the site, as Projects made before this command did. Upload steps: [the web export guide](https://github.com/chichex/waica/blob/main/docs/web-export.md).
+
 ## Desktop export
 
 `waica export desktop` packages a Project as an Electron app, one folder and one `.zip` per platform, ready for Steam, itch.io or Epic:
@@ -74,7 +85,7 @@ It installs the Project's dependencies first when it has no `node_modules` (npm,
 | `--version` | Print the version. |
 | `--help` | Show help. |
 
-The only commands are `mcp` and `export desktop`.
+The only commands are `mcp`, `export web` and `export desktop`.
 
 ## Editor behavior
 
@@ -83,4 +94,4 @@ The only commands are `mcp` and `export desktop`.
 
 ## What's in the box
 
-The published CLI contains the pre-built editor (`dist/editor`), its static server, the desktop export with its Electron shell (`dist/export-desktop`) and default icon (`assets/`), the built MCP server (`dist/mcp`) and vendored published-shape copies of `@waica/engine`, `@waica/behaviors`, `@waica/archetype-platformer`, `@waica/archetype-topdown`, `@waica/archetype-isometric` and `@waica/archetype-third-person`. Normal package installation supplies `@modelcontextprotocol/sdk`, `playwright-core`, `three`, `@dimforge/rapier3d-deterministic-compat` (3D physics), `@electron/packager`, `png2icons`, `yazl` and their transitive dependencies. No browser binary is bundled and nothing phones home.
+The published CLI contains the pre-built editor (`dist/editor`), its static server, the web export (`dist/export-web`), the desktop export with its Electron shell (`dist/export-desktop`) and default icon (`assets/`), what both exports share (`dist/export`), the built MCP server (`dist/mcp`) and vendored published-shape copies of `@waica/engine`, `@waica/behaviors`, `@waica/archetype-platformer`, `@waica/archetype-topdown`, `@waica/archetype-isometric` and `@waica/archetype-third-person`. Normal package installation supplies `@modelcontextprotocol/sdk`, `playwright-core`, `three`, `@dimforge/rapier3d-deterministic-compat` (3D physics), `@electron/packager`, `png2icons`, `yazl` and their transitive dependencies. No browser binary is bundled and nothing phones home.

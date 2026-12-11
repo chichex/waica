@@ -5,10 +5,11 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runCli } from '../run-cli.js'
 import { parseExportArgs } from './args.js'
-import { runExportCommand } from './command.js'
+import { runExportCommand } from '../export/command.js'
 import { exportDesktop, readElectronVersion, type PackagerCall } from './export.js'
 import { DEFAULT_ICON_DIR } from './icons.js'
-import { appResources, cleanupTemp, fakeDeps, makePng, makeProject, sha256, tempDir, treeDigests, zipEntries } from './test-export.js'
+import { appResources, fakeDeps, makePng, sha256, treeDigests } from './test-export.js'
+import { cleanupTemp, makeProject, tempDir, zipEntries } from '../export/test-project.js'
 
 afterEach(cleanupTemp)
 
@@ -16,7 +17,7 @@ afterEach(cleanupTemp)
 async function exportCli(argv: string[], deps: Awaited<ReturnType<typeof fakeDeps>>['deps']) {
   const lines: string[] = []
   const exit: { exitCode?: number } = {}
-  await runCli(() => runExportCommand(['desktop', ...argv], deps), {
+  await runCli(() => runExportCommand(['desktop', ...argv], { desktop: deps }), {
     stderr: { write: (text: string) => lines.push(text) },
     process: exit,
   })

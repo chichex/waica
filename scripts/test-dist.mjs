@@ -872,6 +872,8 @@ try {
     includeThirdPerson: false,
     includeEditor3d: false,
     includeSceneFade: false,
+    // The web export has its own e2e group, on a pinned Render Backend.
+    includeWebExport: false,
   })
 
   console.log(

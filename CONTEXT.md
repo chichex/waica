@@ -293,3 +293,7 @@ _Avoid_: filter, shader, post-processing, Camera Effect
 **Host Platform**:
 What a Game runs inside: the browser, or the desktop shell `waica export desktop` packages it into. The Game reaches it through one replaceable seam (`GameOptions.platform`) to quit, go fullscreen and record achievements, and gets an honest answer on either. On the web `game.canQuit` and `game.achievements.available` are false; in the desktop shell `quit()` closes the app, and achievements are available only in a build exported with Steam while a Steam client runs. The page never touches Node: the shell's main process answers each call over IPC.
 _Avoid_: Electron API, Steam API (the seam names neither)
+
+**Web Export**:
+A Project's own build with relative URLs, so it runs from whatever folder a host serves it from: `waica export web` writes it as a folder and as a zip with `index.html` at its root, the shape itch.io takes for an HTML game. It is what `npm run build` writes, but for where its URLs point; the editor's Export button builds the command for it.
+_Avoid_: HTML export, web build (for `npm run build`'s `dist/`, which keeps root URLs)

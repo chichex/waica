@@ -2,15 +2,15 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { ensureInstalled, installDependencies, type PackageManager } from '../export/project-install.js'
+import { fileSafeName, readExportProject } from '../export/project.js'
+import { viteBuild, type BuildBase } from '../export/vite-build.js'
+import { zipDirectory } from '../export/zip.js'
 import type { ExportArgs, ExportPlatform } from './args.js'
 import { resolveShellConfig } from './desktop-config.js'
 import { prepareIcons } from './icons.js'
-import { detectPackageManager, installDependencies, type PackageManager } from './project-install.js'
-import { readDesktopProject } from './project.js'
 import { stageApp } from './stage.js'
 import { npmInstall, stageSteam } from './steam-install.js'
-import { viteBuild } from './vite-build.js'
-import { zipDirectory } from './zip.js'
 
 /** What the export hands @electron/packager for one platform. */
 export interface PackagerCall {
@@ -38,7 +38,7 @@ export interface PackagerCall {
 export interface ExportDeps {
   /** Runs `<manager> install` in the Project, for one without node_modules. */
   installDependencies(dir: string, manager: PackageManager): Promise<void>
-  build(project: string, outDir: string): Promise<void>
+  build(project: string, outDir: string, base: BuildBase): Promise<void>
   packager(call: PackagerCall): Promise<string[]>
   /** Installs a package (`steamworks.js@0.4.0`) into the staged app's node_modules. */
   installSteamworks(appDir: string, spec: string): Promise<void>
@@ -50,12 +50,6 @@ export interface ExportDeps {
 
 /** One architecture per platform in this delivery (issue #200 inference 7). */
 const ARCH: Record<ExportPlatform, PackagerCall['arch']> = { linux: 'x64', win32: 'x64', darwin: 'arm64' }
-
-/** The app name as a file name: no path separators or characters Windows refuses. */
-function fileSafeName(name: string): string {
-  const safe = name.replace(/[\\/:*?"<>|]/g, '-').trim()
-  return safe === '' ? 'game' : safe
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -141,22 +135,9 @@ async function packagePlatform(job: PlatformJob, deps: ExportDeps): Promise<void
   }
 }
 
-/**
- * A Project without node_modules cannot run its own `vite build`: install its
- * dependencies with the manager its lockfile names (the maintainer reversed
- * H-20 of issue #200), or, under --no-install, stop and say which command to run.
- */
-async function ensureInstalled(dir: string, install: boolean, deps: ExportDeps): Promise<void> {
-  if (existsSync(path.join(dir, 'node_modules'))) return
-  const manager = detectPackageManager(dir)
-  if (!install) throw new Error(`run ${manager} install in ${dir} first (or drop --no-install)`)
-  deps.log.info(`installing dependencies (${manager} install)…`)
-  await deps.installDependencies(dir, manager)
-}
-
 /** Packages the Project in `args.dir` once per platform (CA-7 to CA-13). */
 export async function exportDesktop(args: ExportArgs, deps?: ExportDeps): Promise<void> {
-  const project = await readDesktopProject(args.dir)
+  const project = await readExportProject(args.dir)
   const displayName = args.name ?? project.packageName
   const name = fileSafeName(displayName)
   const config = resolveShellConfig(project.game, displayName, { enabled: args.steam, appId: args.steamAppId })
@@ -167,7 +148,8 @@ export async function exportDesktop(args: ExportArgs, deps?: ExportDeps): Promis
   try {
     const iconPng = await prepareIcons(project.dir, args.icon, path.join(work, 'icons'))
     const distDir = path.join(work, 'dist')
-    await resolved.build(project.dir, distDir)
+    // The shell serves dist/ at the root of app://game/ (ADR 0032).
+    await resolved.build(project.dir, distDir, '/')
     const appDir = path.join(work, 'app')
     const { shellDir } = resolved
     await stageApp({ appDir, distDir, shellDir, config, packageName: project.packageName, version: project.version, iconPng })

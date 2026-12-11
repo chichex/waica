@@ -25,8 +25,8 @@ export function EditorToolbar({ core, onClose }: { core: EditorCore; onClose: ()
       </span>
       <span className="ed-spacer" />
       <ScenePicker core={core} />
-      <button className="ed-mini" onClick={() => core.modals.exportingDesktop[1](true)}>
-        Export desktop
+      <button className="ed-mini" onClick={() => core.modals.exporting[1](true)}>
+        Export
       </button>
       <button
         className={`ed-play ${mode === 'play' ? 'is-on' : ''}`}

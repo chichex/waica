@@ -158,7 +158,7 @@ screens relative to the window.
 There is no component library: each piece is a class family in `styles.css`, next to
 the feature that renders it. The main ones:
 
-- **Shell**: the top bar (brand, scene select, Export desktop, Play, save state),
+- **Shell**: the top bar (brand, scene select, Export, Play, save state),
   the Explorer on the left, the center stage, the Inspector on the right.
 - **Panel head** (`.ed-panel-head`): 11 px bold uppercase with wide tracking on
   `--bg-panel`, sticky over its rows.
