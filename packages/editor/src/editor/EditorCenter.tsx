@@ -1,5 +1,6 @@
 import { useMemo, type RefObject } from 'react'
 import type { SceneJson } from '@waica/engine'
+import { archetypeSpace } from '../project/chassis'
 import { CONTROLS_PATH } from '../project/controls'
 import { GAME_PATH } from '../project/game'
 import { STATS_PATH, type ProjectStats } from '../project/stats'
@@ -9,6 +10,7 @@ import type { EditorCore } from './editor-commits'
 import { stageEpoch } from './editor-state'
 import { PrefabViewport, SceneViewport, type StageProps } from './EditorViewports'
 import { refBase, type ExplorerView } from './Explorer'
+import { prefabStageScene } from './prefab-stage'
 import { ControlsEditor, GameSettingsEditor, ProjectPane, StatsEditor } from './ProjectPane'
 import { scriptSource } from './script-sources'
 import { UiPane } from './UiPane'
@@ -31,10 +33,12 @@ export function EditorCenter({
 }) {
   const { view } = core.view
   const stage = useStageProps(core)
+  // The Prefab Stage is in the archetype's space: a 3D archetype's prefab is edited in 3D (issue #297).
+  const space = archetypeSpace(core.code.archetype)
   const prefabScene = useMemo<SceneJson | null>(() => {
     if (view?.kind !== 'prefab') return null
-    return { waicaScene: 2, entities: [{ name: refBase(view.ref), prefab: view.ref, position: [0, 0] }] }
-  }, [view])
+    return prefabStageScene(view.ref, refBase(view.ref), space)
+  }, [view, space])
 
   if (!view) return <Hint>select something on the left to open it</Hint>
   if (view.kind === 'scene') return <SceneCenter core={core} stage={stage} viewportRef={viewportRef} />

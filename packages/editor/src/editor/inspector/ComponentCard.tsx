@@ -3,6 +3,7 @@ import { useArchetype } from '../../project/archetype'
 import { collisionParamDiagnostics } from '../collision-category-diagnostics'
 import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
+import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow } from './animator-clip-rows'
 import { componentDefaults, componentKeys, componentLabel } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
@@ -21,7 +22,7 @@ export interface ComponentPropHandlers {
 const ANIMATOR_ROWS = new Set(['clips', 'initialClip', 'blends'])
 const ANIMATOR_ROW_LABELS: Readonly<Record<string, string>> = { clips: 'Clip overrides', blends: 'Blends' }
 
-/** One of the Animator's own rows (issue #173 CA-5, CA-6; issue 205 CA-19): its initial clip, clip overrides or blends. */
+/** One of the Animator's own rows (issue #173 CA-5, CA-6; issue 205 CA-19): its initial clip (with the clip preview, issue #297), clip overrides or blends. */
 function AnimatorRow({
   propKey,
   value,
@@ -44,7 +45,13 @@ function AnimatorRow({
   const label = ANIMATOR_ROW_LABELS[propKey] ?? spec?.label ?? propKey
   const name = <OverridableName label={label} overridden={overridden} onReset={onReset} onApply={onApply} />
   if (propKey === 'blends') return <AnimatorBlendsRow name={name} value={value} onChange={onChange} onPatchProps={onPatchProps} />
-  return propKey === 'clips' ? <AnimatorClipOverridesRow name={name} value={value} onChange={onChange} /> : <AnimatorInitialClipRow name={name} value={value} onChange={onChange} />
+  if (propKey === 'clips') return <AnimatorClipOverridesRow name={name} value={value} onChange={onChange} />
+  return (
+    <>
+      <AnimatorInitialClipRow name={name} value={value} onChange={onChange} />
+      <AnimatorClipPreviewRow />
+    </>
+  )
 }
 
 /** One prop's row: the Animator's own rows, a light's shadow flag, else the generic PropRow. */
