@@ -115,6 +115,20 @@ describe('archetypeManifestProblems: what the manifest holds', () => {
     ])
   })
 
+  // Review of PR #330: a uri names one art file, and a component is registered by its own name.
+  it('refuses an art uri listed twice and a component registered under another name', () => {
+    expect(
+      problemsWith({
+        art: [
+          { file: 'gem.png', uri: 'waica:gem', kind: 'image' },
+          { file: 'gem-2.png', uri: 'waica:gem', kind: 'image' },
+          { file: 'sounds/chime.ogg', uri: 'waica:chime', kind: 'sound' },
+        ],
+        registry: { components: { Bob: Bobber } },
+      }),
+    ).toEqual(['art[1].uri is listed twice', 'registry.components.Bob must be registered under its componentName, "Bobber"'])
+  })
+
   it('needs component classes, palette templates, controls and roles', () => {
     expect(
       problemsWith({

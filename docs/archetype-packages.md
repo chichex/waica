@@ -71,10 +71,10 @@ console.assert(archetypeManifestProblems(ARCHETYPE).length === 0, archetypeManif
 | `id` | Lowercase kebab-case (`arena`), not one of the shipped ids. It is what `src/game.json`'s `archetype` names. |
 | `label` | What the editor shows. |
 | `space` | `'2d'` or `'3d'`. Every scene must draw in it (`render.space`, 2D when absent). |
-| `scene`, `blankScene`, `extraScenes` | The demo scene, the empty one, and more demo scenes by name. Their entities spawn only the manifest's own prefabs. |
-| `prefabs` | Prefab files by path without the suffix (`characters/player`), each `waicaPrefab: 1` with a type `character`, `object` or `tile`. `create_project` writes them into the Project. |
-| `art` | One row per file: `file` under `assets/`, the `uri` prefabs name it by, and its `kind` (`image`, `sound` or `model`). `create_project` copies them into `src/art/`. |
-| `registry` | `components` (component classes by `componentName`, your own included), `resolveAsset(uri)` and the `ui` pieces by name. |
+| `scene`, `blankScene`, `extraScenes` | The demo scene, the empty one, and more demo scenes by name (a plain file name: `cave` becomes `src/scenes/cave.scene.json`). Their entities spawn only the manifest's own prefabs. |
+| `prefabs` | Prefab files by path without the suffix (`characters/player`, never climbing out with `..`), each `waicaPrefab: 1` with a type `character`, `object` or `tile`. `create_project` writes them into the Project. |
+| `art` | One row per file: `file` under `assets/`, the `uri` prefabs name it by, and its `kind` (`image`, `sound` or `model`); no file or uri twice. `create_project` copies them into `src/art/`. |
+| `registry` | `components` (component classes, each under its own `componentName`, your own included), `resolveAsset(uri)` and the `ui` pieces by plain file name (`hud` becomes `src/ui/hud.html`). |
 | `palette` | One entry per thing the editor's palette offers: `label`, `icon`, `category` and `make()`. |
 | `bindings`, `actionLabels` | The default controls: action to keys and gamepad sources, and each action's label. |
 | `entityIcons` | Icons for the scene tree, by component name. |

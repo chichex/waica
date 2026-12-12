@@ -132,6 +132,7 @@ function checkArt(problems: Problems, art: unknown): Set<string> {
   const sounds = new Set<string>()
   if (!problems.check(Array.isArray(art), 'art', 'must be an array')) return sounds
   const files = new Set<string>()
+  const uris = new Set<string>()
   for (const [index, row] of (art as unknown[]).entries()) {
     const where = `art[${index}]`
     if (!problems.check(isRecord(row), where, 'must be an object')) continue
@@ -141,6 +142,8 @@ function checkArt(problems: Problems, art: unknown): Set<string> {
     problems.check(ART_KINDS.has(String(kind)), `${where}.kind`, 'must be image, sound or model')
     problems.check(!files.has(String(file)), `${where}.file`, 'is listed twice')
     files.add(String(file))
+    problems.check(!uris.has(String(uri)), `${where}.uri`, 'is listed twice')
+    uris.add(String(uri))
     if (kind === 'sound' && isText(uri)) sounds.add(uri)
   }
   return sounds
@@ -150,10 +153,19 @@ function isClass(value: unknown): boolean {
   return typeof value === 'function' && isText((value as { componentName?: unknown }).componentName)
 }
 
+/** Each component class registered under its own componentName, the type its prefabs and saved scenes name it by. */
+function checkComponentNames(problems: Problems, components: unknown): void {
+  for (const [key, value] of Object.entries(isRecord(components) ? components : {})) {
+    const name = isClass(value) ? (value as { componentName: string }).componentName : key
+    problems.check(name === key, `registry.components.${key}`, `must be registered under its componentName, ${JSON.stringify(name)}`)
+  }
+}
+
 function checkRegistry(problems: Problems, registry: unknown): void {
   if (!problems.check(isRecord(registry), 'registry', 'must be an object')) return
   const { components, ui } = registry as Fields
   problems.record(components, 'registry.components', isClass)
+  checkComponentNames(problems, components)
   if (ui === undefined) return
   problems.record(ui, 'registry.ui', (html) => typeof html === 'string')
   problems.keys(ui, 'registry.ui', isFileName, 'must be a plain file name (it becomes src/ui/<name>.html)')
@@ -218,8 +230,10 @@ function checkBundle(problems: Problems, bundle: unknown): void {
  * (ADR 0051), one line per broken rule; empty when it is one. It checks the
  * shape a consumer relies on without running anything: the format version,
  * an id, a label and a space every scene draws in, scenes whose prefabs
- * exist, prefabs, art rows (a file under `assets/`, a uri and a kind),
- * registry component classes, palette templates, controls, the role bundle,
+ * exist, prefabs, art rows (a file under `assets/`, a uri and a kind, none
+ * listed twice), keys that become a Project's paths (prefabs, UI pieces,
+ * extra scenes) and stay in its src/, registry component classes under
+ * their componentName, palette templates, controls, the role bundle,
  * the animation contract when there is one, and music that is one of its
  * sounds. Whether each art file exists is the loader's to check.
  */
