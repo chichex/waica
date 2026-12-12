@@ -94,7 +94,28 @@ describe('archetypeManifestProblems: what the manifest holds', () => {
     ])
   })
 
-  // Review of PR #330: these keys become file paths when a Project is created from the manifest.
+  it('needs component classes, palette templates, controls and roles', () => {
+    expect(
+      problemsWith({
+        registry: { components: { Bobber: { componentName: 'Bobber' } } },
+        palette: [{ label: 'gem', icon: '💎', category: 'object' }],
+        bindings: { left: 'ArrowLeft' },
+        actionLabels: [],
+        bundle: { roles: { player: {} } },
+      }),
+    ).toEqual([
+      'registry.components.Bobber is not valid',
+      'palette[0] must have a label, an icon, a category and make()',
+      'bindings.left is not valid',
+      'actionLabels must be an object',
+      'bundle.roles.player is not valid',
+    ])
+  })
+
+})
+
+// Review of PR #330: keys that become a Project's file paths, and names that must agree.
+describe('archetypeManifestProblems: paths and names', () => {
   it('holds prefab, UI and extra scene keys to paths that stay in src/', () => {
     const blank = { waicaScene: 3, entities: [] }
     const gem = { waicaPrefab: 1, type: 'object', components: [] }
@@ -115,7 +136,6 @@ describe('archetypeManifestProblems: what the manifest holds', () => {
     ])
   })
 
-  // Review of PR #330: a uri names one art file, and a component is registered by its own name.
   it('refuses an art uri listed twice and a component registered under another name', () => {
     expect(
       problemsWith({
@@ -128,25 +148,6 @@ describe('archetypeManifestProblems: what the manifest holds', () => {
       }),
     ).toEqual(['art[1].uri is listed twice', 'registry.components.Bob must be registered under its componentName, "Bobber"'])
   })
-
-  it('needs component classes, palette templates, controls and roles', () => {
-    expect(
-      problemsWith({
-        registry: { components: { Bobber: { componentName: 'Bobber' } } },
-        palette: [{ label: 'gem', icon: '💎', category: 'object' }],
-        bindings: { left: 'ArrowLeft' },
-        actionLabels: [],
-        bundle: { roles: { player: {} } },
-      }),
-    ).toEqual([
-      'registry.components.Bobber is not valid',
-      'palette[0] must have a label, an icon, a category and make()',
-      'bindings.left is not valid',
-      'actionLabels must be an object',
-      'bundle.roles.player is not valid',
-    ])
-  })
-
 })
 
 describe('archetypeManifestProblems: the animation contract', () => {

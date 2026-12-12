@@ -129,7 +129,14 @@ describe('loadPackageArchetype refusing a package', () => {
     await expect(loadPackageArchetype(await project('arena-f', noEntry), REQUEST, deps())).rejects.toThrowError(`${PACKAGE} exports no "./manifest" entry`)
   })
 
-  // Review of PR #330: what only looks like an import must not refuse a package Node loads.
+  it('reports art the manifest lists but the package lacks', async () => {
+    const fs = new MemFS('arena-g', installedFiles())
+    await expect(loadPackageArchetype(fs, REQUEST, deps())).rejects.toThrowError('- assets/hero.png is missing, though art lists it')
+  })
+})
+
+// Review of PR #330: what only looks like an import must not refuse a package Node loads.
+describe("loadPackageArchetype reading a package's code", () => {
   it('loads a package whose exports and closing braces hold strings', async () => {
     const code = [
       `export const ARENA_ID = 'arena'`,
@@ -155,11 +162,6 @@ describe('loadPackageArchetype refusing a package', () => {
     const withTypes = installedFiles(PACKAGE, (file, text) => (file === 'bobber.js' ? `${jsdoc}${text}` : text))
     const manifest = await loadPackageArchetype(await project('arena-i', withTypes), REQUEST, deps())
     expect(manifest.id).toBe('arena')
-  })
-
-  it('reports art the manifest lists but the package lacks', async () => {
-    const fs = new MemFS('arena-g', installedFiles())
-    await expect(loadPackageArchetype(fs, REQUEST, deps())).rejects.toThrowError('- assets/hero.png is missing, though art lists it')
   })
 })
 

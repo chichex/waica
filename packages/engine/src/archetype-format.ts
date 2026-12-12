@@ -36,6 +36,12 @@ function isTextList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isText)
 }
 
+/** What a manifest key that becomes a file path must be, and the sentence saying so. */
+interface KeyRule {
+  ok: (key: string) => boolean
+  says: string
+}
+
 /** Collects one problem per broken rule, each naming where it is (`art[2].kind`). */
 class Problems {
   readonly list: string[] = []
@@ -45,10 +51,10 @@ class Problems {
     return ok
   }
 
-  /** Each key of `value` (when an object) checked by `ok`: a key a Project's file path is made of. */
-  keys(value: unknown, where: string, ok: (key: string) => boolean, rule: string): void {
+  /** Each key of `value` (when an object) held to `rule`: a key a Project's file path is made of. */
+  keys(value: unknown, where: string, rule: KeyRule): void {
     if (!isRecord(value)) return
-    for (const key of Object.keys(value)) this.check(ok(key), `${where} key ${JSON.stringify(key)}`, rule)
+    for (const key of Object.keys(value)) this.check(rule.ok(key), `${where} key ${JSON.stringify(key)}`, rule.says)
   }
 
   /** Each value of `value` (an object) checked by `each`; false, with a problem, when it is no object. */
@@ -104,6 +110,10 @@ function isContainedPath(value: unknown): boolean {
 function isFileName(value: string): boolean {
   return isContainedPath(value) && !value.includes('/')
 }
+
+const PREFAB_KEY: KeyRule = { ok: isContainedPath, says: 'must be a relative path that stays in src/ (it becomes src/<key>.<type>.json)' }
+const UI_KEY: KeyRule = { ok: isFileName, says: 'must be a plain file name (it becomes src/ui/<name>.html)' }
+const SCENE_KEY: KeyRule = { ok: isFileName, says: 'must be a plain file name (it becomes src/scenes/<name>.scene.json)' }
 
 /** The path an `exports` entry names: itself when a string, else its `import` or `default` condition's. */
 function exportTarget(value: unknown): string | null {
@@ -168,7 +178,7 @@ function checkRegistry(problems: Problems, registry: unknown): void {
   checkComponentNames(problems, components)
   if (ui === undefined) return
   problems.record(ui, 'registry.ui', (html) => typeof html === 'string')
-  problems.keys(ui, 'registry.ui', isFileName, 'must be a plain file name (it becomes src/ui/<name>.html)')
+  problems.keys(ui, 'registry.ui', UI_KEY)
 }
 
 function isTemplate(value: unknown): boolean {
@@ -208,7 +218,7 @@ function checkScenes(problems: Problems, manifest: Fields): void {
   checkScene(manifest.blankScene, 'blankScene', context)
   if (manifest.extraScenes === undefined) return
   problems.record(manifest.extraScenes, 'extraScenes', () => true)
-  problems.keys(manifest.extraScenes, 'extraScenes', isFileName, 'must be a plain file name (it becomes src/scenes/<name>.scene.json)')
+  problems.keys(manifest.extraScenes, 'extraScenes', SCENE_KEY)
   for (const [name, scene] of Object.entries(isRecord(manifest.extraScenes) ? manifest.extraScenes : {})) {
     checkScene(scene, `extraScenes.${name}`, context)
   }
@@ -244,7 +254,7 @@ export function archetypeManifestProblems(value: unknown): string[] {
   checkIdentity(problems, manifest)
   checkScenes(problems, manifest)
   problems.record(manifest.prefabs, 'prefabs', isPrefab)
-  problems.keys(manifest.prefabs, 'prefabs', isContainedPath, 'must be a relative path that stays in src/ (it becomes src/<key>.<type>.json)')
+  problems.keys(manifest.prefabs, 'prefabs', PREFAB_KEY)
   const sounds = checkArt(problems, manifest.art)
   checkRegistry(problems, manifest.registry)
   checkPalette(problems, manifest.palette)

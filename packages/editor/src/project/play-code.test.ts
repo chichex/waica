@@ -39,9 +39,11 @@ describe('rewriteImports', () => {
     const js = `const s = "no import here from '@waica/engine' really"\n`
     expect(rewriteImports(js, URLS)).toBe(js)
   })
+})
 
-  // Review of PR #330: a line that starts with `export` or `}` and holds a
-  // string is no import unless the string follows `from`.
+// Review of PR #330: a line that starts with `export` or `}` and holds a
+// string is no import unless the string follows `from`.
+describe('import lines', () => {
   it('never reads an export or a closing brace with a string as an import', () => {
     const js =
       `export const ENGINE = '@waica/engine'\n` +
