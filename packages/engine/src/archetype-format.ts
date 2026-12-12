@@ -45,6 +45,12 @@ class Problems {
     return ok
   }
 
+  /** Each key of `value` (when an object) checked by `ok`: a key a Project's file path is made of. */
+  keys(value: unknown, where: string, ok: (key: string) => boolean, rule: string): void {
+    if (!isRecord(value)) return
+    for (const key of Object.keys(value)) this.check(ok(key), `${where} key ${JSON.stringify(key)}`, rule)
+  }
+
   /** Each value of `value` (an object) checked by `each`; false, with a problem, when it is no object. */
   record(value: unknown, where: string, each: (entry: unknown, at: string) => boolean): void {
     if (!this.check(isRecord(value), where, 'must be an object')) return
@@ -85,9 +91,41 @@ function isPrefab(value: unknown): boolean {
   return isRecord(value) && value.waicaPrefab === 1 && PREFAB_TYPES.has(String(value.type)) && Array.isArray(value.components)
 }
 
-/** A file name under the package's assets/: relative, `/`-separated, never leaving it. */
-function isAssetFile(value: unknown): boolean {
-  return isText(value) && !value.startsWith('/') && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !part.includes('\\'))
+/**
+ * A relative, `/`-separated path that cannot leave the folder it is joined
+ * to: no empty, `.` or `..` segment (so no leading `/`), no `\`, `:` or NUL.
+ * An art file is one under assets/, a prefab key one under a Project's src/.
+ */
+function isContainedPath(value: unknown): boolean {
+  return isText(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part))
+}
+
+/** One segment of such a path: a UI or scene key, which names one file. */
+function isFileName(value: string): boolean {
+  return isContainedPath(value) && !value.includes('/')
+}
+
+/** The path an `exports` entry names: itself when a string, else its `import` or `default` condition's. */
+function exportTarget(value: unknown): string | null {
+  if (typeof value === 'string') return value
+  if (!isRecord(value)) return null
+  return exportTarget(value.import) ?? exportTarget(value.default)
+}
+
+/**
+ * The file an archetype package's package.json names as its `./manifest`
+ * export, relative to the package root (ADR 0051): a `./` path, or the one
+ * its `import` condition (else its `default` one) names. The editor and the
+ * MCP both load this file, so they cannot read different ones; `browser`,
+ * `node` and `require` conditions are not read. Null when there is none, or
+ * when it would leave the package.
+ */
+export function archetypeManifestEntry(packageJson: unknown): string | null {
+  const exports = isRecord(packageJson) ? packageJson.exports : undefined
+  const target = isRecord(exports) ? exportTarget(exports['./manifest']) : null
+  if (!target?.startsWith('./')) return null
+  const entry = target.slice(2)
+  return isContainedPath(entry) ? entry : null
 }
 
 function checkArt(problems: Problems, art: unknown): Set<string> {
@@ -98,7 +136,7 @@ function checkArt(problems: Problems, art: unknown): Set<string> {
     const where = `art[${index}]`
     if (!problems.check(isRecord(row), where, 'must be an object')) continue
     const { file, uri, kind } = row as Fields
-    problems.check(isAssetFile(file), `${where}.file`, 'must be a relative path under assets/')
+    problems.check(isContainedPath(file), `${where}.file`, 'must be a relative path under assets/')
     problems.check(isText(uri), `${where}.uri`, 'must be a string')
     problems.check(ART_KINDS.has(String(kind)), `${where}.kind`, 'must be image, sound or model')
     problems.check(!files.has(String(file)), `${where}.file`, 'is listed twice')
@@ -116,7 +154,9 @@ function checkRegistry(problems: Problems, registry: unknown): void {
   if (!problems.check(isRecord(registry), 'registry', 'must be an object')) return
   const { components, ui } = registry as Fields
   problems.record(components, 'registry.components', isClass)
-  if (ui !== undefined) problems.record(ui, 'registry.ui', (html) => typeof html === 'string')
+  if (ui === undefined) return
+  problems.record(ui, 'registry.ui', (html) => typeof html === 'string')
+  problems.keys(ui, 'registry.ui', isFileName, 'must be a plain file name (it becomes src/ui/<name>.html)')
 }
 
 function isTemplate(value: unknown): boolean {
@@ -156,6 +196,7 @@ function checkScenes(problems: Problems, manifest: Fields): void {
   checkScene(manifest.blankScene, 'blankScene', context)
   if (manifest.extraScenes === undefined) return
   problems.record(manifest.extraScenes, 'extraScenes', () => true)
+  problems.keys(manifest.extraScenes, 'extraScenes', isFileName, 'must be a plain file name (it becomes src/scenes/<name>.scene.json)')
   for (const [name, scene] of Object.entries(isRecord(manifest.extraScenes) ? manifest.extraScenes : {})) {
     checkScene(scene, `extraScenes.${name}`, context)
   }
@@ -189,6 +230,7 @@ export function archetypeManifestProblems(value: unknown): string[] {
   checkIdentity(problems, manifest)
   checkScenes(problems, manifest)
   problems.record(manifest.prefabs, 'prefabs', isPrefab)
+  problems.keys(manifest.prefabs, 'prefabs', isContainedPath, 'must be a relative path that stays in src/ (it becomes src/<key>.<type>.json)')
   const sounds = checkArt(problems, manifest.art)
   checkRegistry(problems, manifest.registry)
   checkPalette(problems, manifest.palette)

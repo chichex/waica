@@ -84,7 +84,7 @@ A game can be played on a phone or a tablet (issue #298, ADR 0045). A project wh
 An archetype package waica does not ship now works in the editor and with the MCP (issue #303, ADR 0051), so the Archetype Manifest has a format:
 
 - **`ArchetypeManifest`** requires **`waicaArchetype: 1`** (`ARCHETYPE_FORMAT`) and **`space`** (`'2d'` or `'3d'`), the space every one of its scenes draws in. The four shipped archetypes declare both; a manifest typed by hand adds them.
-- **`archetypeManifestProblems(value)`** (new) lists every rule of format 1 a value breaks, as sentences (`space must be "2d" or "3d"`); an empty list means it is a manifest the editor and the MCP load. **`isArchetypePackageName(name)`** (new) tells an npm package name, scoped or not.
+- **`archetypeManifestProblems(value)`** (new) lists every rule of format 1 a value breaks, as sentences (`space must be "2d" or "3d"`); an empty list means it is a manifest the editor and the MCP load. **`isArchetypePackageName(name)`** (new) tells an npm package name, scoped or not. **`archetypeManifestEntry(packageJson)`** (new) names the file a package's `./manifest` export points at (a `./` path, or its `import`, else its `default` condition), the one both tools load.
 - A Project names a third-party archetype in `src/game.json` as `archetypePackage`, beside `archetype`. How to write one: [docs/archetype-packages.md](https://github.com/chichex/waica/blob/main/docs/archetype-packages.md).
 
 ## Migrating to 0.33.0: animation-contract checks

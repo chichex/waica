@@ -40,7 +40,7 @@ Plain ES modules (`"type": "module"`), with two exports:
 "peerDependencies": { "@waica/engine": ">=0.32.0", "@waica/behaviors": ">=0.32.0" }
 ```
 
-- **`./manifest`** exports `ARCHETYPE`, the [Archetype Manifest](#the-manifest), free of asset imports: the editor runs it in the browser and the MCP in Node. Use the `default` (or `import`) condition; a `require`-only export cannot be loaded.
+- **`./manifest`** exports `ARCHETYPE`, the [Archetype Manifest](#the-manifest), free of asset imports: the editor runs it in the browser and the MCP in Node. Name one file: a `./` path, or the `import` condition, else the `default` one. The engine's `archetypeManifestEntry` picks it for both tools, so the editor and the MCP load the same file; a `browser`, `node` or `require` condition is not read.
 - **`.`** exports the same `ARCHETYPE` with `artUrls`, each art file's URL, for the game: `new URL('./assets/hero.png', import.meta.url).href` turns into a served file in the Project's Vite build.
 - **`@waica/engine` and `@waica/behaviors` are peer dependencies**, so the Project holds one engine. A second copy would register a second set of component classes the editor does not run.
 - **Art sits under `assets/<file>`**, and the manifest names each file there.

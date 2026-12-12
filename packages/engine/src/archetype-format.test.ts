@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ARCHETYPE_FORMAT, archetypeManifestProblems, isArchetypePackageName } from './archetype-format.js'
+import { ARCHETYPE_FORMAT, archetypeManifestEntry, archetypeManifestProblems, isArchetypePackageName } from './archetype-format.js'
 import { Component } from './component.js'
 
 // Issue #303 (ADR 0051): what a package waica does not ship must hold to be an archetype.
@@ -94,6 +94,27 @@ describe('archetypeManifestProblems: what the manifest holds', () => {
     ])
   })
 
+  // Review of PR #330: these keys become file paths when a Project is created from the manifest.
+  it('holds prefab, UI and extra scene keys to paths that stay in src/', () => {
+    const blank = { waicaScene: 3, entities: [] }
+    const gem = { waicaPrefab: 1, type: 'object', components: [] }
+    expect(
+      problemsWith({
+        scene: blank,
+        prefabs: { '../../escape': gem, 'objects/gem': gem, '/abs': gem },
+        registry: { components: { Bobber }, ui: { '../hud': '<p></p>', 'menus/pause': '<p></p>', hud: '<p></p>' } },
+        extraScenes: { '../cave': blank, 'C:cave': blank, cave: blank },
+      }),
+    ).toEqual([
+      'extraScenes key "../cave" must be a plain file name (it becomes src/scenes/<name>.scene.json)',
+      'extraScenes key "C:cave" must be a plain file name (it becomes src/scenes/<name>.scene.json)',
+      'prefabs key "../../escape" must be a relative path that stays in src/ (it becomes src/<key>.<type>.json)',
+      'prefabs key "/abs" must be a relative path that stays in src/ (it becomes src/<key>.<type>.json)',
+      'registry.ui key "../hud" must be a plain file name (it becomes src/ui/<name>.html)',
+      'registry.ui key "menus/pause" must be a plain file name (it becomes src/ui/<name>.html)',
+    ])
+  })
+
   it('needs component classes, palette templates, controls and roles', () => {
     expect(
       problemsWith({
@@ -121,6 +142,27 @@ describe('archetypeManifestProblems: the animation contract', () => {
       'animation.directions must be a list of facings',
       'animation.contract.required must be a list of clip names',
     ])
+  })
+})
+
+// Review of PR #330: the editor and the MCP read the one file this names.
+describe('archetypeManifestEntry', () => {
+  const entryOf = (manifest: unknown): string | null => archetypeManifestEntry({ name: 'waica-archetype-arena', exports: { './manifest': manifest } })
+
+  it('reads a path, or the import condition, else the default one', () => {
+    expect(entryOf('./manifest.js')).toBe('manifest.js')
+    expect(entryOf({ types: './manifest.d.ts', default: './manifest.js' })).toBe('manifest.js')
+    expect(entryOf({ default: './default.js', import: './import.js' })).toBe('import.js')
+    expect(entryOf({ import: { types: './m.d.ts', default: './dist/manifest.js' } })).toBe('dist/manifest.js')
+  })
+
+  it('reads no other condition, and no path that leaves the package', () => {
+    expect(entryOf({ browser: './browser.js' })).toBeNull()
+    expect(entryOf({ require: './manifest.cjs' })).toBeNull()
+    expect(entryOf('./../outside.js')).toBeNull()
+    expect(entryOf('manifest.js')).toBeNull()
+    expect(archetypeManifestEntry({ exports: { '.': './index.js' } })).toBeNull()
+    expect(archetypeManifestEntry('not a package.json')).toBeNull()
   })
 })
 

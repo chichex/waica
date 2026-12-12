@@ -24,7 +24,7 @@ export interface ArchetypeArt {
   kind: 'image' | 'sound' | 'model'
 }
 
-export { ARCHETYPE_FORMAT, archetypeManifestProblems, isArchetypePackageName } from './archetype-format.js'
+export { ARCHETYPE_FORMAT, archetypeManifestEntry, archetypeManifestProblems, isArchetypePackageName } from './archetype-format.js'
 
 /** The conventional contract exported by every archetype package. */
 export interface ArchetypeManifest {

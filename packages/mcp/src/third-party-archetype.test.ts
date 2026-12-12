@@ -1,8 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, symlink, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
 import { createWaicaMcpServer } from './server.js'
@@ -30,6 +30,20 @@ async function installedFolder(name = 'arena-game', dependencies: Record<string,
   await mkdir(path.join(folder, 'node_modules'), { recursive: true })
   await symlink(TEMPLATE, path.join(folder, 'node_modules', PACKAGE), 'dir')
   return folder
+}
+
+/**
+ * The template as a package of its own beside the folder, linked in as a
+ * `file:` install links it, with the package.json (and any extra files) a
+ * test chooses; its modules and art stay links to the template's.
+ */
+async function reshapedInstall(folder: string, packageJson: Record<string, unknown>, extra: Record<string, string> = {}): Promise<void> {
+  const root = `${folder}-package`
+  await mkdir(root)
+  for (const entry of ['manifest.js', 'bobber.js', 'index.js', 'assets']) await symlink(path.join(TEMPLATE, entry), path.join(root, entry))
+  await writeTree(root, { 'package.json': JSON.stringify({ name: PACKAGE, version: '1.0.0', type: 'module', ...packageJson }), ...extra })
+  await unlink(path.join(folder, 'node_modules', PACKAGE))
+  await symlink(root, path.join(folder, 'node_modules', PACKAGE), 'dir')
 }
 
 async function withClient<T>(use: (call: (name: string, args: Record<string, unknown>) => Promise<Awaited<ReturnType<Client['callTool']>>>) => Promise<T>): Promise<T> {
@@ -130,6 +144,32 @@ describe('create_project with archetype_package refusing', () => {
     expect(await readdir(folder)).toEqual(['node_modules', 'package.json'])
   })
 
+})
+
+// Review of PR #330: what the editor accepts, the MCP accepts, and a key never writes outside the Project.
+describe('create_project with archetype_package, as the editor reads the package', () => {
+  it('loads a ./manifest export that only names the import condition, as the editor does', async () => {
+    const folder = await installedFolder('import-only')
+    await reshapedInstall(folder, { exports: { '.': './index.js', './manifest': { import: './manifest.js' } } })
+    const created = await withClient(async (call) => jsonResult(await call('create_project', { project_path: folder, archetype_package: PACKAGE })))
+
+    expect(created.createdFiles).toEqual(expect.arrayContaining(['src/game.json', 'src/objects/gem.object.json']))
+  }, 60_000)
+
+  it('refuses a manifest whose prefab key climbs out of src/, and writes nothing anywhere', async () => {
+    const folder = await installedFolder('escape')
+    const arena = pathToFileURL(path.join(TEMPLATE, 'manifest.js')).href
+    const escape = `import { ARCHETYPE as ARENA } from ${JSON.stringify(arena)}
+export const ARCHETYPE = { ...ARENA, prefabs: { ...ARENA.prefabs, '../../escape': ARENA.prefabs['objects/gem'] } }
+`
+    await reshapedInstall(folder, { exports: { './manifest': './escape.js' } }, { 'escape.js': escape })
+    const error = await withClient(async (call) => errorOf(await call('create_project', { project_path: folder, archetype_package: PACKAGE })))
+
+    expect(error.code).toBe('invalid-archetype')
+    expect(error.message).toContain('- prefabs key "../../escape" must be a relative path that stays in src/')
+    expect(await readdir(folder)).toEqual(['node_modules', 'package.json'])
+    expect((await readdir(path.dirname(folder))).sort()).toEqual(['escape', 'escape-package'])
+  })
 })
 
 describe('create_project with archetype_package refusing its input', () => {

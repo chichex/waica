@@ -1,4 +1,4 @@
-import { archetypeManifestProblems, type ArchetypeManifest, type BrowserArchetypeManifest } from '@waica/engine'
+import { archetypeManifestEntry, archetypeManifestProblems, type ArchetypeManifest, type BrowserArchetypeManifest } from '@waica/engine'
 import { readPackageFile, type ProjectFS } from '../fs/project-fs'
 import { isJsonObject, readJsonObject } from '../json-object'
 import { importSpecifiers } from './play-code'
@@ -55,17 +55,6 @@ interface PackageInfo {
 
 const decoder = new TextDecoder()
 
-/** The file a package.json `exports` entry names for the browser: a path, or the browser, import or default condition. */
-function exportTarget(value: unknown): string | null {
-  if (typeof value === 'string') return value
-  if (!isJsonObject(value)) return null
-  for (const condition of ['browser', 'import', 'default']) {
-    const target = exportTarget(value[condition])
-    if (target !== null) return target
-  }
-  return null
-}
-
 function notInstalled(packageName: string): Error {
   return new Error(
     `${packageName} is not installed in this project (node_modules/${packageName}/package.json is missing). ` +
@@ -77,8 +66,8 @@ function notInstalled(packageName: string): Error {
 function packageInfoOf(packageName: string, text: string): PackageInfo {
   const json = readJsonObject(text)
   if (json === null) throw new Error(`${packageName}'s package.json is not a JSON object`)
-  const target = isJsonObject(json.exports) ? exportTarget(json.exports['./manifest']) : null
-  const entry = target?.startsWith('./') ? normalize(target.slice(2)) : null
+  // The file the MCP loads too (ADR 0051): a path, or the import condition, else the default one.
+  const entry = archetypeManifestEntry(json)
   if (!entry) throw new Error(`${packageName} exports no "./manifest" entry: an archetype package exports its asset-free manifest there`)
   return { version: typeof json.version === 'string' ? json.version : '(no version)', entry }
 }
