@@ -35,8 +35,13 @@ export interface PlayCodeResult {
   componentPaths: Record<string, string>
 }
 
-/** Static import/export-from lines (incl. a multi-line import's `} from`). */
-const STATIC_IMPORT = /^(\s*(?:import|export|\})[^'"\n]*?)(["'])([^"'\n]+)\2/gm
+/**
+ * Static import and export-from lines (incl. a multi-line import's `} from`):
+ * `import '…'`, or an `import`, `export` or `}` line whose string follows
+ * `from`. A line like `export const ID = 'arena'` or `} else if (k === 'sound')`
+ * holds a string but imports nothing.
+ */
+const STATIC_IMPORT = /^(\s*(?:import\s*|(?:import|export|\})[^'"\n]*?\bfrom\s*))(["'])([^"'\n]+)\2/gm
 /** Dynamic import('…') anywhere in an expression. */
 const DYNAMIC_IMPORT = /(\bimport\s*\(\s*)(["'])([^"'\n]+)\2/g
 

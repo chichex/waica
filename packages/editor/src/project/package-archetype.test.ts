@@ -129,6 +129,34 @@ describe('loadPackageArchetype refusing a package', () => {
     await expect(loadPackageArchetype(await project('arena-f', noEntry), REQUEST, deps())).rejects.toThrowError(`${PACKAGE} exports no "./manifest" entry`)
   })
 
+  // Review of PR #330: what only looks like an import must not refuse a package Node loads.
+  it('loads a package whose exports and closing braces hold strings', async () => {
+    const code = [
+      `export const ARENA_ID = 'arena'`,
+      `export function kindRank(kind) {`,
+      `  if (kind === 'image') {`,
+      `    return 1`,
+      `  } else if (kind === 'sound') {`,
+      `    return 2`,
+      `  }`,
+      `  return [{ kind }].map((row) => {`,
+      `    return row`,
+      `  }).filter((row) => row.kind === 'model').length`,
+      `}`,
+      ``,
+    ].join('\n')
+    const withCode = installedFiles(PACKAGE, (file, text) => (file === 'manifest.js' ? `${text}\n${code}` : text))
+    const manifest = await loadPackageArchetype(await project('arena-h', withCode), REQUEST, deps())
+    expect(manifest.id).toBe('arena')
+  })
+
+  it('loads a package whose JSDoc types name a file through import(), a missing one or one that imports it back', async () => {
+    const jsdoc = `/** @param {import('./types.js').BobOptions} options */\n/** @typedef {import('./manifest.js').ARCHETYPE} Arena */\n`
+    const withTypes = installedFiles(PACKAGE, (file, text) => (file === 'bobber.js' ? `${jsdoc}${text}` : text))
+    const manifest = await loadPackageArchetype(await project('arena-i', withTypes), REQUEST, deps())
+    expect(manifest.id).toBe('arena')
+  })
+
   it('reports art the manifest lists but the package lacks', async () => {
     const fs = new MemFS('arena-g', installedFiles())
     await expect(loadPackageArchetype(fs, REQUEST, deps())).rejects.toThrowError('- assets/hero.png is missing, though art lists it')

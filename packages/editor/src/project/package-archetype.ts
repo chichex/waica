@@ -144,8 +144,9 @@ class PackageGraph {
     for (const { specifier, dynamicOnly } of importSpecifiers(js)) {
       if (ALLOWED_BARE.has(specifier)) continue
       const target = specifier.startsWith('.') ? resolveRelative(path, specifier) : null
-      if (target !== null) {
-        imports[specifier] = await this.build(target)
+      const url = target === null ? null : await this.moduleUrl(target, dynamicOnly)
+      if (url !== null) {
+        imports[specifier] = url
       } else if (!dynamicOnly) {
         throw new Error(
           `${this.packageName}/${path} imports "${specifier}": an archetype's manifest entry may import only its own files and ${PACKAGE_MODULE_SPECIFIERS.join(', ')}`,
@@ -153,6 +154,17 @@ class PackageGraph {
       }
     }
     return imports
+  }
+
+  /**
+   * A relative import's module URL. One only import() reaches may sit in a
+   * JSDoc type (`{import('./types.js').Options}`), so a file the package lacks
+   * or one still being built is left alone, for the browser to report if it
+   * ever runs, as with project code: null.
+   */
+  private async moduleUrl(path: string, dynamicOnly: boolean): Promise<string | null> {
+    if (dynamicOnly && (this.building.has(path) || (await this.read(path)) === null)) return null
+    return this.build(path)
   }
 }
 

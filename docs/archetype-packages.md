@@ -52,7 +52,7 @@ The editor loads the `./manifest` module graph itself, as browser modules, so it
 - its own files, by relative path (`import { Bobber } from './bobber.js'`);
 - `@waica/engine`, `@waica/behaviors`, `three`, `three/webgpu` and `three/tsl`, which the editor points at its own instances.
 
-Anything else (`lodash`, another package) fails the load with a message naming the file and the import: bundle such a dependency into your own files. Write each `import` and `export … from` statement starting its own line, as any formatter does: the editor finds imports line by line, so minified code cannot be loaded. Import cycles are not supported.
+Anything else (`lodash`, another package) fails the load with a message naming the file and the import: bundle such a dependency into your own files. Write each `import` and `export … from` statement starting its own line, with its module string after `from` on that line, as any formatter does: the editor finds imports line by line, so minified code cannot be loaded. Static import cycles are not supported. An `import()` of a file the package lacks, or of one that imports it back (a JSDoc type such as `{import('./types.js').Options}`), is left alone.
 
 ## The manifest
 
