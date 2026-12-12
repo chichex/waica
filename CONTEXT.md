@@ -9,7 +9,15 @@ A genre + camera choice (platformer, top-down, …) packaged as a living declara
 _Avoid_: template, genre pack
 
 **Archetype Manifest**:
-The standard object every archetype package exports as `ARCHETYPE`: id, label, default scenes, registry, palette, prefabs, art, entity icons, bindings, action labels and bundle, plus, when the archetype has them, a directional animation contract and a music bed. Browser entries enrich it with art URLs; Node tooling uses an asset-import-free entry whose registry points at package-relative assets.
+The standard object every archetype package exports as `ARCHETYPE`: its format version (`waicaArchetype: 1`), id, label, space (2D or 3D), default scenes, registry, palette, prefabs, art, entity icons, bindings, action labels and bundle, plus, when the archetype has them, a directional animation contract and a music bed. Browser entries enrich it with art URLs; Node tooling uses an asset-import-free entry whose registry points at package-relative assets. The engine's `archetypeManifestProblems` names everything a manifest breaks of the format.
+
+**Archetype Package**:
+An npm package that exports an Archetype Manifest: one of the four waica ships (`@waica/archetype-*`), or a Third-party Archetype.
+_Avoid_: archetype bundle, plugin
+
+**Third-party Archetype**:
+An archetype from a package waica does not ship. A Project names it in `src/game.json` as `archetypePackage`, beside the `archetype` id, and declares it in `package.json`; the person installs it with their package manager, and the editor and the MCP read it from the Project's own `node_modules`, never from the network. Its code runs inside the editor and the game, so the editor asks once per Project, package and version whether to trust it. `templates/archetype` is the template to write one from.
+_Avoid_: custom archetype, plugin, extension
 
 **Action**:
 A semantic input name an archetype declares (`left`, `jump`, `attack`) that behaviors read instead of any device. Every source bound to it — a key, a mouse button, a gamepad button, one half of a stick, an on-screen Touch Control — contributes a value from 0 to 1; the action is held while any of its sources holds it, so letting go of one device never releases what another still holds.

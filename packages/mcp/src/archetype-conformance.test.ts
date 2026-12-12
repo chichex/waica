@@ -1,21 +1,32 @@
 import { access } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { COMPONENT_SPACES, componentSpaceOf, directionGaps, isPlayableClip, type BrowserArchetypeManifest } from '@waica/engine'
+import { archetypeManifestProblems, COMPONENT_SPACES, componentSpaceOf, directionGaps, isPlayableClip, type BrowserArchetypeManifest } from '@waica/engine'
 import { ARCHETYPE as PLATFORMER } from '../../archetype-platformer/src/index.js'
 import { ARCHETYPE as TOPDOWN } from '../../archetype-topdown/src/index.js'
 import { ARCHETYPE as ISOMETRIC } from '../../archetype-isometric/src/index.js'
 import { ARCHETYPE as THIRD_PERSON } from '../../archetype-third-person/src/index.js'
+import { ARCHETYPE as ARENA } from '../../../templates/archetype/index.js'
 import { archetypePackageName } from '../../editor/src/project/archetype.js'
 import { knownArchetype } from './known-archetypes.js'
 import { defined } from '../../engine/src/test-support.js'
 
 /**
  * Portable conformance suite: the coherence rules every archetype package
- * must satisfy, run against each shipped manifest. A third archetype joins
- * by adding one entry here.
+ * must satisfy, run against each shipped manifest and against the template
+ * a third-party package starts from (templates/archetype, issue #303). An
+ * archetype joins by adding one entry here; only a shipped one has a
+ * KNOWN_ARCHETYPES row and the `@waica/archetype-*` name.
  */
-const MANIFESTS: BrowserArchetypeManifest[] = [PLATFORMER, TOPDOWN, ISOMETRIC, THIRD_PERSON]
+const SHIPPED: BrowserArchetypeManifest[] = [PLATFORMER, TOPDOWN, ISOMETRIC, THIRD_PERSON]
+// The template's .d.ts names @waica/engine, which nothing installs beside it: its type reads as any here.
+const MANIFESTS: BrowserArchetypeManifest[] = [...SHIPPED, ARENA as BrowserArchetypeManifest]
+
+/** Where an archetype's art files sit: its workspace package's assets/, or the template's. */
+function assetsDirectory(id: string): URL {
+  const known = knownArchetype(id)
+  return new URL(known ? `../../${known.directory}/assets/` : '../../../templates/archetype/assets/', import.meta.url)
+}
 
 /** A scene's space, `'2d'` when it declares none. */
 const sceneSpace = (scene: BrowserArchetypeManifest['scene']): string => scene.render?.space ?? '2d'
@@ -59,12 +70,19 @@ describe.each(MANIFESTS.map((manifest) => [manifest.id, manifest] as const))(
       }
     })
 
+    it('is a manifest of format 1, in the space its scenes draw in (issue #303)', () => {
+      expect(archetypeManifestProblems(archetype)).toEqual([])
+      expect(archetype.space).toBe(sceneSpace(archetype.scene))
+    })
+
     it('registers the 3D components and keeps the other space’s out of its own scenes and prefabs (issue #154 CA-10, issue #181 CA-23)', () => {
       const spaceOf = (name: string): string | undefined => {
         const Class = archetype.registry.components[name]
         return Class && componentSpaceOf(Class)
       }
-      for (const name of ['Model', 'Sun', 'PointLight', 'SpotLight']) expect(spaceOf(name), name).toBe('3d')
+      // The shipped archetypes register the 3D components; a third-party one registers what it uses.
+      const threeD = SHIPPED.includes(archetype) ? ['Model', 'Sun', 'PointLight', 'SpotLight'] : []
+      for (const name of threeD) expect(spaceOf(name), name).toBe('3d')
       // A 2D archetype keeps 3D components out; a 3D one (the third-person) keeps 2D ones out.
       const space = sceneSpace(archetype.scene)
       const other = space === '3d' ? '2d' : '3d'
@@ -167,18 +185,14 @@ describe.each(MANIFESTS.map((manifest) => [manifest.id, manifest] as const))(
     })
 
     it('ships a real asset file for every art row', async () => {
-      const known = knownArchetype(id)
-      expect(known, `${id} must have a KNOWN_ARCHETYPES row`).toBeDefined()
       for (const art of archetype.art) {
-        const file = fileURLToPath(
-          new URL(`../../${defined(known).directory}/assets/${art.file}`, import.meta.url),
-        )
+        const file = fileURLToPath(new URL(art.file, assetsDirectory(id)))
         await expect(access(file), art.file).resolves.toBeUndefined()
         expect(archetype.artUrls[art.file], art.file).toBeTruthy()
       }
     })
 
-    it('follows the package-name convention the tooling relies on', () => {
+    it.runIf(SHIPPED.includes(archetype))('follows the package-name convention the tooling relies on', () => {
       const known = knownArchetype(id)
       expect(known, `${id} must have a KNOWN_ARCHETYPES row`).toBeDefined()
       expect(archetypePackageName(id)).toBe(defined(known).packageName)

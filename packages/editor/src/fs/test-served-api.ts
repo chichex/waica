@@ -67,6 +67,13 @@ async function answerFile(files: Map<string, Uint8Array>, { method, path, body }
   return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'application/octet-stream' } })
 }
 
+/** A file of an installed package, read-only, as the CLI serves it (packages/cli/src/project-package.ts). */
+function answerPackage(files: Map<string, Uint8Array>, method: string, url: URL): Promise<Response> {
+  if (method !== 'GET') return Promise.resolve(json(405, { error: 'read-only' }))
+  const path = `node_modules/${url.searchParams.get('name') ?? ''}/${url.searchParams.get('path') ?? ''}`
+  return answerFile(files, { method, path, body: undefined })
+}
+
 /** One API request as the fake records it. */
 function recorded(url: string, init: RequestInit | undefined): ServedRequest {
   return {
@@ -88,6 +95,7 @@ function apiFetcher(project: ServedProject, files: Map<string, Uint8Array>, requ
     const url = new URL(input, 'http://localhost')
     if (url.pathname === SERVED_API) return Promise.resolve(json(200, project))
     if (url.pathname === `${SERVED_API}/tree`) return Promise.resolve(json(200, tree([...files.keys()])))
+    if (url.pathname === `${SERVED_API}/package`) return answerPackage(files, method, url)
     return answerFile(files, { method, path: url.searchParams.get('path') ?? '', body: init?.body })
   }
 }

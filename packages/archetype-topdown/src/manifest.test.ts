@@ -24,8 +24,10 @@ const TOPDOWN_ENTITY_ICONS: Readonly<Record<string, string>> = {
 describe('topdown archetype manifest', () => {
   it('folds every public topdown piece into ARCHETYPE', () => {
     expect(ARCHETYPE).toEqual({
+      waicaArchetype: 1,
       id: 'topdown',
       label: 'Top-down',
+      space: '2d',
       scene: TOPDOWN_SCENE,
       blankScene: TOPDOWN_BLANK_SCENE,
       registry: TOPDOWN_REGISTRY,

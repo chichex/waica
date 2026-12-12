@@ -24,8 +24,10 @@ const PLATFORMER_ENTITY_ICONS = {
 describe('platformer archetype manifest', () => {
   it('folds every public platformer piece into ARCHETYPE', () => {
     expect(ARCHETYPE).toEqual({
+      waicaArchetype: 1,
       id: 'platformer',
       label: 'Platformer',
+      space: '2d',
       scene: PLATFORMER_SCENE,
       blankScene: PLATFORMER_BLANK_SCENE,
       registry: PLATFORMER_REGISTRY,

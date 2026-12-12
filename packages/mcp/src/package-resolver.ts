@@ -1,3 +1,4 @@
+import { archetypeManifestEntry } from '@waica/engine'
 import { access, readFile, realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -176,6 +177,22 @@ export function causeText(error: unknown): string {
   return `${code ? `${code}: ` : ''}${error.message}`
 }
 
+/**
+ * The file a package waica does not ship is imported from. Its `./manifest`
+ * is the one the editor loads (ADR 0051), which the engine's
+ * archetypeManifestEntry names, not Node's require conditions: an export with
+ * only an `import` condition loads in both, a `browser` one in neither.
+ */
+async function unbundledEntry(packageRoot: string, specifier: string, projectRequire: NodeJS.Require): Promise<string> {
+  if (!specifier.endsWith('/manifest')) return projectRequire.resolve(specifier)
+  const packageJson: unknown = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'))
+  const entry = archetypeManifestEntry(packageJson)
+  if (entry === null) {
+    throw new Error(`${specifier} is not exported: an archetype package exports "./manifest" as a ./ path, or as its import or default condition`)
+  }
+  return realpath(path.join(packageRoot, entry))
+}
+
 async function samePackage(a: string, b: string): Promise<boolean> {
   try {
     return (await realpath(a)) === (await realpath(b))
@@ -223,7 +240,10 @@ export class PackageResolver {
         version = await packageVersion(projectRoot)
         let loaded: T
         try {
-          loaded = this.projectRequire(specifier) as T
+          // A package waica does not ship is an ES module the editor loads too (ADR 0051): import it as one.
+          loaded = BUNDLED_SPECIFIERS.has(specifier)
+            ? (this.projectRequire(specifier) as T)
+            : ((await import(pathToFileURL(await unbundledEntry(projectRoot, specifier, this.projectRequire)).href)) as T)
         } catch (error) {
           // The repository's pre-publish workspace links intentionally export
           // TS source to bundlers. Once the checkout is built, the CLI's

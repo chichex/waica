@@ -74,6 +74,7 @@ export type FindingCode =
   | 'unknown-bone'
   | 'bone-without-parent'
   | 'parented-rigid-body'
+  | 'archetype-package-undeclared'
 
 export interface ValidationFinding {
   severity: FindingSeverity

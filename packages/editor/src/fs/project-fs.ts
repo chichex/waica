@@ -39,6 +39,17 @@ export interface ProjectFS {
   writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>
   deleteFile(path: string): Promise<void>
   tree(): Promise<TreeNode[]>
+  /**
+   * A file of the installed package `packageName`, read-only, or null when
+   * absent: how the editor reads a third-party archetype (ADR 0051). Without
+   * it, the file is read from the folder's own `node_modules/<packageName>/`.
+   */
+  readPackageFile?(packageName: string, path: string): Promise<Uint8Array<ArrayBuffer> | null>
+}
+
+/** A file of the package `packageName` installed in the project `fs` opened, or null when it has none. */
+export function readPackageFile(fs: ProjectFS, packageName: string, path: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  return fs.readPackageFile ? fs.readPackageFile(packageName, path) : fs.readFile(`node_modules/${packageName}/${path}`)
 }
 
 function sortTree(nodes: TreeNode[]): TreeNode[] {

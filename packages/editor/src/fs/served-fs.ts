@@ -182,6 +182,19 @@ export class ServedFS implements ProjectFS {
     if (!res.ok) throw await apiError(res, `delete ${path}`)
   }
 
+  /**
+   * A file of the archetype package the served folder's src/game.json names
+   * (ADR 0051), read-only: the server refuses any other package, and the
+   * folder's own file API never reaches node_modules.
+   */
+  async readPackageFile(packageName: string, path: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    const url = `${SERVED_API}/package?name=${encodeURIComponent(packageName)}&path=${encodeURIComponent(path)}`
+    const res = await this.fetcher(url, { headers: HEADERS, cache: 'no-store' })
+    if (res.status === 404) return null
+    if (!res.ok) throw await apiError(res, `read ${packageName}/${path}`)
+    return new Uint8Array(await res.arrayBuffer())
+  }
+
   async tree(): Promise<TreeNode[]> {
     const res = await this.fetcher(`${SERVED_API}/tree`, { headers: HEADERS, cache: 'no-store' })
     if (!res.ok) throw await apiError(res, 'list the project')

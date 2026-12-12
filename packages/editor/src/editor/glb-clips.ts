@@ -99,7 +99,10 @@ export function observeWrites(fs: ProjectFS, onWrite: (path: string) => void): P
       await write(path, ...rest)
       onWrite(path)
     }
+  // A Served Folder reads an installed archetype package through its own route (ADR 0051).
+  const readPackageFile = fs.readPackageFile?.bind(fs)
   return {
+    ...(readPackageFile ? { readPackageFile } : {}),
     name: fs.name,
     kind: fs.kind,
     diskPath: fs.diskPath,

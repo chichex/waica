@@ -7,6 +7,9 @@
 import * as monaco from 'monaco-editor'
 import * as engine from '@waica/engine'
 import * as behaviors from '@waica/behaviors'
+import * as three from 'three/webgpu'
+import * as tsl from 'three/tsl'
+import type { PackageModuleSpecifier } from '../project/package-archetype'
 import { rewriteImports } from '../project/play-code'
 
 declare global {
@@ -24,12 +27,39 @@ function shimUrl(name: string, instance: object): string {
   return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
 }
 
-let shims: Record<string, string> | undefined
-function moduleShims(): Record<string, string> {
+let shims: Record<'@waica/engine' | '@waica/behaviors', string> | undefined
+function moduleShims(): Record<'@waica/engine' | '@waica/behaviors', string> {
   return (shims ??= {
     '@waica/engine': shimUrl('@waica/engine', engine),
     '@waica/behaviors': shimUrl('@waica/behaviors', behaviors),
   })
+}
+
+let packageShims: Record<PackageModuleSpecifier, string> | undefined
+/**
+ * What a third-party archetype's modules may import besides their own files
+ * (ADR 0051): the editor's @waica packages, and its one three (`three` is
+ * `three/webgpu`, as a Project's Vite config aliases it).
+ */
+function packageModuleShims(): Record<PackageModuleSpecifier, string> {
+  if (packageShims) return packageShims
+  const threeUrl = shimUrl('three/webgpu', three)
+  packageShims = {
+    ...moduleShims(),
+    three: threeUrl,
+    'three/webgpu': threeUrl,
+    'three/tsl': shimUrl('three/tsl', tsl),
+  }
+  return packageShims
+}
+
+/**
+ * A module of an installed archetype package, its bare imports pointed at the
+ * editor's own instances and its relative ones at `imports`. Unlike project
+ * code it is never revoked: the archetype loads once per editor session.
+ */
+export function createPackageModule(js: string, imports: Record<string, string>): string {
+  return URL.createObjectURL(new Blob([rewriteImports(js, { ...packageModuleShims(), ...imports })], { type: 'text/javascript' }))
 }
 
 const projectUrls = new Set<string>()
