@@ -77,9 +77,9 @@ interface Candidate {
   packageName: string
   required: boolean
   /**
-   * The package src/game.json names as `archetypePackage`: one waica does not
-   * ship, held to the manifest format (ADR 0051). An `@waica/archetype-*`
-   * dependency is waica's own scope, read as before.
+   * The package src/game.json names as `archetypePackage` (so also required):
+   * one waica does not ship, held to the manifest format (ADR 0051). An
+   * `@waica/archetype-*` dependency is waica's own scope, read as before.
    */
   thirdParty: boolean
 }
@@ -123,13 +123,13 @@ interface Discovery {
  * installed is an error that says to install it.
  */
 async function loadCandidate(candidate: Candidate, { projectPath, resolver, expectedId }: Discovery): Promise<ResolvedArchetype> {
-  const { packageName, required, thirdParty } = candidate
+  const { packageName, thirdParty } = candidate
   const loaded = await resolver.load<{ ARCHETYPE: ArchetypeManifest }>(packageName, './manifest').catch((error: unknown) => {
-    throw error instanceof PackageUnavailableError && required && thirdParty ? missingArchetypePackageError(projectPath, packageName) : error
+    throw error instanceof PackageUnavailableError && thirdParty ? missingArchetypePackageError(projectPath, packageName) : error
   })
   const manifest = loaded.module.ARCHETYPE
   if (thirdParty) {
-    const problems = thirdPartyArchetypeProblems(manifest, required ? expectedId : null)
+    const problems = thirdPartyArchetypeProblems(manifest, expectedId)
     if (problems.length > 0) throw invalidArchetypeError(projectPath, packageName, problems)
   } else if (!manifest || typeof manifest.id !== 'string') {
     throw new Error(`${packageName}/manifest does not export ARCHETYPE with a string id`)
@@ -155,7 +155,8 @@ export async function discoverArchetypes(
     try {
       resolved.push(await loadCandidate(candidate, discovery))
     } catch (error) {
-      // A package that is not installed is skipped even when required: pickArchetype then names what is missing.
+      // A shipped package that is not installed is skipped even when required: pickArchetype then
+      // names what is missing. A third-party one already became archetype-package-missing, thrown here.
       if (candidate.required && !(error instanceof PackageUnavailableError)) throw error
       warnings.push(skipped(candidate.packageName, error))
     }
