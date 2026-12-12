@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Component, defineStates, logicSet, type ArchetypeBundle } from '@waica/engine'
 import { MemFS } from '../fs/project-fs'
-import { loadPlayCode, rewriteImports, type PlayCodeRunner } from './play-code'
+import { importSpecifiers, loadPlayCode, rewriteImports, type PlayCodeRunner } from './play-code'
 
 const URLS = { '@waica/engine': 'blob:engine', '@waica/behaviors': 'blob:behaviors' }
 const EMPTY_BUNDLE: ArchetypeBundle = { roles: {} }
@@ -38,6 +38,25 @@ describe('rewriteImports', () => {
   it('never touches lookalikes inside plain strings', () => {
     const js = `const s = "no import here from '@waica/engine' really"\n`
     expect(rewriteImports(js, URLS)).toBe(js)
+  })
+})
+
+// Review of PR #330: a line that starts with `export` or `}` and holds a
+// string is no import unless the string follows `from`.
+describe('import lines', () => {
+  it('never reads an export or a closing brace with a string as an import', () => {
+    const js =
+      `export const ENGINE = '@waica/engine'\n` +
+      `} else if (kind === 'sound') {\n` +
+      `}).filter((row) => row.kind === 'image')\n` +
+      `}, 'label')\n`
+    expect(rewriteImports(js, URLS)).toBe(js)
+    expect(importSpecifiers(js)).toEqual([])
+  })
+
+  it('still reads export-from lines and a side-effect import', () => {
+    const js = `export * from './a.js'\nexport { b as c } from "./b.js"\nimport './c.js'\nimport d, { e } from './d.js'\n`
+    expect(importSpecifiers(js).map(({ specifier }) => specifier)).toEqual(['./a.js', './b.js', './c.js', './d.js'])
   })
 })
 

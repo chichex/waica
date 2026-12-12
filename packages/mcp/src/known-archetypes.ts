@@ -44,3 +44,8 @@ export function knownArchetype(id: string): KnownArchetype | undefined {
 export function knownArchetypeIds(): string[] {
   return KNOWN_ARCHETYPES.map((archetype) => archetype.id)
 }
+
+/** True when `packageName` is one of the archetype packages waica ships. */
+export function isBuiltInArchetypePackage(packageName: string): boolean {
+  return KNOWN_ARCHETYPES.some((archetype) => archetype.packageName === packageName)
+}

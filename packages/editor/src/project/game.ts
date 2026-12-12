@@ -1,3 +1,4 @@
+import { isArchetypePackageName } from '@waica/engine'
 import { isJsonObject, readJsonObject } from '../json-object'
 
 /**
@@ -19,6 +20,11 @@ export interface ResolutionSetting {
 export interface GameSettings {
   /** Archetype manifest id; legacy files without it resolve to platformer. */
   archetype: string
+  /**
+   * The package the archetype comes from when waica does not ship it (ADR
+   * 0051), as package.json declares it; absent for a shipped archetype.
+   */
+  archetypePackage?: string
   resolution: ResolutionSetting
   /**
    * Art scale: how many image pixels one world unit covers. Editor-only
@@ -56,6 +62,9 @@ export function parseGameSettings(text: string | null): GameSettings {
   if (!json) return settings
   if (typeof json.archetype === 'string' && json.archetype !== '') {
     settings.archetype = json.archetype
+  }
+  if (typeof json.archetypePackage === 'string' && isArchetypePackageName(json.archetypePackage)) {
+    settings.archetypePackage = json.archetypePackage
   }
   const res = isJsonObject(json.resolution) ? json.resolution : {}
   if (res.mode === 'fill' || res.mode === 'fixed') settings.resolution.mode = res.mode

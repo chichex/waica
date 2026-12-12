@@ -35,8 +35,13 @@ export interface PlayCodeResult {
   componentPaths: Record<string, string>
 }
 
-/** Static import/export-from lines (incl. a multi-line import's `} from`). */
-const STATIC_IMPORT = /^(\s*(?:import|export|\})[^'"\n]*?)(["'])([^"'\n]+)\2/gm
+/**
+ * Static import and export-from lines (incl. a multi-line import's `} from`):
+ * `import '…'`, or an `import`, `export` or `}` line whose string follows
+ * `from`. A line like `export const ID = 'arena'` or `} else if (k === 'sound')`
+ * holds a string but imports nothing.
+ */
+const STATIC_IMPORT = /^(\s*(?:import\s*|(?:import|export|\})[^'"\n]*?\bfrom\s*))(["'])([^"'\n]+)\2/gm
 /** Dynamic import('…') anywhere in an expression. */
 const DYNAMIC_IMPORT = /(\bimport\s*\(\s*)(["'])([^"'\n]+)\2/g
 
@@ -50,13 +55,14 @@ export function rewriteImports(js: string, urls: Record<string, string>): string
 }
 
 /** One module specifier found in a file, and whether only import() reached it. */
-interface ImportRef {
+export interface ImportRef {
   specifier: string
   /** True when every occurrence came from import(), never a static import. */
   dynamicOnly: boolean
 }
 
-function importSpecifiers(js: string): ImportRef[] {
+/** Every module specifier `js` imports, statically or through import(). */
+export function importSpecifiers(js: string): ImportRef[] {
   const found = new Map<string, boolean>()
   for (const [pattern, dynamic] of [
     [STATIC_IMPORT, false],

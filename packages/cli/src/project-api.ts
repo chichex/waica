@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { ProjectPathError, projectPathSegments, type ProjectFolder } from './project-folder.js'
+import { readProjectPackageFile } from './project-package.js'
 
 /**
  * The Served Folder's file API (ADR 0048), under one prefix of the editor's
@@ -157,6 +158,22 @@ const FILE_METHODS: Readonly<Record<string, (folder: ProjectFolder, exchange: Ex
   DELETE: answerDelete,
 }
 
+/** A file of the archetype package the folder's game names (ADR 0051), read-only. */
+async function answerPackageRead(folder: ProjectFolder, { res, url }: Exchange): Promise<void> {
+  const name = url.searchParams.get('name')
+  const bytes = await readProjectPackageFile(folder.root, name, url.searchParams.get('path'))
+  if (bytes === null) {
+    sendJson(res, 404, { error: `no file at ${url.searchParams.get('path') ?? ''} in ${name ?? ''}` })
+    return
+  }
+  res.writeHead(200, {
+    'content-type': 'application/octet-stream',
+    'content-length': bytes.byteLength,
+    'cache-control': 'no-store',
+  })
+  res.end(bytes)
+}
+
 async function route(folder: ProjectFolder, exchange: Exchange): Promise<void> {
   const { req, res, url } = exchange
   if (url.pathname === `${PROJECT_API}/file`) {
@@ -171,6 +188,7 @@ async function route(folder: ProjectFolder, exchange: Exchange): Promise<void> {
   }
   if (url.pathname === PROJECT_API) sendJson(res, 200, { name: folder.name, path: folder.root })
   else if (url.pathname === `${PROJECT_API}/tree`) sendJson(res, 200, await folder.tree())
+  else if (url.pathname === `${PROJECT_API}/package`) await answerPackageRead(folder, exchange)
   else sendJson(res, 404, { error: `no such endpoint: ${url.pathname}` })
 }
 

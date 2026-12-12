@@ -46,6 +46,14 @@ describe('parseGameSettings', () => {
     }
     expect(parseGameSettings(serializeGameSettings(settings))).toEqual(settings)
   })
+
+  it('reads the package a third-party archetype comes from, and drops one that is not a package name (ADR 0051)', () => {
+    const named = parseGameSettings(JSON.stringify({ archetype: 'arena', archetypePackage: '@acme/waica-arena' }))
+    expect(named).toMatchObject({ archetype: 'arena', archetypePackage: '@acme/waica-arena' })
+    expect(parseGameSettings(serializeGameSettings(named))).toEqual(named)
+    expect(parseGameSettings(JSON.stringify({ archetype: 'arena', archetypePackage: '../escape' })).archetypePackage).toBeUndefined()
+    expect(parseGameSettings(JSON.stringify({ archetype: 'platformer' }))).not.toHaveProperty('archetypePackage')
+  })
 })
 
 describe('the desktop block (issue #200 CA-24)', () => {

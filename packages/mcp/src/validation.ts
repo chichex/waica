@@ -2,6 +2,7 @@ import type { ComponentClass, PrefabJson, SceneJson } from '@waica/engine'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { discoverArchetypes, pickArchetype, type ResolvedArchetype } from './archetypes.js'
+import { archetypePackageFindings } from './third-party-archetype.js'
 import { collisionCategoryFindings } from './collision-category-validation.js'
 import { colliderParamFindings } from './physics-param-validation.js'
 import { checkComponentParams } from './component-param-findings.js'
@@ -145,6 +146,7 @@ export async function validateProject(
   for (const relative of FIXED_PATHS) {
     fixed.set(relative, await parseJson(projectPath, relative, findings))
   }
+  findings.push(...archetypePackageFindings(fixed.get('src/game.json'), fixed.get('package.json')))
   const activeId = activeArchetypeId(fixed, findings)
   const sources = await loadSources(projectPath, activeId, options)
   reportComponentLoadFailures(sources.loadedProjectComponents.failures, findings)

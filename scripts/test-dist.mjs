@@ -874,6 +874,8 @@ try {
     includeEditor3d: false,
     // The editor's Safari and Firefox fallback runs in the `editor` e2e group.
     includeEditorFallback: false,
+    // Third-party archetypes run in the `editor` e2e group too.
+    includeThirdPartyArchetype: false,
     includeSceneFade: false,
     // The web export has its own e2e group, on a pinned Render Backend.
     includeWebExport: false,

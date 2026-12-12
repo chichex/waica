@@ -3,14 +3,18 @@ import { access, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promi
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_ARCHETYPE_ID, knownArchetype, knownArchetypeIds } from './known-archetypes.js'
+import { adoptedPackageJson, adoptFolder, type AdoptedFolder } from './create-project-package.js'
 import {
   PackageResolver,
+  PackageUnavailableError,
   mixedSourceWarnings,
   provenanceRows,
+  type LoadedPackage,
   type Provenance,
 } from './package-resolver.js'
-import { assertAbsoluteProjectPath } from './project-path.js'
+import { assertAbsoluteProjectPath, WaicaToolError } from './project-path.js'
 import { isJsonObject } from './component-metadata.js'
+import { invalidArchetypeError, missingArchetypePackageError, thirdPartyArchetypeProblems } from './third-party-archetype.js'
 
 export type ProjectStart = 'demo' | 'blank'
 
@@ -147,14 +151,18 @@ async function chassisFiles(
   return files
 }
 
-async function validateTarget(target: string): Promise<{ exists: boolean; name: string }> {
-  assertAbsoluteProjectPath(target)
-  const name = path.basename(path.normalize(target))
+function checkProjectName(name: string): void {
   if (!/^[a-z0-9][a-z0-9-_.]*$/.test(name)) {
     throw new Error(
       `Project name "${name}" is invalid; it must match /^[a-z0-9][a-z0-9-_.]*$/.`,
     )
   }
+}
+
+async function validateTarget(target: string): Promise<{ exists: boolean; name: string }> {
+  assertAbsoluteProjectPath(target)
+  const name = path.basename(path.normalize(target))
+  checkProjectName(name)
   const parent = path.dirname(target)
   let parentInfo
   try {
@@ -207,7 +215,6 @@ async function archetypeFiles(
   return files
 }
 
-/** Creates one project without installing dependencies or overwriting files. */
 /** A bundled template JSON file; a non-object means the bundled template is broken. */
 function templateObject(text: string, file: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text)
@@ -215,34 +222,32 @@ function templateObject(text: string, file: string): Record<string, unknown> {
   return parsed
 }
 
-export async function createProject(
+/** Which archetype a new Project is made from, as `writeProject` reads it. */
+interface ProjectSource {
+  start: ProjectStart
+  engine: LoadedPackage
+  behaviors: LoadedPackage
+  archetype: LoadedPackage<{ ARCHETYPE: ArchetypeManifest }>
+  packageName: string
+  /** The folder a third-party package was installed in (ADR 0051), whose dependency specs the Project keeps. */
+  adopted?: AdoptedFolder
+}
+
+/** Writes the Project's files into `projectPath`, creating it when absent, and reports what it wrote. */
+async function writeProject(
   projectPath: string,
-  start: ProjectStart = 'demo',
-  archetypeId: string = DEFAULT_ARCHETYPE_ID,
+  target: { exists: boolean; name: string },
+  source: ProjectSource,
 ): Promise<CreateProjectResult> {
-  if (start !== 'demo' && start !== 'blank') throw new Error('start must be "demo" or "blank"')
-  const known = knownArchetype(archetypeId)
-  if (!known) {
-    throw new Error(
-      `Unknown archetype "${archetypeId}"; available: ${knownArchetypeIds().join(', ')}.`,
-    )
-  }
-  const target = await validateTarget(projectPath)
-  const resolver = new PackageResolver()
-  const [engine, behaviors, archetypePackage] = await Promise.all([
-    resolver.load('@waica/engine'),
-    resolver.load('@waica/behaviors'),
-    resolver.load<{ ARCHETYPE: ArchetypeManifest }>(known.packageName, './manifest'),
-  ])
+  const { start, engine, behaviors, archetype: archetypePackage, packageName, adopted } = source
   const archetype = archetypePackage.module.ARCHETYPE
-  const files = await chassisFiles(
-    await templateRoot(),
-    target.name,
-    start,
-    engine.provenance.version,
-    archetype,
-    known.packageName,
-  )
+  const files = await chassisFiles(await templateRoot(), target.name, start, engine.provenance.version, archetype, packageName)
+  if (adopted) {
+    files['package.json'] = adoptedPackageJson(String(files['package.json']), adopted)
+    // The game names the package beside the id, so the editor and the MCP know where its archetype comes from.
+    const game = templateObject(String(files['src/game.json']), 'src/game.json')
+    files['src/game.json'] = JSON.stringify({ ...game, archetypePackage: packageName }, null, 2) + '\n'
+  }
   Object.assign(files, await archetypeFiles(archetype, start, archetypePackage.packageRoot))
 
   if (!target.exists) await mkdir(projectPath)
@@ -262,4 +267,90 @@ export async function createProject(
     provenance,
     warnings: mixedSourceWarnings(provenance),
   }
+}
+
+function checkStart(start: ProjectStart): void {
+  if (start !== 'demo' && start !== 'blank') throw new Error('start must be "demo" or "blank"')
+}
+
+/** Creates one project without installing dependencies or overwriting files. */
+export async function createProject(
+  projectPath: string,
+  start: ProjectStart = 'demo',
+  archetypeId: string = DEFAULT_ARCHETYPE_ID,
+): Promise<CreateProjectResult> {
+  checkStart(start)
+  const known = knownArchetype(archetypeId)
+  if (!known) {
+    throw new Error(
+      `Unknown archetype "${archetypeId}"; available: ${knownArchetypeIds().join(', ')}.`,
+    )
+  }
+  const target = await validateTarget(projectPath)
+  const resolver = new PackageResolver()
+  const [engine, behaviors, archetype] = await Promise.all([
+    resolver.load('@waica/engine'),
+    resolver.load('@waica/behaviors'),
+    resolver.load<{ ARCHETYPE: ArchetypeManifest }>(known.packageName, './manifest'),
+  ])
+  return writeProject(projectPath, target, { start, engine, behaviors, archetype, packageName: known.packageName })
+}
+
+/**
+ * Creates a Project from an archetype package waica does not ship (ADR 0051),
+ * in the folder where the person installed it: the package is read from that
+ * folder's node_modules, held to the manifest format, and named in
+ * src/game.json. Nothing is downloaded or installed.
+ */
+export async function createProjectFromPackage(
+  projectPath: string,
+  start: ProjectStart,
+  packageName: string,
+): Promise<CreateProjectResult> {
+  checkStart(start)
+  const adopted = await adoptFolder(projectPath, packageName)
+  checkProjectName(adopted.name)
+  const resolver = new PackageResolver(projectPath)
+  const archetype = await resolver.load<{ ARCHETYPE: ArchetypeManifest }>(packageName, './manifest').catch((error: unknown) => {
+    throw error instanceof PackageUnavailableError ? missingArchetypePackageError(projectPath, packageName) : error
+  })
+  const problems = thirdPartyArchetypeProblems(archetype.module.ARCHETYPE, null)
+  if (problems.length > 0) throw invalidArchetypeError(projectPath, packageName, problems)
+  const [engine, behaviors] = await Promise.all([resolver.load('@waica/engine'), resolver.load('@waica/behaviors')])
+  return writeProject(projectPath, { exists: true, name: adopted.name }, { start, engine, behaviors, archetype, packageName, adopted })
+}
+
+/** create_project's arguments: start, then archetype or archetype_package, each checked before the next is read. */
+export async function createProjectFromArguments(
+  projectPath: string,
+  optionalString: (field: string) => string | undefined,
+): Promise<Record<string, unknown>> {
+  const start = optionalString('start') ?? 'demo'
+  if (start !== 'demo' && start !== 'blank') {
+    throw new WaicaToolError({
+      code: 'invalid-input',
+      message: 'start must be "demo" or "blank".',
+      projectPath,
+    })
+  }
+  const archetypePackage = optionalString('archetype_package')
+  if (archetypePackage !== undefined) {
+    if (optionalString('archetype') !== undefined) {
+      throw new WaicaToolError({
+        code: 'invalid-input',
+        message: 'Pass archetype or archetype_package, not both: the package names its own archetype.',
+        projectPath,
+      })
+    }
+    return { ...(await createProjectFromPackage(projectPath, start, archetypePackage)) }
+  }
+  const archetype = optionalString('archetype') ?? DEFAULT_ARCHETYPE_ID
+  if (!knownArchetype(archetype)) {
+    throw new WaicaToolError({
+      code: 'unknown-archetype',
+      message: `Unknown archetype "${archetype}"; available: ${knownArchetypeIds().join(', ')}.`,
+      projectPath,
+    })
+  }
+  return { ...(await createProject(projectPath, start, archetype)) }
 }
