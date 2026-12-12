@@ -84,6 +84,20 @@ describe('create_project with archetype_package', () => {
     expect(await readFile(path.join(folder, 'src/art/gem.png'))).toEqual(await readFile(path.join(TEMPLATE, 'assets/gem.png')))
   }, 60_000)
 
+  // Review of PR #330: the install's own settings outlive the Project around it.
+  it('keeps the fields of the installed package.json the template does not set, and its scripts beside the template’s', async () => {
+    const folder = await installedFolder()
+    const installed = await readJson<Record<string, unknown>>(path.join(folder, 'package.json'))
+    const extra = { packageManager: 'pnpm@11.4.0', overrides: { three: '0.185.1' }, pnpm: { onlyBuiltDependencies: [] }, scripts: { lint: 'eslint .', dev: 'mine' } }
+    await writeFile(path.join(folder, 'package.json'), JSON.stringify({ ...installed, ...extra }))
+    await withClient(async (call) => jsonResult(await call('create_project', { project_path: folder, archetype_package: PACKAGE })))
+
+    const pkg = await readJson<Record<string, unknown> & { scripts: Record<string, string> }>(path.join(folder, 'package.json'))
+    expect(pkg).toMatchObject({ packageManager: extra.packageManager, overrides: extra.overrides, pnpm: extra.pnpm, type: 'module' })
+    expect(pkg.scripts.lint).toBe('eslint .')
+    expect(pkg.scripts.dev).not.toBe('mine')
+  }, 60_000)
+
   it('writes a demo validate_project accepts without a single error, and a blank start without the demo’s files', async () => {
     const demo = await installedFolder('arena-demo')
     const blank = await installedFolder('arena-blank')

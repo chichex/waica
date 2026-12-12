@@ -78,22 +78,27 @@ export async function adoptFolder(projectPath: string, packageName: string): Pro
   return { name: path.basename(path.normalize(projectPath)), packageJson }
 }
 
-/** The dependency map `section` of a parsed package.json, or an empty one. */
+/** The map `section` of a parsed package.json (a dependency map, or `scripts`), or an empty one. */
 function dependencies(packageJson: Record<string, unknown>, section: string): Record<string, unknown> {
   const value = packageJson[section]
   return isJsonObject(value) ? value : {}
 }
 
 /**
- * The template's package.json text with the adopted folder's dependency
- * specs kept: what the person installed (a registry range, a tarball, a
- * `file:` path) wins over the template's ranges. Every other field is the
- * template's, so `type: module` and the scripts are the ones a Project needs.
+ * The template's package.json text over the adopted folder's: what the
+ * person installed (a registry range, a tarball, a `file:` path) wins over
+ * the template's ranges, and a field the template does not set
+ * (`packageManager`, `overrides`, `pnpm`, a script of their own) is kept.
+ * Every field the template sets is the template's, so `type: module` and the
+ * `dev` and `build` scripts are the ones a Project needs.
  */
 export function adoptedPackageJson(templateText: string, adopted: AdoptedFolder): string {
   const template: unknown = JSON.parse(templateText)
   if (!isJsonObject(template)) throw new Error("the bundled template's package.json is not a JSON object")
-  const merged = { ...template }
+  const merged: Record<string, unknown> = { ...template }
+  for (const [field, value] of Object.entries(adopted.packageJson)) if (!Object.hasOwn(merged, field)) merged[field] = value
+  const scripts = { ...dependencies(adopted.packageJson, 'scripts'), ...dependencies(template, 'scripts') }
+  if (Object.keys(scripts).length > 0) merged.scripts = scripts
   for (const section of ['dependencies', 'devDependencies']) {
     const kept = { ...dependencies(template, section), ...dependencies(adopted.packageJson, section) }
     if (Object.keys(kept).length > 0) merged[section] = Object.fromEntries(Object.entries(kept).sort(([a], [b]) => a.localeCompare(b)))

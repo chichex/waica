@@ -70,7 +70,7 @@ export const TOOLS: Tool[] = [
       archetype_package: {
         type: 'string',
         description:
-          'An archetype package waica does not ship, already installed in project_path (npm install it there first: waica never downloads one). Its code runs in the editor and the game. Not with archetype.',
+          'An archetype package waica does not ship, already installed in project_path (npm install it there first: waica never downloads one). The template\'s package.json replaces the folder\'s, keeping its dependency specs and the fields the template does not set. Its code runs in the editor and the game. Not with archetype.',
       },
     }),
     annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
