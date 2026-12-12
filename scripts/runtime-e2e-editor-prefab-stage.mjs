@@ -6,8 +6,9 @@
 // bottom of the view (under the camera too), a middle drag orbits the stage,
 // the Locomotion blend and a clip preview play on the prefab itself, and the
 // prefab file stays byte for byte as it was. The torch, which brings its own
-// PointLight, is lit by it alone. Its pixels are compared on both Render Backends
-// (CI's WebGPU leg draws since issue #304).
+// PointLight, is lit by it alone. Its pixels are compared on every Render Backend
+// leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull request
+// CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
 
 const PLAYER_PREFAB_PATH = 'src/characters/player.character.json'
