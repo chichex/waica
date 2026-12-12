@@ -71,10 +71,25 @@ function parseArguments(argv) {
  */
 export function runtimeE2eRenderLegs(argv = [], platform = process.platform, env = process.env) {
   const { gpu, backend } = parseArguments(argv)
-  return renderBackendLegs({ gpu, platform, env }).filter((leg) => backend === 'both' || leg.backend === backend)
+  const legs = renderBackendLegs({ gpu, platform, env }).filter((leg) => backend === 'both' || leg.backend === backend)
+  assertVerifiesSomething(legs.map((leg) => leg.backend), argv)
+  return legs
 }
 
-/** Only new shadow pixels are capability-dependent; both legacy backend legs remain required. */
+/**
+ * A run whose every leg selects no sub-leg would skip them all and pass having
+ * verified nothing: the shadows group on the WebGPU leg alone without
+ * `--webgpu-shadows`. It is refused, like the other requests that run nothing.
+ */
+function assertVerifiesSomething(backends, argv) {
+  if (backends.some((backend) => selectedSubLegs(runtimeE2eRunOptions(backend, argv)).length > 0)) return
+  throw new Error(
+    `runtime e2e: the request selects no sub-leg on the ${backends.join(' or ')} leg, so it would verify nothing `
+      + '(the shadows group runs on WebGPU only with --webgpu-shadows)',
+  )
+}
+
+/** Only new shadow pixels are capability-dependent; the legacy checks run on every leg that runs. */
 export function runtimeE2eLegOptions(backend, argv = []) {
   const requested = backend === 'webgl2' || parseArguments(argv).webgpuShadows
   return { includeShadows: requested, includeEditorShadows: requested }

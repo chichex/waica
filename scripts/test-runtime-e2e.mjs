@@ -6,16 +6,17 @@ import { runtimeE2eRenderLegs, runtimeE2eRunOptions, selectedSubLegs } from './r
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// Existing browser scenarios still run on both Render Backends (issue #140).
+// Existing browser scenarios run on both Render Backends by default (issue #140).
 // New shadow pixels require WebGL2 automatically, WebGPU only with --webgpu-shadows.
 // `--group <name>` (repeatable) narrows the run to groups of sub-legs, for CI's
 // parallel jobs (runtime-e2e-policy.mjs); without it every group runs.
 // `--backend webgl2|webgpu|both` runs one Render Backend leg or both (the
 // default); pull request CI runs `webgl2` only (ADR 0054).
-// Both legs run whenever they have a sub-leg selected, so one leg's failure
-// never hides the other's result; any failure still fails the gate. A leg
-// with none (WebGPU in the shadows group without --webgpu-shadows) would
-// verify nothing, so it is skipped and says so.
+// Every leg `--backend` selects runs whenever it has a sub-leg selected, so one
+// leg's failure never hides the other's result; any failure still fails the
+// gate. A leg with none (WebGPU in the shadows group without --webgpu-shadows)
+// would verify nothing, so it is skipped and says so; a request whose every leg
+// has none is refused by the policy before any leg starts.
 // `--gpu` runs the legs on the host's GPU instead of SwiftShader (issue #304).
 const failures = []
 const results = []

@@ -7,7 +7,8 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 function selection(args: readonly string[]): unknown {
   const script = `
     import { runtimeE2eLegOptions, runtimeE2eRenderLegs } from './scripts/runtime-e2e-policy.mjs';
-    console.log(JSON.stringify(runtimeE2eRenderLegs([], 'linux', {}).map(({backend}) => ({backend,...runtimeE2eLegOptions(backend,${JSON.stringify(args)})}))));
+    const args = ${JSON.stringify(args)};
+    console.log(JSON.stringify(runtimeE2eRenderLegs(args, 'linux', {}).map(({backend}) => ({backend,...runtimeE2eLegOptions(backend,args)}))));
   `
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
@@ -79,9 +80,10 @@ it('runs both Render Backend legs unless --backend names one', () => {
   expect(backendsFor(['--gpu', '--backend', 'webgpu', '--webgpu-shadows'])).toEqual(['webgpu'])
 })
 
-it('leaves each leg\'s shadow policy as it was: --backend picks the legs, not what they check', () => {
-  expect(selection(['--backend', 'webgl2'])).toEqual(selection([]))
-  expect(selection(['--backend', 'webgpu', '--webgpu-shadows'])).toEqual(selection(['--webgpu-shadows']))
+it('keeps only the leg --backend names, with the shadow policy it has in a run of both', () => {
+  expect(selection(['--backend', 'webgl2'])).toEqual([{ backend: 'webgl2', includeShadows: true, includeEditorShadows: true }])
+  expect(selection(['--backend', 'webgpu'])).toEqual([{ backend: 'webgpu', includeShadows: false, includeEditorShadows: false }])
+  expect(selection(['--backend', 'webgpu', '--webgpu-shadows'])).toEqual([{ backend: 'webgpu', includeShadows: true, includeEditorShadows: true }])
 })
 
 it.each([
@@ -90,6 +92,8 @@ it.each([
   [['--backend=webgl2'], /unknown runtime e2e argument: --backend=webgl2/],
   [['--backend', 'webgl2', '--backend', 'webgpu'], /--backend was given more than once/],
   [['--backend', 'webgl2', '--webgpu-shadows'], /--webgpu-shadows asks for WebGPU shadow pixels, but --backend webgl2 runs no WebGPU leg/],
+  // The shadows group's only sub-leg runs on WebGPU with --webgpu-shadows alone: without it, this run would verify nothing and pass.
+  [['--backend', 'webgpu', '--group', 'shadows'], /selects no sub-leg on the webgpu leg, so it would verify nothing/],
 ])('rejects a --backend request that runs no leg it names: %j', (args, error) => {
   expect(backendsFor(args)).toEqual({ error: expect.stringMatching(error) as unknown })
 })

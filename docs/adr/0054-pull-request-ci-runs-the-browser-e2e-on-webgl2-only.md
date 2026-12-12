@@ -10,7 +10,7 @@ The cause was not established. A reading that was not confirmed: before its firs
 
 ## The option
 
-`pnpm test:e2e` takes `--backend webgl2|webgpu|both` (`scripts/runtime-e2e-policy.mjs`). `both` is the default, so a local run and the Release Gate (`pnpm test:e2e --gpu --webgpu-shadows`) run both legs as before. `webgl2` or `webgpu` runs that leg alone. A request that names no leg it could run is refused instead of running less: an unknown backend, `--backend` given twice, and `--webgpu-shadows` with `--backend webgl2`. No WebGPU leg, check or switch was removed: the WebGPU leg runs in the Release Gate and wherever a person asks for it.
+`pnpm test:e2e` takes `--backend webgl2|webgpu|both` (`scripts/runtime-e2e-policy.mjs`). `both` is the default, so a local run and the Release Gate (`pnpm test:e2e --gpu --webgpu-shadows`) run both legs as before. `webgl2` or `webgpu` runs that leg alone. A request that names no leg it could run is refused instead of running less: an unknown backend, `--backend` given twice, `--webgpu-shadows` with `--backend webgl2`, and a selection whose every leg runs no sub-leg (the shadows group with `--backend webgpu` and no `--webgpu-shadows`), which would otherwise pass having verified nothing. No WebGPU leg, check or switch was removed: the WebGPU leg runs in the Release Gate and wherever a person asks for it.
 
 ## Considered Options
 

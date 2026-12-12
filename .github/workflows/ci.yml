@@ -105,10 +105,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Issue #262: the runner image's own Chrome changes under us, and some builds
-      # (158.0.8127.107, 160.0.8195.19) failed the then WebGPU leg on every run. The
-      # e2e drives a pinned Chrome for Testing (158.0.8127.88, the build CI passed
-      # on), now on the WebGL2 leg alone (ADR 0054); bump it deliberately, after the
-      # e2e passes on the new one.
+      # (158.0.8127.107, 160.0.8195.19) failed what was then the WebGPU leg on every
+      # run. The e2e drives a pinned Chrome for Testing (158.0.8127.88, the build CI
+      # passed on), now on the WebGL2 leg alone (ADR 0054); bump it deliberately,
+      # after the e2e passes on the new one.
       - name: Install the pinned Chrome for Testing
         env:
           CHROME_VERSION: 158.0.8127.88
