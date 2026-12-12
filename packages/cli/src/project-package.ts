@@ -59,7 +59,8 @@ async function realOrNull(target: string): Promise<string | null> {
  * The bytes of `filePath` in the archetype package `name` installed in the
  * Project at `root` (a real path), or null when the package or the file is
  * absent. The package may be a link (pnpm, `npm link`, a `file:` dependency):
- * its real location bounds what is read, so a link inside it never leads out.
+ * its real location, which must hold a package.json naming it, bounds what is
+ * read, so a link inside it never leads out.
  */
 export async function readProjectPackageFile(root: string, name: string | null, filePath: string | null): Promise<Buffer | null> {
   if (name === null || !PACKAGE_NAME.test(name) || name.length > 214) throw new ProjectPathError('the request names no package', 400)
@@ -68,6 +69,10 @@ export async function readProjectPackageFile(root: string, name: string | null, 
   await checkNamed(root, name)
   const packageRoot = await realOrNull(path.join(root, 'node_modules', ...name.split('/')))
   if (packageRoot === null) return null
+  // The link may lead anywhere: only a folder whose package.json names the package is served from.
+  if (field(await readJson(path.join(packageRoot, 'package.json')), 'name') !== name) {
+    throw new ProjectPathError(`node_modules/${name} is not the package ${name}: its package.json does not name it`, 403)
+  }
   const real = await realOrNull(path.join(packageRoot, ...segments))
   if (real === null) return null
   if (!real.startsWith(packageRoot + path.sep)) throw new ProjectPathError(`"${filePath}" leads outside ${name}`, 403)

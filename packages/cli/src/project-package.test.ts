@@ -46,6 +46,7 @@ beforeAll(async () => {
   const arena = path.join(parent, 'arena-source')
   await mkdir(path.join(arena, 'assets'), { recursive: true })
   await mkdir(path.join(arena, 'node_modules/helper'), { recursive: true })
+  await writeFile(path.join(arena, 'package.json'), JSON.stringify({ name: ARENA, version: '1.0.0' }))
   await writeFile(path.join(arena, 'manifest.js'), 'export const ARCHETYPE = {}\n')
   await writeFile(path.join(arena, 'node_modules/helper/index.js'), SECRET)
   await writeFile(path.join(parent, 'secret.txt'), SECRET)
@@ -127,6 +128,37 @@ describe('the archetype package route when the Project does not name or declare 
     } finally {
       await new Promise((resolve) => editorServer.close(resolve))
       await rm(root, { recursive: true, force: true })
+    }
+  })
+})
+
+// Review of PR #330: a link may lead anywhere, so only a folder that is the package is served from.
+describe('the archetype package route when node_modules/<name> is no such package', () => {
+  it.each([
+    ['a folder with no package.json', null],
+    ['a package of another name', JSON.stringify({ name: 'someone-else' })],
+  ])('refuses a link to %s, and serves none of its files', async (_what, packageJson) => {
+    const home = await mkdtemp(path.join(os.tmpdir(), 'waica-package-home-'))
+    const root = path.join(home, 'game')
+    await mkdir(path.join(root, 'src'), { recursive: true })
+    await mkdir(path.join(root, 'node_modules'))
+    await writeFile(path.join(home, 'secret.txt'), SECRET)
+    if (packageJson !== null) await writeFile(path.join(home, 'package.json'), packageJson)
+    // node_modules/loose leads to the folder holding the Project, as a link to ~ would.
+    await symlink(home, path.join(root, 'node_modules/loose'), 'dir')
+    await writeFile(path.join(root, 'src/game.json'), JSON.stringify({ archetypePackage: 'loose' }))
+    await writeFile(path.join(root, 'package.json'), JSON.stringify({ dependencies: { loose: 'file:..' } }))
+    const editorServer = createEditorServer(parent, '1.2.3', await ProjectFolder.open(root))
+    await new Promise<void>((resolve) => editorServer.listen(0, EDITOR_HOST, resolve))
+    const otherPort = (editorServer.address() as AddressInfo).port
+    try {
+      const reply = await send(otherPort, packageUrl('loose', 'secret.txt'), { headers: { host: `localhost:${otherPort}`, [PROJECT_API_HEADER]: '1' } })
+      expect(reply.status).toBe(403)
+      expect(reply.body).toContain("node_modules/loose is not the package loose: its package.json does not name it")
+      expect(reply.body).not.toContain(SECRET)
+    } finally {
+      await new Promise((resolve) => editorServer.close(resolve))
+      await rm(home, { recursive: true, force: true })
     }
   })
 })
