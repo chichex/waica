@@ -53,3 +53,43 @@ it.each([
 ])('rejects unknown arguments or separators outside the leading position: %j', (...args) => {
   expect(() => selection(args)).toThrow(/unknown runtime e2e argument/)
 })
+
+/** The Render Backend legs `pnpm test:e2e <args>` launches on Linux, by backend, or the error its arguments raise. */
+function backendsFor(args: readonly string[]): unknown {
+  const script = `
+    import { runtimeE2eRenderLegs } from './scripts/runtime-e2e-policy.mjs';
+    try {
+      console.log(JSON.stringify(runtimeE2eRenderLegs(${JSON.stringify(args)}, 'linux', {}).map(({ backend }) => backend)));
+    } catch (error) {
+      console.log(JSON.stringify({ error: error.message }));
+    }
+  `
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT, encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'],
+  }))
+}
+
+// ADR 0054: pull request CI runs the WebGL2 leg alone; the WebGPU Release Gate and a local run keep both.
+it('runs both Render Backend legs unless --backend names one', () => {
+  expect(backendsFor([])).toEqual(['webgl2', 'webgpu'])
+  expect(backendsFor(['--backend', 'both'])).toEqual(['webgl2', 'webgpu'])
+  expect(backendsFor(['--backend', 'webgl2'])).toEqual(['webgl2'])
+  expect(backendsFor(['--backend', 'webgpu'])).toEqual(['webgpu'])
+  expect(backendsFor(['--', '--backend', 'webgl2', '--group', 'editor'])).toEqual(['webgl2'])
+  expect(backendsFor(['--gpu', '--backend', 'webgpu', '--webgpu-shadows'])).toEqual(['webgpu'])
+})
+
+it('leaves each leg\'s shadow policy as it was: --backend picks the legs, not what they check', () => {
+  expect(selection(['--backend', 'webgl2'])).toEqual(selection([]))
+  expect(selection(['--backend', 'webgpu', '--webgpu-shadows'])).toEqual(selection(['--webgpu-shadows']))
+})
+
+it.each([
+  [['--backend'], /unknown runtime e2e Render Backend: undefined/],
+  [['--backend', 'webgl'], /unknown runtime e2e Render Backend: webgl \(known: webgl2, webgpu, both\)/],
+  [['--backend=webgl2'], /unknown runtime e2e argument: --backend=webgl2/],
+  [['--backend', 'webgl2', '--backend', 'webgpu'], /--backend was given more than once/],
+  [['--backend', 'webgl2', '--webgpu-shadows'], /--webgpu-shadows asks for WebGPU shadow pixels, but --backend webgl2 runs no WebGPU leg/],
+])('rejects a --backend request that runs no leg it names: %j', (args, error) => {
+  expect(backendsFor(args)).toEqual({ error: expect.stringMatching(error) as unknown })
+})

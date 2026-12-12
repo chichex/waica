@@ -7,8 +7,9 @@
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
 // the file the editor saves, then opens the Knight's and the torch's prefabs on
-// their 3D Prefab Stage (issue #297). Its pixels are compared on both Render
-// Backends (CI's WebGPU leg draws since issue #304).
+// their 3D Prefab Stage (issue #297). Its pixels are compared on every Render
+// Backend leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull
+// request CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
@@ -137,7 +138,7 @@ async function selectKnight(page) {
 /** The page points of the gizmo's X arrow handle and of a point 100 px further along the drawn X axis. */
 async function xArrow(page) {
   // The gizmo attaches to the selection, in the toolbar's mode, once per frame: on a slow
-  // leg (WebGPU on SwiftShader in CI) no frame may have run since the click and the W yet.
+  // leg (WebGPU on SwiftShader) no frame may have run since the click and the W yet.
   await page.waitForFunction(() => {
     const helper = globalThis.__waicaEditor.viewportGame()?.scene.children.find((child) => child.name === 'waica:editor-gizmo')
     return helper?.controls.object !== undefined && helper.controls.mode === 'translate'

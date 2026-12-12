@@ -1,5 +1,7 @@
 # A release passes the WebGPU checks on the benchmark host's GPU
 
+> Superseded in part by [ADR 0054](./0054-pull-request-ci-runs-the-browser-e2e-on-webgl2-only.md): pull request CI no longer runs the WebGPU leg or its shadow pixels; it runs the browser e2e on WebGL2 only, and before a tag WebGPU is checked by this Release Gate.
+
 A Game draws through WebGPU first (ADR 0025), but CI has no GPU: its WebGPU leg runs on SwiftShader, a CPU implementation, in headless Chrome on Linux. So before a `vX.Y.Z` tag, a person runs the **WebGPU Release Gate** on `chichex-linux`, the benchmark host, at the release's merge commit:
 
 - `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows`: every e2e group, both Render Backends, on the host's AMD GPU (Mesa RADV).

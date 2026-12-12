@@ -77,7 +77,7 @@ function probe(argsLists: ReadonlyArray<readonly string[]>): Probe {
     };
     const select = (args) => {
       try {
-        return { legs: runtimeE2eRenderLegs([], 'linux', {}).map(({ backend }) => legOn(backend, args)) };
+        return { legs: runtimeE2eRenderLegs(args, 'linux', {}).map(({ backend }) => legOn(backend, args)) };
       } catch (error) {
         return { error: error.message };
       }
@@ -107,12 +107,15 @@ const REJECTED: ReadonlyArray<readonly string[]> = [
   ['--groups', 'third-person'],
 ]
 
+/** The arguments pull request CI's e2e job runs a group with (ADR 0054): the WebGL2 leg alone. */
+const CI_ARGS = ['--backend', 'webgl2'] as const
+
 /** Every args list the tests below read, given the policy's groups. */
 function argsListsFor(groups: readonly string[]): string[][] {
   const [first = '', second = ''] = groups
   return [
     [], ['--'], ['--webgpu-shadows'], ['--', '--group', first, '--group', second],
-    ...groups.flatMap((group) => [['--group', group], ['--group', group, '--webgpu-shadows']]),
+    ...groups.flatMap((group) => [['--group', group], ['--group', group, '--webgpu-shadows'], [...CI_ARGS, '--group', group]]),
     ...REJECTED.map((args) => [...args]),
   ]
 }
@@ -291,15 +294,25 @@ function jobBlock(workflow: string, job: string): string {
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
 
-// Issue #304: CI's WebGPU leg draws on SwiftShader, so it runs the strict WebGPU shadow
-// suites too; the host's GPU (--gpu) stays the WebGPU Release Gate's (ADR 0053).
-it('runs every e2e group as its own CI job, on both backends with WebGPU shadows, and verify needs them all', () => {
+// ADR 0054: pull request CI does not test WebGPU, on purpose. Headless WebGPU without a
+// real GPU (SwiftShader on the runner) is flaky by nature; the WebGPU Release Gate
+// checks WebGPU on the benchmark host's GPU before a tag (ADR 0053).
+it('runs every e2e group as its own CI job, on the WebGL2 leg alone, and verify needs them all', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')
   const e2e = jobBlock(workflow, 'e2e')
   const matrix = /^ {8}group: \[([^\]]*)\]$/m.exec(e2e)?.[1]
   expect(matrix?.split(',').map((group) => group.trim())).toEqual(groups)
-  expect(e2e).toContain('run: pnpm test:e2e --webgpu-shadows --group ${{ matrix.group }}')
-  expect(e2e).not.toMatch(/--backend|--gpu\b/)
+  const runs = e2e.split('\n').filter((line) => /^\s*run: .*test:e2e/.test(line)).map((line) => line.trim())
+  expect(runs).toEqual([`run: pnpm test:e2e ${CI_ARGS.join(' ')} --group \${{ matrix.group }}`])
   const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(workflow, 'verify'))?.[1]
   expect(needs?.split(',').map((job) => job.trim())).toContain('e2e')
+})
+
+it("runs each group's sub-legs on WebGL2 alone under CI's arguments, as the default run does there", () => {
+  for (const group of groups) {
+    const ci = selection([...CI_ARGS, '--group', group])
+    expect(ci.map((leg) => leg.backend)).toEqual(['webgl2'])
+    expect(optionsOn(ci, 'webgl2')).toEqual(optionsOn(selection(['--group', group]), 'webgl2'))
+    expect(ci[0]?.subLegs.length).toBeGreaterThan(0)
+  }
 })

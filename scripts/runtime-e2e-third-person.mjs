@@ -238,7 +238,7 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/** The pixel checks, required on both Render Backends (CI's WebGPU leg draws since issue #304). */
+/** The pixel checks, required on every Render Backend leg that runs (pull request CI runs WebGL2 alone, ADR 0054). */
 async function assertPixels(context, shipped) {
   const legacy = await capture(context, shadowOff)
   await context.keep('shadow-off-lit', legacy.image)
