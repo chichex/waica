@@ -74,9 +74,11 @@ jobs:
         run: pnpm audit --audit-level high
 
   # The browser e2e is split by group of sub-legs (scripts/runtime-e2e-policy.mjs),
-  # one job per group, each running its group on both Render Backends in one
-  # process, so the third-person pose hash is still compared across them. The
-  # matrix must list every group: packages/mcp/src/runtime-e2e-groups.test.ts
+  # one job per group, each running its group on the WebGL2 leg alone. Pull
+  # request CI does not test WebGPU, on purpose: headless WebGPU without a real
+  # GPU (SwiftShader on this runner) is flaky by nature. WebGPU is checked by the
+  # WebGPU Release Gate on the benchmark host's GPU before a tag (ADR 0053, ADR
+  # 0054). The matrix must list every group: packages/mcp/src/runtime-e2e-groups.test.ts
   # fails when it does not. Each job builds for itself (about 11 s on the
   # runner), which is cheaper than waiting for a shared build artifact.
   e2e:
@@ -103,13 +105,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Issue #262: the runner image's own Chrome changes under us, and some builds
-      # (158.0.8127.107, 160.0.8195.19) failed the WebGPU leg on every run with a
-      # mapped-buffer RangeError. Issue #304 traced that error, and #151's blank
-      # frames, to a WebGPU device lost at the first canvas frame for want of Vulkan
-      # in the GPU process; the WebGPU leg now launches with Vulkan on SwiftShader
-      # (scripts/runtime-e2e-render-legs.mjs). The e2e still drives a pinned Chrome
-      # for Testing (158.0.8127.88, the build CI passed on); bump it deliberately,
-      # after running the WebGPU leg on the new one.
+      # (158.0.8127.107, 160.0.8195.19) failed what was then the WebGPU leg on every
+      # run. The e2e drives a pinned Chrome for Testing (158.0.8127.88, the build CI
+      # passed on), now on the WebGL2 leg alone (ADR 0054); bump it deliberately,
+      # after the e2e passes on the new one.
       - name: Install the pinned Chrome for Testing
         env:
           CHROME_VERSION: 158.0.8127.88
@@ -123,10 +122,11 @@ jobs:
           echo "WAICA_E2E_CHROME=$dir/chrome-linux64/chrome" >> "$GITHUB_ENV"
 
       # A missing or broken pinned browser is red; nothing falls back to the system Chrome.
-      # The WebGPU leg asserts shadow pixels too (issue #304). A real GPU is the
-      # WebGPU Release Gate's, run by a person before a tag (ADR 0053).
+      # WebGL2 only, with its shadow pixels: do not add a WebGPU leg or a WebGPU-only
+      # check back here (ADR 0054). The WebGPU Release Gate, run by a person on a
+      # real GPU before a tag, checks WebGPU (ADR 0053).
       - name: Runtime browser e2e
-        run: pnpm test:e2e --webgpu-shadows --group ${{ matrix.group }}
+        run: pnpm test:e2e --backend webgl2 --group ${{ matrix.group }}
 
   # Issue #200 CA-26: each OS exports a platformer and a third-person Project
   # for itself with `waica export desktop` and launches the packaged app

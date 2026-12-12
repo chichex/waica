@@ -145,11 +145,11 @@ and forbids pushing to `main` directly:
    gh pr merge <N> --merge --delete-branch && git switch main && git pull --ff-only
    ```
 
-4. **WebGPU Release Gate** (ADR 0053), on the merge commit, before the tag. CI
-   checks WebGPU on SwiftShader only, so a person runs the WebGPU checks on a
-   real GPU: `chichex-linux`, the benchmark host. Run them in a fresh worktree
-   of that commit there, never in `~/waica-bench` or a checkout with other work
-   in it:
+4. **WebGPU Release Gate** (ADR 0053), on the merge commit, before the tag. Pull
+   request CI runs no WebGPU (ADR 0054), so this is where WebGPU is checked: a
+   person runs the WebGPU checks on a real GPU, on `chichex-linux`, the
+   benchmark host. Run them in a fresh worktree of that commit there, never in
+   `~/waica-bench` or a checkout with other work in it:
 
    ```sh
    set -e   # a failure stops here, before the next command can scroll it away

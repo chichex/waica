@@ -71,7 +71,8 @@ its two external evidence gates were withdrawn from this delivery by the user,
 not marked as passing. Implementation and strict tests remain available.
 Automatic CI requires the new visual shadow checks on WebGL2; request their
 strict WebGPU counterparts with `pnpm test:e2e --webgpu-shadows`. Legacy backend
-checks remain required on both APIs.
+checks run on both APIs locally and in the WebGPU Release Gate; pull request CI
+runs WebGL2 alone (ADR 0054).
 
 ## Controls
 

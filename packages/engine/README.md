@@ -519,7 +519,7 @@ A scene declares its space (ADR 0027): `render.space: '2d'` (the default) or `'3
 
 See [benchmark notes](../bench/README.md). WebGL2 runtime/editor captures are in [`.sdd/evidence/issue-203-3d-shadows/`](https://github.com/chichex/waica/tree/6c57a63a5c55ee0f209b86a7ae760246ee3374e6/.sdd/evidence/issue-203-3d-shadows) (removed from the tree; the link is the last commit that has it). WebGPU pixels/resources are not positively verified on this host. The user withdrew those two acceptance gates (CA-18/21) from issue #203's delivery on 2026-10-17; the external protocol remains optional future verification. Support and strict assertions remain. Blank frames, WebGL2 fallback and the legacy issue-151 exception are not positive evidence.
 
-Automatic `pnpm test:e2e` still requires the legacy scenarios on both backends and the new shadow pixels on WebGL2. Run `pnpm test:e2e --webgpu-shadows` to request the unchanged strict runtime/editor shadow pixel suites on WebGPU too. A requested unsupported/blank WebGPU result still fails; no automatic retry or weaker pixel threshold is added.
+Automatic `pnpm test:e2e` still requires the legacy scenarios on both backends and the new shadow pixels on WebGL2; pull request CI runs its WebGL2 leg alone (ADR 0054). Run `pnpm test:e2e --webgpu-shadows` to request the unchanged strict runtime/editor shadow pixel suites on WebGPU too. A requested unsupported/blank WebGPU result still fails; no automatic retry or weaker pixel threshold is added.
 
 ## State machines
 
