@@ -1,5 +1,6 @@
 import type { Game, PickedTarget, RaycastPick } from '@waica/engine'
 import { useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from 'react'
+import { selectableEntity } from './prefab-groups'
 import type { ScreenRect } from './viewport-entity-gesture'
 import type { EditView3d } from './viewport-3d-view'
 import { isThreeDView } from './viewport-camera'
@@ -19,13 +20,19 @@ export interface ViewportPointerSession {
   showCamera: boolean
 }
 
+/** What a pick selects: a prefab's child selects its instance, since the scene file holds the instance (ADR 0061). */
+function selectablePick(pick: RaycastPick<PickedTarget> | null): PickedTarget | null {
+  const hit = pick?.entity ?? null
+  return hit === null || hit === 'camera' ? hit : selectableEntity(hit)
+}
+
 /**
  * A click's pick in a 3D scene (issue #173 CA-13, CA-14): an entity selects
  * it (Shift toggles it in the multi-selection), the camera icon opens the
  * camera inspector, and empty space clears the selection (Shift keeps it).
  */
 function select3d(pick: RaycastPick<PickedTarget> | null, shiftKey: boolean, callbacks: GestureCallbacks): void {
-  const picked = pick?.entity ?? null
+  const picked = selectablePick(pick)
   if (picked === 'camera') callbacks.onSelectCamera?.()
   else if (picked && shiftKey) callbacks.onToggleSelect?.(picked.name)
   else if (picked) callbacks.onSelect(picked.name)

@@ -17,6 +17,7 @@ import {
   type BoxRole,
 } from './viewport-boxes'
 import { orthographicCamera } from './viewport-camera'
+import { selectableEntity } from './prefab-groups'
 import type { ViewportLive } from './viewport-live'
 import { pickRenderBounds } from './viewport-space'
 
@@ -50,13 +51,13 @@ export function toWorld(
   ]
 }
 
-/** The topmost entity whose render bounds contain the world point. */
+/** The topmost entity whose render bounds contain the world point: a prefab's child picks its instance (ADR 0061). */
 export function pickEntityAt(game: Game, live: ViewportLive, [wx, wy]: CollisionPoint): Entity | null {
   const projection = projectionOf(live.scene)
   for (let i = game.entities.length - 1; i >= 0; i--) {
     const entity = game.entities[i]
     if (entity && pickRenderBounds(projection, { x: wx, y: wy }, entity.position, entityBounds(entity, projection))) {
-      return entity
+      return selectableEntity(entity)
     }
   }
   return null

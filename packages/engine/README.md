@@ -120,6 +120,17 @@ A kinematic body no longer sinks into a large floor box (issue #336, ADR 0057). 
 - **`grounded` is false while a kinematic body rises**, however slow the jump, so a second `jump()` waits for the landing.
 - **`@waica/archetype-third-person`'s blank scene**: the Player stays on its 24 × 24 ground on every diagonal. Before, it could end 0.22 under the ground after one crossing.
 
+## Migrating to 0.33.0: prefab children
+
+A prefab can hold child entities, which every instance of it spawns (issue #362, ADR 0061). A prefab without `children` spawns as before; what changes:
+
+- **`PrefabJson.children`** (new): a flat list of the prefab's children, each with a `name`, an optional `parent` (another child) and `bone`, a local transform and its own `components`. See [Prefab children](#prefab-children).
+- **`SceneEntityJson.childOverrides`** (new): an instance's overrides of its prefab's children, by child name.
+- **Spawning an instance spawns its children** (a scene's entry, `spawnFromJson`, `game.spawnPrefab`), and destroying it destroys them. In a scene they spawn after every entry, so `game.entities` lists a scene's entries first.
+- **New exports**: `PrefabChildJson`, `ChildOverridesJson`, `PrefabInstanceJson`, `prefabChildHierarchy`, `prefabChildrenOf`, `resolvePrefabChildren` and `prefabInstanceRoot`.
+- **`validate_project`** reports `invalid-prefab-child` (an error) and `duplicate-child-name` (a warning), and checks a prefab's children with the nesting findings of a scene's.
+- **`@waica/archetype-third-person`'s skeleton prefab** holds the sword, so every skeleton holds one; the demo scene drops the Gate's three sword entries and gilds its blade with a child override. A project created earlier keeps its own files.
+
 ## Migrating to 0.31.0: animation blending
 
 The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as it did, the Clip Target contract and the `StateMachine` are unchanged, and a single clip played from the start poses exactly as before; what changes:
@@ -466,6 +477,31 @@ lamp.detach() // a root again, where it is
 - **Mirroring (2D).** A parent whose Clip Target draws flipped (a top-down or isometric character facing west plays its east clip mirrored) lends its children a mirrored frame (ADR 0060): a child at local `[0.5, 0.2]` stands at its parent's `x - 0.5`, its rotation mirrors and it draws mirrored (its world x scale is negated), and so do its own children. Its `local` does not change, and a child flipped itself under a flipped parent draws unmirrored. A world write is read in the frame of the child's last placement, so one made in the step the parent turns crosses over with the turn. A parent turned by a negative x scale (the platformer motor) mirrors them the same way. A Hitbox's or Solid's offset stays in world units, so it does not mirror: center a child's box on its origin.
 - **Physics.** A 2D child with a `Solid` moves through `moveSolid`, carrying and pushing riders like a moving Solid, when its parent moves inside the Simulation Step (a component's `onUpdate`); a parent a `game.onUpdate` callback moves takes it along without carrying. A 3D child's fixed `Collider` (no `RigidBody`) is moved with it before each Rapier step. A 3D child with a `RigidBody` is not placed: Rapier owns its pose.
 - **Destroying.** Destroying an entity destroys its children first; a scene swap destroys them all. `detach()` keeps an entity where it is.
+
+## Prefab children
+
+A prefab can hold child entities (ADR 0061), which every instance of it spawns hanging from it: a skeleton's sword in its hand.
+
+```json
+{
+  "waicaPrefab": 1,
+  "type": "character",
+  "components": [{ "type": "Model", "props": { "src": "waica:tp-skeleton-warrior" } }],
+  "children": [
+    { "name": "Sword", "bone": "handslot.r" },
+    { "name": "Blade", "parent": "Sword", "position": [0, 0.6, 0], "components": [{ "type": "Model", "props": { "shape": "box" } }] }
+  ]
+}
+```
+
+```json
+{ "name": "Skeleton Gate", "prefab": "characters/skeleton", "childOverrides": { "Blade": { "Model": { "color": "#d4af37" } } } }
+```
+
+- **The list.** `children` is flat, like a scene's entities: a child names the child it hangs from with `parent`, or hangs from the root without one, and `bone` hangs it from a node of that one's glTF `Model`. Its transform is local. It holds its own `components`, never a `prefab` of its own.
+- **Spawning.** A scene's entry, `spawnFromJson` and `game.spawnPrefab` spawn the root, then each child, what it hangs from first. A child keeps the name the prefab gives it. In a scene the prefabs' children spawn after every entry, so `game.find` gives a scene's entry before a child of the same name. A parent no child is named, or a cycle, warns and hangs the child from the root.
+- **Overrides.** `childOverrides` reaches the first child of a name, in the shape of `overrides`, which stay the root's. `resolvePrefabChildren(entry, prefabs)` gives an instance's children with its overrides applied.
+- **Destroying.** Destroying the instance destroys its children first. `prefabInstanceRoot(entity)` gives the instance a child spawned with, null for any other entity.
 
 ## 3D scenes
 

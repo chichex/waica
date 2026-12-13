@@ -1,12 +1,12 @@
 import type { ComponentProps } from 'react'
-import type { SceneJson } from '@waica/engine'
+import type { PrefabJson, SceneEntityJson, SceneJson } from '@waica/engine'
 import { setEntityBone, setEntityParent } from '../scene/nesting'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import type { ViewportAccess } from './use-viewport-handle'
 import type { Inspector } from './Inspector'
 import type { ComponentPropPatch } from './inspector/inspector-props'
-import { setPrefabProp } from './prefab-commands'
+import { setPrefabChildProp, setPrefabProp } from './prefab-commands'
 import { validateShadowEdit } from './shadow-edit-capacity'
 
 type InspectorProps = ComponentProps<typeof Inspector>
@@ -138,7 +138,7 @@ export function overrideHandlers(core: EditorCore, viewport: ViewportAccess) {
       const count = target ? ops.countOverrides(target) : 0
       if (!count) return
       const next = ops.clearAllOverrides(scene, entity)
-      validateShadowEdit(viewport, next, { prefabs: prefabLib, types: Object.keys(target?.overrides ?? {}), names: [entity] })
+      validateShadowEdit(viewport, next, { prefabs: prefabLib, types: overriddenTypes(target), names: [entity] })
       const s = count === 1 ? '' : 's'
       if (!window.confirm(`Reset ${count} override${s} back to the prefab's values?`)) return
       core.commit(next, true)
@@ -164,20 +164,34 @@ function applyOneOverride(core: EditorCore, target: { entity: string; componentT
   })
 }
 
+/** The component types an instance overrides, its prefab's children's included (ADR 0061). */
+function overriddenTypes(target: SceneEntityJson | undefined): string[] {
+  return [...Object.keys(target?.overrides ?? {}), ...Object.values(target?.childOverrides ?? {}).flatMap((byType) => Object.keys(byType))]
+}
+
+/** The prefab with every override of an instance written into it: its own, and its children's (ADR 0061). */
+function withOverridesApplied(prefab: PrefabJson, target: SceneEntityJson): PrefabJson {
+  let next = prefab
+  for (const [type, props] of Object.entries(target.overrides ?? {})) {
+    for (const [key, value] of Object.entries(props)) next = setPrefabProp(next, type, key, value)
+  }
+  for (const [child, byType] of Object.entries(target.childOverrides ?? {})) {
+    for (const [componentType, props] of Object.entries(byType)) {
+      for (const [key, value] of Object.entries(props)) next = setPrefabChildProp(next, { child, componentType, key }, value)
+    }
+  }
+  return next
+}
+
 /** Every override of the instance moves into its prefab, as one undo step. */
 function applyAllOverrides(core: EditorCore, entity: string, viewport: ViewportAccess): void {
   const { scene } = core.scenes
   const instance = scene ? overriddenInstance(core, scene, entity) : null
   if (!scene || !instance) return
-  const { ref, prefab, overrides, count } = instance
-  let next = prefab
-  for (const [type, props] of Object.entries(overrides)) {
-    for (const [key, value] of Object.entries(props)) {
-      next = setPrefabProp(next, type, key, value)
-    }
-  }
+  const { ref, prefab, target, count } = instance
+  const next = withOverridesApplied(prefab, target)
   const nextScene = ops.clearAllOverrides(scene, entity)
-  validateShadowEdit(viewport, nextScene, { prefabs: { ...core.library.prefabLib[0], [ref]: next }, types: Object.keys(overrides), prefab: ref })
+  validateShadowEdit(viewport, nextScene, { prefabs: { ...core.library.prefabLib[0], [ref]: next }, types: overriddenTypes(target), prefab: ref })
   const s = count === 1 ? '' : 's'
   if (!window.confirm(`Apply ${count} override${s} to ${ref}? Every instance gets these values.`)) return
   core.history.recordBatch(() => {
@@ -194,7 +208,7 @@ function overriddenInstance(core: EditorCore, scene: SceneJson, entity: string) 
   const prefab = ref ? prefabLib[ref] : undefined
   const count = target ? ops.countOverrides(target) : 0
   if (!target || !ref || !prefab || !count) return null
-  return { ref, prefab, overrides: target.overrides ?? {}, count }
+  return { ref, prefab, target, overrides: target.overrides ?? {}, count }
 }
 
 function applyEntityPatches(

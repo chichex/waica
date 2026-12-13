@@ -1614,6 +1614,21 @@ button.ed-crumb:hover {
   --depth-indent: 56px;
 }
 
+/* a child a prefab holds (ADR 0061), listed read-only under the prefab or an instance */
+.ed-x-item.is-prefab-child {
+  color: var(--text-dim);
+  font-style: italic;
+  cursor: default;
+}
+
+/* the bone a prefab's child hangs from, at its row's right edge */
+.ed-x-bone {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: var(--font-size-10);
+  font-style: normal;
+}
+
 /* member count at a folder row's right edge */
 .ed-x-count {
   margin-left: auto;

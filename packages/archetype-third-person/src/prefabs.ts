@@ -1,4 +1,4 @@
-import type { PrefabJson, SceneComponentJson, StateJson } from '@waica/engine'
+import type { PrefabChildJson, PrefabJson, SceneComponentJson, StateJson } from '@waica/engine'
 import { CHARACTER_STATE_GRAPH, ENEMY_STATE_GRAPH } from '@waica/behaviors'
 
 /** The clip each of a graph's states plays, over the graph's own states (issue #181 CA-24: exactly the clips the glbs keep). */
@@ -102,6 +102,24 @@ const PLAYER: PrefabJson = {
   ],
 }
 
+/** A steel blade's color, and the guard's leather-and-brass brown. */
+export const SWORD_STEEL = '#a7adb4'
+const SWORD_GUARD = '#6b5a3e'
+
+/**
+ * Every Skeleton Warrior's sword (issue #362, ADR 0061; it was the Gate
+ * skeleton's alone, in the scene, since issue #299): an empty `Sword` hanging
+ * from the `handslot.r` node of its glb, where KayKit's own weapons go, so the
+ * hand carries it through every clip; a blade and a guard hang from it, each a
+ * scaled box. An instance spawns the whole sword, and destroying the skeleton
+ * takes it along.
+ */
+const SKELETON_SWORD: PrefabChildJson[] = [
+  { name: 'Sword', bone: 'handslot.r' },
+  { name: 'Blade', parent: 'Sword', position: [0, 0.6, 0], scale: [0.07, 0.9, 0.025], components: [{ type: 'Model', props: { shape: 'box', color: SWORD_STEEL, castShadows: true, receiveShadows: true } }] },
+  { name: 'Guard', parent: 'Sword', position: [0, 0.12, 0], scale: [0.28, 0.05, 0.06], components: [{ type: 'Model', props: { shape: 'box', color: SWORD_GUARD, castShadows: true, receiveShadows: true } }] },
+]
+
 const SKELETON: PrefabJson = {
   waicaPrefab: 1,
   type: 'character',
@@ -119,6 +137,7 @@ const SKELETON: PrefabJson = {
     { type: 'MeleeAttack', props: { damage: 1, range: 1.5, width: 1.4 } },
     { type: 'Health', props: { max: 3, invulnerability: 0.3, healthBar: 'health-bar', damageNumber: 'damage-number' } },
   ],
+  children: SKELETON_SWORD,
 }
 
 /**

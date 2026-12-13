@@ -5,6 +5,7 @@
 // reaches it, and it never shows anywhere but on the stage.
 import { Model, PointLight, SpotLight, Sun, THREE, type Entity, type Game } from '@waica/engine'
 import type { EditorCamera } from './editor-camera'
+import { prefabGroup } from './prefab-groups'
 import { entityBounds3d } from './viewport-3d-overlays'
 import type { EditView3dHost } from './viewport-3d-view'
 
@@ -24,11 +25,12 @@ const modelPending = (entity: Entity): boolean =>
   entity.components.some((component) => component instanceof Model) && new THREE.Box3().setFromObject(entity.node).isEmpty()
 
 /**
- * The world bounds of what the stage shows (the scene's entities: the prefab),
- * or null while there is none or a Model of it is still loading.
+ * The world bounds of what the stage shows (the scene's entities: the prefab,
+ * with the children it holds, ADR 0061), or null while there is none or a
+ * Model of it is still loading.
  */
 export function stageSubjectBounds(game: Game, names: readonly string[]): THREE.Box3 | null {
-  const entities = names.flatMap((name) => game.find(name) ?? [])
+  const entities = names.flatMap((name) => game.find(name) ?? []).flatMap((entity) => prefabGroup(entity))
   if (entities.length === 0 || entities.some(modelPending)) return null
   return entities.reduce((box, entity) => box.union(entityBounds3d(entity)), new THREE.Box3())
 }

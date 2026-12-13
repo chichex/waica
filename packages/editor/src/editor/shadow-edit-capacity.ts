@@ -1,4 +1,4 @@
-import { authoringDefaults, isPerspectiveCamera, normalizeShadowBoolean, normalizeShadowOverride, PointLight, resolveEntityComponents, resolveLightShadow, resolvePerspectiveCamera, resolveSceneShadows, SpotLight, Sun, type ComponentClass, type Game, type LightShadowOverrides, type PrefabJson, type ResolvedSceneShadows, type SceneComponentJson, type SceneJson, type ShadowLightKind } from '@waica/engine'
+import { authoringDefaults, isPerspectiveCamera, normalizeShadowBoolean, normalizeShadowOverride, PointLight, resolveEntityComponents, resolveLightShadow, resolvePrefabChildren, resolvePerspectiveCamera, resolveSceneShadows, SpotLight, Sun, type ComponentClass, type Game, type LightShadowOverrides, type PrefabJson, type ResolvedSceneShadows, type SceneComponentJson, type SceneJson, type ShadowLightKind } from '@waica/engine'
 import type { ViewportAccess } from './use-viewport-handle'
 
 type ShadowEdit = { prefabs: Record<string, PrefabJson>; types: readonly string[] }
@@ -42,12 +42,20 @@ export function validateShadowEdit(viewport: ViewportAccess, scene: SceneJson, e
   const camera = shadowCamera(game, scene)
   // Defaults may be dynamic. Share only within this pure preflight, never across edits.
   const defaults = new Map<ComponentClass, Record<string, unknown>>()
-  for (const entity of affectedEntities(scene, edit)) {
-    const composition = { defaults, policy, camera, params: game.paramOverrides[entity.name] }
-    for (const component of resolveEntityComponents(entity, edit.prefabs)) {
+  for (const { name, components } of affectedEntities(scene, edit).flatMap((entity) => spawnedComponents(entity, edit.prefabs))) {
+    const composition = { defaults, policy, camera, params: game.paramOverrides[name] }
+    for (const component of components) {
       if (types.has(component.type)) validateComponent(game, component, composition)
     }
   }
+}
+
+/** What a scene entry spawns, by entity name: its own components, then each of its prefab's children's (ADR 0061). */
+function spawnedComponents(entity: SceneJson['entities'][number], prefabs: Record<string, PrefabJson>): { name: string; components: SceneComponentJson[] }[] {
+  return [
+    { name: entity.name, components: resolveEntityComponents(entity, prefabs) },
+    ...resolvePrefabChildren(entity, prefabs).map((child) => ({ name: child.name, components: child.components ?? [] })),
+  ]
 }
 
 function validateComponent(game: Game, component: SceneComponentJson, composition: ShadowComposition): void {

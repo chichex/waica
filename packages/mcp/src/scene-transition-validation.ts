@@ -64,7 +64,7 @@ function hasInteractable(components: SceneComponentJson[]): boolean {
 
 /** A prefab's own SceneTransition component (validatePrefab's sibling call). */
 export function validatePrefabSceneTransition(
-  prefab: PrefabJson,
+  prefab: { readonly components?: unknown },
   file: string,
   ref: string,
   knownScenes: ReadonlySet<string>,
@@ -123,14 +123,27 @@ export function validateEntitySceneTransition(
     entity.overrides && typeof entity.overrides === 'object'
       ? (entity.overrides as Record<string, unknown>)
       : undefined
-  const sceneTransitionOverride = overrides?.SceneTransition
-  const overrideTarget = sceneProp(sceneTransitionOverride)
-  if (overrideTarget && !knownScenes.has(overrideTarget)) {
-    findings.push(unknownTargetFinding(entityRef, file, overrideTarget))
-  }
-  if (triggerProp(sceneTransitionOverride) === 'interact' && !hasSiblingInteractable) {
-    findings.push(missingInteractableFinding(entityRef, file))
-  }
+  findings.push(...sceneTransitionOverrideFindings(overrides?.SceneTransition, [...prefabComponents, ...inline], { ref: entityRef, file, knownScenes }))
+  return findings
+}
 
+/** Where an override of a SceneTransition is checked: the entity it reaches, its file and the Project's scenes. */
+export interface SceneTransitionSite {
+  readonly ref: string
+  readonly file: string
+  readonly knownScenes: ReadonlySet<string>
+}
+
+/**
+ * What an override of a SceneTransition changes, checked: a `scene` the
+ * Project does not have, and a `trigger: 'interact'` with no Interactable
+ * among the components it ends up beside (`siblings`). A scene entity's
+ * `overrides`, or an instance's child overrides of a prefab's child (ADR 0061).
+ */
+export function sceneTransitionOverrideFindings(override: unknown, siblings: SceneComponentJson[], site: SceneTransitionSite): ValidationFinding[] {
+  const findings: ValidationFinding[] = []
+  const target = sceneProp(override)
+  if (target && !site.knownScenes.has(target)) findings.push(unknownTargetFinding(site.ref, site.file, target))
+  if (triggerProp(override) === 'interact' && !hasInteractable(siblings)) findings.push(missingInteractableFinding(site.ref, site.file))
   return findings
 }

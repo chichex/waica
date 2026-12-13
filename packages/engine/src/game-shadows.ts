@@ -11,7 +11,8 @@ import { advanceRendererFrame, shadowTextureLimit } from './shadow-renderer.js'
 import { createRangedPointShadow, type RangedPointShadow } from './point-shadow.js'
 import { createRangedSpotShadow, type RangedSpotShadow } from './spot-shadow.js'
 import { fitSunShadow, sunCoverageDepth } from './sun-shadow-camera.js'
-import { registryEntry, resolveEntityComponents, resolveProps, sceneProps, type SceneJson, type SceneRegistry } from './scene.js'
+import { resolvePrefabChildren } from './prefab-children.js'
+import { registryEntry, resolveEntityComponents, resolveProps, sceneProps, type SceneComponentJson, type SceneJson, type SceneRegistry } from './scene.js'
 import { resolvePerspectiveCamera } from './scene-camera-3d.js'
 
 /** The 3D lights the shadow policy drives. */
@@ -37,22 +38,30 @@ function hasCoverage(light: ShadowCaster, camera: Pick<THREE.PerspectiveCamera, 
   return !(light instanceof Sun) || (camera !== null && sunCoverageDepth(camera, maxDistance) !== null)
 }
 
+/** Each component a scene spawns, with the name of the entity it spawns on: an entry's own, then its prefab's children's (ADR 0061). */
+function* sceneComponents(scene: SceneJson, registry: SceneRegistry): Generator<{ name: string; json: SceneComponentJson }> {
+  for (const entity of scene.entities) {
+    for (const json of resolveEntityComponents(entity, registry.prefabs)) yield { name: entity.name, json }
+    for (const child of resolvePrefabChildren(entity, registry.prefabs)) {
+      for (const json of child.components ?? []) yield { name: child.name, json }
+    }
+  }
+}
+
 /** Detached lights compose normalized authored defaults/props/params without intermediate capacity checks. */
 function* sceneLights(scene: SceneJson, registry: SceneRegistry, params: ParamOverrides): Generator<ShadowCaster> {
-  for (const entity of scene.entities) {
-    for (const json of resolveEntityComponents(entity, registry.prefabs)) {
-      const Class = registryEntry(registry.components, json.type)
-      if (!isShadowClass(Class)) continue
-      let light: ShadowCaster
-      try {
-        light = new Class()
-        Object.assign(light, sceneProps(resolveProps(json.props, registry), json.type, entity.name), params[entity.name]?.[Class.componentName])
-      } catch {
-        // Preserve spawnFromJson's isolation of throwing project-owned components.
-        continue
-      }
-      yield light
+  for (const { name, json } of sceneComponents(scene, registry)) {
+    const Class = registryEntry(registry.components, json.type)
+    if (!isShadowClass(Class)) continue
+    let light: ShadowCaster
+    try {
+      light = new Class()
+      Object.assign(light, sceneProps(resolveProps(json.props, registry), json.type, name), params[name]?.[Class.componentName])
+    } catch {
+      // Preserve spawnFromJson's isolation of throwing project-owned components.
+      continue
     }
+    yield light
   }
 }
 

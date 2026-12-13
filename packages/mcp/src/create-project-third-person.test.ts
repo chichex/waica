@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, it } from 'vitest'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { resolveEntityComponents, type PrefabJson } from '@waica/engine'
+import { resolveEntityComponents, resolvePrefabChildren, type PrefabJson } from '@waica/engine'
 import { isPrefabJson, parseSceneJson } from '../../editor/src/scene/scene-file.js'
 import { createProject } from './create-project.js'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
@@ -94,7 +94,8 @@ async function projectPrefabs(project: string): Promise<Record<string, PrefabJso
 
 /** CA-16: check the materialized JSON on the same Project CA-29 generates and validates. */
 async function expectProjectShadows(project: string, start: 'demo' | 'blank'): Promise<void> {
-  const modelCount = start === 'demo' ? 62 : 2
+  // The demo's 60 scene Models, and each skeleton's sword blade and guard, which its prefab holds (issue #362).
+  const modelCount = start === 'demo' ? 66 : 2
   const torches = start === 'demo' ? ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'] : []
   const scene = parseSceneJson(await readFile(path.join(project, 'src/scenes/main.scene.json'), 'utf8'))
   const prefabs = await projectPrefabs(project)
@@ -102,7 +103,10 @@ async function expectProjectShadows(project: string, start: 'demo' | 'blank'): P
 
   const components = scene.entities.flatMap((entity) => {
     if (entity.prefab) expect(prefabs, entity.name).toHaveProperty(entity.prefab)
-    return resolveEntityComponents(entity, prefabs).map((component) => ({ name: entity.name, ...component }))
+    return [
+      ...resolveEntityComponents(entity, prefabs).map((component) => ({ name: entity.name, ...component })),
+      ...resolvePrefabChildren(entity, prefabs).flatMap((child) => (child.components ?? []).map((component) => ({ name: `${entity.name} › ${child.name}`, ...component }))),
+    ]
   })
   const models = components.filter((component) => component.type === 'Model')
   expect(models).toHaveLength(modelCount)

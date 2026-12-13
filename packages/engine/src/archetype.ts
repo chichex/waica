@@ -1,5 +1,6 @@
 import type { DirectionalAnimation } from './animation/directional.js'
 import { authoringDefaults } from './authoring-defaults.js'
+import { prefabChildrenOf } from './prefab-children.js'
 import type { InputBindings } from './input.js'
 import type { PrefabJson, SceneComponentJson, SceneEntityJson, SceneJson, SceneRegistry } from './scene.js'
 import type { SceneSpace } from './scene-space.js'
@@ -111,7 +112,8 @@ export function sceneArchetypeNeeds(
 ): SceneArchetypeNeeds {
   const spawned = new Set(scene.entities.flatMap((entity) => (entity.prefab ? [entity.prefab] : [])))
   const prefabs = Object.keys(archetype.prefabs).filter((ref) => spawned.has(ref))
-  const components = [...prefabs.flatMap((ref) => archetype.prefabs[ref]?.components ?? []), ...scene.entities.flatMap((entity) => entity.components ?? [])]
+  const prefabComponents = (prefab: PrefabJson | undefined) => [...(prefab?.components ?? []), ...prefabChildrenOf(prefab).flatMap((child) => child.components ?? [])]
+  const components = [...prefabs.flatMap((ref) => prefabComponents(archetype.prefabs[ref])), ...scene.entities.flatMap((entity) => entity.components ?? [])]
   const listed = new Set([...(scene.ui ?? []), ...uiPiecesNamed(components, archetype.registry)])
   const ui = Object.keys(archetype.registry.ui ?? {}).filter((name) => listed.has(name))
   const text = JSON.stringify([scene, prefabs.map((ref) => archetype.prefabs[ref])])

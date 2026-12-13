@@ -6,12 +6,16 @@
 // bottom of the view (under the camera too), a middle drag orbits the stage,
 // the Locomotion blend and a clip preview play on the prefab itself, and the
 // prefab file stays byte for byte as it was. The torch, which brings its own
-// PointLight, is lit by it alone. Its pixels are compared on every Render Backend
+// PointLight, is lit by it alone. The skeleton holds a sword in its prefab
+// (issue #362, ADR 0061): its stage shows the sword in its hand, drawn, inside
+// the prefab's selection box and its framing, with the children listed under
+// the prefab's row. Its pixels are compared on every Render Backend
 // leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull request
 // CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
 
 const PLAYER_PREFAB_PATH = 'src/characters/player.character.json'
+const SKELETON_PREFAB_PATH = 'src/characters/skeleton.character.json'
 const KEY_LIGHT = 'waica:editor-stage-light'
 /** The stage camera's start position (STAGE_CAMERA in packages/editor/src/editor/prefab-stage.ts). */
 const STAGE_START = [2.5, 2, 4.5]
@@ -25,6 +29,8 @@ const MIN_HELPER_PIXELS = 100
 /** How far down the view the grid must reach: it is drawn under the camera too, not only far away (issue #297). */
 const MIN_GRID_REACH = 0.9
 const MIN_CHANGED_PIXELS = 50
+/** Pixels the skeleton's blade must cover on its stage: a thin box, so well under the Knight's. */
+const MIN_BLADE_PIXELS = 100
 const ORBIT_PX = 120
 const PREVIEW_FRAMES = 60
 /** Longer than the editor's 600 ms save debounce, with margin. */
@@ -218,7 +224,7 @@ async function previewClipOnPrefab(page) {
 }
 
 /** The pixel claims, asserted where the frame draws. */
-function assertKnightPixels({ model, light, helpers, grid, orbit, preview }) {
+function assertKnightPixels({ model, light, helpers, grid, orbit, preview, blade }) {
   assert.ok(model.count >= MIN_MODEL_PIXELS, `the Knight must be drawn on its stage: ${model.count} pixels`)
   const { minX, minY, maxX, maxY } = model.box
   const center = { x: (minX + maxX) / 2 / model.width, y: (minY + maxY) / 2 / model.height }
@@ -229,6 +235,7 @@ function assertKnightPixels({ model, light, helpers, grid, orbit, preview }) {
   assert.ok(grid.box !== null && grid.box.maxY / grid.height >= MIN_GRID_REACH, `the grid must be drawn down to the bottom of the view; ${JSON.stringify(grid)}`)
   assert.ok(orbit.count >= MIN_CHANGED_PIXELS, `orbiting must change the stage: ${orbit.count} pixels`)
   assert.ok(preview.count >= MIN_CHANGED_PIXELS, `the blend must pose the Knight: ${preview.count} pixels`)
+  assert.ok(blade.count >= MIN_BLADE_PIXELS, `the skeleton's blade must be drawn on its stage: ${blade.count} pixels`)
 }
 
 /** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon shown. */
@@ -239,6 +246,51 @@ async function torchStage(page, helpers, label) {
   assert.equal(torch.icons, 1, "the torch's PointLight shows its icon on the stage")
   await helpers.keepScreenshot(`${label}-prefab-stage-torch.png`, await canvasShot(page))
   return torch
+}
+
+/** Runs in the editor's page: how the skeleton's stage holds its sword: who hangs from whom, how far from the feet, what the selection box and the view take in. */
+function skeletonGroupInPage() {
+  const game = globalThis.__waicaEditor.viewportGame()
+  const root = game.find('skeleton')
+  const [sword, blade, guard] = ['Sword', 'Blade', 'Guard'].map((name) => game.find(name))
+  const boxes = []
+  game.scene.traverseVisible((object) => {
+    if (object.name === 'waica:editor-selection') boxes.push(object.box)
+  })
+  const inView = (entity) => {
+    const at = game.worldToScreen(entity.position)
+    const { clientWidth, clientHeight } = globalThis.document.querySelector('.ed-viewport canvas')
+    return at !== null && at.x > 0 && at.y > 0 && at.x < clientWidth && at.y < clientHeight
+  }
+  return {
+    hangs: [sword?.parent === root, blade?.parent === sword, guard?.parent === sword],
+    reach: sword.position.distanceTo(root.position),
+    boxed: boxes.length === 1 && boxes[0].containsPoint(blade.position) && boxes[0].containsPoint(root.position),
+    framed: inView(blade) && inView(root),
+  }
+}
+
+/** The skeleton's stage (issue #362, ADR 0061): the prefab and the sword it holds, listed under its row, drawn in its hand, boxed and framed with it. */
+async function skeletonStage({ page, inspector, helpers, label }) {
+  const before = await readText(page, SKELETON_PREFAB_PATH)
+  const skeleton = await openStage(page, 'skeleton')
+  assert.deepEqual(skeleton.entities, ['skeleton', 'Sword', 'Blade', 'Guard'], 'the stage shows the prefab with the children it holds')
+  const rows = await page.locator('button.ed-x-item.is-prefab-child').allTextContents()
+  assert.deepEqual(rows.slice(0, 3), ['🦴Swordhandslot.r', '◇Blade', '◇Guard'], `the Explorer must list the children under the open prefab; ${JSON.stringify(rows)}`)
+  const group = await page.evaluate(skeletonGroupInPage)
+  assert.deepEqual(group.hangs, [true, true, true], 'the Sword must hang from the skeleton, and the Blade and the Guard from the Sword')
+  assert.ok(group.reach > 0.2 && group.reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify(group)}`)
+  assert.ok(group.boxed && group.framed, `the selection box and the framing must take in the sword; ${JSON.stringify(group)}`)
+  const base = await canvasShot(page)
+  await helpers.keepScreenshot(`${label}-prefab-stage-skeleton.png`, base)
+  const hidden = await shotWith(page, {
+    apply: () => { globalThis.__waicaEditor.viewportGame().find('Blade').node.visible = false },
+    undo: () => { globalThis.__waicaEditor.viewportGame().find('Blade').node.visible = true },
+  })
+  const blade = await inspector.evaluate(diffBoxInPage, { left: base, right: hidden })
+  await page.waitForTimeout(SAVE_SETTLE_MS)
+  assert.equal(await readText(page, SKELETON_PREFAB_PATH), before, "the stage must leave the skeleton's prefab byte for byte")
+  return { skeleton, group, blade }
 }
 
 /** The flow, with its pixel checks on both Render Backends. */
@@ -267,6 +319,7 @@ export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
   assert.equal(await readText(page, PLAYER_PREFAB_PATH), prefabBefore, "the stage's navigation and previews must leave the Knight's prefab byte for byte")
 
   const torch = await torchStage(page, helpers, label)
+  const { blade, ...skeleton } = await skeletonStage({ page, inspector, helpers, label })
 
   const pixels = {
     model,
@@ -275,8 +328,9 @@ export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
     grid,
     orbit: await inspector.evaluate(diffBoxInPage, { left: base, right: orbited }),
     preview: await inspector.evaluate(diffBoxInPage, { left: orbited, right: posed }),
+    blade,
   }
-  const report = { knight, torch, camera, blend, clip, gridReach: grid.box ? grid.box.maxY / grid.height : 0, pixels: Object.fromEntries(Object.entries(pixels).map(([key, value]) => [key, value.count])) }
+  const report = { knight, torch, skeleton, camera, blend, clip, gridReach: grid.box ? grid.box.maxY / grid.height : 0, pixels: Object.fromEntries(Object.entries(pixels).map(([key, value]) => [key, value.count])) }
   assertKnightPixels(pixels)
   return report
 }

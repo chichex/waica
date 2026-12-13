@@ -110,6 +110,14 @@ _Avoid_: socket, attach point, slot (a glb may name its node so)
 A Bone named by the names of nodes it hangs under, then its own, separated by `/`, for a glb that repeats a name: `Squire/hand.r` is the `hand.r` somewhere under `Squire`. When several nodes answer a path or a name, the Child hangs from the first in the file's tree order.
 _Avoid_: bone index, node path (Unity's, whose names are direct children), three's renamed node (`handr_1`)
 
+**Prefab Child**:
+A Child a prefab holds, which every instance of it spawns hanging from the instance (or from another Prefab Child, or a Bone): the skeleton's sword in its hand. The prefab lists them flat beside its components, each naming what it hangs from; each holds its own components, keeps the name the prefab gives it, and goes when its instance is destroyed. The scene file holds no entry for one, so the editor selects its instance for it.
+_Avoid_: nested prefab (a prefab inside a prefab, which waica does not have), sub-prefab, prefab part
+
+**Child Override**:
+An instance's override of a prop of one of its Prefab Children's components, keyed by the child's name (`childOverrides`), beside the overrides of its own components: the Gate skeleton's gilded blade.
+_Avoid_: nested override, deep override
+
 **Spatial Query**:
 A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate. A 3D scene asks the same questions of its Colliders (sensors for area and point, solid ones for rays and for a box or sphere swept by `cast`).
 _Avoid_: entity scan, render-space picking
