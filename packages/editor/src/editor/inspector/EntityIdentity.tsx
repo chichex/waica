@@ -48,7 +48,7 @@ function ParentRows({ entity, space, parents = [], onParent, onBone }: Pick<Enti
   )
 }
 
-/** A 3D child's bone: the name of a node of its parent's Model, written on blur; empty hangs it from the parent itself. */
+/** A 3D child's bone: the name of a node of its parent's Model, or a Bone Path when it repeats (`Squire/hand.r`, ADR 0060), written on blur; empty hangs it from the parent itself. */
 function BoneRow({ entity, onBone }: Pick<EntityInspectorProps, 'entity'> & Required<Pick<EntityInspectorProps, 'onBone'>>) {
   if (entity.parent === undefined) return null
   const current = entity.bone ?? ''

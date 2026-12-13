@@ -1,0 +1,12 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0, 2] }],
+  "nodes": [
+    { "name": "Knight", "translation": [-2, 0, 0], "children": [1] },
+    { "name": "hand.r", "translation": [0.5, 1, 0] },
+    { "name": "Squire", "translation": [2, 0, 0], "children": [3] },
+    { "name": "arm", "translation": [0, 1, 0], "children": [4] },
+    { "name": "hand.r", "translation": [0.5, 0, 0] }
+  ]
+}

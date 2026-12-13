@@ -1,5 +1,5 @@
 import type { ProjectArtFiles } from './art-files.js'
-import type { ArchetypeManifest, ComponentClass, ParamSpec, SceneEntityJson } from '@waica/engine'
+import type { ArchetypeManifest, ComponentClass, GltfNode, ParamSpec, SceneEntityJson } from '@waica/engine'
 import type { TextureRefs } from './texture-reference-validation.js'
 
 /** A scene entity as validation reads it: the name and the rest of the shape are unchecked JSON. */
@@ -72,6 +72,7 @@ export type FindingCode =
   | 'ambiguous-parent'
   | 'parent-cycle'
   | 'unknown-bone'
+  | 'ambiguous-bone'
   | 'bone-without-parent'
   | 'parented-rigid-body'
   | 'archetype-package-undeclared'
@@ -116,8 +117,8 @@ export interface ValidationContext {
   modelRefs: ReadonlySet<string>
   /** The clip names of every readable model file under src/art, by its project path, and of the archetype's own, by uri — see projectModelClips. */
   modelClips: ReadonlyMap<string, readonly string[]>
-  /** The node names of the same model files, as three keeps them, by the same keys — see projectModelNodes. */
-  modelNodes: ReadonlyMap<string, readonly string[]>
+  /** The node trees of the same model files' scenes, by the same keys — see projectModelNodes. */
+  modelNodes: ReadonlyMap<string, readonly GltfNode[]>
   uiPieces: ReadonlySet<string>
   /** The stock Anchored Pieces, plus pieces a component names through a `ref: 'ui'` param. */
   anchoredPieces: Set<string>

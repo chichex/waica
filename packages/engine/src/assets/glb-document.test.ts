@@ -120,3 +120,23 @@ describe('gltfNodeName and gltfNodeNames (issue #299)', () => {
     expect(engine.gltfNodeNames({})).toEqual([])
   })
 })
+
+describe('gltfSceneNodes (issue #361)', () => {
+  const leaf = (name: string) => ({ name, children: [] })
+
+  it('gives the tree of the scene three shows, children in file order, unnamed nodes as ""', () => {
+    const document = {
+      scene: 1,
+      scenes: [{ nodes: [0] }, { nodes: [1, 3] }],
+      nodes: [{ name: 'Other' }, { name: 'Rig', children: [2, 4] }, { name: 'hand.r' }, {}, { name: 'arm' }],
+    }
+    expect(engine.gltfSceneNodes(document)).toEqual([{ name: 'Rig', children: [leaf('hand.r'), leaf('arm')] }, leaf('')])
+    expect(engine.gltfSceneNodes({ ...document, scene: undefined })).toEqual([leaf('Other')])
+  })
+
+  it('keeps a node listed twice or under itself once, and skips what is not a node', () => {
+    const document = { scenes: [{ nodes: [0, 0, 7, 'x'] }], nodes: [{ name: 'Loop', children: [0, 1, 1] }, { name: 'Leaf' }] }
+    expect(engine.gltfSceneNodes(document)).toEqual([{ name: 'Loop', children: [leaf('Leaf')] }])
+    expect(engine.gltfSceneNodes({ nodes: [{ name: 'Orphan' }] })).toEqual([])
+  })
+})
