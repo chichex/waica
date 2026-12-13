@@ -1,15 +1,15 @@
-import { Hitbox, resolveSolidAxis, type CollisionBody, type Entity } from '@waica/engine'
+import { Hitbox, collisionBody, resolveSolidAxis, type CollisionBody, type Entity } from '@waica/engine'
 
-/** A 2D Chaser's body: the AABB of its sibling Hitbox (the chassis default if none). */
+/**
+ * A 2D Chaser's body: the AABB of its sibling Hitbox where it stands now,
+ * mirrored with its entity as every reader of a Hitbox reads it (ADR 0062);
+ * the chassis default, on its position, if it has none.
+ */
 function chaserBody(entity: Entity): CollisionBody {
   const box = entity.get(Hitbox)
-  return {
-    x: entity.position.x + (box?.offsetX ?? 0),
-    y: entity.position.y + (box?.offsetY ?? 0),
-    width: box?.width ?? 0.9,
-    height: box?.height ?? 0.95,
-    shape: 'rectangle',
-  }
+  if (!box) return { x: entity.position.x, y: entity.position.y, width: 0.9, height: 0.95, shape: 'rectangle' }
+  const { x, y, width, height } = collisionBody(box)
+  return { x, y, width, height, shape: 'rectangle' }
 }
 
 /**

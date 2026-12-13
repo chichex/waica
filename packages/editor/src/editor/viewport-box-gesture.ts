@@ -8,6 +8,8 @@ import { snapActive, snapPoint } from './grid'
 import {
   appearanceOffsetForCenter,
   boxCenter,
+  boxMirror,
+  collisionCenter,
   findBox,
   liveBoxBounds,
   projectionOf,
@@ -34,6 +36,8 @@ interface BoxTarget {
   entity: Entity
   comp: LiveBox
   projection: ViewportProjection
+  /** -1 while a collision box's entity is mirrored (`boxMirror`): what it writes is mirrored back. */
+  mirror: 1 | -1
 }
 
 const round = (value: number, precision: number): number => Math.round(value * precision) / precision
@@ -58,15 +62,15 @@ export function beginHandleDrag(game: Game, live: ViewportLive, handle: HandleHi
   const projection = projectionOf(live.scene)
   const bounds = liveBoxBounds(comp, handle.role)
   const center: CollisionPoint =
-    handle.role === 'appearance'
-      ? boxCenter(entity, comp, handle.role, projection)
-      : [entity.position.x + (comp.offsetX ?? 0), entity.position.y + (comp.offsetY ?? 0)]
+    handle.role === 'appearance' ? boxCenter(entity, comp, handle.role, projection) : collisionCenter(entity, comp)
+  // The corner is the authored one; a mirrored box draws it across its center.
+  const mirror = boxMirror(entity, handle.role)
   return {
     kind: 'box',
     name: handle.name,
     compType: handle.compType,
     role: handle.role,
-    ax: center[0] - handle.corner[0] * bounds.width,
+    ax: center[0] - mirror * handle.corner[0] * bounds.width,
     ay: center[1] - handle.corner[1] * bounds.height,
   }
 }
@@ -77,35 +81,34 @@ export function beginOutlineDrag(outline: OutlineHit, [wx, wy]: CollisionPoint):
   return { kind: 'move', name, compType, role, ox: wx - center[0], oy: wy - center[1] }
 }
 
-function moveBox({ entity, comp, projection }: BoxTarget, drag: Extract<BoxDrag, { kind: 'move' }>, center: CollisionPoint): void {
+function moveBox({ entity, comp, projection, mirror }: BoxTarget, drag: Extract<BoxDrag, { kind: 'move' }>, center: CollisionPoint): void {
   if (drag.role === 'appearance') {
     ;[comp.offsetX, comp.offsetY] = appearanceOffsetForCenter(entity, comp, projection, center[0], center[1])
     return
   }
   const [logicalX, logicalY] = logicalPoint(projection, center[0], center[1])
-  comp.offsetX = logicalX - entity.position.x
+  comp.offsetX = mirror * (logicalX - entity.position.x)
   comp.offsetY = logicalY - entity.position.y
 }
 
-function movePolygonVertex({ entity, comp, projection }: BoxTarget, index: number, [wx, wy]: CollisionPoint): void {
+function movePolygonVertex({ entity, comp, projection, mirror }: BoxTarget, index: number, [wx, wy]: CollisionPoint): void {
   const [logicalX, logicalY] = logicalPoint(projection, wx, wy)
-  const centerX = entity.position.x + (comp.offsetX ?? 0)
-  const centerY = entity.position.y + (comp.offsetY ?? 0)
+  const [centerX, centerY] = collisionCenter(entity, comp)
   const points = resolveCollisionPoints(comp.points)
   const width = Math.abs(comp.width) > 0.001 ? comp.width : 1
   const height = Math.abs(comp.height) > 0.001 ? comp.height : 1
-  points[index] = [(logicalX - centerX) / width, (logicalY - centerY) / height]
+  points[index] = [(mirror * (logicalX - centerX)) / width, (logicalY - centerY) / height]
   comp.points = points
 }
 
 /** A corner drag pins the opposite corner in logical space for collision and render space for appearance. */
-function resizeBox({ entity, comp, projection }: BoxTarget, drag: Extract<BoxDrag, { kind: 'box' }>, [wx, wy]: CollisionPoint): void {
+function resizeBox({ entity, comp, projection, mirror }: BoxTarget, drag: Extract<BoxDrag, { kind: 'box' }>, [wx, wy]: CollisionPoint): void {
   if (drag.role === 'collision') {
     const [logicalX, logicalY] = logicalPoint(projection, wx, wy)
     const next = cornerResize(drag.ax, drag.ay, logicalX, logicalY)
     comp.width = next.width
     comp.height = next.height
-    comp.offsetX = next.centerX - entity.position.x
+    comp.offsetX = mirror * (next.centerX - entity.position.x)
     comp.offsetY = next.centerY - entity.position.y
     return
   }
@@ -119,7 +122,7 @@ function resizeBox({ entity, comp, projection }: BoxTarget, drag: Extract<BoxDra
 export function dragBox({ game, live }: EditorWorld, drag: BoxDrag, pointer: DragPointer): void {
   const box = draggedBox(game, drag)
   if (!box) return
-  const target = { ...box, projection: projectionOf(live.scene) }
+  const target = { ...box, projection: projectionOf(live.scene), mirror: boxMirror(box.entity, drag.role) }
   if (drag.kind === 'move') {
     const [wx, wy] = pointer.point
     moveBox(target, drag, snapped(live.grid, { ...pointer, point: [wx - drag.ox, wy - drag.oy] }))

@@ -4,8 +4,9 @@ import { Checkpoint } from './checkpoint.js'
 import { Respawnable } from './respawnable.js'
 
 // Checkpoint.spawnOffset: in 3D it turns and scales with the entity, like a
-// Collider's offset; in 2D it is in world units, like a Hitbox's or a
-// Solid's offset, whatever the node's scale or rotation.
+// Collider's offset; in 2D it is in world units whatever the node's scale or
+// rotation (a 2D body's offset mirrors with its entity, ADR 0062; this one is
+// no body and does not).
 
 /** A bare game of a space: enough for entities to hold components and for Checkpoint to see its siblings. */
 function gameOf(space: '2d' | '3d'): Game {
@@ -52,7 +53,7 @@ it('turns and scales the spawnOffset with a 3D checkpoint: local +z of a quarter
   expect(close(respawnedAt(gameOf('3d'), [0, 0.5, 0]))).toEqual([3, 2, 0])
 })
 
-it('adds the spawnOffset in world units in 2D, like a Hitbox offset: the node’s scale and rotation leave it alone', () => {
+it('adds the spawnOffset in world units in 2D: the node’s scale and rotation leave it alone', () => {
   expect(close(respawnedAt(gameOf('2d'), [0, 1, 0]))).toEqual([3, 2, 0])
   expect(close(respawnedAt(gameOf('2d'), [1.5, 0, 0]))).toEqual([4.5, 1, 0])
 })

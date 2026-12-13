@@ -3,7 +3,7 @@
 // a dragged center maps back to component offsets. Shared by the per-frame
 // selection gizmos and the pointer hit-tests, so both always agree.
 import { componentBox, entityBounds as editorEntityBounds, type EditorBoxBounds, type EditorBoxLike, type EditorBoxRole } from './appearance-bounds'
-import { resolveCollisionPoints, type CollisionPoint, type Component, type Entity, type SceneJson } from '@waica/engine'
+import { isMirrored, resolveCollisionPoints, type CollisionPoint, type Component, type Entity, type SceneJson } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
 import { logicalPoint, renderPoint, renderVertices, type ViewportProjection } from './viewport-space'
 
@@ -63,12 +63,19 @@ function projectedCollisionBox(bounds: EditorBoxBounds, projection: ViewportProj
   }
 }
 
+/** The box with its x offset mirrored, as the engine reads a body on a mirrored entity. */
+function mirroredBox(box: EditorBoxLike): EditorBoxLike {
+  return typeof box.offsetX === 'number' ? { ...box, offsetX: -box.offsetX } : box
+}
+
 /** Render-space union used by both picking and selection gizmos. */
 export function entityBounds(entity: Entity, projection: ViewportProjection): EditorBoxBounds {
   const components = entity.components.flatMap((component) => {
     const type = (component.constructor as { componentName?: string }).componentName ?? ''
     const role = roleForType(type)
-    return role ? [{ role, box: editorBoxOf(component) }] : []
+    if (!role) return []
+    const box = editorBoxOf(component)
+    return [{ role, box: boxMirror(entity, role) < 0 ? mirroredBox(box) : box }]
   })
   if (projection !== 'isometric') return editorEntityBounds(components)
   const boxes = components.flatMap(({ role, box }) => {
@@ -109,6 +116,16 @@ export const BOX_KINDS = [
 ] as const
 
 export type BoxRole = (typeof BOX_KINDS)[number]['role']
+
+/**
+ * -1 while a collision box's entity is mirrored, else 1 (ADR 0062): the
+ * engine reads a body's x offset and polygon points times it, so the gizmo
+ * draws and edits the box where it collides. An appearance box mirrors with
+ * its own flip.
+ */
+export function boxMirror(entity: Entity, role: BoxRole): 1 | -1 {
+  return role === 'collision' && isMirrored(entity) ? -1 : 1
+}
 
 export interface LiveBox {
   width: number
@@ -207,11 +224,15 @@ export function boxCenter(
     const [entityX, entityY] = renderPoint(projection, entity.position.x, entity.position.y)
     return [entityX + bounds.centerX, entityY + bounds.centerY]
   }
-  return renderPoint(
-    projection,
-    entity.position.x + (comp.offsetX ?? 0),
+  return renderPoint(projection, ...collisionCenter(entity, comp))
+}
+
+/** A collision box's center in logical space, where the engine reads it: its offset mirrored with its entity. */
+export function collisionCenter(entity: Entity, comp: LiveBox): CollisionPoint {
+  return [
+    entity.position.x + boxMirror(entity, 'collision') * (comp.offsetX ?? 0),
     entity.position.y + (comp.offsetY ?? 0),
-  )
+  ]
 }
 
 export function boxRenderPoints(
@@ -230,12 +251,12 @@ export function boxRenderPoints(
       centerY + y * bounds.height,
     ])
   }
-  const centerX = entity.position.x + (comp.offsetX ?? 0)
-  const centerY = entity.position.y + (comp.offsetY ?? 0)
+  const [centerX, centerY] = collisionCenter(entity, comp)
+  const mirror = boxMirror(entity, role)
   return renderVertices(
     projection,
     points.map(([x, y]) => [
-      centerX + x * comp.width,
+      centerX + mirror * x * comp.width,
       centerY + y * comp.height,
     ]),
   )

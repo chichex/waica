@@ -9,7 +9,10 @@ import {
  * Trigger collider. A pair is tested when either Hitbox's Collision Mask
  * names the other's Collision Layer; only each interested owner receives
  * `onCollide`. Spatial Queries ignore categories. For static physical
- * collision see Solid.
+ * collision see Solid. Its offset and polygon are authored on the side its
+ * entity's unmirrored art faces, and mirror across the entity's origin while
+ * the entity is mirrored (`isMirrored`, ADR 0062): a sword box at `offsetX`
+ * 0.5 stands on whichever side its character faces.
  */
 export class Hitbox extends Component {
   static override componentName = 'Hitbox'

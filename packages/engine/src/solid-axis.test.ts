@@ -10,6 +10,8 @@ function solidEntity(game: Game, x: number, width: number): Entity {
   const entity = {
     game,
     position: new THREE.Vector3(x, 0, 0),
+    scale: new THREE.Vector3(1, 1, 1),
+    components: [solid],
     get(Class: unknown) {
       return Class === Solid ? solid : undefined
     },

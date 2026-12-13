@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
-import { isClipTarget } from './animation/clip-target.js'
 import { gltfNodeName } from './assets/glb-document.js'
 import { bonePathSegments, firstBoneMatch, type BoneQuery } from './bone-path.js'
 import type { Entity } from './entity.js'
+import { drawsFlipped } from './entity-mirror.js'
 import type { Game } from './game.js'
 
 /**
@@ -151,7 +151,7 @@ function boneNode(link: Link): THREE.Object3D | null {
  */
 function frameScale(parent: Entity): THREE.Vector3 {
   const scale = parent.node.scale
-  if (parent.components.find(isClipTarget)?.flipX !== true) return scale
+  if (!drawsFlipped(parent)) return scale
   return scratch.scale.set(-scale.x, scale.y, scale.z)
 }
 

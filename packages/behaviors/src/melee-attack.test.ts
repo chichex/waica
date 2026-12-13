@@ -4,6 +4,7 @@ import {
   Hitbox,
   THREE,
   authoringDefaults,
+  collisionBody,
   collisionOverlap,
   type CollisionBody,
   type Component,
@@ -32,14 +33,7 @@ function makeGame(projection: 'isometric' | null = 'isometric'): Game {
       if (!entity.alive || entity === filter?.exclude) return false
       if (filter?.with?.some((component) => !entity.has(component))) return false
       const hitbox = entity.get(Hitbox)
-      return Boolean(hitbox && collisionOverlap(body, {
-        x: entity.position.x + hitbox.offsetX,
-        y: entity.position.y + hitbox.offsetY,
-        width: hitbox.width,
-        height: hitbox.height,
-        shape: hitbox.shape,
-        points: hitbox.points,
-      }))
+      return Boolean(hitbox && collisionOverlap(body, collisionBody(hitbox)))
     }),
   )
   Object.defineProperty(game, 'query', {
@@ -58,6 +52,7 @@ function makeEntity(game: Game, name: string, x = 0, y = 0): StubEntity {
     node: { visible: true },
     position: new THREE.Vector3(x, y, 0),
     scale: new THREE.Vector3(1, 1, 1),
+    components,
     destroy: vi.fn(),
     get(Class: new () => Component) {
       return components.find((component) => component instanceof Class)
