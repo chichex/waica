@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolveEntityComponents } from '@waica/engine'
+import { prefabChildrenOf, resolveEntityComponents, resolvePrefabChildren } from '@waica/engine'
 import { ARCHETYPE } from './manifest'
 
 // Issue #203 CA-16: public starts declare their shadow policy rather than relying on runtime defaults.
@@ -11,12 +11,14 @@ it.each([
 })
 
 it.each([
-  { start: 'demo', scene: ARCHETYPE.scene, modelCount: 62, torches: ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'], spots: ['Courtyard Spot'] },
+  // 60 scene Models, and each of the three skeletons' sword blade and guard (issue #362).
+  { start: 'demo', scene: ARCHETYPE.scene, modelCount: 66, torches: ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'], spots: ['Courtyard Spot'] },
   { start: 'blank', scene: ARCHETYPE.blankScene, modelCount: 2, torches: [], spots: [] },
 ])('keeps every Model, Sun, torch and spot in the resolved $start shadow topology', ({ scene, modelCount, torches, spots }) => {
-  const components = scene.entities.flatMap((entity) =>
-    resolveEntityComponents(entity, ARCHETYPE.prefabs).map((component) => ({ name: entity.name, ...component })),
-  )
+  const components = scene.entities.flatMap((entity) => [
+    ...resolveEntityComponents(entity, ARCHETYPE.prefabs).map((component) => ({ name: entity.name, ...component })),
+    ...resolvePrefabChildren(entity, ARCHETYPE.prefabs).flatMap((child) => (child.components ?? []).map((component) => ({ name: `${entity.name} › ${child.name}`, ...component }))),
+  ])
   const models = components.filter((component) => component.type === 'Model')
   expect(models).toHaveLength(modelCount)
   for (const model of models) expect(model.props, model.name).toMatchObject({ castShadows: true, receiveShadows: true })
@@ -36,6 +38,9 @@ it.each(Object.entries(ARCHETYPE.prefabs))('publishes both explicit Model shadow
   const models = prefab.components.filter((component) => component.type === 'Model')
   expect(models).toHaveLength(1)
   expect(models[0]?.props).toMatchObject({ castShadows: true, receiveShadows: true })
+  for (const child of prefabChildrenOf(prefab)) {
+    for (const model of (child.components ?? []).filter((component) => component.type === 'Model')) expect(model.props, child.name).toMatchObject({ castShadows: true, receiveShadows: true })
+  }
 })
 
 it('resolveEntityComponents applies instance shadow overrides without mutating shared manifest data', () => {

@@ -7,6 +7,7 @@ import { THREE, type Entity, type Game, type PickTarget } from '@waica/engine'
 import type { GridSettings } from '../project/editor-settings'
 import { createHelpers3d, disposeObject } from './viewport-3d-helpers'
 import { createIcons3d } from './viewport-3d-icons'
+import { prefabGroup } from './prefab-groups'
 import type { ViewportLive } from './viewport-live'
 import { addOverlay, SELECTION_AMBER } from './viewport-selection-gizmos'
 import { createShadowHelpers } from './viewport-shadow-helpers'
@@ -29,11 +30,16 @@ export function selectedNames(live: ViewportLive): string[] {
   return live.selected ? [live.selected] : []
 }
 
-/** The union bounds of the selection's live entities; null with nothing to frame. */
+/** The world bounds of `entity` with the children its prefab spawned under it (ADR 0061): what its selection box and framing take in. */
+export function groupBounds3d(game: Game, entity: Entity): THREE.Box3 {
+  return prefabGroup(game, entity).reduce((box, each) => box.union(entityBounds3d(each)), new THREE.Box3())
+}
+
+/** The union bounds of the selection's live entities, each with its prefab's children; null with nothing to frame. */
 export function selectionBounds(game: Game, live: ViewportLive): THREE.Box3 | null {
   const entities = selectedNames(live).map((name) => game.find(name)).filter((entity) => entity !== undefined)
   if (entities.length === 0) return null
-  return entities.reduce((box, entity) => box.union(entityBounds3d(entity)), new THREE.Box3())
+  return entities.reduce((box, entity) => box.union(groupBounds3d(game, entity)), new THREE.Box3())
 }
 
 /** A line box around each selected entity's world bounds, in the 2D selection color, pooled. */
@@ -51,7 +57,7 @@ function createSelectionBoxes(game: Game) {
       boxes.forEach((box, index) => {
         const entity = entities[index]
         box.visible = entity !== undefined
-        if (entity) box.box.copy(entityBounds3d(entity))
+        if (entity) box.box.copy(groupBounds3d(game, entity))
       })
     },
   }

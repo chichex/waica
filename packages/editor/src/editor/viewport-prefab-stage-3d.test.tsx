@@ -43,7 +43,13 @@ const HERO: PrefabJson = {
   components: [{ type: 'Model', props: { src: RIG_URL } }, { type: 'Animator', props: { initialClip: 'idle', clips: { jump: { loop: false, fade: 0 } }, blends: { Move: MOVE } } }],
 }
 const GHOST: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'Model', props: { src: '/missing.glb' } }] }
-const PREFABS: Record<string, PrefabJson> = { 'objects/crate': CRATE, 'tiles/torch': TORCH, 'characters/hero': HERO, 'objects/ghost': GHOST }
+const BANNER: PrefabJson = {
+  waicaPrefab: 1,
+  type: 'object',
+  components: [{ type: 'Model', props: { shape: 'box', size: 2 } }],
+  children: [{ name: 'Flag', position: [0, 4, 0], components: [{ type: 'Model', props: { shape: 'box', size: 2 } }] }],
+}
+const PREFABS: Record<string, PrefabJson> = { 'objects/crate': CRATE, 'tiles/torch': TORCH, 'characters/hero': HERO, 'objects/ghost': GHOST, 'objects/banner': BANNER }
 const REGISTRY: SceneRegistry = { components: { Model, Collider, PointLight, Animator }, prefabs: PREFABS }
 
 beforeEach(() => {
@@ -180,6 +186,19 @@ describe('the 3D Prefab Stage’s framing (issue #297)', () => {
     act(() => defined(liveLoop(), 'the live loop')(32))
 
     expect(round(perspectiveOf(liveGame(mounted).camera).position.toArray())).toEqual(navigated)
+  })
+})
+
+describe('the 3D Prefab Stage of a prefab with children (issue #362, ADR 0061)', () => {
+  it('frames the prefab with the children it holds', async () => {
+    const { game } = await mountStage('objects/banner')
+    const camera = perspectiveOf(game.camera)
+    // The banner's box spans y -1..1 and its Flag's 3..5: the stage aims at the middle of both.
+    const sphere = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 5, 1)).getBoundingSphere(new THREE.Sphere())
+
+    expect(game.entities.map((entity) => entity.name)).toEqual(['banner', 'Flag'])
+    expect(aimError(camera, sphere.center)).toBeLessThan(0.01)
+    expect(camera.position.distanceTo(sphere.center)).toBeCloseTo(sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)), 3)
   })
 })
 

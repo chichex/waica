@@ -7,7 +7,8 @@ vi.mock(
   async (importOriginal) => (await import('../../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { PointLight, type SceneJson } from '@waica/engine'
+import { PointLight, type PrefabJson, type SceneJson } from '@waica/engine'
+import type { MemFS } from '../fs/project-fs'
 import { lastFakeRenderer } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { entityPropHandlers, overrideHandlers } from './inspector-entity-handlers'
@@ -147,4 +148,34 @@ it.each(['reset', 'apply'] as const)('cancelling a valid bulk %s leaves the live
   expect(unchanged.core.persistence.saveState).toBe('saved')
   expect(await fs.readText('src/scenes/main.scene.json')).toBe(savedScene)
   expect(await fs.readText('src/objects/lamp.object.json')).toBe(savedPrefab)
+})
+
+/** The live intensity of the lamp's Flame, a child its prefab holds. */
+const flameIntensity = (): number | undefined => current?.viewport()?.game()?.find('Flame')?.get(PointLight)?.intensity
+
+/** The props of the Flame's light in the lamp's prefab, as the editor holds it. */
+const flameInPrefab = (): Record<string, unknown> | undefined => current?.core.library.prefabLib[0]['objects/lamp']?.children?.[0]?.components?.[0]?.props
+
+/** The props of the Flame's light in the lamp's prefab file. */
+async function flameInFile(fs: MemFS): Promise<Record<string, unknown> | undefined> {
+  const prefab = JSON.parse(defined(await fs.readText('src/objects/lamp.object.json'))) as PrefabJson
+  return prefab.children?.[0]?.components?.[0]?.props
+}
+
+it.each(['apply', 'reset'] as const)('%s all takes in the overrides of the prefab’s children (issue #362, ADR 0061)', async (action) => {
+  const children = [{ name: 'Flame', position: [0, 1, 0] as [number, number, number], components: [{ type: 'PointLight', props: { intensity: 1 } }] }]
+  const { fs } = await openShadowEditor({ ...SCENE, entities: [{ name: 'Lamp', prefab: 'objects/lamp', childOverrides: { Flame: { PointLight: { intensity: 3 } } } }] }, undefined, { children })
+  const state = defined(current)
+  expect(flameIntensity()).toBe(3)
+
+  const handlers = overrideHandlers(state.core, state.viewport)
+  const run = { apply: handlers.onApplyAllProps, reset: handlers.onResetAllProps }[action]
+  // Apply all writes the child's override into the prefab; Reset all drops it, back to the prefab's 1.
+  const intensity = { apply: 3, reset: 1 }[action]
+  act(() => run('Lamp'))
+
+  expect(defined(current).core.scenes.scene?.entities.find((entity) => entity.name === 'Lamp')).toEqual({ name: 'Lamp', prefab: 'objects/lamp' })
+  expect(flameInPrefab()).toEqual({ intensity })
+  await vi.waitFor(() => expect(flameIntensity()).toBe(intensity))
+  await vi.waitFor(async () => expect(await flameInFile(fs)).toEqual({ intensity }))
 })

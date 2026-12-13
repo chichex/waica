@@ -31,6 +31,7 @@ import {
 import { directFiles, requireWaicaProject } from './project-path.js'
 import { validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validateScene } from './scene-validation.js'
+import { validatePrefabChildren } from './prefab-children-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
 import { validateAnimatorClips } from './animator-validation.js'
 import { behaviorRoleStates, projectRoleStateSources, validateStateMachines } from './state-machine-validation.js'
@@ -110,6 +111,7 @@ function validatePrefab(
   validateAnimatorClips(components, { file, ref, context })
   validateStateMachines(components, file, ref, context)
   validateComponentUpdateSchedule(components, file, ref, context)
+  validatePrefabChildren({ prefab, file, ref }, context)
 }
 
 export interface ValidateProjectOptions {

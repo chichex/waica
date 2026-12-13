@@ -121,16 +121,34 @@ function assertGlbLoaded({ booted, swapped }) {
   assert.deepEqual(swapped, { pending: 0, loaded: DEMO_ASSETS, failed: 0 }, `the swap must leave every glb loaded; ${JSON.stringify({ booted, swapped })}`)
 }
 
-/** The Gate skeleton's sword (issue #299, ADR 0050): it hangs from the skeleton, in its hand (within reach of its body), and its blade from it. */
-function assertGateSword(snapshot) {
-  const named = (name) => snapshot.entities.find((entity) => entity.name === name)
-  const [skeleton, sword, blade] = ['Skeleton Gate', 'Gate Sword', 'Gate Sword Blade'].map(named)
-  assert.ok(skeleton && sword && blade, `the snapshot must hold the Gate skeleton, its sword and the blade; ${JSON.stringify({ skeleton, sword, blade })}`)
-  assert.equal(sword.parent, skeleton.id, `the sword must hang from the Gate skeleton; ${JSON.stringify({ skeleton, sword })}`)
-  assert.equal(blade.parent, sword.id, 'the blade must hang from the sword')
-  const [at, feet] = [sword.transform.position, skeleton.transform.position]
-  const reach = Math.hypot(at.x - feet.x, at.y - feet.y, at.z - feet.z)
-  assert.ok(reach > 0.2 && reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify({ reach, feet, at })}`)
+/** The skeletons and the gilded blade the Gate's instance overrides (issue #362, ADR 0061). */
+const SKELETONS = ['Skeleton West', 'Skeleton East', 'Skeleton Gate']
+const GILDED_BLADE = '#d4af37'
+
+/** The blade color a Model's state holds, as the snapshot projects it. */
+const modelColor = (entity) => entity.components.find((component) => component.type === 'Model')?.state?.color
+
+/**
+ * Each skeleton's sword, which its prefab holds (issue #362, ADR 0061): the
+ * Sword hangs from that skeleton, in its hand (within reach of its body), and
+ * its Blade and Guard from the Sword; the Gate's blade alone is gilded.
+ */
+function assertSkeletonSwords(snapshot) {
+  const swords = SKELETONS.map((name) => {
+    const skeleton = snapshot.entities.find((entity) => entity.name === name)
+    assert.ok(skeleton, `the snapshot must hold ${name}`)
+    const sword = snapshot.entities.find((entity) => entity.name === 'Sword' && entity.parent === skeleton.id)
+    assert.ok(sword, `${name} must hold a Sword its prefab gives it; ${JSON.stringify(snapshot.entities.filter((entity) => entity.name === 'Sword'))}`)
+    const parts = snapshot.entities.filter((entity) => entity.parent === sword.id)
+    assert.deepEqual(parts.map((part) => part.name).sort(), ['Blade', 'Guard'], `${name}'s blade and guard must hang from its sword`)
+    const [at, feet] = [sword.transform.position, skeleton.transform.position]
+    const reach = Math.hypot(at.x - feet.x, at.y - feet.y, at.z - feet.z)
+    assert.ok(reach > 0.2 && reach < 2, `${name}'s sword must sit in its hand, off its feet; ${JSON.stringify({ reach, feet, at })}`)
+    return modelColor(parts.find((part) => part.name === 'Blade'))
+  })
+  assert.equal(swords[2], GILDED_BLADE, `the Gate's child override must gild its blade; ${JSON.stringify(swords)}`)
+  assert.ok(swords[0] && swords[0] === swords[1] && swords[0] !== GILDED_BLADE, `the other blades must keep the prefab's steel; ${JSON.stringify(swords)}`)
+  assert.equal(snapshot.entities.filter((entity) => entity.name === 'Sword').length, SKELETONS.length, 'only the skeletons hold swords')
 }
 
 /** The snapshot of the demo: space, the orbit camera following the Player, a Model per level piece, the Sun, four torches and the courtyard spot (issue #204 CA-14). */
@@ -139,8 +157,9 @@ function assertSnapshot(snapshot, scene) {
   assert.equal(snapshot.space, '3d')
   assert.deepEqual({ ...snapshot.view, position: undefined, target: undefined }, { kind: 'perspective', position: undefined, target: undefined, fov: 55, follow: 'Player', yaw: 0, pitch: 20, distance: 6, distanceActual: 6 })
   const models = snapshot.entities.filter((entity) => entity.components.some((component) => component.type === 'Model'))
-  assert.equal(models.length, scene.entities.length - 3, 'every entity but the Sun, the Courtyard Spot and the Gate Sword (the empty entity its blade and guard hang from) draws a Model')
-  assertGateSword(snapshot)
+  // The scene's entries but the Sun and the Courtyard Spot, and each skeleton's blade and guard (its Sword is an empty grip).
+  assert.equal(models.length, scene.entities.length - 2 + 2 * SKELETONS.length, 'every entry but the Sun and the Courtyard Spot draws a Model, and so do the blade and guard of each skeleton')
+  assertSkeletonSwords(snapshot)
   assert.equal(snapshot.lighting.sun.length, 1)
   assert.equal(snapshot.lighting.pointLights.length, 4, 'the four wall torches light the courtyard')
   assert.equal(snapshot.lighting.spotLights.length, 1, 'one spot light shines down on the courtyard centre')

@@ -75,6 +75,9 @@ function walls(): SceneEntityJson[] {
   ])
 }
 
+/** The gate skeleton's blade: gilded, where the other skeletons' are steel. */
+export const GILDED_BLADE = '#d4af37'
+
 /**
  * The three guards, all in the north half (maintainer decision on issue #181):
  * each patrol rail stays more than Chaser.range (7) from the spawn and from
@@ -84,26 +87,14 @@ function walls(): SceneEntityJson[] {
 const SKELETONS: SceneEntityJson[] = [
   { name: 'Skeleton West', prefab: 'characters/skeleton', position: [-5, 0, -4.5] },
   { name: 'Skeleton East', prefab: 'characters/skeleton', position: [3, 0, -6], overrides: { Patrol: { axis: 'vertical' } } },
-  { name: 'Skeleton Gate', prefab: 'characters/skeleton', position: [-1, 0, -7] },
-]
-
-/**
- * The Gate skeleton's sword (issue #299, ADR 0050): an empty entity hanging
- * from the `handslot.r` node of its Skeleton Warrior model, where KayKit's
- * own weapons go, so the hand carries it through every clip; a blade and a
- * guard hang from it, each a scaled box. Destroying the skeleton takes the
- * sword along.
- */
-const GATE_SWORD: SceneEntityJson[] = [
-  { name: 'Gate Sword', parent: 'Skeleton Gate', bone: 'handslot.r' },
-  { name: 'Gate Sword Blade', parent: 'Gate Sword', position: [0, 0.6, 0], scale: [0.07, 0.9, 0.025], components: [{ type: 'Model', props: { shape: 'box', color: '#a7adb4', castShadows: true, receiveShadows: true } }] },
-  { name: 'Gate Sword Guard', parent: 'Gate Sword', position: [0, 0.12, 0], scale: [0.28, 0.05, 0.06], components: [{ type: 'Model', props: { shape: 'box', color: '#6b5a3e', castShadows: true, receiveShadows: true } }] },
+  // The gate's guard holds a gilded blade: a child override reaches the blade of its prefab's sword (issue #362, ADR 0061).
+  { name: 'Skeleton Gate', prefab: 'characters/skeleton', position: [-1, 0, -7], childOverrides: { Blade: { Model: { color: GILDED_BLADE } } } },
 ]
 
 /**
  * The demo (issue #181 CA-26): a walled dungeon courtyard. A raised platform
  * in the north-east corner, reached by a step, holds the goal chest; three
- * Skeleton Warriors patrol its north half, the gate's one sword in hand; two checkpoints, four wall
+ * Skeleton Warriors patrol its north half, sword in hand (the gate's gilded); two checkpoints, four wall
  * torches and a spot light over the yard's centre; the Player starts in the south half, out of every skeleton's sight
  * (as both checkpoints are), with the camera behind it clear of the south wall.
  */
@@ -125,7 +116,6 @@ export const THIRD_PERSON_SCENE: SceneJson = threeDScene([
   { name: 'Checkpoint East', prefab: 'objects/checkpoint', position: [BANNER_AT, 0, 4], rotation: [0, -90, 0] },
   { name: 'Goal Chest', prefab: 'objects/goal-chest', position: [6, 0.5, -6] },
   ...SKELETONS,
-  ...GATE_SWORD,
   { name: 'Player', prefab: 'characters/player', position: [0, 0, 3.5] },
 ])
 

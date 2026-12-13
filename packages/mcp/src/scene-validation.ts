@@ -21,6 +21,7 @@ import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
 import { validateSceneNesting } from './scene-nesting-validation.js'
+import { validateChildOverrides } from './prefab-children-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { validateStateMachines } from './state-machine-validation.js'
 import { holdsTexture } from './texture-reference-validation.js'
@@ -237,6 +238,7 @@ function validatePrefabReference(
     )
     return undefined
   }
+  validateChildOverrides({ entity, entityRef, prefab, prefabRef, file: scope.file }, scope.context)
   const componentTypes = new Set(componentList(prefab.components).map((component) => component.type))
   for (const override of Object.keys(objectRecord(entity.overrides))) {
     if (!componentTypes.has(override)) {

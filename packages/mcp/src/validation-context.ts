@@ -74,6 +74,8 @@ export type FindingCode =
   | 'unknown-bone'
   | 'bone-without-parent'
   | 'parented-rigid-body'
+  | 'invalid-prefab-child'
+  | 'duplicate-child-name'
   | 'archetype-package-undeclared'
 
 export interface ValidationFinding {

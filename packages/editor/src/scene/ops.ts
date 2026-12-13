@@ -408,18 +408,21 @@ export function setComponentProp(
   }
 }
 
-/** How many props this instance overrides on top of its prefab. */
+/** How many props this instance overrides on top of its prefab: its own, and its prefab's children's (ADR 0061). */
 export function countOverrides(entity: SceneEntityJson): number {
-  return Object.values(entity.overrides ?? {}).reduce((n, props) => n + Object.keys(props).length, 0)
+  const count = (byType: Record<string, Record<string, unknown>>) => Object.values(byType).reduce((n, props) => n + Object.keys(props).length, 0)
+  return count(entity.overrides ?? {}) + Object.values(entity.childOverrides ?? {}).reduce((n, byType) => n + count(byType), 0)
 }
 
-/** Drops every instance override so all props fall back to the prefab's values. */
+/** Drops every instance override, its children's too, so all props fall back to the prefab's values. */
 export function clearAllOverrides(scene: SceneJson, entityName: string): SceneJson {
   return {
     ...scene,
     entities: scene.entities.map((e) => {
-      if (e.name !== entityName || !e.overrides) return e
-      const { overrides: _all, ...entity } = e
+      if (e.name !== entityName || (!e.overrides && !e.childOverrides)) return e
+      const entity = { ...e }
+      delete entity.overrides
+      delete entity.childOverrides
       return entity
     }),
   }

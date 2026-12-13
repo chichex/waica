@@ -1,7 +1,7 @@
 // How a scene's entities nest (issue #299, ADR 0050), as the editor shows and
 // edits it: the scene stays one flat list in which a child names its parent,
 // and the explorer indents each child under it. Pure: scenes in, scenes out.
-import { sceneHierarchy, THREE, type SceneEntityJson, type SceneJson } from '@waica/engine'
+import { prefabChildHierarchy, prefabChildrenOf, sceneHierarchy, THREE, type PrefabChildJson, type PrefabJson, type SceneEntityJson, type SceneJson } from '@waica/engine'
 
 /** Each entity's parent index, as the runtime finds it: missing parents and cycles leave roots. */
 const parentsOf = (scene: SceneJson): (number | null)[] => sceneHierarchy(scene.entities).parents
@@ -198,4 +198,29 @@ export function sceneBranches(scene: SceneJson): (group: readonly SceneEntityJso
     ]
     return new Map(heads.map((head) => [head, branch(head)]))
   }
+}
+
+/** A prefab's child as the explorer lists it (ADR 0061), indented by how deep it hangs below the prefab's root: 0 for the root's own children. */
+export interface PrefabChildRow {
+  child: PrefabChildJson
+  depth: number
+}
+
+/**
+ * A prefab's children as the explorer lists them under the prefab, or under
+ * an instance of it (ADR 0061): each one right under the child it hangs from,
+ * after its earlier siblings, as the engine spawns them; a child whose parent
+ * cannot be followed hangs from the root, as it does at runtime.
+ */
+export function prefabChildRows(prefab: Pick<PrefabJson, 'children'> | undefined): PrefabChildRow[] {
+  const children = prefabChildrenOf(prefab)
+  const { parents } = prefabChildHierarchy(children)
+  const under = new Map<number | null, number[]>()
+  parents.forEach((parent, index) => under.set(parent, [...(under.get(parent) ?? []), index]))
+  const branch = (parent: number | null, depth: number): PrefabChildRow[] =>
+    (under.get(parent) ?? []).flatMap((index) => {
+      const child = children[index]
+      return child ? [{ child, depth }, ...branch(index, depth + 1)] : []
+    })
+  return branch(null, 0)
 }

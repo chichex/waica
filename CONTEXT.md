@@ -106,6 +106,14 @@ _Avoid_: relative position, offset
 A node of a 3D Model's glTF file, by the name the file gives it, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
 _Avoid_: socket, attach point, slot (a glb may name its node so)
 
+**Prefab Child**:
+A Child a prefab holds, which every instance of it spawns hanging from the instance (or from another Prefab Child, or a Bone): the skeleton's sword in its hand. The prefab lists them flat beside its components, each naming what it hangs from; each holds its own components, keeps the name the prefab gives it, and goes when its instance is destroyed. The scene file holds no entry for one, so the editor selects its instance for it.
+_Avoid_: nested prefab (a prefab inside a prefab, which waica does not have), sub-prefab, prefab part
+
+**Child Override**:
+An instance's override of a prop of one of its Prefab Children's components, keyed by the child's name (`childOverrides`), beside the overrides of its own components: the Gate skeleton's gilded blade.
+_Avoid_: nested override, deep override
+
 **Spatial Query**:
 A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate. A 3D scene asks the same questions of its Colliders (sensors for area and point, solid ones for rays and for a box or sphere swept by `cast`).
 _Avoid_: entity scan, render-space picking
