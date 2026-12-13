@@ -6,7 +6,8 @@ import type { Component } from '../component.js'
  * one. The machine asks for a clip by name on entering a state, reads which
  * names exist and which one runs, and learns from `clipFinished` that a
  * one-shot clip ended (the `clip:end` trigger). `setFlipX` is the 2D
- * directional contract's mirror; a target without it is never flipped.
+ * directional contract's mirror, and `flipX` reads it back; a target
+ * without them is never flipped.
  */
 export interface ClipTarget {
   /** The clip playing now, undefined (or absent) before the first `play`. */
@@ -29,6 +30,11 @@ export interface ClipTarget {
    * once per state.
    */
   setFlipX?(flip: boolean): void
+  /**
+   * Whether it draws mirrored now, as `setFlipX` left it. A 2D parent whose
+   * target draws mirrored mirrors the frame its children hang in (ADR 0060).
+   */
+  readonly flipX?: boolean
 }
 
 /**

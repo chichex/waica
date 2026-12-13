@@ -12,3 +12,9 @@ declare module '*.ts?raw' {
   const source: string
   export default source
 }
+
+// Test-only: a checked-in glTF fixture read as its JSON text with `?raw`.
+declare module '*.gltf?raw' {
+  const json: string
+  export default json
+}

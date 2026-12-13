@@ -218,3 +218,17 @@ describe('documented suppressions (CA-5)', () => {
     expect(ids).toContain('@eslint-community/eslint-comments/require-description')
   })
 })
+
+describe('memory in CI', () => {
+  // CI=true made typescript-eslint infer a single run, whose programs ran
+  // past Node's heap in pull request CI. The source config turns that off.
+  it('never infers a single run for type-aware files', async () => {
+    const config: unknown = await eslint.calculateConfigForFile('packages/engine/src/game.ts')
+    const parserOptions =
+      typeof config === 'object' && config !== null && 'languageOptions' in config
+        ? (config as { languageOptions: { parserOptions?: Record<string, unknown> } }).languageOptions.parserOptions
+        : undefined
+    expect(parserOptions?.projectService).toBe(true)
+    expect(parserOptions?.disallowAutomaticSingleRunInference).toBe(true)
+  })
+})
