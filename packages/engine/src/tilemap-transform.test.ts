@@ -154,3 +154,22 @@ describe.each(PROJECTIONS)('a Tilemap in a $name scene ignores its entity\'s sca
     game.dispose()
   })
 })
+
+describe.each(PROJECTIONS)('a Tilemap in a $name scene, written at run time (#388 review)', ({ render }) => {
+  it.each<{ name: string; scale: [number, number, number]; turn: number }>([
+    { name: 'a zero scale', scale: [0, 0, 1], turn: 0 },
+    { name: 'a mirror, a stretch and a turn', scale: [-2, 3, 1], turn: 1 },
+  ])('draws the same after a script writes $name on the live entity', async ({ scale, turn }) => {
+    const game = await gameWith(render, [MAP_AT])
+    const floor = drawnFloor(game)
+    const tallTiles = drawnTallTiles(game)
+    const map = mapOf(game)
+    map.scale.set(...scale)
+    map.node.rotation.z = turn
+    stepFrame(game)
+    game.scene.updateMatrixWorld()
+    expect(drawnFloor(game)).toEqual(floor)
+    expect(drawnTallTiles(game)).toEqual(tallTiles)
+    game.dispose()
+  })
+})
