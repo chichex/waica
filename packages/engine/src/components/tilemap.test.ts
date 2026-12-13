@@ -74,6 +74,7 @@ describe('Tilemap authoring surface', () => {
       cellSize: 1,
       cells: [],
       solidTiles: [],
+      oneWayTiles: [],
       layer: 0,
       tallTiles: [],
       tallLayer: 0,
@@ -218,6 +219,74 @@ describe('Tilemap derived collision', () => {
     expect(mover.position.y).toBeCloseTo(1.3, 3)
     expect(probe.contacts[0]?.entity).toBe(mapEntity)
     expect(probe.contacts[0]?.solid).toBe(mapEntity.get(Tilemap)?.solids()[0])
+    game.dispose()
+  })
+})
+
+describe('Tilemap one-way tiles (issue #342)', () => {
+  it('derives a One-way Solid per one-way tile, whether it is a solid tile too or not', () => {
+    const game = makeGame()
+    const tilemap = game.spawn('Map').add(Tilemap, {
+      mapWidth: 3,
+      mapHeight: 1,
+      cells: [1, 2, 3],
+      solidTiles: [1, 2],
+      oneWayTiles: [2, 3],
+    })
+
+    expect(tilemap.solids().map((solid) => solid.oneWay)).toEqual([false, true, true])
+    tilemap.oneWayTiles = []
+    expect(tilemap.solids().map((solid) => solid.oneWay)).toEqual([false, false])
+    game.dispose()
+  })
+
+  it('lets a body rise up through a one-way cell and land on it from above', () => {
+    const game = makeGame()
+    game.spawn('Map').add(Tilemap, { mapWidth: 1, mapHeight: 1, cells: [0], oneWayTiles: [0] })
+    const rising = game.spawn('Rising')
+    rising.position.set(0.5, -1, 0)
+    const up = rising.add(DynamicBody, { vy: 10, width: 0.5, height: 0.5 })
+    const falling = game.spawn('Falling')
+    falling.position.set(0.5, 2, 0)
+    const down = falling.add(DynamicBody, { vy: -10, width: 0.5, height: 0.5 })
+
+    up.onUpdate(0.3)
+    down.onUpdate(0.3)
+
+    expect(rising.position.y).toBeCloseTo(2, 6)
+    expect(falling.position.y).toBeCloseTo(1.25, 3)
+    game.dispose()
+  })
+
+})
+
+describe('Tilemap empty cells (PR #372 review)', () => {
+  it('derives no Solid for an empty cell, whatever the lists hold', () => {
+    const game = makeGame()
+    const tilemap = game.spawn('Map').add(Tilemap, {
+      mapWidth: 3,
+      mapHeight: 1,
+      cells: [-1, 0],
+      solidTiles: [-1],
+      oneWayTiles: [-1, 0],
+    })
+
+    expect(tilemap.solids()).toHaveLength(1)
+    expect(tilemap.solids()[0]).toMatchObject({ offsetX: 1.5, oneWay: true })
+    game.dispose()
+  })
+
+})
+
+describe('Tilemap one-way tiles that are not a list (issue #342)', () => {
+  it('keeps an unusable oneWayTiles from breaking the map', () => {
+    const game = makeGame()
+    const tilemap = game.spawn('Map').add(Tilemap, { mapWidth: 1, mapHeight: 1, cells: [0], solidTiles: [0] })
+
+    tilemap.oneWayTiles = 'nope' as unknown as number[]
+
+    expect(tilemap.oneWayTiles).toEqual([])
+    expect(tilemap.solids().map((solid) => solid.oneWay)).toEqual([false])
     game.dispose()
   })
 })

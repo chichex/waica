@@ -4,11 +4,7 @@ import { HEALTH_UI } from '@waica/behaviors'
 import { PLATFORMER_REGISTRY_DATA } from './registry-data.js'
 import { defined } from '../../engine/src/test-support'
 
-const RECTANGLE_TRIANGLE = [
-  [-0.5, -0.5],
-  [0.5, -0.5],
-  [0, 0.5],
-]
+const RECTANGLE_TRIANGLE = [[-0.5, -0.5], [0.5, -0.5], [0, 0.5]]
 
 /** Hand-written expected authoring surface per registry component — issue #21 CA-2. */
 const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
@@ -170,6 +166,12 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     // Issue #78 CA-10.
     emissive: false,
   },
+  // Issue #342: a tiled level paints its jump-through ledges.
+  Tilemap: {
+    texture: '', color: 0xffffff, cols: 1, rows: 1, gridOffsetX: 0, gridOffsetY: 0, spacingX: 0, spacingY: 0,
+    cellWidth: 0, cellHeight: 0, pixelArt: true, mapWidth: 1, mapHeight: 1, cellSize: 1, cells: [],
+    solidTiles: [], oneWayTiles: [], layer: 0, tallTiles: [], tallLayer: 0,
+  },
   Solid: {
     shape: 'rectangle',
     width: 1,
@@ -309,10 +311,8 @@ describe('PLATFORMER_REGISTRY_DATA ui', () => {
 })
 
 describe('PLATFORMER_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 32 registered components', () => {
-    expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(
-      Object.keys(EXPECTED_DEFAULTS).sort(),
-    )
+  it('covers exactly the 33 registered components', () => {
+    expect(Object.keys(PLATFORMER_REGISTRY_DATA.components).sort()).toEqual(Object.keys(EXPECTED_DEFAULTS).sort())
   })
 
   it.each(Object.entries(EXPECTED_DEFAULTS))('%s reports only its authorable defaults', (name, expected) => {

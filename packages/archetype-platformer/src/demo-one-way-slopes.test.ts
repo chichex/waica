@@ -57,15 +57,24 @@ function demoAt(x: number) {
   return { game, player, motor, step, standingOn }
 }
 
+/** The top of Ramp-1 (4×2 at (18.5, -3), rising to the right) under x, where it lies over the ramp. */
+const rampTop = (x: number): number => -4 + (x - 16.5) / 2
+
 it('walks the Player up the ramp onto the plateau and back down, on the ground every step', () => {
   const { game, player, motor, step, standingOn } = demoAt(15.9)
   expect(player.position.y).toBeCloseTo(standingOn(-4), 3)
   const airborne: number[] = []
+  // Issue #342: on the ramp its feet, under its center, are on the surface, not a corner's float above it.
+  let float = 0
   game.input.injectAction('right', 'hold')
   for (let frame = 0; frame < 120 && player.position.x < 22.5; frame++) {
     step()
     if (!motor.grounded) airborne.push(player.position.x)
+    if (player.position.x > 17 && player.position.x < 20) {
+      float = Math.max(float, Math.abs(player.position.y - standingOn(rampTop(player.position.x))))
+    }
   }
+  expect(float).toBeLessThan(1e-3)
   game.input.injectAction('right', 'release')
   expect(player.position.x).toBeGreaterThanOrEqual(22.5)
   expect(player.position.y).toBeCloseTo(standingOn(-2), 3)

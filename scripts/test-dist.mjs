@@ -891,6 +891,7 @@ try {
     includeBatchParity: false,
     includeLighting: false,
     includePixelPerfect: false,
+    includePlatformerSlopes: false,
     includeThirdPerson: false,
     includeEditor3d: false,
     // The editor's Safari and Firefox fallback runs in the `editor` e2e group.

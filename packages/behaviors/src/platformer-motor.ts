@@ -1,6 +1,7 @@
 import {
   Component,
   resolveSolidAxis,
+  sceneSolids,
   slopeRise,
   snapToSolidGround,
   solidsUnderfoot,
@@ -9,11 +10,16 @@ import {
   type CameraVelocity,
   type CameraVelocityProvider,
   type CollisionBody,
+  type CollisionPoint,
   type ComponentSpace,
   type Solid,
   type SolidBodyOptions,
   type SolidRiderProvider,
 } from '@waica/engine'
+import { pointedUnderside, settleFooting, type FootingMove } from './platformer-footing.js'
+
+/** One step's collision moves: the motor's body and the scene's Solids, read once. */
+type StepMove = SolidBodyOptions & { solids: readonly Solid[] }
 
 /**
  * Passive platformer motor: tuning params, physical state and movement
@@ -26,8 +32,10 @@ import {
  * movement (Celeste-style), not "realistic" physics. It walks up and down
  * slopes no steeper than maxSlope, sticking to the ground on the way down,
  * lands on one-way Solids from above and drops through them on request
- * (ADR 0036). A moving Solid carries it while it stands on it and pushes it
- * out of its way (ADR 0042).
+ * (ADR 0036). Its hitbox is a box, but on a slope it stands on a pointed
+ * underside, its center on the surface, and it slides down a surface
+ * steeper than maxSlope (ADR 0059). A moving Solid carries it while it
+ * stands on it and pushes it out of its way (ADR 0042).
  */
 export class PlatformerMotor extends Component implements CameraVelocityProvider, SolidRiderProvider {
   static override componentName = 'PlatformerMotor'
@@ -57,6 +65,8 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     'squashX',
     'squashY',
     'dropping',
+    'pointedFeet',
+    'pointedPoints',
   ]
 
   moveSpeed = 9
@@ -90,6 +100,10 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   private squashY = 1
   /** The one-way Solids it is dropping through, ignored until it lands again. */
   private dropping = new Set<Solid>()
+  /** Whether its hitbox stands on its pointed underside, as it does on a slope (ADR 0059). */
+  private pointedFeet = false
+  /** The pointed underside's points, kept while the hitbox and maxSlope stay the same. */
+  private pointedPoints: { key: string; points: CollisionPoint[] } | null = null
 
   /** The scene camera reads follow velocity through this explicit seam. */
   getCameraVelocity(): CameraVelocity {
@@ -174,16 +188,20 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     const wasAirborne = !this.grounded
     const walking = this.grounded && this.vy <= 0
     const run = this.vx * dt
+    const move: StepMove = { ...this.solidMove(), solids: sceneSolids(this.game, this.entity) }
     const previousX = pos.x
     pos.x += run
-    if (walkSolidSlopes({ ...this.solidMove(), previous: previousX, maxSlope: this.maxSlope, grounded: walking })) {
+    if (walkSolidSlopes({ ...move, previous: previousX, maxSlope: this.maxSlope, grounded: walking })) {
       this.vx = 0
     }
     this.grounded = false
+    const fall = this.vy
     const previousY = pos.y
     pos.y += this.vy * dt
-    this.resolveVertical(previousY)
-    if (walking && !this.grounded) this.snapToGround(run)
+    const ground: Solid[] = []
+    this.resolveVertical(move, previousY, ground)
+    if (walking && !this.grounded) this.snapToGround(move, run, ground)
+    this.settleFeet(move, ground, fall)
     this.forgetPassedDrops()
     if (wasAirborne && this.grounded) this.applySquash(1.25, 0.8)
   }
@@ -206,10 +224,46 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
   }
 
   /** Sticks to ground within the rise of this move's run: walking down a slope or a small step. */
-  private snapToGround(run: number): void {
-    if (!snapToSolidGround({ ...this.solidMove(), distance: slopeRise(run, this.maxSlope) })) return
+  private snapToGround(move: StepMove, run: number, ground: Solid[]): void {
+    const distance = slopeRise(run, this.maxSlope)
+    if (!snapToSolidGround({ ...move, distance, onContact: (solid) => ground.push(solid) })) return
     this.vy = 0
     this.grounded = true
+  }
+
+  /**
+   * Turns the hitbox's underside pointed on a slope and back into a box off
+   * it, and slides down a surface steeper than maxSlope (ADR 0059). `fall`
+   * is the vertical speed the step started with.
+   */
+  private settleFeet(move: StepMove, ground: readonly Solid[], fall: number): void {
+    const footing: FootingMove = {
+      entity: this.entity,
+      solids: move.solids,
+      passThrough: this.dropping,
+      maxSlope: this.maxSlope,
+      width: this.hitboxWidth,
+      box: () => this.boxBody(),
+      pointed: () => this.pointedBody(),
+    }
+    const settled = settleFooting(footing, this.pointedFeet, this.grounded ? ground : null)
+    this.pointedFeet = settled.pointed
+    if (settled.slide !== null) this.slideDown(settled.slide, fall)
+  }
+
+  /**
+   * Slides down a surface steeper than maxSlope instead of standing on it:
+   * not grounded, its velocity turned along the surface (gravity keeps
+   * adding to it), never faster than maxFallSpeed.
+   */
+  private slideDown(slope: number, fall: number): void {
+    const downhill = slope > 0 ? -1 : 1
+    const cos = 1 / Math.hypot(1, slope)
+    const sin = Math.abs(slope) * cos
+    const along = Math.min(Math.max(downhill * this.vx * cos - fall * sin, 0), this.maxFallSpeed)
+    this.vx = downhill * along * cos
+    this.vy = -along * sin
+    this.grounded = false
   }
 
   /**
@@ -230,13 +284,17 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     }
   }
 
-  private resolveVertical(previous: number): void {
-    if (!resolveSolidAxis({ ...this.solidMove(), axis: 'y', previous })) return
+  private resolveVertical(move: StepMove, previous: number, ground: Solid[]): void {
+    if (!resolveSolidAxis({ ...move, axis: 'y', previous, onContact: (solid) => ground.push(solid) })) return
     if (this.vy <= 0) this.grounded = true
     this.vy = 0
   }
 
   private collisionBody(): CollisionBody {
+    return this.pointedFeet ? this.pointedBody() : this.boxBody()
+  }
+
+  private boxBody(): CollisionBody {
     return {
       x: this.entity.position.x,
       y: this.entity.position.y,
@@ -244,5 +302,14 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
       height: this.hitboxHeight,
       shape: 'rectangle',
     }
+  }
+
+  /** The hitbox with its pointed underside, the one it stands on a slope with. */
+  private pointedBody(): CollisionBody {
+    const key = `${this.hitboxWidth}:${this.hitboxHeight}:${this.maxSlope}`
+    if (this.pointedPoints?.key !== key) {
+      this.pointedPoints = { key, points: pointedUnderside(this.hitboxWidth, this.hitboxHeight, this.maxSlope) }
+    }
+    return { ...this.boxBody(), shape: 'polygon', points: this.pointedPoints.points }
   }
 }

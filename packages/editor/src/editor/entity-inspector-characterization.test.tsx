@@ -135,7 +135,8 @@ it('edits, removes and adds behaviours and deletes the entity', async () => {
 
   const add = within(behaviours).getByRole<HTMLButtonElement>('button', { name: 'add' })
   expect(add.disabled).toBe(true)
-  await user.selectOptions(within(behaviours).getByDisplayValue('+ behaviour…'), 'Hazard')
+  // The platformer registers Tilemap (issue #342), which is no behaviour, so its picker offers components.
+  await user.selectOptions(within(behaviours).getByDisplayValue('+ component…'), 'Hazard')
   await user.click(add)
   expect(props.onAddComponent).toHaveBeenCalledWith('Box', 'Hazard')
 

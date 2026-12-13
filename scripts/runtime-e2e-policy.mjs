@@ -14,7 +14,7 @@ import { renderBackendLegs } from './runtime-e2e-render-legs.mjs'
 export const RUNTIME_E2E_GROUPS = Object.freeze({
   core: Object.freeze([
     'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-    'Lighting', 'PixelPerfect', 'Negative', 'SignalShutdown',
+    'Lighting', 'PixelPerfect', 'PlatformerSlopes', 'Negative', 'SignalShutdown',
   ]),
   'third-person': Object.freeze(['ThirdPerson']),
   'third-person-combat': Object.freeze(['ThirdPersonCombat']),

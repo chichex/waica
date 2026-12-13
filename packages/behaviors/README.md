@@ -17,7 +17,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 
 | Component or role | What it does | Space |
 |---|---|---|
-| `PlatformerMotor`, role `player` | Run and jump with coyote time, jump buffering and a jump cut. | 2d |
+| `PlatformerMotor`, role `player` | Run and jump with coyote time, jump buffering and a jump cut. Walks up and down slopes with its feet on the surface and slides down steeper ones (ADR 0059). | 2d |
 | `TopDownMotor`, role `player` | Eight-way overhead movement against Solids. Its starter graph has no `attack` state: add one, with its `input:attack` edges, to a Project that binds that Action. | 2d |
 | `IsoMotor`, role `player` | Screen-relative movement on the isometric logical grid. | 2d |
 | `CharacterMotor`, role `character` | Walk, run, roll and jump a kinematic `RigidBody`, on the world axes or relative to the Orbit Camera. | 3d |
@@ -41,7 +41,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `Lifetime` | Destroys its entity after some seconds. | both |
 | `Spawner` | Spawns a prefab every few seconds, up to a number alive at once. See [Spawners](#spawners). | both |
 | `MovingPlatform` | Moves its `Solid` along a path, carrying the player standing on it and pushing what it runs into. See [Moving platforms](#moving-platforms). | 2d |
-| `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid. | 2d |
+| `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid, which walks through one-way Solids but never steps down into one. | 2d |
 | `SwingSparks`, `DamagePuff`, `DustPuffs`, `DustTrail` | Particle cues on a sibling `ParticleEmitter`. | 2d |
 
 ## Ranged attacks

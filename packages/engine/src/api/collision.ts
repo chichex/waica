@@ -7,6 +7,7 @@ export { resolveSolidAxis, type CollisionAxis, type SolidAxisOptions } from '../
 export { isSolidRiderProvider, moveSolid, type SolidRiderProvider } from '../solid-move.js'
 export { slopeRise, snapToSolidGround, solidsUnderfoot, walkSolidSlopes } from '../solid-slope.js'
 export type { SolidBodyOptions, SolidSnapOptions, SolidWalkOptions } from '../solid-slope.js'
+export { solidFooting, solidsOverlapping, type SolidFooting } from '../solid-footing.js'
 export { isSolidSource, sceneSolids, SOLID_SOURCE_SYMBOL } from '../scene-solids.js'
 export type { SolidSource } from '../scene-solids.js'
 export {

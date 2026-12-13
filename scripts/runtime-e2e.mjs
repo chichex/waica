@@ -21,6 +21,7 @@ import { promisify } from 'node:util'
 import { stdioRpc } from './stdio-rpc.mjs'
 import { runLightingLeg } from './runtime-e2e-lighting.mjs'
 import { runPixelPerfectLeg } from './runtime-e2e-pixel-perfect.mjs'
+import { runPlatformerSlopesLeg } from './runtime-e2e-platformer-slopes.mjs'
 import { runEditor3dLeg } from './runtime-e2e-editor-3d.mjs'
 import { runEditorFallbackLeg } from './runtime-e2e-editor-fallback.mjs'
 import { runThirdPartyArchetypeLeg } from './runtime-e2e-third-party-archetype.mjs'
@@ -2059,7 +2060,7 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
  */
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-  'Lighting', 'PixelPerfect', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
+  'Lighting', 'PixelPerfect', 'PlatformerSlopes', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
   'EditorFallback', 'ThirdPartyArchetype', 'WebExport', 'Negative', 'SignalShutdown',
 ])
 
@@ -2080,6 +2081,7 @@ export async function runRuntimeE2e({
   includeBatchParity = true,
   includeLighting = true,
   includePixelPerfect = true,
+  includePlatformerSlopes = true,
   includeThirdPerson = true,
   includeThirdPersonCombat = includeThirdPerson,
   includeThirdPersonRespawn = includeThirdPerson,
@@ -2225,6 +2227,18 @@ export async function runRuntimeE2e({
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
         })
       : {}
+    // The platformer demo's ramp, a one-way Tilemap shelf and a steep slope (issue #342, ADR 0059).
+    const platformerSlopesResult = includePlatformerSlopes
+      ? await runPlatformerSlopesLeg({
+          client,
+          root,
+          parent: temporaryParent,
+          chrome,
+          viteBin,
+          engineRoot,
+          helpers: { call, assertUrlClosed, makeDemoProject },
+        })
+      : {}
     // The third-person demo (issue #181 CA-35, CA-36): the 3D invariants of the former smoke leg, then the demo played.
     // Its fight and respawn can run apart from the rest (CI's parallel groups).
     const thirdPersonParts = [includeThirdPerson && 'look', includeThirdPersonCombat && 'combat', includeThirdPersonRespawn && 'respawn'].filter(Boolean)
@@ -2293,6 +2307,7 @@ export async function runRuntimeE2e({
       ...batchParityResult,
       ...lightingResult,
       ...pixelPerfectResult,
+      ...platformerSlopesResult,
       ...thirdPersonResult,
       ...shadowResult,
       ...editor3dResult,

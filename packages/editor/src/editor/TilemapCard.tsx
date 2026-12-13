@@ -54,11 +54,39 @@ function NumberRow({
   )
 }
 
-/** The map's own size, layer and which tiles collide. */
+/** The unique whole tile numbers from 0 in comma-separated text; blank and other entries are dropped, so blank text is none. */
+function parseTileList(text: string): number[] {
+  const tiles = text
+    .split(',')
+    .filter((entry) => entry.trim() !== '')
+    .map(Number)
+    .filter((tile) => Number.isInteger(tile) && tile >= 0)
+  return [...new Set(tiles)]
+}
+
+/** A list of tile numbers, edited as comma-separated text and committed on blur when the text changed. */
+function TileListRow({ id, props, propKey, label, onProp }: { id: string; props: TilemapProps; propKey: string; label: string; onProp: OnProp }) {
+  const value = props[propKey]
+  const tiles = Array.isArray(value) ? value.filter((tile): tile is number => typeof tile === 'number') : []
+  const text = tiles.join(', ')
+  return (
+    <label className="ed-row">
+      <span>{label}</span>
+      <input
+        type="text"
+        defaultValue={text}
+        key={`${id}.${propKey}.${tiles.join(',')}`}
+        onBlur={(event) => {
+          const next = event.currentTarget.value
+          if (next !== text) onProp(propKey, parseTileList(next))
+        }}
+      />
+    </label>
+  )
+}
+
+/** The map's own size, layer and which tiles collide: solid, or one-way (issue #342). */
 function MapRows({ id, props, onProp }: { id: string; props: TilemapProps; onProp: OnProp }) {
-  const solidTiles = Array.isArray(props.solidTiles)
-    ? props.solidTiles.filter((tile): tile is number => typeof tile === 'number')
-    : []
   const row = { props, onProp }
   return (
     <>
@@ -66,21 +94,8 @@ function MapRows({ id, props, onProp }: { id: string; props: TilemapProps; onPro
       <NumberRow key={`${id}.mapHeight`} {...row} propKey="mapHeight" label="map height" fallback={1} />
       <NumberRow key={`${id}.cellSize`} {...row} propKey="cellSize" label="cell size" fallback={1} step={0.25} />
       <NumberRow key={`${id}.layer`} {...row} propKey="layer" label="layer" fallback={0} />
-      <label className="ed-row">
-        <span>solid tiles</span>
-        <input
-          type="text"
-          defaultValue={solidTiles.join(', ')}
-          key={`${id}.solidTiles.${solidTiles.join(',')}`}
-          onBlur={(event) => {
-            const next = event.currentTarget.value
-              .split(',')
-              .map((value) => Number(value.trim()))
-              .filter((value) => Number.isInteger(value))
-            onProp('solidTiles', [...new Set(next)])
-          }}
-        />
-      </label>
+      <TileListRow id={id} {...row} propKey="solidTiles" label="solid tiles" />
+      <TileListRow id={id} {...row} propKey="oneWayTiles" label="one-way tiles" />
       <TallTileRows id={id} props={props} onProp={onProp} />
     </>
   )
