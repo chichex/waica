@@ -45,7 +45,8 @@ it('names the shared blueprint and edits its behaviours', async () => {
   expect(props.onPrefabProp).toHaveBeenLastCalledWith('objects/crate', 'Health', 'max', 4)
   await user.click(within(behaviours).getByTitle('Remove component'))
   expect(props.onPrefabRemoveComponent).toHaveBeenCalledWith('objects/crate', 'Health')
-  await user.selectOptions(within(behaviours).getByDisplayValue('+ behaviour…'), 'Hazard')
+  // The platformer registers Tilemap (issue #342), which is no behaviour, so its picker offers components.
+  await user.selectOptions(within(behaviours).getByDisplayValue('+ component…'), 'Hazard')
   await user.click(within(behaviours).getByRole('button', { name: 'add' }))
   expect(props.onPrefabAddComponent).toHaveBeenCalledWith('objects/crate', 'Hazard')
 })

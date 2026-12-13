@@ -103,22 +103,23 @@ interface Raster {
   oneWayOver: (number[] | undefined)[]
 }
 
-/** Whether a Solid's bounds overlap a cell's. */
-function covers(spec: TilemapGridSpec, solid: Solid, cell: GridCell): boolean {
-  const bounds = gridCellBounds(spec, cell.column, cell.row)
-  if (!bounds) return false
+/** Whether a Solid's bounds overlap a cell of `size` centered at `center`. */
+function covers(center: GridPoint, size: number, solid: Solid): boolean {
   const solidCx = (solid.left + solid.right) / 2
   const solidCy = (solid.top + solid.bottom) / 2
   const solidW = solid.right - solid.left
   const solidH = solid.top - solid.bottom
-  return aabbOverlap(bounds.centerX, bounds.centerY, spec.cellSize, spec.cellSize, solidCx, solidCy, solidW, solidH)
+  return aabbOverlap(center.x, center.y, size, size, solidCx, solidCy, solidW, solidH)
 }
 
 /** What covers a cell: 'blocked' when a Solid that is not one-way does, else the One-way Solids over it, by index. */
 function coverOf(spec: TilemapGridSpec, solids: readonly Solid[], cell: GridCell): number[] | 'blocked' {
+  const bounds = gridCellBounds(spec, cell.column, cell.row)
   const over: number[] = []
+  if (!bounds) return over
+  const center = { x: bounds.centerX, y: bounds.centerY }
   for (const [index, solid] of solids.entries()) {
-    if (!covers(spec, solid, cell)) continue
+    if (!covers(center, spec.cellSize, solid)) continue
     if (!solid.oneWay) return 'blocked'
     over.push(index)
   }
