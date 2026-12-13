@@ -38,6 +38,15 @@ describe('Tilemap params', () => {
     expect(finding?.message).toContain('so its height can be at most 2')
   })
 
+  it('accepts oneWayTiles of whole tile numbers and reports any other (issue #342)', () => {
+    for (const oneWayTiles of [[], [0, 3]]) expect(tilemapParamFindings({ oneWayTiles }, FILE, 'Ledges')).toEqual([])
+    for (const oneWayTiles of [3, ['3'], [1.5], [-1], null]) {
+      expect(tilemapParamFindings({ oneWayTiles }, FILE, 'Ledges').map((finding) => [finding.code, finding.ref])).toEqual([
+        ['invalid-tilemap-param', 'Ledges:Tilemap.oneWayTiles'],
+      ])
+    }
+  })
+
   it('reports a tallLayer that is not a finite number', () => {
     for (const tallLayer of ['1', null, Number.NaN]) {
       expect(tilemapParamFindings({ tallLayer }, FILE, 'Walls').map((finding) => finding.ref)).toEqual(['Walls:Tilemap.tallLayer'])

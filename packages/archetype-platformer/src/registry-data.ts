@@ -14,6 +14,7 @@ import {
   Sprite,
   StateMachine,
   Sun,
+  Tilemap,
   type EntityTemplate,
   type SceneRegistry,
 } from '@waica/engine'
@@ -59,6 +60,8 @@ export const PLATFORMER_REGISTRY_DATA: SceneRegistry = {
     RigidBody,
     CharacterMotor,
     Animator,
+    // A tiled level, with one-way tiles to jump up through (ADR 0008, ADR 0059).
+    Tilemap,
     Solid,
     Hitbox,
     DynamicBody,

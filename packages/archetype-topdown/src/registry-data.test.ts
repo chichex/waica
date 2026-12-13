@@ -187,6 +187,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     cellSize: 1,
     cells: [],
     solidTiles: [],
+    oneWayTiles: [],
     layer: 0,
     tallTiles: [],
     tallLayer: 0,

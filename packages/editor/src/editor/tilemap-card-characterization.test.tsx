@@ -85,6 +85,17 @@ it('parses solid tiles on blur into unique integers', async () => {
   expect(spies.onProp).toHaveBeenLastCalledWith('solidTiles', [2, 7])
 })
 
+it('parses one-way tiles on blur into unique integers, empty while unset (issue #342)', async () => {
+  const user = userEvent.setup()
+  const spies = renderCard()
+
+  const oneWay = screen.getByRole<HTMLInputElement>('textbox', { name: 'one-way tiles' })
+  expect(oneWay.value).toBe('')
+  await user.type(oneWay, '3, 3, y, 0')
+  await user.tab()
+  expect(spies.onProp).toHaveBeenLastCalledWith('oneWayTiles', [3, 0])
+})
+
 it('parses tall tiles on blur into tile:height pairs and edits their layer (ADR 0041)', async () => {
   const user = userEvent.setup()
   const spies = renderCard({ ...SHEET, tallTiles: [{ tile: 4, height: 2 }] })

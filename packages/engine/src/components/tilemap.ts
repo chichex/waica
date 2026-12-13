@@ -195,6 +195,21 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.rebuildSolids()
   }
 
+  /**
+   * The tiles whose cells are One-way Solids: a body lands on them from above
+   * and passes through them moving up or sideways (ADR 0036). Listed here, a
+   * tile needs no place in `solidTiles`; listed in both, it is one-way. Light
+   * occlusion still reads `solidTiles` alone.
+   */
+  private _oneWayTiles: number[] = []
+  get oneWayTiles(): number[] {
+    return this._oneWayTiles
+  }
+  set oneWayTiles(value: number[]) {
+    this._oneWayTiles = Array.isArray(value) ? [...value] : []
+    this.rebuildSolids()
+  }
+
   private _layer = 0
   get layer(): number {
     return this._layer
@@ -500,12 +515,13 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   private rebuildSolids(): void {
     if (!this.entity || !this.game) return
     const solids = new Set(this.solidTiles)
+    const oneWay = new Set(this.oneWayTiles)
     const width = Math.max(0, Math.floor(this.mapWidth))
     const height = Math.max(0, Math.floor(this.mapHeight))
     const next: Solid[] = []
     for (let index = 0; index < width * height; index++) {
       const tile = this.cells[index] ?? -1
-      if (!solids.has(tile)) continue
+      if (!solids.has(tile) && !oneWay.has(tile)) continue
       const column = index % width
       const row = Math.floor(index / width)
       const bounds = this.cellBounds(column, row)
@@ -517,6 +533,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
       solid.height = this.cellSize
       solid.offsetX = bounds.centerX - this.entity.position.x
       solid.offsetY = bounds.centerY - this.entity.position.y
+      solid.oneWay = oneWay.has(tile)
       next.push(solid)
     }
     this.derivedSolids = next
