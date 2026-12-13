@@ -1,0 +1,27 @@
+// Drawing: the Render Backend, sprites, models, particles and tilemaps, draw order and projection.
+export type { RenderBackend } from '../render-readiness.js'
+export { isYSortBatchParticipant, isYSortParticipant, ySortZ } from '../render-sort.js'
+export type { YSortBatchParticipant, YSortEntry, YSortParticipant } from '../render-sort.js'
+export { projectIsometric, screenInputToLogical, unprojectIsometric } from '../projection.js'
+export type { ProjectedPoint } from '../projection.js'
+export { spritePlacement } from '../sprite-placement.js'
+export type { SpritePlacement, SpritePlacementInput } from '../sprite-placement.js'
+export { Sprite } from '../components/sprite.js'
+export { Model } from '../components/model.js'
+export type { ModelShape } from '../components/model.js'
+export { EMISSIVE_LAYER, setEmissive } from '../render-layers.js'
+export { ParticleEmitter } from '../components/particle-emitter.js'
+export type {
+  ParticleBlend,
+  ParticleDestroyMode,
+  ParticleOverflow,
+  ParticleSpace,
+  ParticleVector,
+} from '../components/particle-emitter.js'
+export { Tilemap, tallTileHeights, tallTileProblems, type TallTile } from '../components/tilemap.js'
+export { cellAt, cellBounds, cellIndex } from '../tilemap-grid.js'
+export type {
+  TilemapCell,
+  TilemapCellBounds,
+  TilemapGridSpec,
+} from '../tilemap-grid.js'
