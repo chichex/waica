@@ -6,6 +6,7 @@ import {
   Tilemap,
   type Entity,
   type Game,
+  type Solid,
   type TilemapGridSpec,
 } from '@waica/engine'
 
@@ -27,7 +28,9 @@ const AABB_MARGIN_CELLS = 1
  * Solids — Tilemap-derived and entity-authored alike (CA-2). Aligned to the
  * first Tilemap found when one exists; otherwise covers the AABB of the
  * supplied points (player + destination, typically) and every Solid, plus a
- * margin. Always derived fresh — never authored, never cached across plans.
+ * margin. A One-way Solid blocks no cell: it only stops a step down into it
+ * (issue #342). Always derived fresh — never authored, never cached across
+ * plans.
  */
 export interface NavigationGrid {
   readonly spec: TilemapGridSpec
@@ -40,7 +43,8 @@ export interface NavigationGrid {
   cellCenter(cell: GridCell): GridPoint | null
   /**
    * Whether a mover may step between two neighboring walkable cells; absent,
-   * any two may. A 3D grid's height rule (issue #208): a 2D grid has none.
+   * any two may. A 3D grid's height rule (issue #208); a 2D grid's One-way
+   * Solids (issue #342), which stop a step down into them from outside them.
    */
   canStep?(from: GridCell, to: GridCell): boolean
 }
@@ -93,6 +97,63 @@ function aabbSpec(game: Game, points: readonly GridPoint[], except?: Entity): Ti
   return { mapWidth, mapHeight, cellSize: 1, originX, originY }
 }
 
+/** What rasterizing the Solids leaves: the cells a Solid blocks, and the One-way Solids (by index) over each other cell. */
+interface Raster {
+  blocked: Uint8Array
+  oneWayOver: (number[] | undefined)[]
+}
+
+/** Whether a Solid's bounds overlap a cell's. */
+function covers(spec: TilemapGridSpec, solid: Solid, cell: GridCell): boolean {
+  const bounds = gridCellBounds(spec, cell.column, cell.row)
+  if (!bounds) return false
+  const solidCx = (solid.left + solid.right) / 2
+  const solidCy = (solid.top + solid.bottom) / 2
+  const solidW = solid.right - solid.left
+  const solidH = solid.top - solid.bottom
+  return aabbOverlap(bounds.centerX, bounds.centerY, spec.cellSize, spec.cellSize, solidCx, solidCy, solidW, solidH)
+}
+
+/** What covers a cell: 'blocked' when a Solid that is not one-way does, else the One-way Solids over it, by index. */
+function coverOf(spec: TilemapGridSpec, solids: readonly Solid[], cell: GridCell): number[] | 'blocked' {
+  const over: number[] = []
+  for (const [index, solid] of solids.entries()) {
+    if (!covers(spec, solid, cell)) continue
+    if (!solid.oneWay) return 'blocked'
+    over.push(index)
+  }
+  return over
+}
+
+/** Marks each cell a Solid that is not one-way covers as blocked, and lists the One-way Solids over the rest. */
+function rasterize(spec: TilemapGridSpec, solids: readonly Solid[]): Raster {
+  const columns = Math.max(0, Math.floor(spec.mapWidth))
+  const rows = Math.max(0, Math.floor(spec.mapHeight))
+  const blocked = new Uint8Array(columns * rows)
+  const oneWayOver: (number[] | undefined)[] = []
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const cover = coverOf(spec, solids, { column, row })
+      if (cover === 'blocked') blocked[row * columns + column] = 1
+      else if (cover.length > 0) oneWayOver[row * columns + column] = cover
+    }
+  }
+  return { blocked, oneWayOver }
+}
+
+/**
+ * The solver's One-way rule, cell to cell (ADR 0036): a step up or sideways
+ * always passes, and a step down is stopped by a One-way Solid over the cell
+ * it enters that is not over the cell it leaves.
+ */
+function oneWayStep({ oneWayOver }: Raster, columns: number) {
+  return (from: GridCell, to: GridCell): boolean => {
+    if (to.row >= from.row) return true
+    const inside = oneWayOver[from.row * columns + from.column] ?? []
+    return (oneWayOver[to.row * columns + to.column] ?? []).every((solid) => inside.includes(solid))
+  }
+}
+
 /**
  * Rasterizes the live scene into a Navigation Grid (CA-2). `points` seeds
  * the AABB fallback when no Tilemap is present (topdown) — pass at least
@@ -110,29 +171,13 @@ export function buildNavigationGrid(
   const columns = Math.max(0, Math.floor(spec.mapWidth))
   const rows = Math.max(0, Math.floor(spec.mapHeight))
   const solids = sceneSolids(game, except)
-  const blocked = new Uint8Array(columns * rows)
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      const bounds = gridCellBounds(spec, column, row)
-      if (!bounds) continue
-      const cellCx = bounds.centerX
-      const cellCy = bounds.centerY
-      for (const solid of solids) {
-        const solidCx = (solid.left + solid.right) / 2
-        const solidCy = (solid.top + solid.bottom) / 2
-        const solidW = solid.right - solid.left
-        const solidH = solid.top - solid.bottom
-        if (aabbOverlap(cellCx, cellCy, spec.cellSize, spec.cellSize, solidCx, solidCy, solidW, solidH)) {
-          blocked[row * columns + column] = 1
-          break
-        }
-      }
-    }
-  }
+  const raster = rasterize(spec, solids)
+  const { blocked } = raster
   return {
     spec,
     columns,
     rows,
+    ...(solids.some((solid) => solid.oneWay) ? { canStep: oneWayStep(raster, columns) } : {}),
     isWalkable(cell) {
       if (cell.column < 0 || cell.row < 0 || cell.column >= columns || cell.row >= rows) return false
       return blocked[cell.row * columns + cell.column] === 0
