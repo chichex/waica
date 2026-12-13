@@ -8,7 +8,8 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import { gameViewport } from './anchored-pieces.js'
 import { FakeTextureBackend } from './assets/test-helpers.js'
-import { Game, type GameResolution } from './game.js'
+import { Game } from './game.js'
+import type { GameResolution } from './game-options.js'
 import { loadScene, spawnFromJson, type SceneJson, type SceneRenderJson } from './scene.js'
 import type { SceneCameraJson } from './camera.js'
 import { fakeRendering, lastFakeRenderer } from './test-renderer.js'

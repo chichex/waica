@@ -5,3 +5,10 @@ declare module '*.glb?inline' {
   const dataUri: string
   export default dataUri
 }
+
+// Test-only: a source file read as text with Vite's `?raw`; public-api.test.ts
+// reads index.ts this way, since the engine's tests have no Node types.
+declare module '*.ts?raw' {
+  const source: string
+  export default source
+}
