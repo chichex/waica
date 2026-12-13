@@ -1,0 +1,159 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, describe, expect, it } from 'vitest'
+import { readModelDocument } from './glb-document.js'
+import { gltfRootMotion } from './root-motion-validation.js'
+import { cleanup, makeProject } from './test-helpers.js'
+import { validateProject, type ProjectValidationReport } from './validation.js'
+
+// Issue #347: an Animator clip's rootMotion that is not a boolean, on a model
+// without a skeleton, or on a clip that never moves the root bone reaches
+// the author before Play, read from the glTF document alone.
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+// The engine's rig: a skin whose top joint is "root"; its "idle" moves root, "walk" and "jump" do not.
+const RIG = path.resolve(here, '../../engine/fixtures/rig.glb')
+const KNIGHT = path.resolve(here, '../../archetype-third-person/assets/knight.glb')
+
+const roots: string[] = []
+afterEach(async () => cleanup(...roots.splice(0)))
+
+/** A glTF document with no skin: one node its "Slide" clip moves. */
+const SLIDER = JSON.stringify({
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0] }],
+  nodes: [{ name: 'Crate' }],
+  animations: [{ name: 'Slide', channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }], samplers: [{ input: 0, output: 1 }] }],
+})
+
+/** A glTF document with a skin whose "idle" only turns its root bone. */
+const STILL_RIG = JSON.stringify({
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0, 1] }],
+  nodes: [{ name: 'Body', mesh: 0, skin: 0 }, { name: 'root' }],
+  skins: [{ joints: [1] }],
+  animations: [{ name: 'idle', channels: [{ sampler: 0, target: { node: 1, path: 'rotation' } }], samplers: [{ input: 0, output: 1 }] }],
+})
+
+const translates = (node: number) => ({ sampler: 0, target: { node, path: 'translation' } })
+
+describe('gltfRootMotion', () => {
+  it('finds the top joint of the first skinned mesh, and the clips with a position track on it', () => {
+    const document = {
+      scenes: [{ nodes: [0, 1] }],
+      nodes: [{ name: 'Body', mesh: 0, skin: 0 }, { name: 'root', children: [2] }, { name: 'hips' }],
+      skins: [{ joints: [2, 1] }],
+      animations: [
+        { name: 'Dash', channels: [translates(1)] },
+        { name: 'Wave', channels: [translates(2), { sampler: 0, target: { node: 1, path: 'rotation' } }] },
+        { channels: [translates(1)] },
+      ],
+    }
+    expect(gltfRootMotion(document)).toEqual({ rootBone: 'root', rootTracks: new Set(['Dash', 'animation_2']) })
+  })
+
+  it('takes the first skinned mesh depth first in file order, from the default scene, and names the bone as three does', () => {
+    const document = {
+      scene: 1,
+      scenes: [{ nodes: [4] }, { nodes: [0, 3] }],
+      nodes: [{ children: [1] }, { mesh: 0, skin: 1 }, { name: 'mixamorig:Hips' }, { mesh: 1, skin: 0 }, { mesh: 2, skin: 0 }, { name: 'other' }],
+      skins: [{ joints: [5] }, { joints: [2] }],
+    }
+    expect(gltfRootMotion(document)).toEqual({ rootBone: 'mixamorigHips', rootTracks: new Set() })
+  })
+
+  it('reads no skeleton without a skinned mesh in the scene, and nothing without a default scene', () => {
+    expect(gltfRootMotion(JSON.parse(SLIDER) as Record<string, unknown>)).toEqual({ rootBone: null, rootTracks: new Set() })
+    const unshown = { scenes: [{ nodes: [0] }], nodes: [{ name: 'Crate' }, { mesh: 0, skin: 0 }], skins: [{ joints: [0] }] }
+    expect(gltfRootMotion(unshown)).toEqual({ rootBone: null, rootTracks: new Set() })
+    expect(gltfRootMotion({ nodes: [{ mesh: 0, skin: 0 }], skins: [{ joints: [0] }] })).toBeNull()
+  })
+
+  it('reads the third-person Knight as the runtime does: its root bone is "root", which Dodge_Forward moves', async () => {
+    const document = await readModelDocument(KNIGHT)
+    const knight = document && gltfRootMotion(document)
+    expect(knight?.rootBone).toBe('root')
+    expect(knight?.rootTracks.has('Dodge_Forward')).toBe(true)
+  })
+
+  it('stops at a loop of children lists instead of climbing it for ever', () => {
+    const document = { scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, skin: 0 }, { name: 'a', children: [2] }, { name: 'b', children: [1] }], skins: [{ joints: [1, 2] }] }
+    expect(gltfRootMotion(document)?.rootBone).toMatch(/^[ab]$/)
+  })
+})
+
+const SCENE = 'src/scenes/main.scene.json'
+const PREFAB = 'src/characters/hero.character.json'
+
+/** A project with the rig, the slider and the still rig under src/art, and the given files. */
+async function riggedProject(files: Record<string, string>): Promise<ProjectValidationReport> {
+  const project = await makeProject({ 'src/art/rig.glb': new Uint8Array(await readFile(RIG)), 'src/art/slider.gltf': SLIDER, 'src/art/still.gltf': STILL_RIG, ...files })
+  roots.push(project)
+  return validateProject(project)
+}
+
+const sceneOf = (entities: unknown[]) => JSON.stringify({ waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective' }, entities })
+const heroOf = (clips: Record<string, unknown>, src = 'src/art/rig.glb') =>
+  JSON.stringify({ waicaPrefab: 1, type: 'character', components: [{ type: 'Model', props: { src } }, { type: 'Animator', props: { clips } }] })
+const ROOT_CODES = new Set(['invalid-root-motion', 'root-motion-without-skeleton', 'root-motion-without-root-track'])
+const rootMotion = (result: ProjectValidationReport) =>
+  result.findings.filter((finding) => ROOT_CODES.has(finding.code)).map(({ severity, code, file, ref }) => ({ severity, code, file, ref }))
+
+describe('root motion in validate_project', () => {
+  it('passes a clip that moves the root bone, a false and a missing rootMotion', async () => {
+    const result = await riggedProject({ [PREFAB]: heroOf({ idle: { rootMotion: true }, walk: { rootMotion: false }, jump: { loop: false } }) })
+    expect(rootMotion(result)).toEqual([])
+  })
+
+  it('reports a rootMotion that is not true or false, as an error that needs no glb', async () => {
+    const result = await riggedProject({ [PREFAB]: heroOf({ idle: { rootMotion: 'yes' }, Fly: { rootMotion: 1 } }) })
+    expect(rootMotion(result)).toEqual([
+      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'Animator.clips.idle.rootMotion' },
+      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'Animator.clips.Fly.rootMotion' },
+    ])
+    expect(result.findings.find((finding) => finding.code === 'invalid-root-motion')?.message).toBe(
+      'Animator clips.idle.rootMotion must be true or false; got "yes", so the clip plays in place. Write true to move the entity by the clip, or remove it.',
+    )
+  })
+
+  it('warns for a clip with no position track on the root bone, naming the bone', async () => {
+    const result = await riggedProject({ [PREFAB]: heroOf({ walk: { rootMotion: true }, Fly: { rootMotion: true } }) })
+    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'Animator.clips.walk.rootMotion' }])
+    expect(result.findings.find((finding) => finding.code === 'root-motion-without-root-track')?.message).toBe(
+      'Animator clips.walk.rootMotion is true, but clip "walk" never moves the root bone "root" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.',
+    )
+    // Fly is not a clip of the rig: missing-clip says so, and root motion says nothing more.
+    expect(result.findings.filter((finding) => finding.code === 'missing-clip').map(({ ref }) => ref)).toEqual(['Animator.clips.Fly'])
+  })
+
+  it('warns for root motion on a model without a skeleton', async () => {
+    const result = await riggedProject({ [PREFAB]: heroOf({ Slide: { rootMotion: true } }, 'src/art/slider.gltf') })
+    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-skeleton', file: PREFAB, ref: 'Animator.clips.Slide.rootMotion' }])
+    expect(result.findings.find((finding) => finding.code === 'root-motion-without-skeleton')?.message).toBe(
+      'Animator clips.Slide.rootMotion is true, but the Model\'s file has no skeleton, so clip "Slide" plays in place. Remove rootMotion, or use a skinned model.',
+    )
+  })
+
+})
+
+describe('root motion on a scene entity', () => {
+  it('is checked again only for a changed clips or a changed file', async () => {
+    const result = await riggedProject({
+      [PREFAB]: heroOf({ walk: { rootMotion: true } }),
+      'src/characters/rider.character.json': heroOf({ idle: { rootMotion: true } }),
+      [SCENE]: sceneOf([
+        { name: 'Hero', prefab: 'characters/hero', position: [0, 0, 0] },
+        { name: 'Blended', prefab: 'characters/hero', position: [2, 0, 0], overrides: { Animator: { blends: {} } } },
+        { name: 'Swapped', prefab: 'characters/rider', position: [4, 0, 0], overrides: { Model: { src: 'src/art/still.gltf' } } },
+        { name: 'Retimed', prefab: 'characters/rider', position: [6, 0, 0], overrides: { Animator: { clips: { jump: { rootMotion: true }, idle: { rootMotion: 'on' } } } } },
+      ]),
+    })
+    expect(rootMotion(result)).toEqual([
+      { severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'Animator.clips.walk.rootMotion' },
+      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Animator.clips.idle.rootMotion' },
+      { severity: 'error', code: 'invalid-root-motion', file: SCENE, ref: 'Animator.clips.idle.rootMotion' },
+      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Animator.clips.jump.rootMotion' },
+    ])
+  })
+})
