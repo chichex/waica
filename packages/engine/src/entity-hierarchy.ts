@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { isClipTarget } from './animation/clip-target.js'
-import { firstBoneMatch } from './bone-path.js'
+import { gltfNodeName } from './assets/glb-document.js'
+import { bonePathSegments, firstBoneMatch, type BoneQuery } from './bone-path.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 
@@ -42,6 +43,8 @@ interface Pose {
 interface Link {
   readonly parent: Entity
   readonly bone: string | null
+  /** The bone read once as a path (ADR 0060): what each placement looks for until it finds it. */
+  readonly boneQuery: BoneQuery<THREE.Object3D> | null
   /** The bone's node, found under the parent's node once its Model has loaded. */
   boneNode: THREE.Object3D | null
   /** Attached keeping its world pose to a bone not found yet: it keeps where it stands when the bone appears. */
@@ -107,22 +110,37 @@ function isUnder(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {
   return false
 }
 
+/** Each object's glTF name as three keeps it, read once: a lookup that fails looks again on every placement. */
+const keptNames = new WeakMap<THREE.Object3D, string>()
+
 /**
- * A node's name as its glTF file gives it: three's loader keeps it in
- * `userData.name`, since its `name` drops dots and suffixes a repeated one
- * (`hand_1`). An object no glTF named answers its three name.
+ * A node's glTF name as three keeps it (ADR 0060): three's loader keeps the
+ * file's name in `userData.name`, since its `name` drops dots and suffixes a
+ * repeated one (`handr_1`). An object the loader named no node of the file
+ * has none (`''`): the Model's `waica:model` group, its handle's root, the
+ * glTF scene's group and an object a script adds hold the nodes but are not
+ * bones, so a path walks the tree `validate_project` reads.
  */
-function gltfNameOf(node: THREE.Object3D): string {
+function keptGltfName(node: THREE.Object3D): string {
+  const known = keptNames.get(node)
+  if (known !== undefined) return known
   const name: unknown = node.userData.name
-  return typeof name === 'string' ? name : node.name
+  const kept = typeof name === 'string' ? gltfNodeName(name) : ''
+  keptNames.set(node, kept)
+  return kept
+}
+
+/** A bone read as the query each placement looks for; null for none. */
+function boneQueryOf(bone: string | null): BoneQuery<THREE.Object3D> | null {
+  return bone === null ? null : { segments: bonePathSegments(bone), keptName: keptGltfName }
 }
 
 /** The bone's node under the parent's node, by its name or path (ADR 0060); null without one (yet). */
 function boneNode(link: Link): THREE.Object3D | null {
-  if (link.bone === null) return null
+  if (link.boneQuery === null) return null
   const cached = link.boneNode
   if (cached && isUnder(cached, link.parent.node)) return cached
-  link.boneNode = firstBoneMatch(link.parent.node.children, link.bone, gltfNameOf)
+  link.boneNode = firstBoneMatch(link.parent.node.children, link.boneQuery)
   return link.boneNode
 }
 
@@ -270,7 +288,7 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
   releaseEntity(child)
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)
-  const link: Link = { parent, bone, boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
+  const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
   parentFrame(link, link.frame)
   const world = worldPose(child)
   if (options.keep === 'local') copyPose(link.local, world)

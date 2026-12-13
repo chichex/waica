@@ -118,7 +118,9 @@ describe('the mirror down a hierarchy (ADR 0060)', () => {
     stepFrame(game)
     expect([at(game, 'Shield'), at(game, 'Emblem')]).toEqual([[6, 0, 0], [5.75, 0, 0]])
   })
+})
 
+describe('a script’s write to a child of a parent that turns (ADR 0050’s rule)', () => {
   it('moves where a script writes it, in its parent’s mirrored frame', () => {
     const game = gameWith([
       { name: 'Hero', position: [5, 0], components: [SPRITE] },
@@ -134,6 +136,17 @@ describe('the mirror down a hierarchy (ADR 0060)', () => {
     expect(at(game, 'Sword')).toEqual([7, 0, 0])
   })
 
+  it('reads a write made before the turn is placed in the frame its parent had, so it crosses over with the turn', () => {
+    const game = gameWith([
+      { name: 'Hero', position: [5, 0], components: [SPRITE] },
+      { name: 'Sword', parent: 'Hero', position: [0.5, 0] },
+    ])
+    // Both land before the engine places the child again, as a State Machine's turn and a script in one step.
+    flip(game, 'Hero', true)
+    entity(game, 'Sword').position.x = 6
+    stepFrame(game)
+    expect([round(defined(entity(game, 'Sword').local).position.toArray()), at(game, 'Sword')]).toEqual([[1, 0, 0], [4, 0, 0]])
+  })
 })
 
 describe('what turns a 2D parent (ADR 0060)', () => {
@@ -160,5 +173,4 @@ describe('what turns a 2D parent (ADR 0060)', () => {
     stepFrame(game)
     expect([at(game, 'Sword'), drawnMirrored(game, 'Sword')]).toEqual([[4.5, 0.2, 0], true])
   })
-
 })

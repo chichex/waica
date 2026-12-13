@@ -5,15 +5,58 @@ export interface BoneTreeNode<T> {
   readonly children: readonly T[]
 }
 
-/** The names a bone path is made of, as three keeps them (`gltfNodeName`): split at `/`, empty ones dropped. */
-export function bonePathSegments(bone: string): string[] {
-  return bone.split('/').filter((segment) => segment !== '').map(gltfNodeName)
+/**
+ * A bone path read once (ADR 0060): its names as three keeps them, and how
+ * the tree it walks names a node the same way (`''` for a node with no name,
+ * which no name of a path ever is).
+ */
+export interface BoneQuery<T> {
+  readonly segments: readonly string[]
+  readonly keptName: (node: T) => string
 }
 
-interface Visit<T> {
-  readonly node: T
-  /** How many of the path's leading names the node's ancestors matched, in order. */
-  readonly matched: number
+/**
+ * The names a bone path is made of, as three keeps them (`gltfNodeName`):
+ * split at `/`, and each one three keeps as nothing (`''`, `.`, `[]`) dropped,
+ * so no name of a path stands for a node with no name.
+ */
+export function bonePathSegments(bone: string): string[] {
+  return bone.split('/').map(gltfNodeName).filter((segment) => segment !== '')
+}
+
+/** Whether `node` is one the path names, its ancestors having matched `matched` of the path's names. */
+function isNamed<T>(query: BoneQuery<T>, node: T, matched: number): boolean {
+  const last = query.segments.length - 1
+  return matched === last && query.keptName(node) === query.segments[last]
+}
+
+/** How many of the path's names the nodes under `node` have matched above them: the greedy match, the earliest ancestor first. */
+function matchedUnder<T>(query: BoneQuery<T>, node: T, matched: number): number {
+  return matched < query.segments.length - 1 && query.keptName(node) === query.segments[matched] ? matched + 1 : matched
+}
+
+/**
+ * The first node `query` names under `nodes`, in tree order, or null: what a
+ * child follows. Recursive with an early return, so it allocates nothing,
+ * since the engine looks again on every placement until a Model has loaded.
+ */
+export function firstBoneMatch<T extends BoneTreeNode<T>>(nodes: readonly T[], query: BoneQuery<T>, matched = 0): T | null {
+  if (query.segments.length === 0) return null
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index]
+    if (node === undefined) continue
+    if (isNamed(query, node, matched)) return node
+    const found = firstBoneMatch(node.children, query, matchedUnder(query, node, matched))
+    if (found) return found
+  }
+  return null
+}
+
+function* matchesUnder<T extends BoneTreeNode<T>>(nodes: readonly T[], query: BoneQuery<T>, matched: number): Generator<T, void, undefined> {
+  for (const node of nodes) {
+    if (isNamed(query, node, matched)) yield node
+    yield* matchesUnder(node.children, query, matchedUnder(query, node, matched))
+  }
 }
 
 /**
@@ -24,26 +67,11 @@ interface Visit<T> {
  * `hand.r` somewhere under a `Squire`. `nameOf` gives a node's name as its
  * glTF file does; names compare as three keeps them, so `handslot.r` and
  * `handslotr` name one node. Ancestors match greedily, the earliest first,
- * which finds every node a path names.
+ * which finds every node a path names. The first it gives is the one
+ * `firstBoneMatch` finds.
  */
 export function* boneMatches<T extends BoneTreeNode<T>>(roots: readonly T[], bone: string, nameOf: (node: T) => string): Generator<T, void, undefined> {
   const segments = bonePathSegments(bone)
-  const last = segments.length - 1
-  if (last < 0) return
-  const pending: Visit<T>[] = [...roots].reverse().map((node) => ({ node, matched: 0 }))
-  for (let visit = pending.pop(); visit; visit = pending.pop()) {
-    const name = gltfNodeName(nameOf(visit.node))
-    if (visit.matched === last && name === segments[last]) yield visit.node
-    const matched = visit.matched < last && name === segments[visit.matched] ? visit.matched + 1 : visit.matched
-    const { children } = visit.node
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      const child = children[index]
-      if (child !== undefined) pending.push({ node: child, matched })
-    }
-  }
-}
-
-/** The node a child hanging from `bone` follows: the first `boneMatches` gives, or null for none. */
-export function firstBoneMatch<T extends BoneTreeNode<T>>(roots: readonly T[], bone: string, nameOf: (node: T) => string): T | null {
-  return boneMatches(roots, bone, nameOf).next().value ?? null
+  if (segments.length === 0) return
+  yield* matchesUnder(roots, { segments, keptName: (node) => gltfNodeName(nameOf(node)) }, 0)
 }

@@ -44,6 +44,13 @@ describe('boneMatches', () => {
     expect(matches('/')).toEqual([])
   })
 
+  it('drops a name three keeps as nothing, so it never stands for an unnamed node', () => {
+    const unnamed: GltfNode[] = [{ name: '', children: [{ name: 'hand.r', children: [] }] }]
+    expect(matches('.', unnamed)).toEqual([])
+    expect(matches('[]/:', unnamed)).toEqual([])
+    expect(matches('./hand.r', unnamed)).toEqual([' > hand.r'])
+  })
+
   it('tells nested nodes of one name apart by repeating it', () => {
     const nested: GltfNode[] = [{ name: 'slot', children: [{ name: 'slot', children: [] }] }]
     expect(matches('slot', nested)).toEqual(['(root) > slot', 'slot > slot'])
