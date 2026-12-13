@@ -3,6 +3,7 @@
   "stats": {
     "points": 0,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }

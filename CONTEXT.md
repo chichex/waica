@@ -66,7 +66,7 @@ _Avoid_: State dump, save state
 The TS a user writes inside their project (`src/components`, `src/roles`, `src/states`) extending the archetype baseline. The game executes it, and `validate_project` evaluates it for deep metadata validation; other MCP introspection keeps it distinct from installed package code.
 
 **Role**:
-A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, `npc`, `enemy`, or project-owned ones in `src/roles/`. The third-person archetype registers the 3D `character` role under the name `player`.
+A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, `npc`, `enemy`, or project-owned ones in `src/roles/`. The third-person archetype registers the 3D `character` role under the name `player`. A Role may be registered without state code (`npc` is, on purpose). Any such Role is a known one, a Project's own included: the engine runs its states as data and logs nothing, so it does not tell code left out on purpose from code forgotten; only a name nobody registered is reported. `validate_project` accepts the states of `npc`'s own starter graph without code.
 
 **Simulation Step**:
 The fixed slice of game time — 1/60 s — by which the engine advances every component update, however often the display refreshes. A frame runs as many whole steps as its elapsed time contains, never a fraction of one.
