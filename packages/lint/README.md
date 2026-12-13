@@ -25,6 +25,16 @@ TypeScript 7. Drop the pin once `typescript-eslint` supports TypeScript 7.
 ESLint stays on 9.x because `eslint-plugin-jsx-a11y` 6.10 supports ESLint up
 to 9.
 
+## Memory in CI
+
+`typescript-eslint` switches to a "single run" when it sees `CI=true`, and in
+that mode its project service held about 4 GB live against Node 22's 4.1 GB
+default heap: pull request CI ran out of memory while the same lint passed
+locally (measured on 2026-12-13 at commit c2015b7f: about 4.0 GB
+with `CI=true`, 1.8 GB without). `eslint.config.mjs` sets
+`disallowAutomaticSingleRunInference: true` so CI lints the way a local run
+does. Do not raise Node's heap to get past a lint OOM; find what grew instead.
+
 ## Rule map
 
 Every rule of `docs/coding-policies.md` whose gate names a lint rule maps to

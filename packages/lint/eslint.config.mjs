@@ -172,7 +172,12 @@ export default tseslint.config(
     files: SOURCE_TS,
     extends: asWarnings([js.configs.recommended, ...tseslint.configs.recommendedTypeChecked]),
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: repoRoot },
+      // With CI=true, typescript-eslint infers a "single run" and builds its
+      // programs another way, which held about 4 GB live against Node 22's
+      // 4.1 GB heap and ran out of memory in pull request CI (2026-12-13).
+      // Turning the inference off lints CI the way a local run does: the same
+      // results in about 1.8 GB. See README.md, "Memory in CI".
+      parserOptions: { projectService: true, tsconfigRootDir: repoRoot, disallowAutomaticSingleRunInference: true },
       globals: { ...globals.browser },
     },
     rules: {
