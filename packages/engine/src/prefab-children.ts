@@ -31,8 +31,17 @@ export type PrefabInstanceJson = Pick<SceneEntityJson, 'prefab' | 'childOverride
 const ownEntry = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
   record && typeof record === 'object' && Object.hasOwn(record, key) ? record[key] : undefined
 
-const isChild = (value: unknown): value is PrefabChildJson =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && 'name' in value && typeof value.name === 'string'
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * Whether an entry of `children` is one the engine spawns: an object with a
+ * name of its own. The rest of it is read as a scene's entity is: a parent no
+ * child is named, or a bone that is no string, warns and is ignored.
+ */
+const isNamedChild = (value: unknown): value is Pick<PrefabChildJson, 'name'> => isRecord(value) && typeof value.name === 'string' && value.name !== ''
+
+/** Whether an entry of a child's `components` is one the engine can add: an object naming its type. */
+const isComponentEntry = (value: unknown): value is { type: string; props?: unknown } => isRecord(value) && typeof value.type === 'string'
 
 /**
  * The children a prefab holds, as its file lists them: the entries with a
@@ -40,15 +49,16 @@ const isChild = (value: unknown): value is PrefabChildJson =>
  */
 export function prefabChildrenOf(prefab: Pick<PrefabJson, 'children'> | undefined): PrefabChildJson[] {
   const children: unknown = prefab?.children
-  return Array.isArray(children) ? children.filter(isChild) : []
+  return Array.isArray(children) ? children.filter(isNamedChild) : []
 }
 
 /** A child's components with `overrides` on top, as fresh objects. */
 function overriddenComponents(child: PrefabChildJson, overrides: Record<string, Record<string, unknown>> | undefined): SceneComponentJson[] {
-  // A file's `components` that is no list (validate_project reports it) holds none.
-  return (Array.isArray(child.components) ? child.components : []).map((component) => ({
+  // A `components` that is no list holds none, and an entry that names no type is skipped, as validate_project's checks skip it.
+  const components: unknown[] = Array.isArray(child.components) ? child.components : []
+  return components.filter(isComponentEntry).map((component) => ({
     type: component.type,
-    props: { ...component.props, ...ownEntry(overrides, component.type) },
+    props: { ...(isRecord(component.props) ? component.props : {}), ...ownEntry(overrides, component.type) },
   }))
 }
 
@@ -61,8 +71,10 @@ function overriddenComponents(child: PrefabChildJson, overrides: Record<string, 
  */
 export function resolvePrefabChildren(instance: PrefabInstanceJson, prefabs?: Record<string, PrefabJson>): PrefabChildJson[] {
   const prefab = instance.prefab ? ownEntry(prefabs, instance.prefab) : undefined
+  const children = prefabChildrenOf(prefab)
+  if (children.length === 0) return children
   const reached = new Set<string>()
-  return prefabChildrenOf(prefab).map((child) => {
+  return children.map((child) => {
     const first = !reached.has(child.name)
     reached.add(child.name)
     return { ...child, components: overriddenComponents(child, first ? ownEntry(instance.childOverrides, child.name) : undefined) }

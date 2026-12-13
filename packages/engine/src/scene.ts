@@ -297,11 +297,13 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
  * parent no child is named, or a cycle, warns and hangs that child from the root.
  */
 function spawnPrefabChildren(root: Entity, json: SceneEntityJson, registry: SceneRegistry): void {
+  // Most prefabs hold no children, and some spawn every few steps (a Shooter's shots): they cost nothing more here.
+  const prefab = json.prefab ? registryEntry(registry.prefabs, json.prefab) : undefined
+  if (!prefab || !Array.isArray(prefab.children) || prefab.children.length === 0) return
   const { game } = root
   const children = resolvePrefabChildren(json, registry.prefabs)
-  if (children.length === 0) return
   const { parents, issues } = prefabChildHierarchy(children)
-  for (const issue of issues) console.warn(`[waica] Prefab "${json.prefab ?? ''}": ${issue.message}`)
+  warnOncePerPrefab(prefab, json.prefab, issues)
   const spawned: Entity[] = []
   for (const index of sceneSpawnOrder(parents)) {
     const child = children[index]
@@ -312,6 +314,16 @@ function spawnPrefabChildren(root: Entity, json: SceneEntityJson, registry: Scen
     // A child holds its own components: a `prefab` a file gives it is no prefab of its own (validate_project reports it).
     spawned[index] = addSceneComponents(entity, { name: child.name, components: child.components ?? [] }, registry)
   }
+}
+
+/** The prefabs whose children's nesting was already warned about: a Spawner's every spawn would warn again. */
+const warnedPrefabs = new WeakSet<PrefabJson>()
+
+/** Warns what cannot be followed of a prefab's children's nesting, once per prefab for as long as its JSON lives. */
+function warnOncePerPrefab(prefab: PrefabJson, ref: string | undefined, issues: readonly { message: string }[]): void {
+  if (issues.length === 0 || warnedPrefabs.has(prefab)) return
+  warnedPrefabs.add(prefab)
+  for (const issue of issues) console.warn(`[waica] Prefab "${ref ?? ''}": ${issue.message}`)
 }
 
 /** Completes a placed scene entry: its components, then whatever its prefab holds under it (ADR 0061). */

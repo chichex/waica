@@ -205,6 +205,34 @@ describe('a prefab child whose parent cannot be followed', () => {
   })
 })
 
+describe('a malformed prefab child (review of PR #371)', () => {
+  it('is skipped when its name is empty, as validate_project says', () => {
+    const blank = { waicaPrefab: 1, type: 'object', components: [], children: [{ name: '', components: [{ type: 'Probe' }] }, { name: 'Kept' }] } satisfies PrefabJson
+    const game = gameWith([{ name: 'Blank', prefab: 'objects/blank' }], { ...REGISTRY, prefabs: { 'objects/blank': blank } })
+    expect(game.entities.map((entity) => entity.name)).toEqual(['Blank', 'Kept'])
+  })
+
+  it('keeps the components it can add, and the scene loads, when some are no components', () => {
+    const gem = { waicaPrefab: 1, type: 'object', components: [], children: [{ name: 'Gem', components: [null, 5, { props: {} }, { type: 'Probe', props: 7 }] }] } as unknown as PrefabJson
+    const game = gameWith([{ name: 'Ring', prefab: 'objects/ring' }, { name: 'After' }], { ...REGISTRY, prefabs: { 'objects/ring': gem } })
+    const probe = defined(defined(game.find('Gem')).get(Probe))
+    expect([defined(game.find('Gem')).components.length, probe.tint, game.find('After') !== undefined]).toEqual([1, 'steel', true])
+  })
+
+  it('warns once per prefab, however many instances spawn it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const broken = { waicaPrefab: 1, type: 'object', components: [], children: [{ name: 'Lost', parent: 'Nobody' }] } satisfies PrefabJson
+    const game = gameWith([{ name: 'First', prefab: 'objects/broken' }, { name: 'Second', prefab: 'objects/broken' }], { ...REGISTRY, prefabs: { 'objects/broken': broken } })
+    game.spawnPrefab('objects/broken')
+    game.spawnPrefab('objects/broken')
+    expect(game.entities.filter((entity) => entity.name === 'Lost')).toHaveLength(4)
+    expect(warn.mock.calls.map((call): unknown => call[0])).toEqual([
+      '[waica] Prefab "objects/broken": Child "Lost" hangs from "Nobody", which no child of the prefab is named; it hangs from the prefab\'s root.',
+    ])
+    warn.mockRestore()
+  })
+})
+
 describe('a prefab child that names a prefab', () => {
   it('holds its own components alone: a child is no instance of another prefab', () => {
     const nested = { waicaPrefab: 1, type: 'object', components: [], children: [{ name: 'Rider', prefab: 'characters/knight', components: [{ type: 'Probe' }] }] } as unknown as PrefabJson
