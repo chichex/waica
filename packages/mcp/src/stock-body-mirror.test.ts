@@ -111,3 +111,13 @@ describe('the stock 2D archetypes under mirrored bodies (issue #378)', () => {
     }
   })
 })
+
+// Issue #385, ADR 0063: a mirrored parent in an isometric scene swaps where
+// its children stand. No stock isometric scene or prefab has a child, so no
+// stock scene changes.
+describe('the stock isometric archetype under the isometric child mirror (issue #385)', () => {
+  it('has no child: no scene entity names a parent and no prefab holds children', () => {
+    expect(sceneEntities(ISOMETRIC).filter((entity) => entity.parent !== undefined).map(({ name }) => name)).toEqual([])
+    expect(Object.entries(ISOMETRIC.prefabs).filter(([, prefab]) => (prefab.children ?? []).length > 0).map(([ref]) => ref)).toEqual([])
+  })
+})

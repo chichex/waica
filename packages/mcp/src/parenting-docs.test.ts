@@ -129,3 +129,39 @@ describe('the prefab children docs (issue #362)', () => {
     }
   })
 })
+
+const ISOMETRIC_MIRROR_ADR = 'docs/adr/0063-an-isometric-parents-mirror-swaps-where-its-children-stand.md'
+
+/** What ADR 0063 must say: the swap, both directions, the editor, what an author writes, the stock archetypes and what was left out. */
+const ISOMETRIC_MIRROR_TOPICS = [
+  /\*\*Where it stands swaps; how it turns and draws does not\.\*\*/,
+  /`childWorldMatrix\(frame, local, out\)`/,
+  /`childLocalMatrix\(frame, world, out\)`/,
+  /`swapsChildAxes\(mirrored, projection\)`/,
+  /\*\*The editor\.\*\*/,
+  /quarter turn/,
+  /"parent": "Hero", "position": \[0\.5, -0\.5\]/,
+  /\*\*The stock archetypes\.\*\*/,
+  /## Considered options/,
+  /Left out:/,
+]
+
+describe('the isometric child mirror docs (issue #385)', () => {
+  it('records the decision in ADR 0063, and ADR 0060 and ADR 0062 point to it', async () => {
+    const adr = await text(ISOMETRIC_MIRROR_ADR)
+    expect(adr).toMatch(/^# An isometric parent's mirror swaps where its children stand/)
+    for (const topic of ISOMETRIC_MIRROR_TOPICS) expect(adr, String(topic)).toMatch(topic)
+    expect(await text(MIRROR_ADR)).toContain('> Extended by [ADR 0063](./0063-')
+    const bodies = await text('docs/adr/0062-a-2d-body-mirrors-with-its-entity.md')
+    expect(bodies).toContain('> Extended by [ADR 0063](./0063-')
+    expect(bodies).not.toContain('which still negates the logical x axis')
+  })
+
+  it('says how a Child stands in an isometric scene, in the glossary and the engine README', async () => {
+    const glossary = await text('CONTEXT.md')
+    expect(glossary.slice(glossary.indexOf('**Child**:')).split('\n')[1]).toContain('In an isometric scene it stands across its Parent along the screen')
+    const mirroring = sectionOf(await text('packages/engine/README.md'), '## Entity parenting').split('\n').find((line) => line.startsWith('- **Mirroring (2D).**')) ?? ''
+    expect(mirroring).toContain('ADR 0063')
+    expect(mirroring).toContain('`[0.5, -0.5]`')
+  })
+})
