@@ -1,4 +1,4 @@
-import { logicSet, type DirectionalAnimation, type SceneComponentJson, type StateJson } from '@waica/engine'
+import { logicSet, roleDefinition, type DirectionalAnimation, type SceneComponentJson, type StateJson } from '@waica/engine'
 import type { ProjectFS } from '../fs/project-fs'
 import { clipShortfall } from './clip-contract'
 
@@ -193,9 +193,9 @@ export function stateIssues(
   return issues
 }
 
-/** True when the role's state code is compiled into the editor. */
+/** True when the editor has the role: its state code, or its registration without any (npc). */
 export function roleKnown(role: string): boolean {
-  return role !== '' && logicSet(role) !== undefined
+  return role !== '' && (logicSet(role) !== undefined || roleDefinition(role) !== undefined)
 }
 
 /** The generated starter for a state's code file — it works as created. */
