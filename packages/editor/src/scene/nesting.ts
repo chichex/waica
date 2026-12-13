@@ -6,7 +6,7 @@ import {
   childWorldMatrix,
   prefabChildHierarchy,
   prefabChildrenOf,
-  resolveSceneSpace,
+  resolveRenderPolicy,
   sceneHierarchy,
   swapsChildAxes,
   THREE,
@@ -92,46 +92,26 @@ function localMatrix(entity: SceneEntityJson): THREE.Matrix4 {
   return new THREE.Matrix4().compose(new THREE.Vector3(...padded(entity.position, 0)), turn, new THREE.Vector3(...padded(entity.scale, 1)))
 }
 
-/** An entity's world matrix, and whether the engine holds it mirrored: its world x scale negative (ADR 0062). */
-interface WorldFrame {
-  readonly matrix: THREE.Matrix4
-  readonly mirrored: boolean
-}
+/** A scene's projection as the engine reads its render block: isometric only in a 2D scene. */
+const projectionOf = (scene: SceneJson): 'isometric' | null => resolveRenderPolicy(scene.render).projection
 
-const ROOT_FRAME: WorldFrame = { matrix: new THREE.Matrix4(), mirrored: false }
+/** The frame a child of the entity at `matrix` hangs in: one that mirrors, in an isometric scene, swaps the child's logical axes (ADR 0063). */
+const childFrame = (matrix: THREE.Matrix4, projection: 'isometric' | null): ChildFrame => ({ matrix, swapsAxes: swapsChildAxes(matrix, projection) })
 
-/** Whether the scene draws through the isometric projection, which only a 2D scene does. */
-const isometric = (scene: SceneJson): boolean => resolveSceneSpace(scene.render) === '2d' && scene.render?.projection === 'isometric'
-
-/** The frame a child of `parent` hangs in: mirrored, in an isometric scene, it swaps the child's logical axes (ADR 0063). */
-const childFrame = (scene: SceneJson, parent: WorldFrame): ChildFrame => ({
-  matrix: parent.matrix,
-  swapsAxes: swapsChildAxes(parent.mirrored, isometric(scene) ? 'isometric' : null),
-})
-
-/**
- * Where an entity stands in the world, through its parents' declared
- * transforms, as the engine places it (a bone counts as its entity's frame).
- * The engine holds a root's scale as declared and a child's as its world
- * matrix decomposes, so a root is mirrored by its x scale alone and a child
- * whenever its world matrix flips.
- */
-function worldFrame(scene: SceneJson, parents: readonly (number | null)[], index: number): WorldFrame {
+/** Where an entity stands in the world, through its parents' declared transforms, as the engine places it (a bone counts as its entity's frame). */
+function worldMatrix(scene: SceneJson, parents: readonly (number | null)[], index: number): THREE.Matrix4 {
   const lineage: SceneEntityJson[] = []
   for (let at: number | null = index; at !== null; at = parents[at] ?? null) {
     const entity = scene.entities[at]
     if (entity) lineage.unshift(entity)
   }
-  let frame: WorldFrame | null = null
+  const projection = projectionOf(scene)
+  let world: THREE.Matrix4 | null = null
   for (const entity of lineage) {
-    if (!frame) {
-      frame = { matrix: localMatrix(entity), mirrored: padded(entity.scale, 1)[0] < 0 }
-      continue
-    }
-    const matrix = childWorldMatrix(childFrame(scene, frame), localMatrix(entity), new THREE.Matrix4())
-    frame = { matrix, mirrored: matrix.determinant() < 0 }
+    const local = localMatrix(entity)
+    world = world ? childWorldMatrix(childFrame(world, projection), local, local) : local
   }
-  return frame ?? ROOT_FRAME
+  return world ?? new THREE.Matrix4()
 }
 
 /** `matrix` as the entity's declared transform, rounded to 0.001: a 2-number position stays one while z is 0, and an identity rotation or scale leaves the file. */
@@ -165,8 +145,8 @@ function relinked(entity: SceneEntityJson, parent: SceneEntityJson | undefined):
 }
 
 /** The world frame of the entity at `target`, what a child of it hangs in; the identity for a root (null). */
-const frameOf = (scene: SceneJson, parents: readonly (number | null)[], target: number | null): WorldFrame =>
-  target === null ? ROOT_FRAME : worldFrame(scene, parents, target)
+const frameOf = (scene: SceneJson, parents: readonly (number | null)[], target: number | null): THREE.Matrix4 =>
+  target === null ? new THREE.Matrix4() : worldMatrix(scene, parents, target)
 
 /**
  * Hangs `name` from `parent`, or makes it a root with null, keeping it where
@@ -185,7 +165,8 @@ export function setEntityParent(scene: SceneJson, name: string, parent: string |
   const parents = parentsOf(scene)
   const subtree = [index, ...descendantIndices(parents, index)]
   if (target !== null && subtree.includes(target)) return scene
-  const local = childLocalMatrix(childFrame(scene, frameOf(scene, parents, target)), worldFrame(scene, parents, index).matrix, new THREE.Matrix4())
+  const frame = childFrame(frameOf(scene, parents, target), projectionOf(scene))
+  const local = childLocalMatrix(frame, worldMatrix(scene, parents, index), new THREE.Matrix4())
   const moved = withMatrix(relinked(entity, scene.entities[target ?? -1]), local)
   const entities = scene.entities.map((candidate, at) => (at === index ? moved : candidate))
   if (target === null) return { ...scene, entities }

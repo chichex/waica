@@ -29,8 +29,22 @@ function poseOf(matrix: THREE.Matrix4): { position: number[]; turn: number; scal
 }
 
 describe('swapsChildAxes', () => {
-  it('swaps only a mirrored frame in an isometric scene', () => {
-    expect([swapsChildAxes(true, 'isometric'), swapsChildAxes(false, 'isometric'), swapsChildAxes(true, null)]).toEqual([true, false, false])
+  /** A frame at the origin with this scale and turn about z. */
+  const frame = (scale: [number, number, number], degrees = 0): THREE.Matrix4 =>
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(degrees)),
+      new THREE.Vector3(...scale),
+    )
+
+  it('swaps in an isometric scene a frame that mirrors the screen’s plane, along x or along y', () => {
+    expect([frame([-1, 1, 1]), frame([1, -1, 1]), frame([-2, 1, 1], 30)].map((matrix) => swapsChildAxes(matrix, 'isometric'))).toEqual([true, true, true])
+  })
+
+  it('does not swap a half turn, an unmirrored frame, a negative z scale or any frame outside an isometric scene', () => {
+    const frames = [frame([-1, -1, 1]), frame([1, 1, 1], 180), frame([1, 1, -1])]
+    expect(frames.map((matrix) => swapsChildAxes(matrix, 'isometric'))).toEqual([false, false, false])
+    expect(swapsChildAxes(frame([-1, 1, 1]), null)).toBe(false)
   })
 })
 

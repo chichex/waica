@@ -10,7 +10,7 @@ import { AnimatedSprite } from './components/animated-sprite.js'
 import { Hitbox } from './components/hitbox.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
-import { loadScene, type SceneEntityJson } from './scene.js'
+import { loadScene, type SceneEntityJson, type SceneRenderJson } from './scene.js'
 import { makeGame, REGISTRY, stepFrame, useSpriteBatchTestEnvironment } from './test-sprite-batches.js'
 import { defined } from './test-support.js'
 
@@ -27,9 +27,9 @@ const SPRITE = { type: 'AnimatedSprite', props: { clips: { 'walk-e': { frames: [
 const HERO: SceneEntityJson = { name: 'Hero', position: [4, 2], components: [SPRITE] }
 const SWORD: SceneEntityJson = { name: 'Sword', parent: 'Hero', position: [0.5, -0.5], components: [SPRITE] }
 
-function isometricGame(entities: SceneEntityJson[]): Game {
+function isometricGame(entities: SceneEntityJson[], render: SceneRenderJson = { projection: 'isometric' }): Game {
   const game = makeGame()
-  loadScene(game, { waicaScene: 3, render: { projection: 'isometric' }, entities }, { components: { ...REGISTRY.components, Hitbox } })
+  loadScene(game, { waicaScene: 3, render, entities }, { components: { ...REGISTRY.components, Hitbox } })
   return game
 }
 
@@ -162,5 +162,43 @@ describe('a child’s body under a mirrored isometric parent (ADR 0062)', () => 
     stepFrame(game)
     // One and a half units west.
     expect([struck(3.25, 2.75), struck(4.75, 1.25)]).toEqual([['Sword'], []])
+  })
+})
+
+// PR #387's review: a frame mirrors when it reflects the screen's plane, its
+// in-plane determinant negative, whatever three's decomposition reads as its
+// x scale. Two negative scales make a half turn, no mirror, and a negative y
+// scale mirrors across the screen's horizontal axis at every depth.
+describe('what makes an isometric frame mirror its children (ADR 0063)', () => {
+  it('reads two negative scales as the half turn they are: the child stands where a 180° rotation puts it', () => {
+    const turned = isometricGame([{ ...HERO, rotation: [0, 0, 180] }, SWORD])
+    const scaled = isometricGame([{ ...HERO, scale: [-1, -1, 1] }, SWORD])
+    const flippedUpsideDown = isometricGame([{ ...HERO, scale: [1, -1, 1] }, SWORD])
+    flip(flippedUpsideDown, 'Hero', true)
+    for (const game of [turned, scaled, flippedUpsideDown]) stepFrame(game)
+    expect([turned, scaled, flippedUpsideDown].map((game) => [at(game, 'Sword'), onScreen(game, 'Sword')])).toEqual([
+      [[3.5, 2.5, 0], [-1, 0]],
+      [[3.5, 2.5, 0], [-1, 0]],
+      [[3.5, 2.5, 0], [-1, 0]],
+    ])
+  })
+
+  it('mirrors its children across the screen’s horizontal axis under a negative y scale, at every depth', () => {
+    const arm: SceneEntityJson[] = [HERO, { name: 'Arm', parent: 'Hero', position: [1, 0] }, { name: 'Hand', parent: 'Arm', position: [0.5, 0.25] }]
+    const game = isometricGame(arm)
+    stepFrame(game)
+    const upright = [onScreen(game, 'Arm'), onScreen(game, 'Hand')]
+    entity(game, 'Hero').scale.set(1, -1, 1)
+    stepFrame(game)
+    expect([onScreen(game, 'Arm'), onScreen(game, 'Hand')]).toEqual(upright.map(([x, y = 0]) => [x, 0 - y]))
+    expect([at(game, 'Arm'), at(game, 'Hand')]).toEqual([[4, 1, 0], [3.75, 0.5, 0]])
+  })
+
+  it('leaves a 3D scene’s frame as it was: a negative x scale negates the x axis, an isometric projection or not', () => {
+    const game = isometricGame(
+      [{ ...HERO, position: [4, 2, 0], scale: [-1, 1, 1], components: [] }, { ...SWORD, position: [0.5, -0.5, 0], components: [] }],
+      { space: '3d', projection: 'isometric' },
+    )
+    expect([game.projection, at(game, 'Sword')]).toEqual([null, [3.5, 1.5, 0]])
   })
 })

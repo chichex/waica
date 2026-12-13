@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { gltfNodeName } from './assets/glb-document.js'
 import { bonePathSegments, firstBoneMatch, type BoneQuery } from './bone-path.js'
-import { childLocalMatrix, childWorldMatrix, swapsChildAxes } from './child-frame.js'
+import { childLocalMatrix, childWorldMatrix, swapsChildAxes, type ChildFrame } from './child-frame.js'
 import type { Entity } from './entity.js'
 import { drawsFlipped } from './entity-mirror.js'
 import type { Game } from './game.js'
@@ -54,7 +54,7 @@ interface Link {
   /** The world pose the last placement wrote, to tell a script's write from the engine's own. */
   readonly written: Pose
   /** The parent's frame at that placement, to turn a script's write into a local change. */
-  readonly frame: { readonly matrix: THREE.Matrix4; swapsAxes: boolean }
+  readonly frame: ChildFrame
 }
 
 const pose = (): Pose => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(1, 1, 1) })
@@ -162,22 +162,21 @@ function frameScale(parent: Entity): THREE.Vector3 {
  * unit scale, such as an armature's 0.01, never shrinks what it holds). A
  * bone that does not exist yet, as before its Model loads, lends the
  * parent's own frame. A 2D parent drawn flipped mirrors it across its own
- * origin (`frameScale`), and a mirrored frame in an isometric scene swaps
- * the child's logical axes (ADR 0063).
+ * origin (`frameScale`), and a frame that mirrors in an isometric scene
+ * swaps the child's logical axes (ADR 0063).
  */
 function readParentFrame(link: Link): void {
   const { parent, frame } = link
   const scale = frameScale(parent)
-  frame.swapsAxes = swapsChildAxes(scale.x < 0, parent.game.projection)
   const node = boneNode(link)
-  if (!node) {
-    frame.matrix.compose(parent.position, parent.node.quaternion, scale)
-    return
+  if (!node) frame.matrix.compose(parent.position, parent.node.quaternion, scale)
+  else {
+    node.updateWorldMatrix(true, false)
+    const bone = scratch.bone
+    node.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale)
+    frame.matrix.compose(bone.position, bone.quaternion, scale)
   }
-  node.updateWorldMatrix(true, false)
-  const bone = scratch.bone
-  node.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale)
-  frame.matrix.compose(bone.position, bone.quaternion, scale)
+  frame.swapsAxes = swapsChildAxes(frame.matrix, parent.game.projection)
 }
 
 /** The local transform that puts the child at `world` in the frame it was last placed in. */
@@ -296,7 +295,7 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
   releaseEntity(child)
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)
-  const frame = { matrix: new THREE.Matrix4(), swapsAxes: false }
+  const frame: ChildFrame = { matrix: new THREE.Matrix4(), swapsAxes: false }
   const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame }
   readParentFrame(link)
   const world = worldPose(child)

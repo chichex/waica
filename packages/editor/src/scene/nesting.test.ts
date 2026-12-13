@@ -1,4 +1,4 @@
-import type { SceneJson } from '@waica/engine'
+import type { SceneEntityJson, SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
 import { descendantNames, entityDepths, prefabChildRows, sceneBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
 import { deleteFolder, removeEntities, removeEntity, renameEntity } from './ops'
@@ -110,18 +110,29 @@ describe('setEntityParent in an isometric scene', () => {
     expect(setEntityParent(held, 'Hand', null).entities[2]).toEqual({ name: 'Hand', position: [4.25, 3.5], scale: [-1, 1, 1] })
   })
 
-  it('reads a parent mirrored by its own parent as mirrored, and one turned upside down as not', () => {
+  it('reads a parent mirrored by its own parent as mirrored', () => {
     const held = isometric([
       { name: 'Hero', position: [4, 2], scale: [-1, 1, 1] },
       { name: 'Arm', parent: 'Hero', position: [1, 0] },
       { name: 'Ring', position: [4, 4] },
-      { name: 'Raft', position: [0, 0], scale: [1, -1, 1] },
     ])
     expect(setEntityParent(held, 'Ring', 'Arm').entities[2]).toEqual({ name: 'Ring', parent: 'Arm', position: [1, 0], scale: [-1, 1, 1] })
-    // The engine mirrors a root by its x scale alone: a negative y scale negates the logical y, as before.
-    expect(setEntityParent(held, 'Ring', 'Raft').entities.find((entity) => entity.name === 'Ring')).toEqual({
-      name: 'Ring', parent: 'Raft', position: [4, -4], rotation: [0, 0, -180], scale: [-1, 1, 1],
-    })
+  })
+
+  // PR #387's review: a frame mirrors when its in-plane determinant is negative, as the engine reads it.
+  it('reads two negative scales as a half turn, no mirror, and a negative y scale as a mirror at every depth', () => {
+    const held = isometric([
+      { name: 'Wheel', position: [4, 2], scale: [-1, -1, 1] },
+      { name: 'Crate', position: [3.5, 2.5] },
+      { name: 'Raft', position: [4, 2], scale: [1, -1, 1] },
+      { name: 'Oar', parent: 'Raft', position: [1, 0] },
+      { name: 'Blade', parent: 'Oar', position: [0.5, 0.25] },
+    ])
+    const find = (next: SceneJson, name: string): SceneEntityJson | undefined => next.entities.find((entity) => entity.name === name)
+    expect(find(setEntityParent(held, 'Crate', 'Wheel'), 'Crate')).toEqual({ name: 'Crate', parent: 'Wheel', position: [0.5, -0.5], rotation: [0, 0, -180] })
+    // Where the engine places them under the Raft's mirror across the screen's horizontal axis.
+    expect(find(setEntityParent(held, 'Oar', null), 'Oar')).toMatchObject({ position: [4, 1] })
+    expect(find(setEntityParent(held, 'Blade', null), 'Blade')).toMatchObject({ position: [3.75, 0.5] })
   })
 })
 
