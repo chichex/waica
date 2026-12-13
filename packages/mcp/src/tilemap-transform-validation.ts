@@ -69,6 +69,12 @@ function chainOf({ entries, parents, refOf }: NestedList, index: number): Link[]
 
 const finding = (message: string, file: string, ref: string): ValidationFinding => ({ severity: 'warning', code: 'tilemap-transform-ignored', message, file, ref })
 
+/** A scene entity and its index in the file's `entities`, which names it when it has no name. */
+export interface IndexedSceneEntity {
+  readonly entity: LooseSceneEntity
+  readonly index: number
+}
+
 /** What the scene check reads of a scene. */
 export interface TilemapTransformScope {
   readonly file: string
@@ -84,10 +90,12 @@ export interface TilemapTransformScope {
  * an instance whose prefab's children hold a Tilemap, under a transform of
  * the scene's. A child's own transform in its prefab is the prefab's finding.
  */
-export function sceneTilemapTransformFindings(entities: readonly LooseSceneEntity[], scope: TilemapTransformScope): ValidationFinding[] {
-  const refOf = (index: number): string => {
-    const name = entities[index]?.name
-    return typeof name === 'string' && name ? name : `entity[${index}]`
+export function sceneTilemapTransformFindings(entries: readonly IndexedSceneEntity[], scope: TilemapTransformScope): ValidationFinding[] {
+  const entities = entries.map(({ entity }) => entity)
+  // Named by its index in the file, as every other finding on it is, not in this list of the objects alone.
+  const refOf = (at: number): string => {
+    const name = entries[at]?.entity.name
+    return typeof name === 'string' && name ? name : `entity[${entries[at]?.index ?? at}]`
   }
   const list: NestedList = { entries: entities, parents: sceneHierarchy(entities).parents, refOf }
   return entities.flatMap((entity, index) => {

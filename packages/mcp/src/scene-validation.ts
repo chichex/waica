@@ -87,7 +87,7 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
     resolvedEntityComponents(entity, typeof entity.prefab === 'string' ? scope.prefabs.get(entity.prefab) : undefined)
   validateSceneCamera(scene, entries, scope)
   validateSceneNesting(entries, { file: scope.file, space: resolveSceneSpace(scene.render), context: scope.context, componentsOf })
-  scope.context.findings.push(...sceneTilemapTransformFindings(entries, { file: scope.file, prefabs: scope.prefabs, componentsOf }))
+  scope.context.findings.push(...sceneTilemapTransformFindings(entities, { file: scope.file, prefabs: scope.prefabs, componentsOf }))
   // Render policies are validated even when their effects are switched off.
   for (const issue of [...sceneRenderIssues(scene.render), ...sceneShadowIssues(scene.render)]) {
     add(scope.context, 'error', 'invalid-scene-render', issue.message, scope.file, issue.field)

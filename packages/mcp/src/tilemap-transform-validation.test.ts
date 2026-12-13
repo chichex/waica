@@ -69,6 +69,15 @@ describe('a Tilemap whose entity, or a parent, is scaled or turned (issue #386)'
       message: `Entity "Ground" has a Tilemap and scale [0.5, 0.5, 1], and hangs under "Shelf", which has scale [2, 2, 1], and under "World", which has rotation [0, 0, 30]; ${IGNORED}`,
     }])
   })
+})
+
+describe('what the check reads of a scene entry (issue #386)', () => {
+  it("names an unnamed entity by its index in the file's entities, past an entry that is not an object (#388 review)", async () => {
+    const findings = await ignoredFindings([null, { scale: [2, 2, 1], components: [MAP] }])
+    expect(findings.map(({ ref, message }) => ({ ref, message }))).toEqual([
+      { ref: 'entity[1]', message: `Entity "entity[1]" has a Tilemap and scale [2, 2, 1]; ${IGNORED}` },
+    ])
+  })
 
   it('leaves a malformed transform to its invalid-entity-transform error', async () => {
     expect(await ignoredFindings([{ name: 'Odd', scale: [2, 2], rotation: 'none', components: [MAP] }])).toEqual([])
@@ -112,7 +121,7 @@ describe('the stock 2D archetypes (issue #386)', () => {
     const prefabs = new Map(Object.entries(manifest.prefabs))
     const componentsOf = (entity: LooseSceneEntity) => [...(typeof entity.prefab === 'string' ? prefabs.get(entity.prefab)?.components ?? [] : []), ...(entity.components ?? [])]
     const findings = [
-      ...scenesOf(manifest).flatMap(([name, entities]) => sceneTilemapTransformFindings(entities, { file: name, prefabs, componentsOf })),
+      ...scenesOf(manifest).flatMap(([name, entities]) => sceneTilemapTransformFindings(entities.map((entity, index) => ({ entity, index })), { file: name, prefabs, componentsOf })),
       ...[...prefabs].flatMap(([ref, prefab]) => prefabTilemapTransformFindings(prefab.children ?? [], ref, ref)),
     ]
     expect(findings).toEqual([])
