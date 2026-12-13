@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { discoverArchetypes, pickArchetype, type ResolvedArchetype } from './archetypes.js'
 import { archetypePackageFindings } from './third-party-archetype.js'
+import { prefabWiringFindings } from './behavior-wiring-validation.js'
 import { collisionCategoryFindings } from './collision-category-validation.js'
 import { colliderParamFindings } from './physics-param-validation.js'
 import { checkComponentParams } from './component-param-findings.js'
@@ -32,6 +33,7 @@ import { directFiles, requireWaicaProject } from './project-path.js'
 import { validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validateScene } from './scene-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
+import { spawnerLoopFindings } from './spawner-loop-validation.js'
 import { validateAnimatorClips } from './animator-validation.js'
 import { behaviorRoleStates, projectRoleStateSources, validateStateMachines } from './state-machine-validation.js'
 import { stockAnchoredPieces, uiBindingFindings } from './ui-binding-validation.js'
@@ -110,6 +112,7 @@ function validatePrefab(
   validateAnimatorClips(components, { file, ref, context })
   validateStateMachines(components, file, ref, context)
   validateComponentUpdateSchedule(components, file, ref, context)
+  context.findings.push(...prefabWiringFindings(components, { file, ref, space: context.manifest.space }, context))
 }
 
 export interface ValidateProjectOptions {
@@ -165,15 +168,12 @@ export async function validateProject(
     fixed,
     archetype,
     sources,
-    prefabRefs: new Set(prefabs.keys()),
+    prefabs,
     uiPieces: new Set(uiFiles.map((file) => file.slice(0, -'.html'.length))),
   })
 
   validateComponentClassUpdateContracts(context)
-  for (const { prefab, relative, ref } of prefabFiles) {
-    validatePrefab(prefab, relative, ref, context)
-    findings.push(...validatePrefabSceneTransition(prefab, relative, ref, knownScenes))
-  }
+  validatePrefabFiles(prefabFiles, knownScenes, context)
 
   // The UI binding scan must see the ref: 'ui' params of scenes too, so it
   // runs after them, but its findings keep their place before the scenes'.
@@ -199,6 +199,15 @@ export async function validateProject(
   findings.push(...(await desktopFindings(projectPath, fixed.get('src/game.json'), options.signal)))
   await validateGltfResources(projectPath, context)
   return validationReport(findings, sources, check.notes)
+}
+
+/** Every prefab file on its own, then the spawn loops they make together. */
+function validatePrefabFiles(prefabFiles: readonly PrefabFile[], knownScenes: ReadonlySet<string>, context: ValidationContext): void {
+  for (const { prefab, relative, ref } of prefabFiles) {
+    validatePrefab(prefab, relative, ref, context)
+    context.findings.push(...validatePrefabSceneTransition(prefab, relative, ref, knownScenes))
+  }
+  context.findings.push(...spawnerLoopFindings(prefabFiles))
 }
 
 function reportComponentLoadFailures(
@@ -285,7 +294,7 @@ async function validationContext(
     fixed: ReadonlyMap<string, unknown>
     archetype: ResolvedArchetype
     sources: LoadedSources
-    prefabRefs: Set<string>
+    prefabs: ReadonlyMap<string, PrefabJson>
     uiPieces: ReadonlySet<string>
   },
 ): Promise<ValidationContext> {
@@ -311,7 +320,7 @@ async function validationContext(
     componentMetadata,
     componentRegistry,
     reportedClassConstraints: new Set(),
-    prefabRefs: inputs.prefabRefs,
+    ...prefabFacts(inputs.prefabs),
     declaredStats,
     stateFiles,
     roleStateSources: sources.roleStateSources,
@@ -320,6 +329,11 @@ async function validationContext(
     uiPieces: inputs.uiPieces,
     ...behaviorFacts(sources.behaviors.module),
   }
+}
+
+/** The Project's prefabs as validation reads them: by ref, and their refs alone for the reference checks. */
+function prefabFacts(prefabs: ReadonlyMap<string, PrefabJson>): Pick<ValidationContext, 'prefabs' | 'prefabRefs'> {
+  return { prefabs, prefabRefs: new Set(prefabs.keys()) }
 }
 
 /** What validate_project takes from the loaded `@waica/behaviors` module: its stock Anchored Pieces and the states of the roles it exports. */
