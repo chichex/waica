@@ -147,6 +147,14 @@ function logicalPose(game: Game) {
   }))
 }
 
+/**
+ * Each case builds two Games over the real glb and steps 60 frames comparing
+ * every caster. sun/200, the first case with 200 casters, takes 2.6 to 3.5 s
+ * on CI by itself, against Vitest's 5 s default; under load it reached 5.2 s
+ * (PR #367's first run, 2026-12-12). Locally it takes well under 1 s.
+ */
+const HEAVY_WORKLOAD_MS = 20_000
+
 describe('real glb shadow workload CPU invariants (no GPU)', () => {
   it.each([
     ['sun', 50], ['sun', 200], ['point', 50], ['point', 200], ['four-point', 50], ['four-point', 200], ['spot', 50], ['spot', 200],
@@ -184,7 +192,7 @@ describe('real glb shadow workload CPU invariants (no GPU)', () => {
       off.game.dispose()
       on.game.dispose()
     }
-  })
+  }, HEAVY_WORKLOAD_MS)
 })
 
 it('rejects geometry outside the camera/receiver and overlapping casters', async () => {

@@ -3,7 +3,7 @@ import type { RuntimeBridgeHost } from './runtime-bridge.js'
 import { RuntimeInspector } from './runtime-inspection.js'
 
 /** The Runtime Bridge operations only the Game can run: they drive its own frame loop. */
-export type GameBridgeLoop = Pick<RuntimeBridgeHost, 'step' | 'resume' | 'pause'>
+type GameBridgeLoop = Pick<RuntimeBridgeHost, 'step' | 'resume' | 'pause'>
 
 /**
  * What the Runtime Bridge drives on `game`: stepping and playback through

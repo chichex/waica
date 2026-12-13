@@ -142,15 +142,27 @@ async function assertExplicitRelativeImports(packageRoot, packageName, bundled =
 }
 
 /**
- * A packed package's public declarations: its index.d.ts and every barrel it
- * re-exports whole (the engine's area barrels, issue #341), so a check on a
- * name finds it wherever the index re-exports it from.
+ * A packed package's public declarations: its index.d.ts and every module it
+ * re-exports whole, followed through each level of `export * from` (the
+ * engine's area barrels, issue #341, and theirs), so a check on a name finds
+ * it wherever the index re-exports it from. `export * as` namespaces and
+ * bare specifiers (three) are not followed.
  */
 async function packedPublicDeclarations(distRoot) {
-  const index = await readFile(join(distRoot, 'index.d.ts'), 'utf8')
-  const barrels = [...index.matchAll(/^export \* from '(\.\/[^']+)\.js';$/gm)].map((match) => match[1])
-  const texts = await Promise.all(barrels.map((barrel) => readFile(join(distRoot, `${barrel}.d.ts`), 'utf8')))
-  return [index, ...texts].join('\n')
+  const texts = []
+  const seen = new Set()
+  const pending = [join(distRoot, 'index.d.ts')]
+  while (pending.length > 0) {
+    const file = pending.pop()
+    if (seen.has(file)) continue
+    seen.add(file)
+    const text = await readFile(file, 'utf8')
+    texts.push(text)
+    for (const [, specifier] of text.matchAll(/^export \* from ['"](\.{1,2}\/[^'"]+)\.js['"];?$/gm)) {
+      pending.push(join(dirname(file), `${specifier}.d.ts`))
+    }
+  }
+  return texts.join('\n')
 }
 
 async function findPackageRoot(entry, expectedName) {
