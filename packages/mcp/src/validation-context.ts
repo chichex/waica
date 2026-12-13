@@ -61,6 +61,7 @@ export type FindingCode =
   | 'invalid-checkpoint-param'
   | 'invalid-solid-param'
   | 'invalid-tilemap-param'
+  | 'tilemap-transform-ignored'
   | 'invalid-platformer-motor-param'
   | 'invalid-moving-platform-param'
   | 'invalid-spawner-param'
