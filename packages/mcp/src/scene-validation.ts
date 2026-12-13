@@ -22,6 +22,7 @@ import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
 import { validateSceneNesting } from './scene-nesting-validation.js'
+import { sceneTilemapTransformFindings } from './tilemap-transform-validation.js'
 import { validateInstanceChildren } from './prefab-children-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
@@ -81,13 +82,12 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
       (entry): entry is { entity: LooseSceneEntity; index: number } =>
         !!entry.entity && typeof entry.entity === 'object' && !Array.isArray(entry.entity),
     )
-  validateSceneCamera(scene, entities.map(({ entity }) => entity), scope)
-  validateSceneNesting(entities.map(({ entity }) => entity), {
-    file: scope.file,
-    space: resolveSceneSpace(scene.render),
-    context: scope.context,
-    componentsOf: (entity) => resolvedEntityComponents(entity, typeof entity.prefab === 'string' ? scope.prefabs.get(entity.prefab) : undefined),
-  })
+  const entries = entities.map(({ entity }) => entity)
+  const componentsOf = (entity: LooseSceneEntity): SceneComponentJson[] =>
+    resolvedEntityComponents(entity, typeof entity.prefab === 'string' ? scope.prefabs.get(entity.prefab) : undefined)
+  validateSceneCamera(scene, entries, scope)
+  validateSceneNesting(entries, { file: scope.file, space: resolveSceneSpace(scene.render), context: scope.context, componentsOf })
+  scope.context.findings.push(...sceneTilemapTransformFindings(entities, { file: scope.file, prefabs: scope.prefabs, componentsOf }))
   // Render policies are validated even when their effects are switched off.
   for (const issue of [...sceneRenderIssues(scene.render), ...sceneShadowIssues(scene.render)]) {
     add(scope.context, 'error', 'invalid-scene-render', issue.message, scope.file, issue.field)

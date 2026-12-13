@@ -55,17 +55,25 @@ function spawnSprite(game: Game, name: string, [x, y]: [number, number]): void {
   entity.add(Sprite, { texture: '/hero.png' })
 }
 
-/** The Tall Tile quads under the map's node: Sprite Batch anchors, or their own meshes with batching off. */
+/** What the map draws, under the Grid Frame its node holds (ADR 0064): its floor mesh first, then its Tall Tile quads. */
+function mapArt(game: Game): THREE.Object3D[] {
+  return defined(defined(game.find('Map')).node.children[0]).children
+}
+
+/** The map's merged floor mesh. */
+const floorOf = (game: Game): BasicMesh => defined(mapArt(game)[0]) as BasicMesh
+
+/** The Tall Tile quads under the map's Grid Frame: Sprite Batch anchors, or their own meshes with batching off. */
 function tallQuads(game: Game): THREE.Object3D[] {
-  const node = defined(game.find('Map')).node
-  return node.children.slice(1)
+  return mapArt(game).slice(1)
 }
 
 /** Names what each drawn mesh shows: a run's instances by their view x, a mesh by its entity. */
 function labelBy(game: Game, byX: Record<number, string>): (mesh: AnyMesh) => string {
   return (mesh) => {
     if (!(mesh instanceof THREE.InstancedMesh)) {
-      return game.entities.find((entity) => entity.node === mesh.parent)?.name ?? '?'
+      // A map's quads hang one level deeper, from its Grid Frame (ADR 0064).
+      return game.entities.find((entity) => entity.node === mesh.parent || entity.node === mesh.parent?.parent)?.name ?? '?'
     }
     const xs = Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.array[i * 16 + 12] ?? NaN)
     return xs.map((x) => byX[x] ?? '?').join(',')
@@ -98,7 +106,7 @@ it('leaves a Tall Tile out of the flat mesh and draws its stack as Sprite Batch 
   const game = await readyGame()
   spawnWallMap(game, { cells: [0, -1, -1, -1, 1, -1, -1, -1, -1] })
   await flush()
-  const floor = defined(game.find('Map')).node.children[0] as BasicMesh
+  const floor = floorOf(game)
   // Only cell 0's flat tile is left in the merged mesh: one quad.
   expect(floor.geometry.getAttribute('position').count).toBe(4)
 
@@ -121,7 +129,7 @@ async function drawnQuads(render: SceneRenderJson): Promise<{ matrix: number[]; 
   spawnWallMap(game)
   await flush()
   renderFrame(game)
-  const floor = defined(game.find('Map')).node.children[0] as BasicMesh
+  const floor = floorOf(game)
   const meshes = tallQuads(game) as BasicMesh[]
   const records = render.batch === false
     ? meshes.map((mesh) => {
@@ -219,7 +227,7 @@ it('rebuilds its quads when the map or the Tall Tiles change, and releases them 
   tilemap.tallTiles = []
   expect(tallQuads(game)).toHaveLength(0)
   // The cells are flat tiles again.
-  expect((defined(game.find('Map')).node.children[0] as BasicMesh).geometry.getAttribute('position').count).toBe(12)
+  expect(floorOf(game).geometry.getAttribute('position').count).toBe(12)
 
   tilemap.tallTiles = [{ tile: 1, height: 2 }]
   defined(game.find('Map')).destroy()

@@ -41,7 +41,7 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 Tilemaps get **Tall Tiles** (issue #288, ADR 0041): tiles that stand up out of the map and y-sort with the sprites. A map that declares none draws exactly as before.
 
 - **`Tilemap.tallTiles`** (new, default `[]`) lists `{ tile, height }`: `tile` is the painted base cell of the tileset, `height` how many sheet cells stack upward from it. **`Tilemap.tallLayer`** (new, default `0`) is the layer band they stand and y-sort in. See [Tall Tiles](#tall-tiles-2d).
-- **A `Tilemap` is a y-sort batch participant** (`isYSortBatchParticipant` is now true for it), contributing one entry per painted Tall Tile and none otherwise. Its Tall Tile quads are added to its entity's node after its merged mesh, which stays `node.children[0]`.
+- **A `Tilemap` is a y-sort batch participant** (`isYSortBatchParticipant` is now true for it), contributing one entry per painted Tall Tile and none otherwise. Its Tall Tile quads hang after its merged mesh, under the frame at its entity's `node.children[0]` (ADR 0064).
 - **New exports**: `tallTileHeights`, `tallTileProblems` and the `TallTile` type.
 - **`authoringDefaults`** of `Tilemap` gains `tallTiles: []` and `tallLayer: 0`, so a test pinning those defaults adds them.
 - **`validate_project`** reports Tall Tiles it cannot draw as written, and a `tallLayer` that is not a number, as `invalid-tilemap-param`.
@@ -133,6 +133,16 @@ A 2D body's x offset and polygon mirror with its entity (issue #378, ADR 0062). 
 - **New exports**: `isMirrored(entity)`, `collisionBody(component)`, `bodyLayout(component)`, `mirroredLayout(layout, projection)`, `BodyComponent` and `BodyLayout`.
 - **The editor** draws and edits a collision box on an entity placed mirrored where it collides.
 - **The stock archetypes**: only the isometric orc changes. Its 0.8 by 0.7 Hitbox reads 0.7 by 0.8 while its art draws flipped. Every other body an entity can turn with reads the same, and nothing asymmetric is placed mirrored. A Tilemap's Solids never mirror.
+
+## Migrating to 0.33.0: a Tilemap ignores its entity's scale and rotation
+
+A Tilemap draws on its grid whatever its entity's scale and rotation, a parent's included (issue #386, ADR 0064). It already collided, answered `cellAt` and `cellBounds` and blocked light there, but its mesh and Tall Tiles drew with its entity's scale and rotation. A Tilemap that nothing scales or turns draws as before; what changes:
+
+- **A scaled, mirrored or turned Tilemap** draws at its own size, unmirrored and unturned, in the cells it collides in. So does one hung under a scaled, turned or mirrored parent (a parent's sprite flip included); it still follows its parent's position.
+- **A Tilemap scaled on purpose** sets its `cellSize` instead: a map at `"scale": [2, 2, 1]` with `cellSize: 1` drops the scale and sets `cellSize: 2`, which draws it as before, its Tall Tiles included, and makes it collide where it draws. A map mirrored or turned on purpose is painted that way, its `cells` reordered. A scale that is not uniform has no equivalent, since cells are square.
+- **`validate_project`** warns `tilemap-transform-ignored` about a Tilemap whose entity, or an entity it hangs under, has a `scale` other than `[1, 1, 1]` or a `rotation`.
+- **Its mesh moved.** A Tilemap's merged mesh and its Tall Tile quads hang from a frame at its entity's `node.children[0]` that stands at the node's position without its rotation or scale; a test that read the mesh as `node.children[0]` reads `node.children[0].children[0]`.
+- **The stock archetypes**: no stock Tilemap is scaled, turned or hung under a parent, so no stock scene changes.
 
 ## Migrating to 0.33.0: kinematic bodies on a large floor
 
@@ -309,7 +319,7 @@ A 2D entity is mirrored while its world x scale is negative (the platformer moto
 The sword's box stands at the hero's `x + 0.8` facing east and `x - 0.8` facing west; the second ramp rises to the left, as it is drawn. `collisionBody(component)` returns a body where it stands now, as trigger dispatch, the Spatial Query, the Solid solver, the Navigation Grid, a 2D `Chaser` and `MeleeAttack`'s 2D swing read it; `mirroredLayout(layout, projection)` is the mirror itself. A body a mirror leaves as it is, centered on its entity, never reads the mirror.
 
 - **An isometric scene.** A mirror along the screen's x axis swaps the logical axes there: a body's offsets swap, its width and height swap, and it reads each polygon point `[x, y]` as `[y, x]`. A Hitbox at `offsetX: 0.5, offsetY: -0.5`, one unit east of its character on screen, reads at `(-0.5, 0.5)`, one unit west, when it turns. A centered body reads the same only when it is square.
-- **A Tilemap's Solids.** They stay on its grid, unmirrored, in the cells `cellAt` and `cellBounds` name.
+- **A Tilemap's Solids.** They stay on its grid, unmirrored, in the cells `cellAt` and `cellBounds` name, and so does what it draws: a Tilemap ignores its entity's scale and rotation (ADR 0064).
 - **A turn is not a move.** The body crosses its entity's origin at once. A root Solid carries and pushes nothing as it turns, and a body it now overlaps falls out of it. A child's Solid moves through `moveSolid` by its child's move plus its offset's turn, carrying and pushing the whole way. A `DynamicBody` turned into a Solid comes out of it on its next update; a 2D `Chaser` turned into one can move through it.
 - **The editor.** A collision box on a mirrored entity is drawn mirrored, through the scene's projection, and a drag writes back the authored offsets, size and points.
 
@@ -454,7 +464,7 @@ A Tilemap draws its tiles as one flat layer, except its **Tall Tiles** (ADR 0041
 
 - **Marking a tile.** Each entry of `tallTiles` is `{ tile, height }`. `tile` is the sheet cell you paint, the Tall Tile's base; the `height − 1` cells above it in the same sheet column (`tile − cols`, `tile − 2 × cols`, …) are stacked on it. Above, the 1×2 sheet's bottom cell (tile 1) is a wall's base and its top cell (tile 0) is drawn on top of it. A height of 1 is a one-cell tile that still y-sorts, like a fence or a bush. An entry that is not two whole numbers, or repeats a tile, is skipped; `validate_project` reports it (`invalid-tilemap-param`).
 - **Sorting.** Each painted Tall Tile is one y-sort entry, at the centre of its cell (projected on the isometric grid), where an entity standing on that cell sorts, in the `tallLayer` band (default 0, where sprites stand; a value that is not a finite number counts as 0). The whole stack shares that one anchor. Flat tiles keep drawing at `layer` and take no part. Tall Tiles sort whenever the scene does (`render.sort: 'y'`); in a scene that does not, they stand at `tallLayer × 0.01` like a sprite of that layer.
-- **Drawing.** Each sheet cell of a stack is drawn on the flat tile's quad (the cell, or on the isometric grid its diamond's 2:1 box), one quad height higher per level. The quads are Sprite Batch instances of the tileset's texture, so a row of Tall Tiles of one tileset draws in one call; with `render.batch: false` each quad is a mesh sharing the Tilemap's material. A Tilemap with no texture, or whose texture failed, draws them in its `color`.
+- **Drawing.** Each sheet cell of a stack is drawn on the flat tile's quad (the cell, or on the isometric grid its diamond's 2:1 box), one quad height higher per level. The quads are Sprite Batch instances of the tileset's texture, so a row of Tall Tiles of one tileset draws in one call; with `render.batch: false` each quad is a mesh sharing the Tilemap's material. A Tilemap with no texture, or whose texture failed, draws them in its `color`. Neither its flat tiles nor its Tall Tiles scale or turn with its entity, or with a parent (ADR 0064): they draw on its grid, where it collides.
 - **What they do not change.** Collision still comes from `solidTiles` and `oneWayTiles`, and light occlusion from `solidTiles`, cell by cell; the stacked cells above a Tall Tile block nothing. The Pointer does not pick Tall Tiles, as it does not pick flat tiles.
 - **Cost.** Only Tall Tiles pay: one y-sort entry each per frame, and one hidden anchor and instance slot per quad. Off-camera quads are culled like sprites.
 

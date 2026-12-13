@@ -39,7 +39,8 @@ function makeGame(textures?: FakeTextureBackend): Game {
 }
 
 function geometryOf(tilemapEntity: ReturnType<Game['spawn']>) {
-  const mesh = tilemapEntity.node.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
+  // The mesh hangs from the map's Grid Frame, its node's first child (ADR 0064).
+  const mesh = defined(tilemapEntity.node.children[0]).children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   const positions = [...mesh.geometry.getAttribute('position').array]
   const uvs = [...mesh.geometry.getAttribute('uv').array]
   return { mesh, positions, uvs }

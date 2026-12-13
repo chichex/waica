@@ -1,6 +1,8 @@
 # A 2D body's offset and polygon mirror with its entity
 
 > Extended by [ADR 0063](./0063-an-isometric-parents-mirror-swaps-where-its-children-stand.md): in an isometric scene a mirrored parent's frame swaps where its children stand too, so a child and its body cross to the same side of the screen.
+>
+> Extended by [ADR 0064](./0064-a-tilemap-ignores-its-entitys-scale-and-rotation-when-drawing-as-well.md): a Tilemap draws on its grid too, whatever its entity's scale and rotation.
 
 ADR 0060 made a flipped 2D parent mirror the frame its children hang in, but a body still read its offset in world units: a `Hitbox`, `Solid` or `DynamicBody` stood at `entity.position.x + offsetX` whatever its entity faced (issue #378). A sword's Hitbox at `offsetX: 0.5` stayed on the right when its character faced left, under a top-down character's flipped sprite, under the platformer motor's negative scale, and on a child that crossed over with its parent. What the entity drew had already turned: an Animated Sprite's offset mirrors with its flip, and anything under a negative x scale draws mirrored. The art and the box disagreed.
 
@@ -20,7 +22,7 @@ Facing east the box is centered at the hero's `x + 0.8`; facing west, at `x - 0.
 
 **An isometric scene.** There the screen's x axis is not a logical one: `projectIsometric(lx, ly)` draws at `(lx - ly, -(lx + ly) / 2)`, so a mirror along the screen's x swaps the two logical axes. A body's offsets swap, its `width` and `height` swap, and it reads each polygon point `[x, y]` as `[y, x]`. A Hitbox at `offsetX: 0.5, offsetY: -0.5` stands one unit east of its character on screen; turned, it reads at `(-0.5, 0.5)`, one unit west. A centered body reads the same either way only when it is as wide as it is high.
 
-**A Tilemap's Solids** stay out of the mirror. They stand on its grid, in the cells `cellAt` and `cellBounds` name, and those do not mirror, so a Tilemap placed with a negative x scale collides and answers cell queries as it did before this decision.
+**A Tilemap's Solids** stay out of the mirror. They stand on its grid, in the cells `cellAt` and `cellBounds` name, and those do not mirror, so a Tilemap placed with a negative x scale collides and answers cell queries as it did before this decision (ADR 0064 draws it there too).
 
 **A body a mirror leaves as it is never reads its entity's mirror**: a rectangle or circle centered on its entity (isometric: on its diagonal, and square), and a Tilemap's Solids. The Solid solver reads every Solid's body at each sample, so those pay for no mirror.
 
@@ -45,4 +47,4 @@ Facing east the box is centered at the hero's `x + 0.8`; facing west, at `x - 0.
 
 `@waica/engine` exports `isMirrored(entity)`, `collisionBody(component)` (with its parameter type, `BodyComponent`), `bodyLayout(component)` and `mirroredLayout(layout, projection)` (with `BodyLayout`); `collisionBody` is how a script reads where a body stands. A body with an `offsetX`, or a polygon that is not symmetric across its entity, on an entity that turns or is placed mirrored, collides on the other side while mirrored; one on an entity that is never mirrored collides as before. The Runtime Snapshot and the inspector still show the authored props. `Checkpoint.spawnOffset` in 2D is not a body and stays in world units.
 
-Left out: the whole frame (scale and rotation), an opt-out, a vertical mirror, a turn that a mover resolves against the Solids it turns into (a 2D Chaser moves through them), and the editor's appearance boxes, which still ignore the entity's scale. Also left out, as it was before this decision: a Tilemap placed mirrored, which draws mirrored but collides and answers cell queries on its unmirrored grid. ADR 0060's child frame in an isometric scene, which negated the logical x axis, swaps the logical axes since ADR 0063.
+Left out: the whole frame (scale and rotation), an opt-out, a vertical mirror, a turn that a mover resolves against the Solids it turns into (a 2D Chaser moves through them), and the editor's appearance boxes, which still ignore the entity's scale. Two gaps left before this decision are closed since: ADR 0060's child frame in an isometric scene, which negated the logical x axis, swaps the logical axes (ADR 0063), and a Tilemap placed mirrored, which drew mirrored but collided and answered cell queries on its unmirrored grid, draws on that grid (ADR 0064).

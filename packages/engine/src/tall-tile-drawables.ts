@@ -38,11 +38,12 @@ function quadGeometry(uv: TallTileUv): THREE.BufferGeometry {
 }
 
 /**
- * The drawn quads of one Tilemap's Tall Tiles (ADR 0041), under its node.
- * Each quad is a Sprite Batch instance whose hidden anchor carries its
- * placement, so the frame orders it on the CPU with every sprite and batches
- * it with its neighbours of the same art; with batching off it is a mesh of
- * its own. All the quads of one placement share the z of its y-sort entry.
+ * The drawn quads of one Tilemap's Tall Tiles (ADR 0041), under its Grid
+ * Frame (ADR 0064). Each quad is a Sprite Batch instance whose hidden anchor
+ * carries its placement, so the frame orders it on the CPU with every sprite
+ * and batches it with its neighbours of the same art; with batching off it is
+ * a mesh of its own. All the quads of one placement share the z of its y-sort
+ * entry.
  */
 export class TallTileDrawables {
   private quads: THREE.Mesh[][] = []

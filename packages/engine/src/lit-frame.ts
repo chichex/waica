@@ -34,7 +34,7 @@ export function occluderSignature(game: Game): string {
 }
 
 /** Every Tilemap of the scene as an occluder source (inference 8). */
-function occluderSources(entities: readonly Entity[]): OccluderSource[] {
+export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
   const sources: OccluderSource[] = []
   for (const entity of entities) {
     for (const component of entity.components) {

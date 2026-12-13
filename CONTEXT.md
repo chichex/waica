@@ -171,7 +171,7 @@ The first contact between a physical ray and a Solid, recording its Logical Coor
 _Avoid_: entity hit, visual pick
 
 **Tilemap**:
-An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in. Its flat tiles draw as one layer; its Tall Tiles stand up and y-sort.
+An engine primitive that owns a map as one square lattice of logical cells on a single component, instead of one entity per tile. Under isometric projection those same cells render as diamonds; existing archetypes keep tiles-as-entities until they opt in. Its flat tiles draw as one layer; its Tall Tiles stand up and y-sort. Its grid is the one truth: it ignores its entity's scale and rotation, and so its Mirror, a Parent's included, so what it draws, what collides, what its cell queries answer and what blocks light are the same cells; its entity's position alone places it.
 _Avoid_: tile layer, tile grid entities
 
 **Tall Tile**:
