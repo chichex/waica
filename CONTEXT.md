@@ -95,7 +95,7 @@ The square-grid world in which an isometric scene is authored and simulated; pre
 _Avoid_: screen coordinates, iso coordinates
 
 **Child**:
-An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier.
+An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier. A 2D Child of a Parent drawn flipped (its Clip Target's mirror) hangs in a mirrored frame, so it stands, turns and draws mirrored across its Parent, and so do its own Children.
 _Avoid_: attachment, nested entity, sub-entity
 
 **Local Transform**:
@@ -103,8 +103,12 @@ A Child's position, rotation and scale in its Parent's frame, or its Bone's: wha
 _Avoid_: relative position, offset
 
 **Bone**:
-A node of a 3D Model's glTF file, by the name the file gives it, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
+A node of a 3D Model's glTF file, by the name the file gives it, or by a **Bone Path** when the name repeats, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
 _Avoid_: socket, attach point, slot (a glb may name its node so)
+
+**Bone Path**:
+A Bone named by the names of nodes it hangs under, then its own, separated by `/`, for a glb that repeats a name: `Squire/hand.r` is the `hand.r` somewhere under `Squire`. When several nodes answer a path or a name, the Child hangs from the first in the file's tree order.
+_Avoid_: bone index, node path (Unity's, whose names are direct children), three's renamed node (`handr_1`)
 
 **Spatial Query**:
 A read-only question about live scene locations or collision geometry, always evaluated in Logical Coordinates. Area and point targeting use Hitboxes, proximity uses entity transforms, and physical rays use Solids; Collision Masks govern automatic dispatch and never narrow a Spatial Query, while visual picking remains separate. A 3D scene asks the same questions of its Colliders (sensors for area and point, solid ones for rays and for a box or sphere swept by `cast`).
