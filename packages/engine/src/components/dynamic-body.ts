@@ -110,9 +110,8 @@ export class DynamicBody extends Component {
    */
   private recoverInitialOverlap(): Recovery | null {
     const solids = this.solids()
-    const overlapping = solids.filter((solid) =>
-      collisionOverlap(this.body(), collisionBody(solid)),
-    )
+    const body = this.body()
+    const overlapping = solids.filter((solid) => collisionOverlap(body, collisionBody(solid)))
     if (overlapping.length === 0) return null
 
     const original = { x: this.entity.position.x, y: this.entity.position.y }

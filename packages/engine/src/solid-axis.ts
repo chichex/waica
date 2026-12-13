@@ -92,7 +92,8 @@ function backFromPassed(options: SolidAxisOptions, [free, first]: [number, Conta
   let contact = first
   for (let pass = 0; pass < PASSED_LIMIT; pass++) {
     entity.position[axis] = contact.at
-    const passed = candidates.filter((solid) => collisionOverlap(options.body(), collisionBody(solid)))
+    const there = options.body()
+    const passed = candidates.filter((solid) => collisionOverlap(there, collisionBody(solid)))
     if (passed.length === 0) break
     contact = nearestContact(options, [free, contact.at], passed)
   }
@@ -123,8 +124,10 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
   position[axis] = previous
   // Preserve the established spawn-inside-wall bail: pre-existing overlaps
   // are ignored for this move rather than becoming arbitrary push-out rules.
+  // The body is read once per sample, not once per Solid: it stands still while they are tested.
+  const start = body()
   const ignored = new Set(
-    solids.filter((solid) => collisionOverlap(body(), collisionBody(solid))),
+    solids.filter((solid) => collisionOverlap(start, collisionBody(solid))),
   )
 
   const bounds = collisionBounds(body())
@@ -138,8 +141,9 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
   for (let step = 1; step <= steps; step++) {
     const candidate = previous + displacement * (step / steps)
     position[axis] = candidate
+    const sample = body()
     const blockers = solids.filter(
-      (solid) => !ignored.has(solid) && collisionOverlap(body(), collisionBody(solid)),
+      (solid) => !ignored.has(solid) && collisionOverlap(sample, collisionBody(solid)),
     )
     if (blockers.length === 0) {
       free = candidate
