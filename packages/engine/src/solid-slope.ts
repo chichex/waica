@@ -26,7 +26,16 @@ export interface SolidBodyOptions {
   body: () => CollisionBody
   /** Solids it ignores entirely: the one-way platforms it is dropping through. */
   passThrough?: ReadonlySet<Solid>
+  /**
+   * The Solids it moves among, for a caller that makes several moves in one
+   * Simulation Step and reads them from the scene once: `sceneSolids` without
+   * the entity's own. Read from the scene when absent.
+   */
+  solids?: readonly Solid[]
 }
+
+/** A walk with the scene's Solids read once, shared by every move and probe it makes. */
+type ScopedWalk = SolidWalkOptions & { solids: readonly Solid[] }
 
 export interface SolidWalkOptions extends SolidBodyOptions {
   /** Known pre-move x; the entity's x already holds the target. */
@@ -40,6 +49,8 @@ export interface SolidWalkOptions extends SolidBodyOptions {
 export interface SolidSnapOptions extends SolidBodyOptions {
   /** How far below its feet it still looks for ground. */
   distance: number
+  /** Receives each nearest Solid it comes to rest on. */
+  onContact?: (solid: Solid) => void
 }
 
 /**
@@ -61,12 +72,13 @@ export function slopeRise(run: number, maxSlope: number): number {
  * within that rise, such as a one-way slope; a deeper one it passes through.
  * Returns whether a wall, or a surface steeper than `maxSlope`, stopped it.
  */
-export function walkSolidSlopes(options: SolidWalkOptions): boolean {
-  const { entity, previous, body, grounded, passThrough } = options
+export function walkSolidSlopes(walk: SolidWalkOptions): boolean {
+  const options: ScopedWalk = { ...walk, solids: walk.solids ?? sceneSolids(walk.entity.game, walk.entity) }
+  const { entity, previous, body, grounded, passThrough, solids } = options
   const target = entity.position.x
   const maxLift = grounded ? slopeRise(target - previous, options.maxSlope) : 0
   const outside = maxLift > 0 ? oneWayOutside(options, previous) : []
-  let stopped = resolveSolidAxis({ entity, axis: 'x', previous, body, passThrough })
+  let stopped = resolveSolidAxis({ entity, axis: 'x', previous, body, passThrough, solids })
   if (stopped) {
     if (!walkableAhead(options, Math.sign(target - previous))) return true
     if (!grounded) return false
@@ -81,18 +93,18 @@ export function walkSolidSlopes(options: SolidWalkOptions): boolean {
  * walker sticks to a slope it walks down; a body with no ground that close
  * stays where it was. Returns whether it found ground.
  */
-export function snapToSolidGround({ entity, body, distance, passThrough }: SolidSnapOptions): boolean {
+export function snapToSolidGround({ entity, body, distance, passThrough, solids, onContact }: SolidSnapOptions): boolean {
   if (!(distance > 0)) return false
   const position = entity.position
   const previous = position.y
   position.y = previous - distance
-  if (resolveSolidAxis({ entity, axis: 'y', previous, body, passThrough })) return true
+  if (resolveSolidAxis({ entity, axis: 'y', previous, body, passThrough, solids, onContact })) return true
   position.y = previous
   return false
 }
 
 /** The nearest Solids right under a body's feet, the ones it stands on; empty in the air. */
-export function solidsUnderfoot({ entity, body, passThrough }: SolidBodyOptions): Solid[] {
+export function solidsUnderfoot({ entity, body, passThrough, solids }: SolidBodyOptions): Solid[] {
   const position = entity.position
   const previous = position.y
   const found: Solid[] = []
@@ -103,6 +115,7 @@ export function solidsUnderfoot({ entity, body, passThrough }: SolidBodyOptions)
     previous,
     body,
     passThrough,
+    solids,
     onContact: (solid) => found.push(solid),
   })
   position.y = previous
@@ -113,10 +126,8 @@ const overlaps = (body: CollisionBody, solid: Solid): boolean =>
   collisionOverlap(body, collisionBody(solid))
 
 /** The Solids that stop a walker moving sideways or up: not one-way, not passed through. */
-function walkingSolids({ entity, passThrough }: SolidBodyOptions): Solid[] {
-  return sceneSolids(entity.game, entity).filter(
-    (solid) => !solid.oneWay && !passThrough?.has(solid),
-  )
+function walkingSolids({ solids, passThrough }: ScopedWalk): Solid[] {
+  return solids.filter((solid) => !solid.oneWay && !passThrough?.has(solid))
 }
 
 /**
@@ -124,7 +135,7 @@ function walkingSolids({ entity, passThrough }: SolidBodyOptions): Solid[] {
  * steepest walkable rise over the probe run and moved that run toward
  * `direction`, it overlaps no Solid it was not already overlapping.
  */
-function walkableAhead(options: SolidWalkOptions, direction: number): boolean {
+function walkableAhead(options: ScopedWalk, direction: number): boolean {
   const { entity, body, maxSlope } = options
   const position = entity.position
   const x = position.x
@@ -144,15 +155,15 @@ function walkableAhead(options: SolidWalkOptions, direction: number): boolean {
  * remaining run allows (a ceiling stops the lift), then moves it on to
  * `target`. Returns whether a wall stops it again on the way.
  */
-function climb(options: SolidWalkOptions, target: number): boolean {
-  const { entity, body, passThrough, maxSlope } = options
+function climb(options: ScopedWalk, target: number): boolean {
+  const { entity, body, passThrough, maxSlope, solids } = options
   const position = entity.position
   const flushX = position.x
   const baseY = position.y
   position.y = baseY + slopeRise(target - flushX, maxSlope)
-  resolveSolidAxis({ entity, axis: 'y', previous: baseY, body, passThrough })
+  resolveSolidAxis({ entity, axis: 'y', previous: baseY, body, passThrough, solids })
   position.x = target
-  if (!resolveSolidAxis({ entity, axis: 'x', previous: flushX, body, passThrough })) return false
+  if (!resolveSolidAxis({ entity, axis: 'x', previous: flushX, body, passThrough, solids })) return false
   return !walkableAhead(options, Math.sign(target - flushX))
 }
 
@@ -160,12 +171,13 @@ function climb(options: SolidWalkOptions, target: number): boolean {
  * The one-way Solids, not passed through, that the walker does not overlap
  * with its x at `at` and its y where it is: the ones it can walk into.
  */
-function oneWayOutside(options: SolidBodyOptions, at: number): Solid[] {
-  const { entity, body, passThrough } = options
+function oneWayOutside(options: ScopedWalk, at: number): Solid[] {
+  const { entity, body, passThrough, solids } = options
+  if (!solids.some((solid) => solid.oneWay)) return []
   const position = entity.position
   const x = position.x
   position.x = at
-  const found = sceneSolids(entity.game, entity).filter(
+  const found = solids.filter(
     (solid) => solid.oneWay && !passThrough?.has(solid) && !overlaps(body(), solid),
   )
   position.x = x
@@ -179,15 +191,15 @@ function oneWayOutside(options: SolidBodyOptions, at: number): Solid[] {
  * takes: walking up a one-way slope, or onto a one-way ledge just above its
  * feet. A deeper entry passes through.
  */
-function liftOntoOneWay(options: SolidBodyOptions, outside: readonly Solid[], maxLift: number): void {
-  const { entity, body, passThrough } = options
+function liftOntoOneWay(options: ScopedWalk, outside: readonly Solid[], maxLift: number): void {
+  const { entity, body, passThrough, solids } = options
   const position = entity.position
   const entered = outside.filter((solid) => overlaps(body(), solid))
   if (entered.length === 0) return
   const enteredAny = (): boolean => entered.some((solid) => overlaps(body(), solid))
   const baseY = position.y
   position.y = baseY + maxLift
-  resolveSolidAxis({ entity, axis: 'y', previous: baseY, body, passThrough })
+  resolveSolidAxis({ entity, axis: 'y', previous: baseY, body, passThrough, solids })
   if (enteredAny()) {
     position.y = baseY
     return

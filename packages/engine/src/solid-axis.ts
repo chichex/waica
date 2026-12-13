@@ -1,5 +1,5 @@
 import { collisionBounds, collisionOverlap, type CollisionBody } from './collision-shape.js'
-import { Solid } from './components/solid.js'
+import type { Solid } from './components/solid.js'
 import type { Entity } from './entity.js'
 import { sceneSolids } from './scene-solids.js'
 
@@ -17,9 +17,17 @@ export interface SolidAxisOptions {
   onContact?(solid: Solid): void
   /** Solids this move ignores entirely: the one-way platforms a body is dropping through. */
   passThrough?: ReadonlySet<Solid>
+  /**
+   * The Solids it moves among, for a caller that makes several moves in one
+   * Simulation Step and reads them from the scene once: `sceneSolids` without
+   * the entity's own. Read from the scene when absent.
+   */
+  solids?: readonly Solid[]
 }
 
 const CONTACT_TOLERANCE = 1e-7
+/** How many times a contact is resolved again against the Solids a body passed on its way to it. */
+const PASSED_LIMIT = 4
 
 /**
  * The Solids that can block a move along `axis` toward `target`: every Solid
@@ -27,11 +35,11 @@ const CONTACT_TOLERANCE = 1e-7
  * (whether the body starts outside it is the caller's pre-overlap rule).
  */
 function blockingSolids(
-  { entity, axis, previous, passThrough }: SolidAxisOptions,
+  { entity, axis, previous, passThrough, solids }: SolidAxisOptions,
   target: number,
 ): Solid[] {
   const downward = axis === 'y' && target < previous
-  return sceneSolids(entity.game, entity).filter(
+  return (solids ?? sceneSolids(entity.game, entity)).filter(
     (solid) => !passThrough?.has(solid) && (!solid.oneWay || downward),
   )
 }
@@ -47,10 +55,51 @@ function bodyFor(solid: Solid): CollisionBody {
   }
 }
 
+/** Where a blocked move stops along its axis, and the Solids it touches there. */
+interface Contact {
+  at: number
+  solids: Solid[]
+}
+
+/**
+ * The nearest point of the move along `[free, blocked]`, from where the body
+ * overlaps none of `blockers` toward where it overlaps each, at which it
+ * touches one of them, and every one it touches there. More than one Solid
+ * can occupy a sample: each is resolved from the same known-free point.
+ */
+function nearestContact(options: SolidAxisOptions, [free, blocked]: [number, number], blockers: readonly Solid[]): Contact {
+  const { entity, axis } = options
+  const position = entity.position
+  let contact: Contact = { at: blocked, solids: [] }
+  let contactDistance = Infinity
+  for (const solid of blockers) {
+    let open = free
+    let closed = blocked
+    for (let iteration = 0; iteration < 14; iteration++) {
+      const middle = (open + closed) / 2
+      position[axis] = middle
+      if (collisionOverlap(options.body(), bodyFor(solid))) closed = middle
+      else open = middle
+    }
+    const distance = Math.abs(open - free)
+    if (distance < contactDistance - CONTACT_TOLERANCE) {
+      contact = { at: open, solids: [solid] }
+      contactDistance = distance
+    } else if (Math.abs(distance - contactDistance) <= CONTACT_TOLERANCE) {
+      contact.solids.push(solid)
+    }
+  }
+  return contact
+}
+
 /**
  * Resolves one axis against scene Solids. Large displacements are split into
  * body-sized steps so a thin wall cannot sit entirely between two samples.
- * A one-way Solid blocks only a downward move that starts outside it.
+ * A thin part of a body, such as a pointed underside, can still pass a thin
+ * corner between two samples and be stopped by another Solid while inside
+ * it; the contact is then resolved against the corner it passed, so a move
+ * never ends inside a Solid it started outside of. A one-way Solid blocks
+ * only a downward move that starts outside it.
  * Returns whether a new contact blocked the move.
  */
 export function resolveSolidAxis(options: SolidAxisOptions): boolean {
@@ -84,31 +133,17 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
       continue
     }
 
-    // More than one Solid can occupy a sample. Resolve against each from the
-    // same known-free point and keep the nearest contact along this move.
-    let contact = candidate
-    let contactDistance = Infinity
-    let contacts: Solid[] = []
-    for (const solid of blockers) {
-      let open = free
-      let blocked = candidate
-      for (let iteration = 0; iteration < 14; iteration++) {
-        const middle = (open + blocked) / 2
-        position[axis] = middle
-        if (collisionOverlap(body(), bodyFor(solid))) blocked = middle
-        else open = middle
-      }
-      const distance = Math.abs(open - free)
-      if (distance < contactDistance - CONTACT_TOLERANCE) {
-        contact = open
-        contactDistance = distance
-        contacts = [solid]
-      } else if (Math.abs(distance - contactDistance) <= CONTACT_TOLERANCE) {
-        contacts.push(solid)
-      }
+    let contact = nearestContact(options, [free, candidate], blockers)
+    for (let pass = 0; pass < PASSED_LIMIT; pass++) {
+      position[axis] = contact.at
+      const passed = solids.filter(
+        (solid) => !ignored.has(solid) && collisionOverlap(body(), bodyFor(solid)),
+      )
+      if (passed.length === 0) break
+      contact = nearestContact(options, [free, contact.at], passed)
     }
-    position[axis] = contact
-    for (const solid of contacts) onContact?.(solid)
+    position[axis] = contact.at
+    for (const solid of contact.solids) onContact?.(solid)
     return true
   }
 
