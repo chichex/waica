@@ -15,7 +15,8 @@ export function drawsFlipped(entity: Entity): boolean {
  * two mirrors cancel where it draws (ADR 0060, ADR 0062).
  */
 export function mirroredAt(entity: Entity, scaleX: number): boolean {
-  return scaleX < 0 !== drawsFlipped(entity)
+  // XOR: a negative scale and a flip each mirror; together they cancel.
+  return (scaleX < 0) !== drawsFlipped(entity)
 }
 
 /**
@@ -23,7 +24,7 @@ export function mirroredAt(entity: Entity, scaleX: number): boolean {
  * negative (the platformer motor's turn, a Child of a flipped Parent) or its
  * Clip Target draws flipped (a directional clip's mirror), but not both. It
  * then draws mirrored, its Children hang in a mirrored frame (ADR 0060), and
- * its Hitbox, Solid and DynamicBody read their x offset and polygon mirrored
+ * its Hitbox, Solid and DynamicBody read their offset and polygon mirrored
  * across its origin.
  */
 export function isMirrored(entity: Entity): boolean {
