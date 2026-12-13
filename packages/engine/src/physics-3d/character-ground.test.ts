@@ -159,3 +159,83 @@ describe('the ground under a kinematic capsule (issue #336)', () => {
     expect(trace.airborne).toBe(0)
   })
 })
+
+/**
+ * Stands the walker still for `steps` steps and returns the first step from
+ * which it rests on the floor (top at y = 0), grounded, to the last one, with
+ * the highest it reached; Infinity when it never settles.
+ */
+function settling(fixture: PhysicsFixture, steps: number): { settledAt: number; highest: number } {
+  let settledAt = Infinity
+  let highest = -Infinity
+  for (let step = 1; step <= steps; step += 1) {
+    bodyOf(fixture).desiredVelocity = { x: 0, z: 0 }
+    fixture.step(1)
+    highest = Math.max(highest, heightOf(fixture))
+    const resting = Math.abs(heightOf(fixture) - restingOn(0)) < 0.005 && bodyOf(fixture).grounded
+    if (!resting) settledAt = Infinity
+    else if (settledAt === Infinity) settledAt = step
+  }
+  return { settledAt, highest }
+}
+
+// Review of PR #369: deeper than the probe's lift (0.25), the body crept out
+// 0.02 a step (155 steps from 1.0 deep), where Rapier's push got it out on the
+// third step from 0.3 or 0.5 deep and on the seventh from 1.0.
+describe('a kinematic capsule sunk deeper into its floor than the probe lifts (PR #369 review)', () => {
+  it.each([0.3, 0.5, 1.0])('rises out of a floor it spawns %s inside on its first step and stays at its resting height', async (depth) => {
+    const fixture = await physicsFixture([FLOOR, walker(-depth)])
+
+    const { settledAt, highest } = settling(fixture, 30)
+
+    expect(settledAt).toBe(1)
+    expect(highest).toBeCloseTo(restingOn(0), 2)
+  })
+
+  it('rises out of the floor on its first step after a teleport that puts its centre at the floor’s top, as a position written for a feet origin does', async () => {
+    const fixture = await physicsFixture([FLOOR, walker()])
+    fixture.step(10)
+
+    defined(fixture.game.find('Walker')).position.set(2, 0, -3)
+    const { settledAt, highest } = settling(fixture, 30)
+
+    expect(settledAt).toBe(1)
+    expect(highest).toBeCloseTo(restingOn(0), 2)
+    const { x, z } = defined(fixture.game.find('Walker')).position
+    expect([x, z]).toEqual([2, -3])
+  })
+
+  it('stays beside a box it was teleported 0.05 into, not lifted onto it', async () => {
+    // The box's west face is at x = 1; the walker (radius 0.4) at x = 0.65 is 0.05 inside it.
+    const box: SceneEntityJson = { name: 'Box', position: [1.5, 0.5, 0], components: [{ type: 'Collider', props: { size: [1, 1, 4] } }] }
+    const fixture = await physicsFixture([FLOOR, box, walker()])
+    fixture.step(10)
+
+    defined(fixture.game.find('Walker')).position.set(0.65, restingOn(0), 0)
+    fixture.step(30)
+
+    expect(heightOf(fixture)).toBeLessThan(restingOn(0) + 0.005)
+  })
+})
+
+describe('a slow jump (PR #369 review)', () => {
+  it.each([0.5, 1, 2])('is not grounded while it rises from a jump(%s), so a second jump waits for the landing', async (speed) => {
+    const fixture = await physicsFixture([FLOOR, walker()])
+    fixture.step(10)
+
+    expect(bodyOf(fixture).jump(speed)).toBe(true)
+    let rising = 0
+    for (let step = 0; step < 30; step += 1) {
+      fixture.step(1)
+      if (bodyOf(fixture).linearVelocity.y <= 0) break
+      rising += 1
+      expect(bodyOf(fixture).grounded).toBe(false)
+      expect(bodyOf(fixture).jump(speed)).toBe(false)
+    }
+
+    expect(rising).toBeGreaterThan(0)
+    fixture.step(60)
+    expect(bodyOf(fixture).grounded).toBe(true)
+    expect(heightOf(fixture)).toBeCloseTo(restingOn(0), 2)
+  })
+})

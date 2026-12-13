@@ -37,17 +37,35 @@ const FOOTING_REACH = SKIN + 0.05
  * is sunk into no deeper than this (a spawn or a teleport a little inside its
  * floor) still holds it up, and lifts it back out. A cast that starts inside
  * what it meets misreads it (issue #336), so the probe starts clear of the
- * ground.
+ * ground; ground the body sank deeper into is read with rays (`sunkInto`).
  */
 const PROBE_LIFT = 0.25
 /** A desired move shorter than this is none: Rapier's controller treats it so. */
 const NO_MOVE = 1e-5
 /** The least upward lean of a surface's normal that faces up (about 89.94° from up): Rapier's own test for a contact that holds a character. */
 const FACING_UP = 1e-3
+/** Farther than any collider reaches from its centre: how far a ray from inside one may go to leave it. */
+const FAR = 1e4
 const DOWN = { x: 0, y: -1, z: 0 }
+const UP = { x: 0, y: 1, z: 0 }
 const STILL: Readonly<Translation> = { x: 0, y: 0, z: 0 }
 
 const DEGREES = Math.PI / 180
+
+/** What holds a body up, `gap` above a surface whose normal leans `normalY` toward up: nothing when the surface does not face up. */
+function footingOn(gap: number, normalY: number, rigid: RigidBody): Footing | null {
+  if (normalY < FACING_UP) return null
+  return { gap, ground: normalY >= Math.cos(rigid.maxSlope * DEGREES) }
+}
+
+/**
+ * Whether a body stands on its footing: ground within `GROUND_PROBE` of it.
+ * A body rising from a jump does not, however slow the jump and near the
+ * ground it still is.
+ */
+function standsOn(footing: Footing | null, rising: boolean): boolean {
+  return !rising && footing !== null && footing.ground && footing.gap <= GROUND_PROBE
+}
 
 /**
  * The footing of a body that snaps, after resting it `REST_GAP` above what
@@ -121,15 +139,16 @@ export class CharacterMotion {
       z: rigid.desiredVelocity.z * SIMULATION_STEP + displacement.z,
     }
     record.displacement = { x: 0, z: 0 }
+    const rising = desired.y > 0
     const hadFooting = record.footing ?? this.hasFooting(record.shape, STILL, rigid)
     const moved = this.swept(record, rigid, desired)
     const under = this.footingUnder(record.shape, moved, rigid)
-    // It snaps when it had footing as the step began and does not ask to rise.
-    const footing = hadFooting && desired.y <= 0 ? restedOn(under, moved, rigid.snapDistance) : under
+    // It snaps when it had footing as the step began and does not rise.
+    const footing = hadFooting && !rising ? restedOn(under, moved, rigid.snapDistance) : under
     const at = body.translation()
     body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z })
     record.footing = footing !== null && footing.gap <= FOOTING_REACH
-    record.grounded = footing !== null && footing.ground && footing.gap <= GROUND_PROBE
+    record.grounded = standsOn(footing, rising)
     record.velocity = { x: moved.x / SIMULATION_STEP, y: moved.y / SIMULATION_STEP, z: moved.z / SIMULATION_STEP }
     this.settleVertical(record, desired.y, moved.y)
   }
@@ -165,10 +184,13 @@ export class CharacterMotion {
   /**
    * The surface facing up under the body where `moved` leaves it, or null when
    * none is within reach: the body's own collider cast straight down from
-   * `PROBE_LIFT` above, as far as it may snap. When that lifted collider starts
-   * inside something (a ceiling just above the body), the cast starts where the
-   * body is instead. Ground is a surface within `maxSlope` of up, so on a
-   * steeper slope gravity keeps pulling the body down it.
+   * `PROBE_LIFT` above, as far as it may snap. When that cast finds nothing,
+   * or its lifted collider starts inside something, the body may have sunk
+   * into its ground deeper than the lift (`sunkInto`). When it has not, what
+   * the lifted collider starts inside is above the body (a low ceiling), and
+   * the cast starts where the body is instead. Ground is a surface within
+   * `maxSlope` of up, so on a steeper slope gravity keeps pulling the body
+   * down it.
    */
   private footingUnder(shape: RapierCollider, moved: Readonly<Translation>, rigid: RigidBody): Footing | null {
     const at = shape.translation()
@@ -176,11 +198,33 @@ export class CharacterMotion {
     const reach = Math.max(FOOTING_REACH, rigid.snapDistance + REST_GAP)
     const lifted = this.castDown(shape, { ...next, y: next.y + PROBE_LIFT }, PROBE_LIFT + reach)
     // A hit at the very start is the lifted collider overlapping something, which a cast misreads (issue #336).
-    const startsClear = lifted === null || lifted.time_of_impact > SKIN
-    const hit = startsClear ? lifted : this.castDown(shape, next, reach)
-    if (hit === null || hit.normal1.y < FACING_UP) return null
-    const gap = hit.time_of_impact - (startsClear ? PROBE_LIFT : 0)
-    return { gap, ground: hit.normal1.y >= Math.cos(rigid.maxSlope * DEGREES) }
+    if (lifted !== null && lifted.time_of_impact > SKIN) return footingOn(lifted.time_of_impact - PROBE_LIFT, lifted.normal1.y, rigid)
+    const sunk = this.sunkInto(shape, next, rigid)
+    if (sunk !== null || lifted === null) return sunk
+    const unlifted = this.castDown(shape, next, reach)
+    return unlifted && footingOn(unlifted.time_of_impact, unlifted.normal1.y, rigid)
+  }
+
+  /**
+   * The ground a body at `next` sank into (a spawn or a teleport put it
+   * there), or null when its bottom is above what lies under its centre: read
+   * with rays along the vertical through its centre, which read a large box
+   * right where a cast that starts inside it misses it or hits it wrong. Down
+   * from the centre to the ground's top or, from a centre inside the ground,
+   * up to where it leaves it, in both cases no farther than the body reaches
+   * below its centre. A box the body overlaps from the side is not under its
+   * centre, so the body is not lifted onto it (review of PR #369).
+   */
+  private sunkInto(shape: RapierCollider, next: Translation, rigid: RigidBody): Footing | null {
+    // From inside its own collider, a ray down leaves it at its bottom.
+    const below = shape.castRay(new this.R.Ray(shape.translation(), DOWN), FAR, false)
+    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
+    const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, shape)
+    if (down === null) return null
+    if (down.timeOfImpact > 0) return footingOn(down.timeOfImpact - below, down.normal.y, rigid)
+    // The centre is inside the ground. A ray leaving a solid has the normal of the face it leaves by, turned inward.
+    const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, shape)
+    return up && footingOn(-(below + up.timeOfImpact), -up.normal.y, rigid)
   }
 
   /**

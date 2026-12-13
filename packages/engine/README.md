@@ -114,7 +114,8 @@ An entity can hang from another, or from a bone of its Model, in 2D and 3D (issu
 A kinematic body no longer sinks into a large floor box (issue #336, ADR 0057). The engine snaps each body to its ground itself, because Rapier's own snap misread a large box and sank a capsule that walked diagonally across it. Every scene loads as before; what changes:
 
 - **A kinematic body rests 0.02 above its ground**, not about 0.01. A test that pins its height, or a digest of its position, moves by that much.
-- **A capsule authored exactly on its floor** stands still from its first step. Before, it sank and popped back out over about ten steps.
+- **A capsule authored exactly on its floor** stands still from its first step. Before, it sank and popped back out over about ten steps. One spawned or teleported inside its floor, less than its own height deep, is out of it on its first step.
+- **`grounded` is false while a kinematic body rises**, however slow the jump, so a second `jump()` waits for the landing.
 - **`@waica/archetype-third-person`'s blank scene**: the Player stays on its 24 × 24 ground on every diagonal. Before, it could end 0.22 under the ground after one crossing.
 
 ## Migrating to 0.31.0: animation blending
