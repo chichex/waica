@@ -28,7 +28,11 @@ async function editorTemplate(): Promise<string> {
   return project
 }
 
-describe('stock projects', () => {
+// Each case loads a whole Project cold, its packages included: over Vitest's 5 s
+// default on a CI runner.
+const PROJECT_LOAD_MS = 30_000
+
+describe('stock projects', { timeout: PROJECT_LOAD_MS }, () => {
   it.each(ARCHETYPES)('the %s demo create_project writes has no finding', async (archetype) => {
     const { findings } = await createAndValidateDemo(archetype, roots)
 
