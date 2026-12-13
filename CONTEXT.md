@@ -131,12 +131,16 @@ Physical geometry in Logical Coordinates that blocks movement and physical rays.
 _Avoid_: Hitbox, sprite bounds
 
 **One-way Solid**:
-A Solid that stops only what comes down onto it from outside it: a body landing on its top, or a physical ray going down onto a face that looks up. Bodies pass through it moving up or sideways, and a body already inside it falls out. Any shape can be one-way, so a one-way slope is landed on along its top. A platformer player drops through the one-way Solids under its feet by holding down as it jumps.
+A Solid that stops only what comes down onto it from outside it: a body landing on its top, or a physical ray going down onto a face that looks up. Bodies pass through it moving up or sideways, and a body already inside it falls out. Any shape can be one-way, so a one-way slope is landed on along its top, and a Tilemap's one-way tiles are One-way Solids cell by cell. A platformer player drops through the one-way Solids under its feet by holding down as it jumps.
 _Avoid_: platform (any Solid can be stood on), semisolid, pass-through platform
 
 **Walkable Slope**:
-A Solid surface no steeper than a platformer motor's max slope, in degrees: the motor walks up and down it at full speed and stays on the ground. Steepness is judged over a short fixed run, so it never depends on speed; a steeper surface stops the motor like a wall.
+A Solid surface no steeper than a platformer motor's max slope, in degrees: the motor walks up and down it at full speed and stays on the ground, standing on it on its Pointed Underside. Steepness is judged over a short fixed run, so it never depends on speed. A steeper surface stops the motor walking into it like a wall, and slides the motor down it when that surface alone holds it up.
 _Avoid_: ramp (the demo's prefab is one shape of it), incline, step
+
+**Pointed Underside**:
+The shape a platformer motor's hitbox takes while it stands on a Walkable Slope that is not level: its box with the bottom corners cut away up to a point under its center, the sides a little steeper than its max slope. The point rests on the surface, so the motor's feet are on the slope under its center. Everywhere else, on level ground, on a ledge's edge and in the air, the hitbox is the box.
+_Avoid_: rounded bottom, capsule, slope foot
 
 **Moving Platform**:
 A Solid that travels a path of points, from where it starts through each point and back the way it came or round a loop, at a steady speed, pausing at each point. Moving, it carries its Riders and pushes the bodies it runs into out of its way; a Rider it pushes against another Solid with no room left is squashed, which is lethal damage. A One-way Solid can move too: it carries what stands on it and lifts what it rises into from above, and lets everything else through. 2D only: a 3D character does not ride.
@@ -155,7 +159,7 @@ An engine primitive that owns a map as one square lattice of logical cells on a 
 _Avoid_: tile layer, tile grid entities
 
 **Tall Tile**:
-A tile of a Tilemap's tileset that stands up out of the map instead of lying flat: a tree, a pillar, a wall. It is declared once per tileset with its height in sheet cells, the painted cell being its base and the cells above it in the sheet stacked on it; wherever it is painted it sorts as one thing anchored at the centre of its cell, in front of what stands behind it and behind what stands in front. It changes only drawing: whether it blocks is still the Tilemap's solid tiles.
+A tile of a Tilemap's tileset that stands up out of the map instead of lying flat: a tree, a pillar, a wall. It is declared once per tileset with its height in sheet cells, the painted cell being its base and the cells above it in the sheet stacked on it; wherever it is painted it sorts as one thing anchored at the centre of its cell, in front of what stands behind it and behind what stands in front. It changes only drawing: whether it blocks is still the Tilemap's solid and one-way tiles.
 _Avoid_: tall sprite, object tile, upper layer, foreground tile
 
 **Move Order**:
@@ -163,7 +167,7 @@ The pointer-issued objective a grid player is currently pursuing: a logical poin
 _Avoid_: destination, waypoint
 
 **Navigation Grid**:
-The transient lattice of walkable cells that pathfinding plans over, derived from the live scene and never authored. In a 2D scene it is rasterized from the Solids (Tilemap cells included) in Logical Coordinates; in a 3D scene it lies on the ground plane, each cell sampled from the fixed Colliders the first time a plan asks about it: walkable where the ground under it is within the mover's slope and its body fits above it, one step from a neighbour whose ground is within the mover's step height.
+The transient lattice of walkable cells that pathfinding plans over, derived from the live scene and never authored. In a 2D scene it is rasterized from the Solids (Tilemap cells included) in Logical Coordinates, a One-way Solid's cells walkable but never entered by a step down from outside it; in a 3D scene it lies on the ground plane, each cell sampled from the fixed Colliders the first time a plan asks about it: walkable where the ground under it is within the mover's slope and its body fits above it, one step from a neighbour whose ground is within the mover's step height.
 _Avoid_: navmesh, pathfinding map
 
 **Route**:
