@@ -8,7 +8,8 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import { lastFakeRenderer, resetFakeRendering } from './test-renderer'
 import { Component } from './component'
 import { frameMs } from './fixed-step-test-support'
-import { Game, type GameOptions } from './game'
+import { Game } from './game'
+import type { GameOptions } from './game-options'
 import type { GamepadLike } from './gamepad'
 
 class ResizeObserverStub {

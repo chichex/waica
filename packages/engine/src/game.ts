@@ -1,8 +1,5 @@
 import * as THREE from 'three/webgpu'
 import { AssetLoader } from './assets/asset-loader.js'
-import type { ModelBackend } from './assets/model-backend.js'
-import type { TextureBackend } from './assets/texture-backend.js'
-import type { AudioBackend } from './audio/backend.js'
 import { AudioSubsystem } from './audio/audio-subsystem.js'
 import { listenerPosition, screenPanOf } from './audio/spatial.js'
 import type { ResolvedSceneCamera, SceneCameraJson } from './camera.js'
@@ -21,25 +18,25 @@ import {
   SIMULATION_STEP,
   snapElapsedToStep,
 } from './fixed-step.js'
+import type { GameOptions, GameResolution, ParamOverrides, SceneCatalog, UpdateFn } from './game-options.js'
+import { gameRuntimeBridgeHost } from './game-runtime-bridge.js'
 import { advanceGameTime, GameTime } from './game-time.js'
 import { GameShadows } from './game-shadows.js'
-import { Input, type InputBindings } from './input.js'
+import { Input } from './input.js'
 import { PhysicsHost } from './physics-3d/physics-host.js'
-import type { PhysicsBackend } from './physics-3d/rapier-module.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
 import { PixelFrame } from './pixel-frame.js'
 import { Pointer } from './pointer.js'
-import { Saves, type SaveOptions } from './saves/saves.js'
+import { Saves } from './saves/saves.js'
 import { GamePost } from './post-effects.js'
 import {
   activeRuntimeBridgeHook,
   EngineRuntimeBridge,
 } from './runtime-bridge.js'
-import { RuntimeInspector } from './runtime-inspection.js'
 import { FrameComposer } from './lit-frame.js'
 import { projectIsometric } from './projection.js'
-import { canvasBackground, drawStraightToCanvas, mapUvPerVertex } from './render-output.js'
+import { canvasBackground, createGameRenderer } from './render-output.js'
 import { RenderReadiness, type RenderBackend } from './render-readiness.js'
 import { applyYSort } from './render-sort.js'
 import {
@@ -47,7 +44,6 @@ import {
   registryEntry,
   spawnPrefabEntity,
   type SpawnPrefabOptions,
-  type SceneJson,
   type SceneRegistry,
   type SceneRenderJson,
 } from './scene.js'
@@ -59,85 +55,10 @@ import { GameLighting } from './scene-lighting.js'
 import { runSimulationPhases } from './simulation-phases.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
-import { Stats, type StatValue } from './stats.js'
+import { Stats } from './stats.js'
 import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
-import type { TouchControlsMode } from './touch-controls.js'
 import { componentClassOf } from './component-registry.js'
-
-/** Fixed game resolution: the view keeps this aspect, letterboxed. */
-export interface GameResolution {
-  width: number
-  height: number
-}
-
-export interface GameOptions {
-  /** Canvas the game draws into. */
-  canvas: HTMLCanvasElement
-  /** Scene background color. */
-  background?: THREE.ColorRepresentation
-  /** Visible world height in units; the 2D camera frames this. */
-  viewHeight?: number
-  /** Fixed resolution (from the project's game.json); absent = fill the canvas. */
-  resolution?: GameResolution
-  /** Control overrides (action → key, `Gamepad:`, `Mouse:` and `Touch:` codes) on top of the defaults. */
-  bindings?: Readonly<InputBindings>
-  /** Radial stick dead zone of `game.input`, in [0, 1); absent or invalid means 0.2 (ADR 0023). */
-  gamepadDeadZone?: number
-  /** When the on-screen touch controls show (ADR 0045): `'auto'` (the default) on a touch screen, `'always'` or `'never'`. */
-  touchControls?: TouchControlsMode
-  /** Initial stat values (points, lives…) from the project's stats.json. */
-  stats?: Record<string, StatValue>
-  /**
-   * Replaces the real WebAudio implementation (ADR 0013) — mainly for a
-   * project's own tests, since `happy-dom` has no AudioContext, AudioBuffer
-   * or GainNode at all. Defaults to the real backend either way; `game.audio`
-   * always exists, and the real AudioContext is constructed lazily, at the
-   * first unlock (CA-6), never eagerly here.
-   */
-  audio?: AudioBackend
-  /**
-   * Replaces the real `THREE.TextureLoader` implementation behind
-   * `game.assets` (ADR 0013's seam, applied to textures — ADR 0019), mainly
-   * for a project's own tests: `happy-dom` decodes no images. Defaults to
-   * the real backend either way; `game.assets` always exists.
-   */
-  textures?: TextureBackend
-  /** Replaces the real `GLTFLoader` implementation behind `game.assets.model` (the same seam, for glTF). */
-  models?: ModelBackend
-  /**
-   * Where Rapier comes from for a 3D scene (ADR 0013's seam, applied to
-   * physics): resolves to the initialized module. Defaults to the real
-   * dynamic import, which only a 3D scene triggers; a project's own tests
-   * pass the module they initialized once, or a rejecting stub.
-   */
-  physics?: PhysicsBackend
-  /**
-   * The host platform behind `quit`, `setFullscreen` and `achievements`
-   * (ADR 0032, the seam ADR 0013 describes): the desktop shell's bridge when
-   * `window.waicaDesktop` exists, otherwise the browser. A project's own
-   * tests pass a fake.
-   */
-  platform?: PlatformBackend
-  /** Where saves are kept, their namespace, the game's save version and its migrations (ADR 0037). */
-  saves?: SaveOptions
-}
-
-export type UpdateFn = (dt: number) => void
-
-export type { SpawnPrefabOptions } from './scene.js'
-
-/** The Project's scenes by name (a file's stem), plus the registry shared by all of them. */
-export interface SceneCatalog {
-  scenes: Record<string, SceneJson>
-  registry: SceneRegistry
-}
-
-/** Persisted overrides: entity → componentName → prop → value. */
-export type ParamOverrides = Record<
-  string,
-  Record<string, Record<string, number | boolean | string | string[]>>
->
 
 /**
  * Engine core: loop, unified 2D/3D three scene, orthographic camera,
@@ -235,6 +156,14 @@ export class Game {
   private runtimeBridge: EngineRuntimeBridge | null = null
   /** Host-registered scenes by name, resolved by loadSceneByName. Session-scoped. */
   private sceneCatalog: SceneCatalog | null = null
+  /**
+   * How audio and `assets.preload()` resolve a URI: late, through the catalog
+   * registered via registerSceneCatalog at call time, never game.registry.
+   * unloadScene() nulls the latter but leaves the catalog (and its resolver)
+   * untouched, which is exactly what a { scope: 'session' } music bed needs
+   * across a scene swap, and the catalog outlives every scene.
+   */
+  private readonly resolveSessionAsset = (uri: string): string => this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri
   /** The live scene's name (its catalog key), or null with no scene loaded. */
   private liveSceneName: string | null = null
   /** True for the whole extent of a runFrame() call, incl. its tail. */
@@ -265,22 +194,8 @@ export class Game {
       viewport: this.pixelFrame.viewport(canvas.clientWidth, canvas.clientHeight),
       projection: this.sceneProjection,
     }))
-    this.audio = new AudioSubsystem({
-      canvas,
-      backend: options.audio,
-      // The catalog registered via registerSceneCatalog, never game.registry:
-      // unloadScene() nulls the latter but leaves the catalog (and its
-      // resolver) untouched, which is exactly what a { scope: 'session' }
-      // music bed needs across a scene swap.
-      resolveAsset: (uri) => this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri,
-    })
-    this.assets = new AssetLoader({
-      backend: options.textures,
-      models: options.models,
-      // Same late lookup as audio's: preload() resolves through whatever
-      // catalog is registered at call time, which outlives every scene.
-      resolveAsset: (uri) => this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri,
-    })
+    this.audio = new AudioSubsystem({ canvas, backend: options.audio, resolveAsset: this.resolveSessionAsset })
+    this.assets = new AssetLoader({ backend: options.textures, models: options.models, resolveAsset: this.resolveSessionAsset })
     this.spriteBatches = createSpriteBatches(this, this.assets)
     this.physics = new PhysicsHost(this, options.physics)
     this.platform = options.platform ?? defaultPlatformBackend()
@@ -290,16 +205,9 @@ export class Game {
       // One screen pixel in world units: the shake snaps to it (never the base).
       pixel: () => (this.resolution ? this.viewHeight / this.resolution.height : null),
     })
-    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
+    this.renderer = createGameRenderer(canvas)
     this.shadows.connect(this.renderer)
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.pixelFrame = new PixelFrame(this.renderer, this.resolution)
-    // The model view on the CPU, as three's WebGL renderer computed it: a Sprite
-    // Batch instance carries that same matrix (ADR 0024), so batched and
-    // per-sprite draws stay pixel-identical.
-    this.renderer.highPrecision = true
-    drawStraightToCanvas(this.renderer)
-    mapUvPerVertex(this.renderer)
     this.readiness = new RenderReadiness(this.renderer, (error) => {
       if (!this.disposed) activeRuntimeBridgeHook()?.fail?.({ code: 'render-backend-failed', message: error.message })
     })
@@ -571,25 +479,12 @@ export class Game {
     const activation = activeRuntimeBridgeHook()
     if (activation) {
       if (!this.runtimeBridge) {
-        const inspector = new RuntimeInspector(this)
-        this.runtimeBridge = new EngineRuntimeBridge(this.renderer.domElement, activation, {
+        const host = gameRuntimeBridgeHost(this, {
           step: (onStep) => this.runFrame(1, onStep),
           resume: (onStep) => this.resumeRuntime(onStep),
           pause: () => this.stop(),
-          injectAction: (action, operation, value) => this.input.injectAction(action, operation, value),
-          look: (dx, dy) => this.input.injectLook(dx, dy),
-          availableActions: () => this.input.availableActions(),
-          heldActions: () => this.input.heldActions(),
-          actionValues: () => this.input.actionValues(),
-          inspect: (metadata, filters) => inspector.snapshot(metadata, filters),
-          click: (x, y) => {
-            this.pointer.injectClick(x, y)
-          },
-          loadScene: (name) => this.loadSceneByName(name),
-          availableScenes: () => this.availableScenes,
-          assets: () => this.assets.status,
-          backend: () => this.backend,
         })
+        this.runtimeBridge = new EngineRuntimeBridge(this.renderer.domElement, activation, host)
         activation.register(this.runtimeBridge)
         this.audio.setSilenced(true)
         window.addEventListener('pagehide', this.unregisterRuntimeBridge)

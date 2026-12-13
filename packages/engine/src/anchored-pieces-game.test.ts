@@ -7,7 +7,8 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import type { AnchoredPieceHandle } from './anchored-pieces'
 import { Component } from './component'
-import { Game, type GameOptions } from './game'
+import { Game } from './game'
+import type { GameOptions } from './game-options'
 import { loadScene, type SceneJson, type SceneRegistry } from './scene'
 import { defined } from './test-support'
 
