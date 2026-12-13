@@ -25,8 +25,8 @@ const CODES = new Set([
 const RIG_MODEL = { type: 'Model', props: { src: 'src/art/rig.glb' } }
 const BOX = { type: 'Model', props: { shape: 'box' } }
 
-/** The findings of a third-person project whose `src/characters/hero.character.json` holds `children` under a rigged root, and whose scene holds `entities`. */
-async function findingsOf(children: unknown, entities: unknown[] = [], root: unknown[] = [RIG_MODEL]): Promise<Finding[]> {
+/** Every finding of a third-person project whose `src/characters/hero.character.json` holds `children` under a rigged root, and whose scene holds `entities`. */
+async function allFindingsOf(children: unknown, entities: unknown[] = [], root: unknown[] = [RIG_MODEL]): Promise<Finding[]> {
   const prefab = { waicaPrefab: 1, type: 'character', components: root, children }
   const scene = { waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective' }, entities }
   const project = await makeProject({
@@ -37,7 +37,12 @@ async function findingsOf(children: unknown, entities: unknown[] = [], root: unk
   })
   roots.push(project)
   const { findings } = await validateProject(project)
-  return findings.filter((finding) => CODES.has(finding.code)).map(({ severity, code, file, ref, message }) => ({ severity, code, file, ref, message }))
+  return findings.map(({ severity, code, file, ref, message }) => ({ severity, code, file, ref, message }))
+}
+
+/** The findings of such a project with a code of CODES: the ones about a prefab's children. */
+async function findingsOf(children: unknown, entities: unknown[] = [], root: unknown[] = [RIG_MODEL]): Promise<Finding[]> {
+  return (await allFindingsOf(children, entities, root)).filter((finding) => CODES.has(finding.code))
 }
 
 const brief = (findings: Finding[]) => findings.map(({ severity, code, ref }) => ({ severity, code, ref }))
@@ -131,5 +136,60 @@ describe('child overrides', () => {
     expect(findings.filter((finding) => finding.code === 'component-space-mismatch').map(({ ref, message }) => ({ ref, message }))).toEqual([
       { ref: 'Hero', message: 'Entity "Hero"\'s prefab child "Glow" has component "Sprite", a 2D component, in a 3d scene.' },
     ])
+  })
+})
+
+// Review of PR #371: a child gets every check a prefab's own components get,
+// and on each instance the checks a scene entity gets on what it ends up with.
+
+/** The findings of `code`, as severity, ref and file. */
+const withCode = (findings: Finding[], code: string) => findings.filter((finding) => finding.code === code).map(({ severity, ref, file }) => ({ severity, ref, file }))
+
+const PREFAB_FILE = 'src/characters/hero.character.json'
+const SCENE_FILE = 'src/scenes/main.scene.json'
+const HERO = { name: 'Hero', prefab: 'characters/hero' }
+
+describe('a prefab child’s components, checked as a prefab’s own', () => {
+  it('report a SceneTransition to a scene the Project does not have, and a Door nothing opens', async () => {
+    const findings = await allFindingsOf([
+      { name: 'Gate', components: [{ type: 'SceneTransition', props: { scene: 'nowhere', trigger: 'interact' } }] },
+      { name: 'Hatch', components: [{ type: 'Door', props: { trigger: 'interact' } }] },
+    ])
+    expect(withCode(findings, 'unknown-scene-transition-target')).toEqual([{ severity: 'warning', ref: 'nowhere', file: PREFAB_FILE }])
+    expect(withCode(findings, 'scene-transition-missing-interactable')).toEqual([{ severity: 'warning', ref: 'Gate', file: PREFAB_FILE }])
+    expect(withCode(findings, 'door-interact-never-opens')).toEqual([{ severity: 'warning', ref: 'Hatch:Door.trigger', file: PREFAB_FILE }])
+  })
+
+  it('report a Spawner that spawns the prefab that holds it', async () => {
+    const findings = await allFindingsOf([{ name: 'Nest', components: [{ type: 'Spawner', props: { prefab: 'characters/hero' } }] }])
+    expect(withCode(findings, 'spawner-loop')).toEqual([{ severity: 'warning', ref: 'characters/hero:Spawner.prefab', file: PREFAB_FILE }])
+  })
+})
+
+describe('a prefab child on an instance, checked as a scene entity', () => {
+  it('report a body or an Animator its composition leaves without what it needs, on each instance in 3D', async () => {
+    const children = [{ name: 'Arm', components: [{ type: 'RigidBody' }] }, { name: 'Puppet', components: [BOX, { type: 'Animator' }] }]
+    const findings = await allFindingsOf(children, [HERO, { name: 'Twin', prefab: 'characters/hero' }])
+    expect(withCode(findings, 'rigid-body-without-collider')).toEqual(['Hero › Arm', 'Twin › Arm'].map((ref) => ({ severity: 'error', ref, file: SCENE_FILE })))
+    expect(withCode(findings, 'animator-without-model')).toEqual(['Hero › Puppet', 'Twin › Puppet'].map((ref) => ({ severity: 'error', ref, file: SCENE_FILE })))
+  })
+
+  it('accept an instance whose child override completes the composition', async () => {
+    const findings = await allFindingsOf([{ name: 'Puppet', components: [BOX, { type: 'Animator' }] }], [{ ...HERO, childOverrides: { Puppet: { Model: { src: 'src/art/rig.glb' } } } }])
+    expect(withCode(findings, 'animator-without-model')).toEqual([])
+  })
+
+  it('report the clips, the state machine, the wiring and the SceneTransition a child override breaks', async () => {
+    const puppet = { name: 'Puppet', components: [RIG_MODEL, { type: 'Animator' }, { type: 'StateMachine', props: { initial: 'idle', states: { idle: {} } } }, { type: 'SceneTransition', props: { scene: 'main' } }, { type: 'Door' }] }
+    const childOverrides = { Puppet: { Animator: { initialClip: 'Fly' }, StateMachine: { states: { idle: {}, dash: { clip: 'Dash' } } }, SceneTransition: { scene: 'nowhere' }, Door: { trigger: 'interact' } } }
+    const plain = await allFindingsOf([puppet], [HERO])
+    expect(['missing-clip', 'unknown-scene-transition-target', 'door-interact-never-opens'].flatMap((code) => withCode(plain, code))).toEqual([])
+    const findings = await allFindingsOf([puppet], [{ ...HERO, childOverrides }])
+    expect(withCode(findings, 'missing-clip')).toEqual([
+      { severity: 'error', ref: 'StateMachine.states.dash.clip', file: SCENE_FILE },
+      { severity: 'error', ref: 'Animator.initialClip', file: SCENE_FILE },
+    ])
+    expect(withCode(findings, 'unknown-scene-transition-target')).toEqual([{ severity: 'warning', ref: 'nowhere', file: SCENE_FILE }])
+    expect(withCode(findings, 'door-interact-never-opens')).toEqual([{ severity: 'warning', ref: 'Hero › Puppet:Door.trigger', file: SCENE_FILE }])
   })
 })

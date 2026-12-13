@@ -1,15 +1,19 @@
-import { entityTransformIssues, prefabChildrenOf, type PrefabChildJson, type PrefabJson } from '@waica/engine'
-import { validateAnimatorClips } from './animator-validation.js'
+import { entityTransformIssues, prefabChildrenOf, type PrefabChildJson, type PrefabJson, type SceneComponentJson, type SceneSpace } from '@waica/engine'
+import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
+import { entityWiringFindings, prefabWiringFindings } from './behavior-wiring-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { checkComponentParams, overrideParamFindings } from './component-param-findings.js'
 import { checkComponent, componentList, validateComponentUpdateSchedule, validateParamReferences } from './component-validation.js'
+import { physicsCompositionFindings } from './physics-param-validation.js'
+import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
-import { validateStateMachines } from './state-machine-validation.js'
-import { add, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
+import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
+import { add, type LooseSceneEntity, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
 // A prefab's children (issue #362, ADR 0061): the shape of its `children`
 // list, how they nest under its root, each one's components checked as a
-// prefab's own are, and the child overrides a scene instance gives them.
+// prefab's own are, and on each scene instance what each child ends up with,
+// its child overrides included, checked as a scene entity's components are.
 
 /** The prefab file under validation. */
 export interface PrefabSubject {
@@ -64,6 +68,12 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
   validateAnimatorClips(components, { file, ref, context })
   validateStateMachines(components, file, ref, context)
   validateComponentUpdateSchedule(components, file, ref, context)
+  context.findings.push(...prefabWiringFindings(components, { file, ref, space: context.manifest.space }, context))
+}
+
+/** Each child's own SceneTransition, checked as a prefab's own is: a scene the Project does not have, an `interact` trigger with no Interactable beside it. */
+export function prefabChildSceneTransitionFindings(prefab: PrefabJson, file: string, knownScenes: ReadonlySet<string>): ValidationFinding[] {
+  return prefabChildrenOf(prefab).flatMap((child) => validatePrefabSceneTransition(child, file, child.name, knownScenes))
 }
 
 /**
@@ -101,44 +111,70 @@ export interface InstanceSubject {
   readonly file: string
 }
 
-/** What an instance overrides of one child of its prefab: the child, and its component type → prop → value patches. */
-interface ChildOverride {
-  readonly child: PrefabChildJson
-  readonly patches: Record<string, unknown>
+/** What checking an instance's children reads of its scene: the scene's space and the Project's scenes. */
+export interface InstanceScope {
+  readonly space: SceneSpace
+  readonly knownScenes: ReadonlySet<string>
+  readonly context: ValidationContext
 }
 
-/** The props an override changes on one child's components, checked against their params, each ref param it changes resolved. */
-function validateOverriddenChild(subject: InstanceSubject, { child, patches }: ChildOverride, context: ValidationContext): void {
-  const { file, entityRef, prefabRef } = subject
-  const where = `${entityRef} › ${child.name}`
-  const components = componentList(child.components)
-  context.findings.push(...overrideParamFindings(patches, file, where))
-  const types = new Set(components.map((component) => component.type))
-  const merged = components.map((component) => ({ type: component.type, props: { ...objectRecord(component.props), ...objectRecord(patches[component.type]) } }))
-  for (const type of Object.keys(patches)) {
-    if (!types.has(type)) {
-      add(context, 'warning', 'override-key-not-in-prefab', `Child override "${type}" of "${child.name}" is not a component of that child in prefab "${prefabRef}".`, file, prefabRef)
-    }
-  }
-  const changed = merged.filter((component) => Object.hasOwn(patches, component.type))
-  const entries = changed.map((component) => ({ component, only: new Set(Object.keys(objectRecord(patches[component.type]))) }))
-  validateParamReferences(entries, merged, file, context)
+/** One child of an instance: what its child override patches (component type → props), and the components it ends up with. */
+interface InstanceChild {
+  readonly child: PrefabChildJson
+  readonly patches: Record<string, unknown>
+  readonly merged: SceneComponentJson[]
+}
+
+/** A child's components with an instance's patches on top. */
+function mergedComponents(child: PrefabChildJson, patches: Record<string, unknown>): SceneComponentJson[] {
+  return componentList(child.components).map((component) => ({ type: component.type, props: { ...objectRecord(component.props), ...objectRecord(patches[component.type]) } }))
 }
 
 /**
- * A scene instance's `childOverrides` (ADR 0061): a child the prefab does
- * not have, or a component that child lacks (`override-key-not-in-prefab`),
- * and the overridden props checked as an instance's `overrides` are.
+ * What a child override changes on one child, checked as a scene entity's
+ * overrides are: the props against their params and the refs they name, a
+ * component the child lacks, and the clips, the state machine, the wiring and
+ * the SceneTransition it changes. A plain child keeps its prefab's findings.
  */
-export function validateChildOverrides(subject: InstanceSubject, context: ValidationContext): void {
+function validateOverriddenChild(subject: InstanceSubject, { child, patches, merged }: InstanceChild, scope: InstanceScope): void {
+  const { file, entityRef, prefabRef } = subject
+  const { context, space } = scope
+  const ref = `${entityRef} › ${child.name}`
+  context.findings.push(...overrideParamFindings(patches, file, ref))
+  const types = new Set(merged.map((component) => component.type))
+  for (const type of Object.keys(patches).filter((each) => !types.has(each))) {
+    add(context, 'warning', 'override-key-not-in-prefab', `Child override "${type}" of "${child.name}" is not a component of that child in prefab "${prefabRef}".`, file, prefabRef)
+  }
+  const changed = merged.filter((component) => Object.hasOwn(patches, component.type))
+  validateParamReferences(changed.map((component) => ({ component, only: new Set(Object.keys(objectRecord(patches[component.type]))) })), merged, file, context)
+  context.findings.push(...entityWiringFindings({ inline: [], overrides: patches, effective: () => merged }, { file, ref, space }, context))
+  context.findings.push(...sceneTransitionOverrideFindings(patches.SceneTransition, merged, { ref, file, knownScenes: scope.knownScenes }))
+  if (changesStateBehavior([], patches)) validateStateMachines(merged, file, ref, context)
+  if (space === '3d' && changesAnimatorClips([], patches)) validateAnimatorClips(merged, { file, ref, context, changed: animatorPropsChanged([], patches) })
+}
+
+/**
+ * The children an instance spawns (ADR 0061), checked as scene entities are
+ * on what they end up with: a child override that names no child of the
+ * prefab (`override-key-not-in-prefab`), what each override changes, and in
+ * 3D each child's physics and Animator composition, which only an instance
+ * settles, since a child override can complete it.
+ */
+export function validateInstanceChildren(subject: InstanceSubject, scope: InstanceScope): void {
   const overrides = objectRecord(subject.entity.childOverrides)
   const children = prefabChildrenOf(subject.prefab)
-  for (const [name, patches] of Object.entries(overrides)) {
-    const child = children.find((each) => each.name === name)
-    if (!child) {
-      add(context, 'warning', 'override-key-not-in-prefab', `Child override "${name}" names no child of prefab "${subject.prefabRef}".`, subject.file, subject.prefabRef)
-      continue
-    }
-    validateOverriddenChild(subject, { child, patches: objectRecord(patches) }, context)
+  for (const name of Object.keys(overrides).filter((each) => !children.some((child) => child.name === each))) {
+    add(scope.context, 'warning', 'override-key-not-in-prefab', `Child override "${name}" names no child of prefab "${subject.prefabRef}".`, subject.file, subject.prefabRef)
+  }
+  const reached = new Set<string>()
+  for (const child of children) {
+    // An override reaches the first child of its name, as the engine applies it.
+    const patches = reached.has(child.name) || !Object.hasOwn(overrides, child.name) ? {} : objectRecord(overrides[child.name])
+    reached.add(child.name)
+    const merged = mergedComponents(child, patches)
+    if (Object.keys(patches).length > 0) validateOverriddenChild(subject, { child, patches, merged }, scope)
+    if (scope.space !== '3d') continue
+    const ref = `${subject.entityRef} › ${child.name}`
+    scope.context.findings.push(...physicsCompositionFindings(merged, subject.file, ref), ...animatorCompositionFindings(merged, subject.file, ref))
   }
 }

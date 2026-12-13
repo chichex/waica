@@ -32,7 +32,7 @@ import {
 import { directFiles, requireWaicaProject } from './project-path.js'
 import { validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validateScene } from './scene-validation.js'
-import { validatePrefabChildren } from './prefab-children-validation.js'
+import { prefabChildSceneTransitionFindings, validatePrefabChildren } from './prefab-children-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
 import { spawnerLoopFindings } from './spawner-loop-validation.js'
 import { validateAnimatorClips } from './animator-validation.js'
@@ -208,6 +208,7 @@ function validatePrefabFiles(prefabFiles: readonly PrefabFile[], knownScenes: Re
   for (const { prefab, relative, ref } of prefabFiles) {
     validatePrefab(prefab, relative, ref, context)
     context.findings.push(...validatePrefabSceneTransition(prefab, relative, ref, knownScenes))
+    context.findings.push(...prefabChildSceneTransitionFindings(prefab, relative, knownScenes))
   }
   context.findings.push(...spawnerLoopFindings(prefabFiles))
 }
