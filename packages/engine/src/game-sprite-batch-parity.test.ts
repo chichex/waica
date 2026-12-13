@@ -109,7 +109,8 @@ async function interleavedScene(): Promise<{ game: Game; tileMesh: THREE.Object3
   game.spawn('Tiles').add(Tilemap, { layer: 1, mapWidth: 2, mapHeight: 1, cells: [0, 0] })
   game.spawn('Dust').add(ParticleEmitter, { layer: 3 }).emit(2)
   await flush()
-  const tileMesh = defined(defined(game.find('Tiles')).node.children[0])
+  // The map's mesh hangs from its Grid Frame, its node's first child (ADR 0064).
+  const tileMesh = defined(defined(defined(game.find('Tiles')).node.children[0]).children[0])
   const isParticles = (mesh: THREE.Object3D): boolean =>
     mesh.parent === game.scene && !(mesh instanceof THREE.InstancedMesh)
   const particleMesh = defined(drawnMeshes(game).find(isParticles), 'the particle batch mesh')
@@ -166,7 +167,9 @@ it('reports the same Runtime Snapshot with and without batching (CA-3)', async (
 
 /** What a drawn mesh shows: its entity's name, or for a run every sprite it draws (found by view-space x). */
 function labeller(game: Game): (mesh: AnyMesh) => string {
-  const byNode = (mesh: THREE.Object3D): string => game.entities.find((entity) => entity.node === mesh.parent)?.name ?? '?'
+  // A Tilemap's mesh hangs one level deeper, from its Grid Frame (ADR 0064).
+  const byNode = (mesh: THREE.Object3D): string =>
+    game.entities.find((entity) => entity.node === mesh.parent || entity.node === mesh.parent?.parent)?.name ?? '?'
   return (mesh) => {
     if (!(mesh instanceof THREE.InstancedMesh)) return byNode(mesh)
     const xs = Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.array[i * 16 + 12] ?? NaN)
