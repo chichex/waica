@@ -69,9 +69,8 @@ function animationFindings(findings: readonly ValidationFinding[]): Array<Omit<V
   return findings.filter((finding) => ANIMATION_CODES.has(finding.code)).map(({ severity, code, message, ref }) => ({ severity, code, message, ref }))
 }
 
-// Scoped to the animation codes: the top-down and isometric demos carry
-// unrelated findings (an unbound "attack" action, the undeclared npcLine
-// stat, a villager state without code) that are not this check's business.
+// Scoped to the animation codes; stock-projects-validation.test.ts holds the
+// demos to no finding at all.
 it.each(['platformer', 'topdown', 'isometric', 'third-person'] as const)('validates the untouched %s demo without an animation finding (issue #202)', async (archetype) => {
   const { findings, ok } = await validateProject(await demo(archetype))
 
@@ -89,7 +88,6 @@ it('reports each top-down clip a sheet lacks, by the facing it leaves (issue #20
   expect(animationFindings(findings)).toEqual([
     { severity: 'warning', code: 'missing-direction', ref: 'characters/player', message: 'State "idle" has no "idle-e" clip, so nothing plays facing e and w.' },
     { severity: 'warning', code: 'missing-direction', ref: 'characters/player', message: 'State "walk" has no "walk-n" clip, so facing n plays "idle-n".' },
-    { severity: 'warning', code: 'missing-clip', ref: 'characters/player', message: 'State "attack" uses missing animation clip "attack".' },
     { severity: 'warning', code: 'missing-clip', ref: 'characters/player', message: 'State "hurt" uses missing animation clip "hurt".' },
     { severity: 'error', code: 'missing-clip', ref: 'StateMachine.states.dead.clip', message: 'State "dead" uses missing animation clip "death".' },
   ])

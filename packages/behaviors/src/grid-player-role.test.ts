@@ -6,6 +6,7 @@ import {
   advanceGameTime,
   authoringDefaults,
   installArchetype,
+  nextTransition,
   type Component,
   type Entity,
   type Game,
@@ -15,8 +16,7 @@ import { IsoMotor } from './iso-motor'
 import { ISO_PLAYER_ROLE, ISO_PLAYER_STATE_GRAPH } from './iso-player-states'
 import { MeleeAttack } from './melee-attack'
 import { Respawnable } from './respawnable'
-import { TOPDOWN_PLAYER_STATE_GRAPH } from './topdown-player-states'
-import { defined } from '../../engine/src/test-support'
+import { TOPDOWN_PLAYER_ROLE, TOPDOWN_PLAYER_STATE_GRAPH } from './topdown-player-states'
 
 beforeEach(() => installArchetype({ roles: { player: ISO_PLAYER_ROLE } }))
 
@@ -128,30 +128,17 @@ function makePlayer() {
 }
 
 describe('the shared grid player graph', () => {
-  it.each([ISO_PLAYER_STATE_GRAPH, TOPDOWN_PLAYER_STATE_GRAPH])(
-    'enters attack on the attack press from idle and walk, and leaves it on a timer',
-    ({ states }) => {
-      const press = (action: string) => (candidate: string) => candidate === action
-      const env = (justPressed: (action: string) => boolean, elapsed = 0) => ({
-        justPressed,
-        elapsed,
-        signals: new Set<string>(),
-      })
-      const edge = (from: string, e: ReturnType<typeof env>) =>
-        [...(states[from]?.transitions ?? []), ...(states['*']?.transitions ?? [])].find((t) => {
-          const [kind, arg] = t.on.split(':')
-          if (kind === 'input') return e.justPressed(defined(arg))
-          if (kind === 'timer') return e.elapsed >= Number(arg)
-          return e.signals.has(defined(arg))
-        })
-      expect(edge('idle', env(press('attack')))?.to).toBe('attack')
-      expect(edge('walk', env(press('attack')))?.to).toBe('attack')
-      expect(edge('attack', env(press('attack')))).toBeUndefined()
-      expect(edge('attack', env(() => false, 0.29))).toBeUndefined()
-      expect(edge('attack', env(() => false, 0.3))?.to).toBe('idle')
-      expect(edge('hurt', env(() => false, 0.3))?.to).toBe('idle')
-    },
-  )
+  it('enters attack on the attack press from idle and walk, and leaves it on a timer', () => {
+    const { states } = ISO_PLAYER_STATE_GRAPH
+    const edge = (from: string, pressed?: string, elapsed = 0) =>
+      nextTransition(states, from, { justPressed: (action) => action === pressed, elapsed, signals: new Set(), clipFinished: false })
+    expect(edge('idle', 'attack')?.to).toBe('attack')
+    expect(edge('walk', 'attack')?.to).toBe('attack')
+    expect(edge('attack', 'attack')).toBeUndefined()
+    expect(edge('attack', undefined, 0.29)).toBeUndefined()
+    expect(edge('attack', undefined, 0.3)?.to).toBe('idle')
+    expect(edge('hurt', undefined, 0.3)?.to).toBe('idle')
+  })
 
   it.each([ISO_PLAYER_STATE_GRAPH, TOPDOWN_PLAYER_STATE_GRAPH])(
     'lists death before hurt on the from-any-state edges, so a lethal hit wins the race',
@@ -168,6 +155,20 @@ describe('the shared grid player graph', () => {
       expect(states['dead']?.clip).toBe('death')
     },
   )
+})
+
+describe('the top-down player graph', () => {
+  // The top-down archetype binds no attack Action and ships no attack to make (issue #338).
+  it('gives the top-down graph no attack state and no attack edge', () => {
+    const { states } = TOPDOWN_PLAYER_STATE_GRAPH
+
+    expect(Object.keys(states)).toEqual(['idle', 'walk', 'hurt', 'dead', '*'])
+    expect(Object.values(states).flatMap(({ transitions }) => transitions ?? []).map(({ on }) => on)).not.toContain('input:attack')
+  })
+
+  it('keeps the attack state code, for a Project that binds the Action and adds the state back', () => {
+    expect(TOPDOWN_PLAYER_ROLE.states?.['attack']).toBeDefined()
+  })
 })
 
 describe('the attack state', () => {

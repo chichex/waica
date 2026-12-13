@@ -18,7 +18,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | Component or role | What it does | Space |
 |---|---|---|
 | `PlatformerMotor`, role `player` | Run and jump with coyote time, jump buffering and a jump cut. | 2d |
-| `TopDownMotor`, role `player` | Eight-way overhead movement against Solids. | 2d |
+| `TopDownMotor`, role `player` | Eight-way overhead movement against Solids. Its starter graph has no `attack` state: add one, with its `input:attack` edges, to a Project that binds that Action. | 2d |
 | `IsoMotor`, role `player` | Screen-relative movement on the isometric logical grid. | 2d |
 | `CharacterMotor`, role `character` | Walk, run, roll and jump a kinematic `RigidBody`, on the world axes or relative to the Orbit Camera. | 3d |
 | `Patrol`, role `patroller` | Walks back and forth along an axis. | both |
@@ -78,6 +78,10 @@ facing the state code set that same frame. It warns once when it cannot
 fire: no prefab set, a prefab that does not exist, one without a
 `Projectile`, or one whose `Projectile` has no speed. It does not try that
 prefab again until `projectile` changes, and it leaves no shot behind.
+`validate_project` reports the other three before Play as
+`shooter-without-projectile` (a prefab that does not exist is
+`broken-prefab-ref`), and, in 2D, a prefab with a `Projectile` but no
+`Hitbox`, whose shots would hurt nothing, as `projectile-without-hitbox`.
 
 ### `Projectile`
 
@@ -294,7 +298,9 @@ Limits:
 - `trigger: 'interact'` needs the interact scan, which only the top-down
   and isometric player roles run. The platformer and third-person players
   never press it, so their doors use `'touch'`. In a 3D scene a door with
-  `'interact'` warns once.
+  `'interact'` warns once. `validate_project` reports such a door before
+  Play as `door-interact-never-opens`: in 3D, in an archetype that registers
+  no `Interactable`, and without a sibling `Interactable`.
 
 ## Spawners
 
@@ -365,6 +371,7 @@ Limits:
   `Spawner`s of its spawns never spawn a prefab up their line. They warn
   once and spawn nothing. A nest that spawns nests stops at its own
   spawns. An egg that spawns hens that spawn eggs stops at the eggs.
+  `validate_project` reports such a loop before Play as `spawner-loop`.
 - Its counts live only while the scene runs. A scene loaded again starts
   them from zero.
 

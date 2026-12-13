@@ -111,9 +111,9 @@ describe('the character role on a live body (issue #166 CA-15)', () => {
     expect(stateOf(fixture)).toBe('idle')
   })
 
-  it('never passes through fall or jump while Rapier loads, on its first physics step, or after a teleport: air with no vertical speed is not a fall (review of PR #169)', async () => {
-    // Spawned at rest, 5 cm above the floor, as the engine's character-controller tests spawn: a capsule authored exactly on the floor (y 0.9) is sunk and pushed out by the controller first, a real fall and rise.
-    const atRest: SceneEntityJson = { ...player(), position: [0, 0.95, 0] }
+  // Authored exactly on the floor, as a scene places a character (y 0.9), and 5 cm above it. Before issue #336 the controller sank the first and pushed it back out, a real fall and rise.
+  it.each([0.9, 0.95])('never passes through fall or jump while Rapier loads, on its first physics step, or after a teleport, spawned at y %s: air with no vertical speed is not a fall (review of PR #169)', async (height) => {
+    const atRest: SceneEntityJson = { ...player(), position: [0, height, 0] }
     const fixture = await physicsFixture([FLOOR, atRest], { components: { CharacterMotor, StateMachine, Model, Animator }, game: { bindings: BINDINGS }, settle: false })
     const seen: string[] = []
     const run = (frames: number): void => {
@@ -126,7 +126,7 @@ describe('the character role on a live body (issue #166 CA-15)', () => {
     run(10)
     await fixture.game.assets.ready()
     run(20)
-    defined(fixture.game.find('Player')).position.set(3, 0.95, 0)
+    defined(fixture.game.find('Player')).position.set(3, height, 0)
     run(5)
 
     expect(seen).toHaveLength(35)

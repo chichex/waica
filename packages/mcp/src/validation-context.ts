@@ -1,5 +1,6 @@
 import type { ProjectArtFiles } from './art-files.js'
-import type { ArchetypeManifest, ComponentClass, ParamSpec, SceneEntityJson } from '@waica/engine'
+import type { ArchetypeManifest, ComponentClass, ParamSpec, PrefabJson, SceneEntityJson, SceneSpace } from '@waica/engine'
+import type { ModelRootMotion } from './root-motion-validation.js'
 import type { TextureRefs } from './texture-reference-validation.js'
 
 /** A scene entity as validation reads it: the name and the rest of the shape are unchecked JSON. */
@@ -22,6 +23,9 @@ export type FindingCode =
   | 'blend-clip-override-ignored'
   | 'invalid-blend'
   | 'invalid-clip-fade'
+  | 'invalid-root-motion'
+  | 'root-motion-without-skeleton'
+  | 'root-motion-without-root-track'
   | 'missing-sound'
   | 'missing-texture'
   | 'dangling-transition-target'
@@ -33,6 +37,10 @@ export type FindingCode =
   | 'camera-follow-unknown-entity'
   | 'unknown-scene-transition-target'
   | 'scene-transition-missing-interactable'
+  | 'door-interact-never-opens'
+  | 'shooter-without-projectile'
+  | 'projectile-without-hitbox'
+  | 'spawner-loop'
   | 'unparseable-json'
   | 'component-load-failed'
   | 'component-load-unsupported'
@@ -78,6 +86,15 @@ export type FindingCode =
   | 'duplicate-child-name'
   | 'archetype-package-undeclared'
 
+/** Where a component is judged: the file and carrier findings cite, and the space its entity plays in. */
+export interface ComponentSite {
+  readonly file: string
+  /** The prefab ref or the scene entity's name. */
+  readonly ref: string
+  /** A scene entity's scene's space; a prefab's archetype's (ADR 0052). */
+  readonly space: SceneSpace
+}
+
 export interface ValidationFinding {
   severity: FindingSeverity
   code: FindingCode
@@ -103,6 +120,8 @@ export interface ValidationContext {
   componentRegistry: Record<string, ComponentClass>
   reportedClassConstraints: Set<string>
   prefabRefs: Set<string>
+  /** Every parseable prefab of the Project, by ref: what a Shooter's shots are made of. */
+  prefabs: ReadonlyMap<string, PrefabJson>
   declaredStats: Set<string>
   stateFiles: Set<string>
   roleStateSources: Map<string, string[]>
@@ -120,6 +139,8 @@ export interface ValidationContext {
   modelClips: ReadonlyMap<string, readonly string[]>
   /** The node names of the same model files, as three keeps them, by the same keys — see projectModelNodes. */
   modelNodes: ReadonlyMap<string, readonly string[]>
+  /** The root bone of the same model files and the clips that move it, by the same keys — see projectModelRootMotion. */
+  modelRootMotion: ReadonlyMap<string, ModelRootMotion>
   uiPieces: ReadonlySet<string>
   /** The stock Anchored Pieces, plus pieces a component names through a `ref: 'ui'` param. */
   anchoredPieces: Set<string>

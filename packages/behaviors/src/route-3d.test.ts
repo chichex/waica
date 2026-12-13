@@ -247,8 +247,10 @@ describe('a Patrol on its Route (issue #208)', () => {
 
 describe('a fast Patrol on its Route (issue #208)', () => {
   it('turns at an end its stride would step over and back: a step longer than the arrival band', async () => {
-    // At speed 15 a step is 0.25. Twelve steps leave it 0.125 short of the east end; one more would carry it 0.125 past, and back.
-    const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3.125, speed: 15 } })])
+    // At speed 15 a step is 0.25. Twelve steps leave it 0.14 short of the east end, more than half a step; one more carries it
+    // 0.11 past, outside ROUTE_ARRIVAL (0.1), where a Route without the half-stride band would step it back, and back again.
+    // Not exactly half a step short: whether that has arrived would turn on rounding (issue #336 moved it by 1e-5).
+    const fixture = await arena([walker('Rat', [0, 0], { type: 'Patrol', props: { axis: 'horizontal', distance: 3.14, speed: 15 } })])
 
     const xs = track(fixture, 'Rat', 120).map(({ x }) => x)
 
