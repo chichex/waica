@@ -82,9 +82,10 @@ describe('a bone that appears after a runtime attach', () => {
     defined(game.find('Sword')).attach(hero, { bone: 'hand' })
     renderFrame(game)
     expect(at(game, 'Sword')).toEqual([5, 1, 0])
-    // As a Model's glTF arrives: the bone shows up under the parent's node.
+    // As a Model's glTF arrives: the bone shows up under the parent's node, named as three's loader names a node.
     const hand = new THREE.Object3D()
     hand.name = 'hand'
+    hand.userData.name = 'hand'
     hand.position.set(0, 2, 0)
     hero.node.add(hand)
     renderFrame(game)
