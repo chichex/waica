@@ -30,7 +30,9 @@ function solidBoxes(source: OccluderSource): SolidBox[] {
   const boxes: SolidBox[] = []
   if (!(size > 0) || solid.size === 0) return boxes
   for (let index = 0; index < width * height; index += 1) {
-    if (!solid.has(source.cells[index] ?? -1)) continue
+    const tile = source.cells[index] ?? -1
+    // A negative tile is an empty cell, as in the Tilemap's Solids: it never occludes.
+    if (tile < 0 || !solid.has(tile)) continue
     const minX = source.originX + (index % width) * size
     const minY = source.originY + Math.floor(index / width) * size
     boxes.push({ minX, minY, maxX: minX + size, maxY: minY + size })

@@ -258,6 +258,27 @@ describe('Tilemap one-way tiles (issue #342)', () => {
     game.dispose()
   })
 
+})
+
+describe('Tilemap empty cells (PR #372 review)', () => {
+  it('derives no Solid for an empty cell, whatever the lists hold', () => {
+    const game = makeGame()
+    const tilemap = game.spawn('Map').add(Tilemap, {
+      mapWidth: 3,
+      mapHeight: 1,
+      cells: [-1, 0],
+      solidTiles: [-1],
+      oneWayTiles: [-1, 0],
+    })
+
+    expect(tilemap.solids()).toHaveLength(1)
+    expect(tilemap.solids()[0]).toMatchObject({ offsetX: 1.5, oneWay: true })
+    game.dispose()
+  })
+
+})
+
+describe('Tilemap one-way tiles that are not a list (issue #342)', () => {
   it('keeps an unusable oneWayTiles from breaking the map', () => {
     const game = makeGame()
     const tilemap = game.spawn('Map').add(Tilemap, { mapWidth: 1, mapHeight: 1, cells: [0], solidTiles: [0] })

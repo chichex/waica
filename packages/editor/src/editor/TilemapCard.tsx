@@ -54,23 +54,31 @@ function NumberRow({
   )
 }
 
-/** A list of tile numbers, edited as comma-separated text and committed on blur as unique integers. */
+/** The unique whole tile numbers from 0 in comma-separated text; blank and other entries are dropped, so blank text is none. */
+function parseTileList(text: string): number[] {
+  const tiles = text
+    .split(',')
+    .filter((entry) => entry.trim() !== '')
+    .map(Number)
+    .filter((tile) => Number.isInteger(tile) && tile >= 0)
+  return [...new Set(tiles)]
+}
+
+/** A list of tile numbers, edited as comma-separated text and committed on blur when the text changed. */
 function TileListRow({ id, props, propKey, label, onProp }: { id: string; props: TilemapProps; propKey: string; label: string; onProp: OnProp }) {
   const value = props[propKey]
   const tiles = Array.isArray(value) ? value.filter((tile): tile is number => typeof tile === 'number') : []
+  const text = tiles.join(', ')
   return (
     <label className="ed-row">
       <span>{label}</span>
       <input
         type="text"
-        defaultValue={tiles.join(', ')}
+        defaultValue={text}
         key={`${id}.${propKey}.${tiles.join(',')}`}
         onBlur={(event) => {
           const next = event.currentTarget.value
-            .split(',')
-            .map((text) => Number(text.trim()))
-            .filter((tile) => Number.isInteger(tile))
-          onProp(propKey, [...new Set(next)])
+          if (next !== text) onProp(propKey, parseTileList(next))
         }}
       />
     </label>

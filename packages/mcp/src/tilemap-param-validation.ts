@@ -13,7 +13,7 @@ function sheetOf(record: Record<string, unknown>): { cols: number; rows: number 
 
 /** Whether a value is a list of whole tile numbers from 0, as `oneWayTiles` has to be for its cells to match. */
 const isTileList = (value: unknown): boolean =>
-  Array.isArray(value) && value.every((tile) => Number.isInteger(tile) && (tile as number) >= 0)
+  Array.isArray(value) && value.every((tile) => typeof tile === 'number' && Number.isInteger(tile) && tile >= 0)
 
 /**
  * The authored Tilemap params its Tall Tiles cannot draw as written (issue

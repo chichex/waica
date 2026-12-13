@@ -521,7 +521,8 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     const next: Solid[] = []
     for (let index = 0; index < width * height; index++) {
       const tile = this.cells[index] ?? -1
-      if (!solids.has(tile) && !oneWay.has(tile)) continue
+      // A negative tile is an empty cell: it never collides, whatever the lists hold.
+      if (tile < 0 || (!solids.has(tile) && !oneWay.has(tile))) continue
       const column = index % width
       const row = Math.floor(index / width)
       const bounds = this.cellBounds(column, row)

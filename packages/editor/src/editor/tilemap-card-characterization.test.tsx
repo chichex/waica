@@ -96,6 +96,33 @@ it('parses one-way tiles on blur into unique integers, empty while unset (issue 
   expect(spies.onProp).toHaveBeenLastCalledWith('oneWayTiles', [3, 0])
 })
 
+it('leaves a tile list alone when its text did not change, and clears it when emptied (PR #372 review)', async () => {
+  const user = userEvent.setup()
+  const spies = renderCard()
+
+  await user.click(screen.getByRole('textbox', { name: 'one-way tiles' }))
+  await user.tab()
+  await user.click(screen.getByRole('textbox', { name: 'solid tiles' }))
+  await user.tab()
+  expect(spies.onProp).not.toHaveBeenCalled()
+
+  await user.clear(screen.getByRole('textbox', { name: 'solid tiles' }))
+  await user.tab()
+  expect(spies.onProp).toHaveBeenLastCalledWith('solidTiles', [])
+  await user.type(screen.getByRole('textbox', { name: 'one-way tiles' }), ' , ')
+  await user.tab()
+  expect(spies.onProp).toHaveBeenLastCalledWith('oneWayTiles', [])
+})
+
+it('drops negative tiles, which only empty cells hold (PR #372 review)', async () => {
+  const user = userEvent.setup()
+  const spies = renderCard()
+
+  await user.type(screen.getByRole('textbox', { name: 'one-way tiles' }), '-1, 2')
+  await user.tab()
+  expect(spies.onProp).toHaveBeenLastCalledWith('oneWayTiles', [2])
+})
+
 it('parses tall tiles on blur into tile:height pairs and edits their layer (ADR 0041)', async () => {
   const user = userEvent.setup()
   const spies = renderCard({ ...SHEET, tallTiles: [{ tile: 4, height: 2 }] })

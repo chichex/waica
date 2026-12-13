@@ -34,6 +34,11 @@ describe('buildOccluderGrid (CA-7, inference 8)', () => {
     expect(buildOccluderGrid([map({ solidTiles: [7] })])).toBeNull()
   })
 
+  it('never marks an empty cell, even with -1 listed as a solid tile (PR #372 review)', () => {
+    const grid = buildOccluderGrid([map({ cells: [-1, 4], solidTiles: [-1, 4] })])
+    expect([...(grid?.solid ?? [])]).toEqual([0, 1, 0, 0, 0, 0])
+  })
+
   it('marks exactly the cells holding a solid tile, on the map’s own grid', () => {
     const grid = buildOccluderGrid([map({ originX: 2, originY: -1, cellSize: 0.5 })])
     expect(grid).toMatchObject({ originX: 2, originY: -1, cellSize: 0.5, columns: 3, rows: 2 })
