@@ -78,3 +78,21 @@ export function mapUvPerVertex(renderer: THREE.WebGPURenderer): void {
     return vertexStage(texture.getTransformedUV(uv(texture.value.channel)))
   }
 }
+
+/**
+ * The renderer a Game draws `canvas` with (ADR 0025), set up the way its
+ * frames expect: at most two drawing-buffer pixels per CSS pixel, the model
+ * view on the CPU, straight to the canvas, and each map's UV transform per
+ * vertex. Its initialization is left to the Game's RenderReadiness.
+ */
+export function createGameRenderer(canvas: HTMLCanvasElement): THREE.WebGPURenderer {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // The model view on the CPU, as three's WebGL renderer computed it: a Sprite
+  // Batch instance carries that same matrix (ADR 0024), so batched and
+  // per-sprite draws stay pixel-identical.
+  renderer.highPrecision = true
+  drawStraightToCanvas(renderer)
+  mapUvPerVertex(renderer)
+  return renderer
+}
