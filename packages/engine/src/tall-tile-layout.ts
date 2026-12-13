@@ -60,7 +60,7 @@ export function tallTileHeights(tallTiles: unknown): Map<number, number> {
   return heights
 }
 
-/** The centre of a cell in the Tilemap node's render space: projected on the isometric grid. */
+/** The centre of a cell in the render space of the Tilemap's Grid Frame (ADR 0064): projected on the isometric grid. */
 function cellCenter(layout: TallTileLayout, column: number, row: number): { x: number; y: number } {
   const x = (column + 0.5) * layout.cellSize
   const y = (row + 0.5) * layout.cellSize

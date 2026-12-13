@@ -8,6 +8,7 @@ import { physicsCompositionFindings } from './physics-param-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
+import { prefabTilemapTransformFindings } from './tilemap-transform-validation.js'
 import { add, type LooseSceneEntity, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
 // A prefab's children (issue #362, ADR 0061): the shape of its `children`
@@ -80,7 +81,8 @@ export function prefabChildSceneTransitionFindings(prefab: PrefabJson, file: str
  * A prefab's children (ADR 0061): the shape of the list (`invalid-prefab-child`,
  * `duplicate-child-name`), how they nest under its root, in its archetype's
  * space (`missing-parent`, `parent-cycle`, `ambiguous-parent`, `unknown-bone`,
- * `parented-rigid-body`), each one's transform, and each one's components.
+ * `parented-rigid-body`), each one's transform (and a Tilemap's, which
+ * ignores it: `tilemap-transform-ignored`), and each one's components.
  */
 export function validatePrefabChildren(subject: PrefabSubject, context: ValidationContext): void {
   const { prefab, file, ref } = subject
@@ -94,6 +96,7 @@ export function validatePrefabChildren(subject: PrefabSubject, context: Validati
     context,
     componentsOf: (entity: LooseSceneEntity) => componentList(entity.components),
   })
+  context.findings.push(...prefabTilemapTransformFindings(children, file, ref))
   for (const child of children) {
     for (const issue of entityTransformIssues(child)) {
       add(context, 'error', 'invalid-entity-transform', `Child "${child.name}" of prefab "${ref}": ${issue.message}`, file, child.name)

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { sheetCell } from '../animation/sheet.js'
 import { Component, type ComponentSpace } from '../component.js'
 import { projectIsometric } from '../projection.js'
+import { GridFrame } from '../grid-frame.js'
 import { SOLID_SOURCE_SYMBOL, type SolidSource } from '../scene-solids.js'
 import {
   cellAt as gridCellAt,
@@ -40,6 +41,8 @@ class CellSolid extends Solid {
 /**
  * One authorable cell map rendered as a single merged geometry, except its
  * Tall Tiles: each stands up from its cell and y-sorts on its own (ADR 0041).
+ * Its grid ignores its entity's scale and rotation, and so does its art: both
+ * hang from a frame at its entity's position (ADR 0064).
  */
 export class Tilemap extends Component implements SolidSource, YSortBatchParticipant {
   static override componentName = 'Tilemap'
@@ -55,7 +58,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     layer: { label: 'layer', min: -5, max: 5, step: 1 },
     tallLayer: { label: 'tall layer', min: -5, max: 5, step: 1 },
   }
-  static override transient = ['mesh', 'loadedTexture', 'derivedSolids', 'tallHeights', 'tallDrawables']
+  static override transient = ['frame', 'mesh', 'loadedTexture', 'derivedSolids', 'tallHeights', 'tallDrawables']
 
   readonly [SOLID_SOURCE_SYMBOL] = true
 
@@ -252,6 +255,8 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.rebuildTallTiles()
   }
 
+  /** Where the mesh and the Tall Tiles hang: the entity's position, never its scale or rotation. */
+  private frame?: GridFrame
   private mesh?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
   private loadedTexture?: THREE.Texture
   private derivedSolids: Solid[] = []
@@ -259,11 +264,13 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   private tallDrawables?: TallTileDrawables
 
   override onReady(): void {
+    this.frame = new GridFrame()
+    this.entity.node.add(this.frame)
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.makeMaterial())
-    this.entity.node.add(this.mesh)
+    this.frame.add(this.mesh)
     this.rebuildMaterial()
     // After the material, so the Tall Tiles are first built once, by rebuildMap.
-    this.tallDrawables = new TallTileDrawables(this.entity.node)
+    this.tallDrawables = new TallTileDrawables(this.frame)
     this.rebuildMap()
   }
 
@@ -287,6 +294,8 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   override onDestroy(): void {
     this.tallDrawables?.clear()
     this.tallDrawables = undefined
+    this.frame?.removeFromParent()
+    this.frame = undefined
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
     this.mesh?.material.dispose()
