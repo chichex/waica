@@ -5,6 +5,7 @@ import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE, readModelDocument } from './glb-document.js'
 import { projectSoundRefs } from './param-reference-resolution.js'
+import { projectModelRootMotion } from './root-motion-validation.js'
 import { projectModelNodes } from './scene-nesting-validation.js'
 import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
@@ -35,7 +36,7 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
  * The glTF document of each model file the project bundles from src/art/, by
  * its `src/art/<path>` path, and of the archetype's own models, by their
  * `waica:` uri, read from its package's assets/: each file read once, for its
- * clips and its node names. A file that cannot be read is absent.
+ * clips, its node names and its root bone. A file that cannot be read is absent.
  */
 async function projectModelDocuments(
   projectPath: string,
@@ -60,7 +61,7 @@ async function projectModelDocuments(
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelRootMotion'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -72,6 +73,7 @@ export async function projectArtRefs(
     modelRefs: modelRefsOf(art, modelFiles),
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
+    modelRootMotion: projectModelRootMotion(documents),
   }
 }
 
