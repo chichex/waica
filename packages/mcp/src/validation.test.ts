@@ -930,10 +930,8 @@ describe('validateProject against a directional animation contract', () => {
   })
 
   it('leaves the untouched generated demo of every directional archetype clip-clean', async () => {
-    // Scoped to missing-clip on purpose: these demos carry unrelated
-    // pre-existing findings (an unbound "attack" action, an undeclared
-    // npcLine stat), and fixing those is not this change's business. What
-    // must hold is that the explicit death clip no longer flips ok to false.
+    // Scoped to the clip findings: what must hold is that the explicit death
+    // clip no longer flips ok to false.
     for (const archetype of ['topdown', 'isometric'] as const) {
       const parent = await tempDir()
       roots.push(parent)

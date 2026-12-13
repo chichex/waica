@@ -1,6 +1,7 @@
 import { gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
 import { objectRecord } from './component-metadata.js'
+import { validateRootMotionClips, validateRootMotionValues } from './root-motion-validation.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
 /**
@@ -73,14 +74,16 @@ interface AnimatorScope {
   readonly changed?: AnimatorPropsChanged
 }
 
-/** Which of the Animator's own props a scene entity changes against its prefab: the checks that read only those props rerun only for them. */
+/** Which of the Animator's own props a scene entity changes against its prefab, and whether it changes its Model's file: the checks that read only those rerun only for them. */
 export interface AnimatorPropsChanged {
   readonly clips: boolean
   readonly blends: boolean
+  /** An inline Model or a `Model.src` override: the file whose skeleton root motion reads. */
+  readonly model: boolean
 }
 
 /** A prefab, or an entity with an Animator of its own: every prop is checked. */
-const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true }
+const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true, model: true }
 
 /**
  * The composition an Animator needs, judged per scene entity like the physics
@@ -117,27 +120,36 @@ export function changesAnimatorClips(inline: readonly SceneComponentJson[], over
 export function animatorPropsChanged(inline: readonly SceneComponentJson[], overrides: Record<string, unknown>): AnimatorPropsChanged {
   if (inline.some((component) => component.type === 'Animator')) return EVERY_PROP
   const patch = objectRecord(overrides.Animator)
-  return { clips: Object.hasOwn(patch, 'clips'), blends: Object.hasOwn(patch, 'blends') }
+  const model = inline.some((component) => component.type === 'Model') || Object.hasOwn(objectRecord(overrides.Model), 'src')
+  return { clips: Object.hasOwn(patch, 'clips'), blends: Object.hasOwn(patch, 'blends'), model }
 }
 
 /**
  * An Animator's clip references (issue #166 CA-9): its `initialClip` and
  * every key of its `clips` overrides must be clips of the file its Model
  * names or blends of its own (`missing-clip`, errors: both are explicit
- * names); its per-clip fades and its blends are checked too (issue #205).
- * Checked on a prefab, and on a scene entity only when it changes those
- * clips (`changesAnimatorClips`), where the fades rerun only for a changed
- * `clips` and the blends' shapes only for changed `blends` (`changed`). A
- * sibling StateMachine's state clips are checked by validateStateMachines.
+ * names); its per-clip fades, its blends (issue #205) and its root motion
+ * (issue #347) are checked too. Checked on a prefab, and on a scene entity
+ * only when it changes those clips (`changesAnimatorClips`), where the fades
+ * and the `rootMotion` values rerun only for a changed `clips`, the blends'
+ * shapes only for changed `blends`, and root motion against the file for
+ * either a changed `clips` or a changed file (`changed`). A sibling
+ * StateMachine's state clips are checked by validateStateMachines.
  */
 export function validateAnimatorClips(components: readonly SceneComponentJson[], scope: AnimatorScope): void {
   if (!components.some((component) => component.type === 'Animator')) return
   const props = animatorProps(components)
   const changed = scope.changed ?? EVERY_PROP
-  if (changed.clips) validateClipFades(props, scope)
+  if (changed.clips) {
+    validateClipFades(props, scope)
+    validateRootMotionValues(props, scope)
+  }
   if (changed.blends) validateBlendShapes(props, scope)
   const glb = animatorGlbClips(components, scope.context)
-  if (glb) validateClipReferences(props, glb, scope)
+  if (!glb) return
+  validateClipReferences(props, glb, scope)
+  const model = scope.context.modelRootMotion.get(modelSrcOf(components) ?? '')
+  if (changed.clips || changed.model) validateRootMotionClips(props, { model, clips: glb }, scope)
 }
 
 /** The Animator's names against the glb's clips: its blends' points, its `initialClip` and its `clips` keys (`missing-clip`). */

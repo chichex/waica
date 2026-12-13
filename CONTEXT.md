@@ -66,7 +66,7 @@ _Avoid_: State dump, save state
 The TS a user writes inside their project (`src/components`, `src/roles`, `src/states`) extending the archetype baseline. The game executes it, and `validate_project` evaluates it for deep metadata validation; other MCP introspection keeps it distinct from installed package code.
 
 **Role**:
-A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, `npc`, `enemy`, or project-owned ones in `src/roles/`. The third-person archetype registers the 3D `character` role under the name `player`.
+A named behavior definition (`defineRole`) a character references from its prefab JSON — `player`, `patroller`, `chaser`, `npc`, `enemy`, or project-owned ones in `src/roles/`. The third-person archetype registers the 3D `character` role under the name `player`. A Role may be registered without state code (`npc` is, on purpose). Any such Role is a known one, a Project's own included: the engine runs its states as data and logs nothing, so it does not tell code left out on purpose from code forgotten; only a name nobody registered is reported. `validate_project` accepts the states of `npc`'s own starter graph without code.
 
 **Simulation Step**:
 The fixed slice of game time — 1/60 s — by which the engine advances every component update, however often the display refreshes. A frame runs as many whole steps as its elapsed time contains, never a fraction of one.
@@ -314,6 +314,10 @@ _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 An entity that spawns a prefab every few seconds while it may: while fewer than its `max` spawns are alive, it has spawns left and, when it has a range, a player is near. Each spawn is named after it and announced as a `spawn` event.
 _Avoid_: spawn point (where a Respawnable started), wave, generator
 
+**Spawn Loop**:
+Prefabs whose Spawners spawn one another round to the first, or one prefab whose Spawner spawns itself. It would spawn without end, so the runtime cuts it where it comes round: a Spawner never spawns a prefab up the line that spawned it. `validate_project` reports one as `spawner-loop`.
+_Avoid_: spawn cycle, recursion, lineage (what the runtime cuts it by)
+
 **Checkpoint**:
 A place the player comes back to: when the player overlaps its trigger it becomes the active one, every other turns inactive, and the player's Respawnable respawns there — moved by its spawn offset, in its own frame, so a banner hung on a wall respawns the player on the floor in front of it — from then on, after a death. The active one is kept in a **Save**, and one that autosaves writes the autosave slot when touched.
 _Avoid_: save point, spawn point (where a Respawnable started)
@@ -333,6 +337,10 @@ _Avoid_: bag, items, inventory component
 **Door**:
 An authored barrier that blocks the way — its Solid in 2D, its solid Collider in 3D — until it opens: when the player touches it or interacts with it, holding the keys it asks for, if any. Opening destroys it. A stat it names remembers it is open across scene changes, and setting that stat opens it. Not a Scene Transition: it never changes scene.
 _Avoid_: gate (the demo's name for one), lock, barrier
+
+**Interact Scan**:
+The lookup a player runs every step for the nearest Interactable within that Interactable's radius: it shows the interact prompt, and an interact press interacts with it, so its sibling components (a Door, a Scene Transition, a Dialogue) answer; a click-to-move order that reaches it interacts the same way. Only the top-down and isometric player roles run it, in 2D scenes; the platformer and third-person players never interact, so what opens on interact there never opens.
+_Avoid_: interaction system, use key, talk
 
 **Enemy role**:
 The `enemy` role of a 3D melee foe: it patrols (with a Patrol) until the player comes within its Chaser's range, chases, winds up still and facing the player within its MeleeAttack's range, strikes once, flinches in `hurt` when hit and stays down in `die`. It patrols and chases along a Route, around the level's walls and up its steps.
