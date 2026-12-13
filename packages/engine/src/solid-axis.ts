@@ -93,13 +93,35 @@ function nearestContact(options: SolidAxisOptions, [free, blocked]: [number, num
 }
 
 /**
+ * Moves a contact found from `free` back from the Solids among `candidates`
+ * the body is inside of there, which it passed between two samples, as
+ * often as PASSED_LIMIT.
+ */
+function backFromPassed(options: SolidAxisOptions, [free, first]: [number, Contact], candidates: readonly Solid[]): Contact {
+  const { entity, axis } = options
+  let contact = first
+  for (let pass = 0; pass < PASSED_LIMIT; pass++) {
+    entity.position[axis] = contact.at
+    const passed = candidates.filter((solid) => collisionOverlap(options.body(), bodyFor(solid)))
+    if (passed.length === 0) break
+    contact = nearestContact(options, [free, contact.at], passed)
+  }
+  return contact
+}
+
+/** A rectangle; a body with no shape is one. */
+const isBox = (body: CollisionBody): boolean => body.shape !== 'circle' && body.shape !== 'polygon'
+
+/**
  * Resolves one axis against scene Solids. Large displacements are split into
  * body-sized steps so a thin wall cannot sit entirely between two samples.
  * A thin part of a body, such as a pointed underside, can still pass a thin
  * corner between two samples and be stopped by another Solid while inside
  * it; the contact is then resolved against the corner it passed, so a move
- * never ends inside a Solid it started outside of. A one-way Solid blocks
- * only a downward move that starts outside it.
+ * never ends inside a Solid it started outside of. A box longer than a
+ * sample cannot pass one: each point of a Solid is inside it over a run of
+ * positions as long as the box, so some sample lands in every such run. A
+ * one-way Solid blocks only a downward move that starts outside it.
  * Returns whether a new contact blocked the move.
  */
 export function resolveSolidAxis(options: SolidAxisOptions): boolean {
@@ -120,6 +142,7 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
   const maxStep = Math.max(extent / 2, 0.05)
   const displacement = target - previous
   const steps = Math.max(1, Math.ceil(Math.abs(displacement) / maxStep))
+  const passable = !isBox(body()) || extent <= maxStep
   let free = previous
 
   for (let step = 1; step <= steps; step++) {
@@ -133,15 +156,8 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
       continue
     }
 
-    let contact = nearestContact(options, [free, candidate], blockers)
-    for (let pass = 0; pass < PASSED_LIMIT; pass++) {
-      position[axis] = contact.at
-      const passed = solids.filter(
-        (solid) => !ignored.has(solid) && collisionOverlap(body(), bodyFor(solid)),
-      )
-      if (passed.length === 0) break
-      contact = nearestContact(options, [free, contact.at], passed)
-    }
+    const first = nearestContact(options, [free, candidate], blockers)
+    const contact = passable ? backFromPassed(options, [free, first], solids.filter((solid) => !ignored.has(solid))) : first
     position[axis] = contact.at
     for (const solid of contact.solids) onContact?.(solid)
     return true
