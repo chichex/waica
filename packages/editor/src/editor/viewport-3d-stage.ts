@@ -30,7 +30,7 @@ const modelPending = (entity: Entity): boolean =>
  * Model of it is still loading.
  */
 export function stageSubjectBounds(game: Game, names: readonly string[]): THREE.Box3 | null {
-  const entities = names.flatMap((name) => game.find(name) ?? []).flatMap((entity) => prefabGroup(game, entity))
+  const entities = names.flatMap((name) => game.find(name) ?? []).flatMap((entity) => prefabGroup(entity))
   if (entities.length === 0 || entities.some(modelPending)) return null
   return entities.reduce((box, entity) => box.union(entityBounds3d(entity)), new THREE.Box3())
 }

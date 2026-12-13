@@ -52,6 +52,7 @@ function knights(): Game {
       { name: 'Knight West', prefab: 'characters/knight' },
       { name: 'Knight East', prefab: 'characters/knight', position: [8, 0] },
       { name: 'Wall' },
+      { name: 'Banner', parent: 'Knight West' },
     ],
   }, { components: {}, prefabs: { 'characters/knight': KNIGHT } })
   return game
@@ -69,10 +70,12 @@ describe('a prefab instance as the editor selects it', () => {
 
   it('groups an instance with its own children alone, for its box and its framing', () => {
     const game = knights()
-    const names = (entity: string): string[] => prefabGroup(game, defined(game.find(entity))).map((each) => each.name)
+    const names = (entity: string): string[] => prefabGroup(defined(game.find(entity))).map((each) => each.name)
     expect(names('Knight East')).toEqual(['Knight East', 'Sword', 'Blade'])
-    expect(prefabGroup(game, defined(game.find('Knight East'))).every((each) => selectableEntity(each).name === 'Knight East')).toBe(true)
+    expect(prefabGroup(defined(game.find('Knight East'))).every((each) => selectableEntity(each).name === 'Knight East')).toBe(true)
     expect(names('Wall')).toEqual(['Wall'])
+    // A scene entry hanging from the instance is an entry of its own, selected on its own.
+    expect(names('Knight West')).toEqual(['Knight West', 'Sword', 'Blade'])
     defined(game.find('Knight West')).destroy()
     expect(game.entities.filter((entity) => entity.name === 'Blade')).toHaveLength(1)
   })

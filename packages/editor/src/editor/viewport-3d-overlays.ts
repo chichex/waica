@@ -31,15 +31,15 @@ export function selectedNames(live: ViewportLive): string[] {
 }
 
 /** The world bounds of `entity` with the children its prefab spawned under it (ADR 0061): what its selection box and framing take in. */
-export function groupBounds3d(game: Game, entity: Entity): THREE.Box3 {
-  return prefabGroup(game, entity).reduce((box, each) => box.union(entityBounds3d(each)), new THREE.Box3())
+export function groupBounds3d(entity: Entity): THREE.Box3 {
+  return prefabGroup(entity).reduce((box, each) => box.union(entityBounds3d(each)), new THREE.Box3())
 }
 
 /** The union bounds of the selection's live entities, each with its prefab's children; null with nothing to frame. */
 export function selectionBounds(game: Game, live: ViewportLive): THREE.Box3 | null {
   const entities = selectedNames(live).map((name) => game.find(name)).filter((entity) => entity !== undefined)
   if (entities.length === 0) return null
-  return entities.reduce((box, entity) => box.union(groupBounds3d(game, entity)), new THREE.Box3())
+  return entities.reduce((box, entity) => box.union(groupBounds3d(entity)), new THREE.Box3())
 }
 
 /** A line box around each selected entity's world bounds, in the 2D selection color, pooled. */
@@ -57,7 +57,7 @@ function createSelectionBoxes(game: Game) {
       boxes.forEach((box, index) => {
         const entity = entities[index]
         box.visible = entity !== undefined
-        if (entity) box.box.copy(groupBounds3d(game, entity))
+        if (entity) box.box.copy(groupBounds3d(entity))
       })
     },
   }
