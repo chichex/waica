@@ -170,3 +170,39 @@ describe('no-state-code and a role registered by reference (review of PR #169)',
     expect((await codesOf(project, 'no-state-code')).map(({ ref }) => ref)).toEqual(['Player', 'Player', 'Player', 'Player'])
   }, COLD_BEHAVIORS_LOAD_MS)
 })
+
+describe('no-state-code and a role registered without state code (issue #338)', () => {
+  const villagerScene = (role: string, states: Record<string, unknown>): string =>
+    JSON.stringify({
+      waicaScene: 3,
+      entities: [{ name: 'Villager', components: [{ type: 'StateMachine', props: { role, initial: 'idle', states } }] }],
+    })
+
+  it('reports nothing for the states of the npc role\'s own graph', async () => {
+    const project = await makeProject({ 'src/scenes/main.scene.json': villagerScene('npc', { idle: {} }) })
+    roots.push(project)
+
+    expect(await codesOf(project, 'no-state-code')).toEqual([])
+  })
+
+  it('still reports a state the author adds to it', async () => {
+    const project = await makeProject({
+      'src/scenes/main.scene.json': villagerScene('npc', { idle: { transitions: [{ on: 'timer:1', to: 'wave' }] }, wave: {} }),
+    })
+    roots.push(project)
+
+    expect((await codesOf(project, 'no-state-code')).map(({ message }) => message)).toEqual([
+      'State "wave" has no built-in code, project role registration or src/states/wave.ts.',
+    ])
+  })
+
+  it('reports nothing when a project registers NPC_ROLE by reference under its own name', async () => {
+    const project = await makeProject({
+      'src/roles/signpost.ts': "import { defineRole } from '@waica/engine'\nimport { NPC_ROLE } from '@waica/behaviors'\n\ndefineRole('signpost', NPC_ROLE)\n",
+      'src/scenes/main.scene.json': villagerScene('signpost', { idle: {} }),
+    })
+    roots.push(project)
+
+    expect(await codesOf(project, 'no-state-code')).toEqual([])
+  }, 20_000)
+})

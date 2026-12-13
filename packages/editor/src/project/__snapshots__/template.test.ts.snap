@@ -330,7 +330,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",
@@ -590,10 +591,6 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
           "idle": {
             "transitions": [
               {
-                "on": "input:attack",
-                "to": "attack"
-              },
-              {
                 "on": "signal:move",
                 "to": "walk"
               }
@@ -602,19 +599,7 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
           "walk": {
             "transitions": [
               {
-                "on": "input:attack",
-                "to": "attack"
-              },
-              {
                 "on": "signal:stop",
-                "to": "idle"
-              }
-            ]
-          },
-          "attack": {
-            "transitions": [
-              {
-                "on": "timer:0.3",
                 "to": "idle"
               }
             ]
@@ -1652,7 +1637,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",
@@ -2317,7 +2303,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",
@@ -4529,7 +4516,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",
@@ -5373,7 +5361,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",
@@ -6397,7 +6386,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }
 ",

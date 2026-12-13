@@ -74,10 +74,6 @@
           "idle": {
             "transitions": [
               {
-                "on": "input:attack",
-                "to": "attack"
-              },
-              {
                 "on": "signal:move",
                 "to": "walk"
               }
@@ -86,19 +82,7 @@
           "walk": {
             "transitions": [
               {
-                "on": "input:attack",
-                "to": "attack"
-              },
-              {
                 "on": "signal:stop",
-                "to": "idle"
-              }
-            ]
-          },
-          "attack": {
-            "transitions": [
-              {
-                "on": "timer:0.3",
                 "to": "idle"
               }
             ]

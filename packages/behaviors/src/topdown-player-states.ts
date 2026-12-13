@@ -10,6 +10,8 @@ const topdownPlayer = createGridPlayerRole(
   'You control this character with the project controls: eight-direction ' +
     'top-down movement with normalized diagonals and no gravity. Its ' +
     'states move the Motor.',
+  // The top-down archetype binds no attack Action (issue #338).
+  { attack: false },
 )
 
 /** The state graph new top-down player characters start with, as prefab data. */

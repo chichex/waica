@@ -25,6 +25,11 @@ interface PlayerMotor extends Component {
   halt(): void
 }
 
+interface GridPlayerOptions {
+  /** Whether the starter graph has the attack state and the edges into it. */
+  attack: boolean
+}
+
 interface GridPlayerRoleParts {
   graph: RoleGraph
   update(ctx: StateContext, dt: number): void
@@ -35,27 +40,25 @@ interface GridPlayerRoleParts {
 const ATTACK_SECONDS = 0.3
 const HURT_SECONDS = 0.3
 
-/** The common player graph; fresh per role so no two roles share a mutable graph. */
-function gridPlayerGraph(): RoleGraph {
+/**
+ * The common player graph; fresh per role so no two roles share a mutable graph.
+ * Without `attack` it has no attack state: an archetype that binds no `attack`
+ * Action must not ship edges waiting for one (issue #338). The role's code for
+ * the state stays, for a Project that binds the Action and adds the state back.
+ */
+function gridPlayerGraph({ attack }: GridPlayerOptions): RoleGraph {
+  const swing = () => (attack ? [{ on: 'input:attack', to: 'attack' }] : [])
   return {
     initial: 'idle',
     states: {
       idle: {
-        transitions: [
-          { on: 'input:attack', to: 'attack' },
-          { on: 'signal:move', to: 'walk' },
-        ],
+        transitions: [...swing(), { on: 'signal:move', to: 'walk' }],
       },
       walk: {
-        transitions: [
-          { on: 'input:attack', to: 'attack' },
-          { on: 'signal:stop', to: 'idle' },
-        ],
+        transitions: [...swing(), { on: 'signal:stop', to: 'idle' }],
       },
       // One swing, body frozen; the strike itself lands on entry.
-      attack: {
-        transitions: [{ on: `timer:${ATTACK_SECONDS}`, to: 'idle' }],
-      },
+      ...(attack ? { attack: { transitions: [{ on: `timer:${ATTACK_SECONDS}`, to: 'idle' }] } } : {}),
       // Knocked back and stunned for a beat; the '*' edge below gets it here.
       hurt: {
         transitions: [{ on: `timer:${HURT_SECONDS}`, to: 'idle' }],
@@ -134,8 +137,9 @@ function knockBack(
 export function createGridPlayerRole<T extends PlayerMotor>(
   Motor: ComponentClass<T>,
   description: string,
+  options: GridPlayerOptions = { attack: true },
 ): GridPlayerRoleParts {
-  const graph = gridPlayerGraph()
+  const graph = gridPlayerGraph(options)
   const update = gridPlayerUpdate(Motor)
 
   const role: RoleDefinition = {
