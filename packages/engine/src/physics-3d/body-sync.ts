@@ -25,6 +25,13 @@ export interface BodyRecord {
   readonly shape: RapierCollider
   /** Whether a kinematic body stands on something after the last step; written by the character controller. */
   grounded: boolean
+  /**
+   * Whether something facing up held a kinematic body after the last step: its
+   * ground, or an edge or slope too steep to stand on. The next step snaps it
+   * down from there (issue #336). Null before its first step and after a
+   * teleport, when the next step looks first. Written by the character controller.
+   */
+  footing: boolean | null
   /** A kinematic body's vertical velocity (units per second), integrated by the character controller. */
   vy: number
   /** A kinematic body's movement over the last step, per second. */
@@ -162,7 +169,20 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     .setActiveCollisionTypes(activeCollisionTypes(R, collider.sensor))
   if (rigid) desc.setMass(rigid.mass)
   const shape = world.createCollider(desc, body)
-  return { entity, collider, rigid, kind: bodyKind(rigid), sensor: collider.sensor, body, shape, grounded: false, vy: 0, velocity: { x: 0, y: 0, z: 0 }, displacement: { x: 0, z: 0 } }
+  return {
+    entity,
+    collider,
+    rigid,
+    kind: bodyKind(rigid),
+    sensor: collider.sensor,
+    body,
+    shape,
+    grounded: false,
+    footing: null,
+    vy: 0,
+    velocity: { x: 0, y: 0, z: 0 },
+    displacement: { x: 0, z: 0 },
+  }
 }
 
 /** A body's linear velocity: Rapier's for a dynamic one, the measured movement of a kinematic one, none for a fixed one. */

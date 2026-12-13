@@ -195,6 +195,7 @@ describe('root motion is deterministic (issue #207)', () => {
     // It moved, off both axes: the 30° yaw turns every travel.
     expect(Math.abs(defined(defined(first)[0]))).toBeGreaterThan(0.1)
     expect(Math.abs(defined(defined(first)[2]))).toBeGreaterThan(0.1)
-    expect(positionDigest(defined(games[0]))).toBe('f3ee9d59a19d267167c6e7b097a006fa')
+    // Moved by issue #336: the walker now rests 0.02 above the floor (ADR 0057).
+    expect(positionDigest(defined(games[0]))).toBe('d4bf8b7d7bd72c6ea41cfc90d560471f')
   })
 })
