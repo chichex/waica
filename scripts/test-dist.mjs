@@ -141,6 +141,18 @@ async function assertExplicitRelativeImports(packageRoot, packageName, bundled =
   }
 }
 
+/**
+ * A packed package's public declarations: its index.d.ts and every barrel it
+ * re-exports whole (the engine's area barrels, issue #341), so a check on a
+ * name finds it wherever the index re-exports it from.
+ */
+async function packedPublicDeclarations(distRoot) {
+  const index = await readFile(join(distRoot, 'index.d.ts'), 'utf8')
+  const barrels = [...index.matchAll(/^export \* from '(\.\/[^']+)\.js';$/gm)].map((match) => match[1])
+  const texts = await Promise.all(barrels.map((barrel) => readFile(join(distRoot, `${barrel}.d.ts`), 'utf8')))
+  return [index, ...texts].join('\n')
+}
+
 async function findPackageRoot(entry, expectedName) {
   let directory = dirname(entry)
   while (true) {
@@ -326,10 +338,7 @@ try {
     /updateAfter[\s\S]*Unicode code-unit[\s\S]*fail closed/i,
     'the packed engine must include its component update contract README',
   )
-  const packedEngineTypes = await readFile(
-    join(nodeModules, '@waica/engine/dist/index.d.ts'),
-    'utf8',
-  )
+  const packedEngineTypes = await packedPublicDeclarations(join(nodeModules, '@waica/engine/dist'))
   assert.match(packedEngineTypes, /resolveComponentUpdateSchedule/)
   assert.match(packedEngineTypes, /ComponentUpdateScheduleResult/)
   assert.match(packedEngineTypes, /ComponentUpdateScheduleIssue/)
