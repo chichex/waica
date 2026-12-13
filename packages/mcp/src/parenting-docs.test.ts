@@ -24,6 +24,20 @@ const ADR_TOPICS = [
   /Left out:/,
 ]
 
+const MIRROR_ADR = 'docs/adr/0060-a-flipped-2d-parent-mirrors-the-frame-its-children-hang-in-and-a-path-names-a-repeated-bone.md'
+
+/** What ADR 0060 must say: the mirrored frame and what it reaches, the Bone Path, its check and what was left out. */
+const MIRROR_ADR_TOPICS = [
+  /mirrored frame/,
+  /The child's own flip/,
+  /Nested children/,
+  /`"Squire\/hand\.r"`/,
+  /tree order/,
+  /`ambiguous-bone`/,
+  /## Considered options/,
+  /Left out:/,
+]
+
 /** The section of a markdown file under `heading`, up to the next heading of its level. */
 function sectionOf(markdown: string, heading: string): string {
   const start = markdown.indexOf(`\n${heading}\n`)
@@ -39,9 +53,15 @@ describe('the entity parenting docs (issue #299)', () => {
     for (const topic of ADR_TOPICS) expect(adr, String(topic)).toMatch(topic)
   })
 
-  it('defines Child, Local Transform and Bone in the glossary', async () => {
+  it('records the mirror and the Bone Path in ADR 0060 (issue #361)', async () => {
+    const adr = await text(MIRROR_ADR)
+    expect(adr).toMatch(/^# A flipped 2D parent mirrors the frame its children hang in, and a path names a repeated bone/)
+    for (const topic of MIRROR_ADR_TOPICS) expect(adr, String(topic)).toMatch(topic)
+  })
+
+  it('defines Child, Local Transform, Bone and Bone Path in the glossary', async () => {
     const glossary = await text('CONTEXT.md')
-    for (const term of ['Child', 'Local Transform', 'Bone']) {
+    for (const term of ['Child', 'Local Transform', 'Bone', 'Bone Path']) {
       expect(glossary, term).toMatch(new RegExp(`\\*\\*${term}\\*\\*:\\n[^\\n]+\\n_Avoid_: [^\\n]+`))
     }
   })
@@ -49,17 +69,17 @@ describe('the entity parenting docs (issue #299)', () => {
   it('documents parenting in the engine README, its 3D bullet and its migration note', async () => {
     const readme = await text('packages/engine/README.md')
     const section = sectionOf(readme, '## Entity parenting')
-    for (const bullet of ['World values stay world', 'When it resolves', 'The scene file', 'Bones', 'Physics', 'Destroying']) {
+    for (const bullet of ['World values stay world', 'When it resolves', 'The scene file', 'Bones', 'Mirroring (2D)', 'Physics', 'Destroying']) {
       expect(section, bullet).toContain(`- **${bullet}.**`)
     }
     expect(sectionOf(readme, '## 3D scenes')).toContain('- **Parenting.**')
     expect(readme).toMatch(/## Migrating to [^\n]*entity parenting[\s\S]*`entity\.attach\(parent, \{ bone, keep \}\)`/)
   })
 
-  it('lists the six nesting findings in the MCP README', async () => {
+  it('lists the seven nesting findings in the MCP README', async () => {
     const readme = await text('packages/mcp/README.md')
     const parents = readme.slice(readme.indexOf('- **Parents.**'))
-    for (const code of ['missing-parent', 'parent-cycle', 'ambiguous-parent', 'unknown-bone', 'bone-without-parent', 'parented-rigid-body']) {
+    for (const code of ['missing-parent', 'parent-cycle', 'ambiguous-parent', 'unknown-bone', 'ambiguous-bone', 'bone-without-parent', 'parented-rigid-body']) {
       expect(parents.slice(0, parents.indexOf('\n')), code).toContain(`\`${code}\``)
     }
   })

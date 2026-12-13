@@ -1,4 +1,7 @@
 import * as THREE from 'three/webgpu'
+import { isClipTarget } from './animation/clip-target.js'
+import { gltfNodeName } from './assets/glb-document.js'
+import { bonePathSegments, firstBoneMatch, type BoneQuery } from './bone-path.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 
@@ -15,7 +18,8 @@ export interface LocalTransform {
 
 export interface EntityAttachOptions {
   /**
-   * A bone (any node) of the parent's Model to hang from, by its glTF name;
+   * A bone (any node) of the parent's Model to hang from, by its glTF name,
+   * or by a path when the name repeats (`'Squire/hand.r'`, ADR 0060);
    * absent, the child hangs from the parent entity itself. A bone takes the
    * child along with its position and rotation, not its scale. Until the
    * bone exists (its Model still loading) the child hangs from the parent;
@@ -39,6 +43,8 @@ interface Pose {
 interface Link {
   readonly parent: Entity
   readonly bone: string | null
+  /** The bone read once as a path (ADR 0060): what each placement looks for until it finds it. */
+  readonly boneQuery: BoneQuery<THREE.Object3D> | null
   /** The bone's node, found under the parent's node once its Model has loaded. */
   boneNode: THREE.Object3D | null
   /** Attached keeping its world pose to a bone not found yet: it keeps where it stands when the bone appears. */
@@ -59,7 +65,7 @@ const attached = new WeakMap<Game, Set<Entity>>()
 const NO_CHILDREN: readonly Entity[] = []
 const NO_ATTACHED: ReadonlySet<Entity> = new Set()
 
-const scratch = { matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose() }
+const scratch = { matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose(), scale: new THREE.Vector3() }
 
 export function parentOf(entity: Entity): Entity | null {
   return links.get(entity)?.parent ?? null
@@ -104,29 +110,66 @@ function isUnder(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {
   return false
 }
 
-/** The bone's node under the parent's node, by its name as three keeps it; null without one (yet). */
+/** Each object's glTF name as three keeps it, read once: a lookup that fails looks again on every placement. */
+const keptNames = new WeakMap<THREE.Object3D, string>()
+
+/**
+ * A node's glTF name as three keeps it (ADR 0060): three's loader keeps the
+ * file's name in `userData.name`, since its `name` drops dots and suffixes a
+ * repeated one (`handr_1`). An object the loader named no node of the file
+ * has none (`''`): the Model's `waica:model` group, its handle's root, the
+ * glTF scene's group and an object a script adds hold the nodes but are not
+ * bones, so a path walks the tree `validate_project` reads.
+ */
+function keptGltfName(node: THREE.Object3D): string {
+  const known = keptNames.get(node)
+  if (known !== undefined) return known
+  const name: unknown = node.userData.name
+  const kept = typeof name === 'string' ? gltfNodeName(name) : ''
+  keptNames.set(node, kept)
+  return kept
+}
+
+/** A bone read as the query each placement looks for; null for none. */
+function boneQueryOf(bone: string | null): BoneQuery<THREE.Object3D> | null {
+  return bone === null ? null : { segments: bonePathSegments(bone), keptName: keptGltfName }
+}
+
+/** The bone's node under the parent's node, by its name or path (ADR 0060); null without one (yet). */
 function boneNode(link: Link): THREE.Object3D | null {
-  if (link.bone === null) return null
+  if (link.boneQuery === null) return null
   const cached = link.boneNode
   if (cached && isUnder(cached, link.parent.node)) return cached
-  link.boneNode = link.parent.node.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(link.bone)) ?? null
+  link.boneNode = firstBoneMatch(link.parent.node.children, link.boneQuery)
   return link.boneNode
+}
+
+/**
+ * The scale of the frame an entity's children hang in: its own, mirrored
+ * along its x axis while its Clip Target draws flipped (ADR 0060), so what it
+ * holds turns with it as its sprite does. The result may be scratch.
+ */
+function frameScale(parent: Entity): THREE.Vector3 {
+  const scale = parent.node.scale
+  if (parent.components.find(isClipTarget)?.flipX !== true) return scale
+  return scratch.scale.set(-scale.x, scale.y, scale.z)
 }
 
 /**
  * The frame a child hangs in: its parent's world pose, or its bone's world
  * position and rotation with the parent's scale (a glTF's own unit scale, such
  * as an armature's 0.01, never shrinks what it holds). A bone that does not
- * exist yet, as before its Model loads, lends the parent's own frame.
+ * exist yet, as before its Model loads, lends the parent's own frame. A 2D
+ * parent drawn flipped mirrors it across its own origin (`frameScale`).
  */
 function parentFrame(link: Link, out: THREE.Matrix4): THREE.Matrix4 {
   const parent = link.parent
   const node = boneNode(link)
-  if (!node) return out.compose(parent.position, parent.node.quaternion, parent.node.scale)
+  if (!node) return out.compose(parent.position, parent.node.quaternion, frameScale(parent))
   node.updateWorldMatrix(true, false)
   const bone = scratch.bone
   node.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale)
-  return out.compose(bone.position, bone.quaternion, parent.node.scale)
+  return out.compose(bone.position, bone.quaternion, frameScale(parent))
 }
 
 /** The local transform that puts the child at `world` in the frame it was last placed in. */
@@ -245,7 +288,7 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
   releaseEntity(child)
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)
-  const link: Link = { parent, bone, boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
+  const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
   parentFrame(link, link.frame)
   const world = worldPose(child)
   if (options.keep === 'local') copyPose(link.local, world)

@@ -95,7 +95,7 @@ The square-grid world in which an isometric scene is authored and simulated; pre
 _Avoid_: screen coordinates, iso coordinates
 
 **Child**:
-An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier.
+An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier. A 2D Child of a Parent drawn flipped (its Clip Target's mirror) hangs in a mirrored frame, so it stands, turns and draws mirrored across its Parent, and so do its own Children.
 _Avoid_: attachment, nested entity, sub-entity
 
 **Local Transform**:
@@ -103,8 +103,12 @@ A Child's position, rotation and scale in its Parent's frame, or its Bone's: wha
 _Avoid_: relative position, offset
 
 **Bone**:
-A node of a 3D Model's glTF file, by the name the file gives it, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
+A node of a 3D Model's glTF file, by the name the file gives it, or by a **Bone Path** when the name repeats, that a Child hangs from instead of from its Parent entity: the Child follows the node's position and rotation through every clip, at its Parent's scale, never the file's.
 _Avoid_: socket, attach point, slot (a glb may name its node so)
+
+**Bone Path**:
+A Bone named by the names of nodes it hangs under, then its own, separated by `/`, for a glb that repeats a name: `Squire/hand.r` is the `hand.r` somewhere under `Squire`. When several nodes answer a path or a name, the Child hangs from the first in the file's tree order.
+_Avoid_: bone index, node path (Unity's, whose names are direct children), three's renamed node (`handr_1`)
 
 **Prefab Child**:
 A Child a prefab holds, which every instance of it spawns hanging from the instance (or from another Prefab Child, or a Bone): the skeleton's sword in its hand. The prefab lists them flat beside its components, each naming what it hangs from; each holds its own components, keeps the name the prefab gives it, and goes when its instance is destroyed. The scene file holds no entry for one, so the editor selects its instance for it.

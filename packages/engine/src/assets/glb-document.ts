@@ -78,3 +78,32 @@ export function gltfNodeNames(document: Record<string, unknown>): string[] {
     return typeof name === 'string' && name ? [gltfNodeName(name)] : []
   })
 }
+
+/** A node of a glTF document's scene tree: its name as the file gives it (`''` for none) and its children, in file order. */
+export interface GltfNode {
+  readonly name: string
+  readonly children: readonly GltfNode[]
+}
+
+/**
+ * The node tree of the scene three's loader shows (the document's `scene`,
+ * else its first): its root nodes, each with its children in file order, the
+ * tree a bone path walks (ADR 0060). A node listed twice, or under itself,
+ * is kept once, where it first appears; a node no scene holds is not there.
+ */
+export function gltfSceneNodes(document: Record<string, unknown>): GltfNode[] {
+  const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []
+  const scenes: unknown[] = Array.isArray(document.scenes) ? document.scenes : []
+  const scene = scenes[typeof document.scene === 'number' ? document.scene : 0]
+  const roots: unknown[] = isRecord(scene) && Array.isArray(scene.nodes) ? scene.nodes : []
+  const seen = new Set<number>()
+  const tree = (id: unknown): GltfNode[] => {
+    if (typeof id !== 'number' || seen.has(id)) return []
+    const node = nodes[id]
+    if (!isRecord(node)) return []
+    seen.add(id)
+    const children: unknown[] = Array.isArray(node.children) ? node.children : []
+    return [{ name: typeof node.name === 'string' ? node.name : '', children: children.flatMap(tree) }]
+  }
+  return roots.flatMap(tree)
+}

@@ -10,6 +10,7 @@ import { validateProject } from './validation.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const RIG = path.resolve(here, '../../engine/fixtures/rig.glb')
+const TWINS = path.resolve(here, '../../engine/fixtures/twin-hands.gltf')
 
 const roots: string[] = []
 afterEach(async () => cleanup(...roots.splice(0)))
@@ -191,5 +192,27 @@ describe('a prefab child on an instance, checked as a scene entity', () => {
     ])
     expect(withCode(findings, 'unknown-scene-transition-target')).toEqual([{ severity: 'warning', ref: 'nowhere', file: SCENE_FILE }])
     expect(withCode(findings, 'door-interact-never-opens')).toEqual([{ severity: 'warning', ref: 'Hero › Puppet:Door.trigger', file: SCENE_FILE }])
+  })
+})
+
+describe('a prefab child’s bone on a glb that repeats a name (ADR 0060)', () => {
+  it('warn about a name the root’s glb repeats, and accept a Bone Path that names one node', async () => {
+    const findingsFor = async (bone: string): Promise<Finding[]> => {
+      const prefab = { waicaPrefab: 1, type: 'character', components: [{ type: 'Model', props: { src: 'src/art/twins.gltf' } }], children: [{ name: 'Sword', bone }] }
+      const project = await makeProject({
+        'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person' }),
+        'src/art/twins.gltf': await readFile(TWINS, 'utf8'),
+        'src/characters/pair.character.json': JSON.stringify(prefab),
+      })
+      roots.push(project)
+      return (await validateProject(project)).findings.filter((finding) => finding.code.endsWith('-bone'))
+    }
+    expect((await findingsFor('hand.r')).map(({ severity, code, ref, message }) => ({ severity, code, ref, message }))).toEqual([{
+      severity: 'warning',
+      code: 'ambiguous-bone',
+      ref: 'Sword',
+      message: 'Child "Sword" hangs from the bone "hand.r", which names 2 nodes of "src/art/twins.gltf"; it hangs from the first. A path names each one: Knight/hand.r, Squire/hand.r.',
+    }])
+    expect(await findingsFor('Squire/hand.r')).toEqual([])
   })
 })

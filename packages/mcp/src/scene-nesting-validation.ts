@@ -1,15 +1,15 @@
-import { gltfNodeName, gltfNodeNames, prefabChildHierarchy, sceneHierarchy, type SceneComponentJson, type SceneHierarchy, type SceneHierarchyIssue, type SceneSpace } from '@waica/engine'
+import { boneMatches, gltfNodeName, gltfSceneNodes, prefabChildHierarchy, sceneHierarchy, type GltfNode, type SceneComponentJson, type SceneHierarchy, type SceneHierarchyIssue, type SceneSpace } from '@waica/engine'
 import { modelSrcOf } from './animator-validation.js'
 import { add, type FindingSeverity, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /**
- * The node names (bones among them) of the project's and the archetype's
- * model files, from their glTF documents as `projectModelDocuments` reads
- * them once, as three's loader keeps them (ADR 0050), by the same keys. A
- * file that could not be read is absent, so the bone check stays quiet.
+ * The node trees (bones among them) of the project's and the archetype's
+ * model files: the scene three's loader shows of each glTF document, as
+ * `projectModelDocuments` reads them once, by the same keys (ADR 0050, ADR
+ * 0060). A file that could not be read is absent, so the bone check stays quiet.
  */
-export function projectModelNodes(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, readonly string[]> {
-  return new Map([...documents].map(([key, document]) => [key, gltfNodeNames(document)]))
+export function projectModelNodes(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, readonly GltfNode[]> {
+  return new Map([...documents].map(([key, document]) => [key, gltfSceneNodes(document)]))
 }
 
 /** What the nesting checks read of a scene. */
@@ -61,14 +61,77 @@ interface NestingRun extends NestingScope {
   readonly list: NestingList
 }
 
-/** Why the bone a child names cannot be found on its parent, or null when it can (or the parent's model is unknown). */
-function boneProblem(bone: string, parent: Named, scope: NestingRun): string | null {
+const nameOf = (node: GltfNode): string => node.name
+
+/** The names of a tree's nodes in tree order, each once, as three keeps them. */
+function nodeNames(roots: readonly GltfNode[]): string[] {
+  const names = new Set<string>()
+  const walk = (node: GltfNode): void => {
+    if (node.name) names.add(gltfNodeName(node.name))
+    node.children.forEach(walk)
+  }
+  roots.forEach(walk)
+  return [...names]
+}
+
+/** The names of the nodes each node hangs under, the root's first. */
+function namesAbove(roots: readonly GltfNode[]): Map<GltfNode, readonly string[]> {
+  const above = new Map<GltfNode, readonly string[]>()
+  const walk = (node: GltfNode, names: readonly string[]): void => {
+    above.set(node, names)
+    const next = node.name ? [...names, node.name] : names
+    for (const child of node.children) walk(child, next)
+  }
+  for (const root of roots) walk(root, [])
+  return above
+}
+
+/** A bone path that names `node` alone: a node above it (the topmost first) then its own name, else every name above it; null when none does. */
+function pathTo(node: GltfNode, roots: readonly GltfNode[], above: ReadonlyMap<GltfNode, readonly string[]>): string | null {
+  const names = above.get(node) ?? []
+  const candidates = [...names.map((name) => `${name}/${node.name}`), [...names, node.name].join('/')]
+  return candidates.find((path) => {
+    const named = [...boneMatches(roots, path, nameOf)]
+    return named.length === 1 && named[0] === node
+  }) ?? null
+}
+
+/** How to name each of the nodes a bone names, as a sentence. */
+function pathsHint(matches: readonly GltfNode[], roots: readonly GltfNode[]): string {
+  const above = namesAbove(roots)
+  const paths = matches.flatMap((node) => pathTo(node, roots, above) ?? [])
+  if (paths.length === 0) return 'No path tells them apart: they hang from nodes of the same names.'
+  if (paths.length === matches.length) return `A path names each one: ${listed(paths)}.`
+  return `A path names some of them: ${listed(paths)}; no path tells the others apart.`
+}
+
+/** The model a bone names a node of: its file and tree (absent when the file could not be read), or why there is none. */
+function boneModel(parent: Named, scope: NestingRun): { src: string; roots: readonly GltfNode[] | undefined } | string {
   if (scope.space !== '3d') return `bones belong to a 3D Model, and ${scope.list.spaceSaid}`
   const src = modelSrcOf([...scope.componentsOf(parent.entity)])
   if (src === undefined) return `"${parent.ref}" draws no glTF Model to have bones`
-  const nodes = scope.context.modelNodes.get(src)
-  if (!nodes || nodes.includes(gltfNodeName(bone))) return null
-  return `"${src}" has no node of that name; its nodes are ${listed(nodes)}`
+  return { src, roots: scope.context.modelNodes.get(src) }
+}
+
+/** What is wrong with the node a bone names on its parent's Model. */
+type BoneFinding = { code: 'unknown-bone'; problem: string } | { code: 'ambiguous-bone'; nodes: string }
+
+/**
+ * The node `bone` names on its parent's Model (ADR 0060): none is an
+ * `unknown-bone`, several an `ambiguous-bone`; null when it names one, or
+ * when the file could not be read.
+ */
+function boneNodeFinding(bone: string, parent: Named, scope: NestingRun): BoneFinding | null {
+  const model = boneModel(parent, scope)
+  if (typeof model === 'string') return { code: 'unknown-bone', problem: model }
+  const { src, roots } = model
+  if (!roots) return null
+  const matches = [...boneMatches(roots, bone, nameOf)]
+  if (matches.length === 0) {
+    return { code: 'unknown-bone', problem: `"${src}" has no node ${bone.includes('/') ? 'at that path' : 'of that name'}; its nodes are ${listed(nodeNames(roots))}` }
+  }
+  if (matches.length === 1) return null
+  return { code: 'ambiguous-bone', nodes: `names ${matches.length} nodes of "${src}"; it hangs from the first. ${pathsHint(matches, roots)}` }
 }
 
 function validateBone({ entity, ref }: Named, parent: Named | null, scope: NestingRun): void {
@@ -76,7 +139,7 @@ function validateBone({ entity, ref }: Named, parent: Named | null, scope: Nesti
   const bone: unknown = entity.bone
   if (bone === undefined) return
   if (typeof bone !== 'string' || bone === '') {
-    add(scope.context, 'error', 'unknown-bone', `${list.noun} "${ref}" names the bone ${JSON.stringify(bone)}; a bone is the name of a node of its parent's Model.`, scope.file, ref)
+    add(scope.context, 'error', 'unknown-bone', `${list.noun} "${ref}" names the bone ${JSON.stringify(bone)}; a bone is the name of a node of its parent's Model, or a path of names separated by "/".`, scope.file, ref)
     return
   }
   if (entity.parent === undefined && !list.root) {
@@ -84,10 +147,11 @@ function validateBone({ entity, ref }: Named, parent: Named | null, scope: Nesti
     return
   }
   // A missing parent or a cycle has been reported already.
-  if (!parent) return
-  const problem = boneProblem(bone, parent, scope)
-  if (problem !== null) {
-    add(scope.context, 'error', 'unknown-bone', `${list.noun} "${ref}" hangs from the bone "${bone}": ${problem}. It hangs from its parent itself.`, scope.file, ref)
+  const finding = parent && boneNodeFinding(bone, parent, scope)
+  if (finding?.code === 'unknown-bone') {
+    add(scope.context, 'error', 'unknown-bone', `${list.noun} "${ref}" hangs from the bone "${bone}": ${finding.problem}. It hangs from its parent itself.`, scope.file, ref)
+  } else if (finding) {
+    add(scope.context, 'warning', 'ambiguous-bone', `${list.noun} "${ref}" hangs from the bone "${bone}", which ${finding.nodes}`, scope.file, ref)
   }
 }
 
@@ -95,7 +159,8 @@ function validateBone({ entity, ref }: Named, parent: Named | null, scope: Nesti
  * How a scene's entities nest (ADR 0050): a `parent` no entity is named
  * (`missing-parent`), a cycle of parents (`parent-cycle`), a parent name
  * several entities share (`ambiguous-parent`), a `bone` the parent's Model
- * does not have (`unknown-bone`) or that hangs from no parent
+ * does not have (`unknown-bone`), that names several of its nodes
+ * (`ambiguous-bone`) or that hangs from no parent
  * (`bone-without-parent`), and a 3D child whose Rigid Body its parent will
  * not carry (`parented-rigid-body`).
  */

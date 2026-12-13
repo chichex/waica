@@ -9,11 +9,12 @@ import { validateProject } from './validation.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const RIG = path.resolve(here, '../../engine/fixtures/rig.glb')
+const TWINS = path.resolve(here, '../../engine/fixtures/twin-hands.gltf')
 
 const roots: string[] = []
 afterEach(async () => cleanup(...roots.splice(0)))
 
-const CODES = new Set(['missing-parent', 'ambiguous-parent', 'parent-cycle', 'unknown-bone', 'bone-without-parent', 'parented-rigid-body'])
+const CODES = new Set(['missing-parent', 'ambiguous-parent', 'parent-cycle', 'unknown-bone', 'ambiguous-bone', 'bone-without-parent', 'parented-rigid-body'])
 
 type Finding = { severity: string; code: string; ref?: string; message: string }
 
@@ -84,6 +85,48 @@ describe('bones', () => {
     expect(brief(await nestingFindings([{ name: 'Hero' }, { name: 'Hat', parent: 'Hero', bone: 'head' }], '2d'))).toEqual([
       { severity: 'error', code: 'unknown-bone', ref: 'Hat' },
     ])
+  })
+})
+
+describe('bones named by a path (issue #361, ADR 0060)', () => {
+  const TWINS_MODEL = { type: 'Model', props: { src: 'src/art/twins.gltf' } }
+
+  /** The nesting findings of `Sword` hung from `bone` of `Pair`, which draws `document` (the twin-hands fixture by default). */
+  async function swordFindings(bone: string, document?: unknown): Promise<Finding[]> {
+    const gltf = document === undefined ? await readFile(TWINS, 'utf8') : JSON.stringify(document)
+    const entities = [{ name: 'Pair', components: [TWINS_MODEL] }, { name: 'Sword', parent: 'Pair', bone }]
+    return nestingFindings(entities, '3d', { 'src/art/twins.gltf': gltf })
+  }
+
+  it('accept a path that names one node: a name under the names of nodes above it', async () => {
+    for (const bone of ['Knight/hand.r', 'Squire/hand.r', 'Squire/arm/hand.r', 'Squire/handr', 'arm']) {
+      expect(await swordFindings(bone), bone).toEqual([])
+    }
+  })
+
+  it('warn about a name several nodes share, naming each by a path that tells it apart', async () => {
+    expect(await swordFindings('hand.r')).toEqual([{
+      severity: 'warning',
+      code: 'ambiguous-bone',
+      ref: 'Sword',
+      message: 'Entity "Sword" hangs from the bone "hand.r", which names 2 nodes of "src/art/twins.gltf"; it hangs from the first. A path names each one: Knight/hand.r, Squire/hand.r.',
+    }])
+  })
+
+  it('say so when no path tells nodes apart, as siblings of one name', async () => {
+    const document = { scenes: [{ nodes: [0] }], nodes: [{ name: 'Box', children: [1, 2] }, { name: 'slot' }, { name: 'slot' }] }
+    expect((await swordFindings('Box/slot', document)).map((finding) => finding.message)).toEqual([
+      'Entity "Sword" hangs from the bone "Box/slot", which names 2 nodes of "src/art/twins.gltf"; it hangs from the first. No path tells them apart: they hang from nodes of the same names.',
+    ])
+  })
+
+  it('report a path no node lies at as an unknown bone, listing the names once', async () => {
+    expect(await swordFindings('Knight/arm/hand.r')).toEqual([{
+      severity: 'error',
+      code: 'unknown-bone',
+      ref: 'Sword',
+      message: 'Entity "Sword" hangs from the bone "Knight/arm/hand.r": "src/art/twins.gltf" has no node at that path; its nodes are Knight, handr, Squire, arm. It hangs from its parent itself.',
+    }])
   })
 })
 
