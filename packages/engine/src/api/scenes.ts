@@ -12,6 +12,7 @@ export {
   componentSpaceMismatch,
   componentSpaceOf,
   entityTransformIssues,
+  resolveRenderPolicy,
   resolveSceneSpace,
   SCENE_SPACES,
   sceneSpaceIssues,

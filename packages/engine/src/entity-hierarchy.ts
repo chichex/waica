@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { gltfNodeName } from './assets/glb-document.js'
 import { bonePathSegments, firstBoneMatch, type BoneQuery } from './bone-path.js'
+import { childLocalMatrix, childWorldMatrix, swapsChildAxes, type ChildFrame } from './child-frame.js'
 import type { Entity } from './entity.js'
 import { drawsFlipped } from './entity-mirror.js'
 import type { Game } from './game.js'
@@ -53,7 +54,7 @@ interface Link {
   /** The world pose the last placement wrote, to tell a script's write from the engine's own. */
   readonly written: Pose
   /** The parent's frame at that placement, to turn a script's write into a local change. */
-  readonly frame: THREE.Matrix4
+  readonly frame: ChildFrame
 }
 
 const pose = (): Pose => ({ position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3(1, 1, 1) })
@@ -156,26 +157,32 @@ function frameScale(parent: Entity): THREE.Vector3 {
 }
 
 /**
- * The frame a child hangs in: its parent's world pose, or its bone's world
- * position and rotation with the parent's scale (a glTF's own unit scale, such
- * as an armature's 0.01, never shrinks what it holds). A bone that does not
- * exist yet, as before its Model loads, lends the parent's own frame. A 2D
- * parent drawn flipped mirrors it across its own origin (`frameScale`).
+ * Takes in the frame a child hangs in now: its parent's world pose, or its
+ * bone's world position and rotation with the parent's scale (a glTF's own
+ * unit scale, such as an armature's 0.01, never shrinks what it holds). A
+ * bone that does not exist yet, as before its Model loads, lends the
+ * parent's own frame. A 2D parent drawn flipped mirrors it across its own
+ * origin (`frameScale`), and a frame that mirrors in an isometric scene
+ * swaps the child's logical axes (ADR 0063).
  */
-function parentFrame(link: Link, out: THREE.Matrix4): THREE.Matrix4 {
-  const parent = link.parent
+function readParentFrame(link: Link): void {
+  const { parent, frame } = link
+  const scale = frameScale(parent)
   const node = boneNode(link)
-  if (!node) return out.compose(parent.position, parent.node.quaternion, frameScale(parent))
-  node.updateWorldMatrix(true, false)
-  const bone = scratch.bone
-  node.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale)
-  return out.compose(bone.position, bone.quaternion, frameScale(parent))
+  if (!node) frame.matrix.compose(parent.position, parent.node.quaternion, scale)
+  else {
+    node.updateWorldMatrix(true, false)
+    const bone = scratch.bone
+    node.matrixWorld.decompose(bone.position, bone.quaternion, bone.scale)
+    frame.matrix.compose(bone.position, bone.quaternion, scale)
+  }
+  frame.swapsAxes = swapsChildAxes(frame.matrix, parent.game.projection)
 }
 
 /** The local transform that puts the child at `world` in the frame it was last placed in. */
 function localFromWorld(link: Link, world: Pose): void {
   const { matrix, other } = scratch
-  matrix.copy(link.frame).invert().multiply(other.compose(world.position, world.quaternion, world.scale))
+  childLocalMatrix(link.frame, other.compose(world.position, world.quaternion, world.scale), matrix)
   matrix.decompose(link.local.position, link.local.quaternion, link.local.scale)
 }
 
@@ -204,13 +211,13 @@ export function childTarget(child: Entity): LocalTransform | null {
   const link = links.get(child)
   if (!link) return null
   absorbWrites(child, link)
-  parentFrame(link, link.frame)
+  readParentFrame(link)
   if (link.keepOnBone && link.boneNode) {
     link.keepOnBone = false
     localFromWorld(link, link.written)
   }
   const { local } = link
-  scratch.matrix.multiplyMatrices(link.frame, scratch.other.compose(local.position, local.quaternion, local.scale))
+  childWorldMatrix(link.frame, scratch.other.compose(local.position, local.quaternion, local.scale), scratch.matrix)
   scratch.matrix.decompose(scratch.target.position, scratch.target.quaternion, scratch.target.scale)
   return scratch.target
 }
@@ -288,8 +295,9 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
   releaseEntity(child)
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)
-  const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame: new THREE.Matrix4() }
-  parentFrame(link, link.frame)
+  const frame: ChildFrame = { matrix: new THREE.Matrix4(), swapsAxes: false }
+  const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame }
+  readParentFrame(link)
   const world = worldPose(child)
   if (options.keep === 'local') copyPose(link.local, world)
   else localFromWorld(link, world)

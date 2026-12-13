@@ -46,7 +46,7 @@ describe('a body on a mirrored entity in an isometric scene', () => {
     const game = gameWith([{ name: 'Hero', components: [SPRITE, { type: 'Hitbox', props: { width: 0.2, height: 0.2, offsetX: 0.5, offsetY: -0.5 } }] }], 'isometric')
     expect(at(game, 0.5, -0.5)).toEqual(['Hero'])
     defined(entity(game, 'Hero').get(AnimatedSprite)).setFlipX(true)
-    // One unit west on screen is logical (-0.5, 0.5); (-0.5, -0.5) would be below the hero.
+    // One unit west on screen is logical (-0.5, 0.5); (-0.5, -0.5) would be above the hero.
     expect(at(game, -0.5, 0.5)).toEqual(['Hero'])
     expect(at(game, -0.5, -0.5)).toEqual([])
     expect(at(game, 0.5, -0.5)).toEqual([])

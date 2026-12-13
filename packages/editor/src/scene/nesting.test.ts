@@ -1,4 +1,4 @@
-import type { SceneJson } from '@waica/engine'
+import type { SceneEntityJson, SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
 import { descendantNames, entityDepths, prefabChildRows, sceneBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
 import { deleteFolder, removeEntities, removeEntity, renameEntity } from './ops'
@@ -83,6 +83,56 @@ describe('setEntityParent at its edges', () => {
     const lamp = setEntityParent(collapsed, 'Lamp', 'Cart').entities.find((entity) => entity.name === 'Lamp')
     expect(JSON.stringify(lamp)).not.toMatch(/null|NaN/)
     expect(lamp?.parent).toBe('Cart')
+  })
+})
+
+// Issue #385, ADR 0063: in an isometric scene a mirrored parent's frame
+// swaps where its children stand, so the editor keeps an entity where it
+// stands the way the engine places it. Logical (-1, 0) from the parent is
+// west of it on screen; the swap of (0, -1) is (-1, 0).
+describe('setEntityParent in an isometric scene', () => {
+  const isometric = (entities: SceneJson['entities']): SceneJson => ({ waicaScene: 3, render: { projection: 'isometric' }, entities })
+
+  it('reads a position under a parent placed mirrored with its logical axes swapped', () => {
+    const placed = isometric([{ name: 'Hero', position: [4, 2], scale: [-1, 1, 1] }, { name: 'Crate', position: [3, 2] }])
+    expect(setEntityParent(placed, 'Crate', 'Hero').entities[1]).toEqual({ name: 'Crate', parent: 'Hero', position: [0, -1], scale: [-1, 1, 1] })
+    // A flat scene negates the logical x instead.
+    expect(setEntityParent(scene(placed.entities), 'Crate', 'Hero').entities[1]).toEqual({ name: 'Crate', parent: 'Hero', position: [1, 0], scale: [-1, 1, 1] })
+  })
+
+  it('keeps a child of a mirrored parent where the engine places it when it detaches, at any depth', () => {
+    const held = isometric([
+      { name: 'Hero', position: [4, 2], scale: [-1, 1, 1] },
+      { name: 'Arm', parent: 'Hero', position: [1, 0] },
+      { name: 'Hand', parent: 'Arm', position: [0.5, 0.25] },
+    ])
+    expect(setEntityParent(held, 'Arm', null).entities[1]).toEqual({ name: 'Arm', position: [4, 3], scale: [-1, 1, 1] })
+    expect(setEntityParent(held, 'Hand', null).entities[2]).toEqual({ name: 'Hand', position: [4.25, 3.5], scale: [-1, 1, 1] })
+  })
+
+  it('reads a parent mirrored by its own parent as mirrored', () => {
+    const held = isometric([
+      { name: 'Hero', position: [4, 2], scale: [-1, 1, 1] },
+      { name: 'Arm', parent: 'Hero', position: [1, 0] },
+      { name: 'Ring', position: [4, 4] },
+    ])
+    expect(setEntityParent(held, 'Ring', 'Arm').entities[2]).toEqual({ name: 'Ring', parent: 'Arm', position: [1, 0], scale: [-1, 1, 1] })
+  })
+
+  // PR #387's review: a frame mirrors when its in-plane determinant is negative, as the engine reads it.
+  it('reads two negative scales as a half turn, no mirror, and a negative y scale as a mirror at every depth', () => {
+    const held = isometric([
+      { name: 'Wheel', position: [4, 2], scale: [-1, -1, 1] },
+      { name: 'Crate', position: [3.5, 2.5] },
+      { name: 'Raft', position: [4, 2], scale: [1, -1, 1] },
+      { name: 'Oar', parent: 'Raft', position: [1, 0] },
+      { name: 'Blade', parent: 'Oar', position: [0.5, 0.25] },
+    ])
+    const find = (next: SceneJson, name: string): SceneEntityJson | undefined => next.entities.find((entity) => entity.name === name)
+    expect(find(setEntityParent(held, 'Crate', 'Wheel'), 'Crate')).toEqual({ name: 'Crate', parent: 'Wheel', position: [0.5, -0.5], rotation: [0, 0, -180] })
+    // Where the engine places them under the Raft's mirror across the screen's horizontal axis.
+    expect(find(setEntityParent(held, 'Oar', null), 'Oar')).toMatchObject({ position: [4, 1] })
+    expect(find(setEntityParent(held, 'Blade', null), 'Blade')).toMatchObject({ position: [3.75, 0.5] })
   })
 })
 

@@ -1,6 +1,8 @@
 # A flipped 2D parent mirrors the frame its children hang in, and a path names a repeated bone
 
 > Extended by [ADR 0062](./0062-a-2d-body-mirrors-with-its-entity.md): a Hitbox's, Solid's or DynamicBody's x offset and polygon mirror with its entity too, so a child's box no longer needs to be centered on its origin.
+>
+> Extended by [ADR 0063](./0063-an-isometric-parents-mirror-swaps-where-its-children-stand.md): in an isometric scene a mirrored frame swaps the logical axes of where its child stands, `(x, y) -> (y, x)`, the screen's mirror there, while the child's rotation and scale keep the x mirror below.
 
 ADR 0050 left two gaps in parenting (issue #361). A top-down or isometric character turns west by flipping its sprite: the directional contract's `flip` fallback plays the east clip through its Animated Sprite's `flipX`, which mirrors the quad and nothing else, so a sword it held stayed on the side it faced before. And a bone was found by its name alone: a glb that repeats a name (two armatures, each with a `hand.r`) gave the first node, and the others, which three's loader renames `handr_1` and `handr_2`, could not be named.
 
