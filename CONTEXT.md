@@ -43,6 +43,10 @@ _Avoid_: orientation, heading, direction
 The one sibling component a State Machine plays clips through: it asks for a clip by name on entering a state, reads which names exist and which one runs, and learns from it that a one-shot clip ended (the `clip:end` trigger). An Animated Sprite in a 2D scene, an **Animator** in a 3D one, found by what it can do, not by its class.
 _Avoid_: sprite (when the 3D one is meant), animation component, animator (for the 2D one)
 
+**Mirror**:
+The left–right turn of a 2D entity: on while its world x scale is negative (the platformer motor's turn, a Child under a Parent whose Mirror is on) or its Clip Target draws flipped (a directional clip's west played from its east), off when both are, since the two cancel. While it is on, the entity draws mirrored, its Children hang in a mirrored frame, and its Hitbox, Solid and DynamicBody read their x offset and polygon mirrored across its origin, so a box authored on the side its art faces turns with it. Turning is not moving: a body crosses its origin at once, carrying nothing, except a Child's Solid, which the engine moves like a Moving Platform.
+_Avoid_: flip (the Clip Target's own mirror alone), facing (the direction a motor reports), negative scale (one of the two ways in)
+
 **Chassis**:
 The factory baseline something starts from and cannot shed: a prefab's core components (appearance, collision — configurable, never removable) and, by extension, the generic project skeleton every new project is created from.
 _Avoid_: boilerplate, skeleton
@@ -95,7 +99,7 @@ The square-grid world in which an isometric scene is authored and simulated; pre
 _Avoid_: screen coordinates, iso coordinates
 
 **Child**:
-An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier. A 2D Child of a Parent drawn flipped (its Clip Target's mirror) hangs in a mirrored frame, so it stands, turns and draws mirrored across its Parent, and so do its own Children.
+An entity that hangs from another, its **Parent**, so it moves, turns and scales with it: a sword in a hand, a lamp on a moving platform, a group of pieces that moves as one. It keeps a **Local Transform**, while its position, rotation and scale stay its world ones, which the engine places after each Simulation Step's component updates, after its physics and before each frame. Destroying a Parent destroys its Children first; detaching a Child keeps it where it is. A scene's Child names its Parent, and a Save keeps its state under its path of names from the root. A 2D Child with a Solid carries its Riders as a Moving Platform does; a 3D Child with a Rigid Body is left to Rapier. A 2D Child of a Parent drawn flipped (its Clip Target's mirror) hangs in a mirrored frame, so it stands, turns and draws mirrored across its Parent, and so do its own Children, with their bodies (their **Mirror** is on).
 _Avoid_: attachment, nested entity, sub-entity
 
 **Local Transform**:
@@ -123,7 +127,7 @@ A read-only question about live scene locations or collision geometry, always ev
 _Avoid_: entity scan, render-space picking
 
 **Hitbox**:
-An entity's trigger shape in Logical Coordinates, used for overlap, area, and point targeting. It is distinct from the static physical geometry that blocks movement.
+An entity's trigger shape in Logical Coordinates, used for overlap, area, and point targeting. It is distinct from the static physical geometry that blocks movement. Its offset and polygon turn with its entity's **Mirror**.
 _Avoid_: Solid, sprite bounds
 
 **Collision Layer**:
@@ -139,7 +143,7 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders, and so does a Parent moving a Child that has one.
+Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders, and so does a Parent moving a Child that has one. Its offset and polygon turn with its entity's **Mirror**, so a ramp placed with a negative x scale rises the way it is drawn.
 _Avoid_: Hitbox, sprite bounds
 
 **One-way Solid**:
