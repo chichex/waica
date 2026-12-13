@@ -44,7 +44,7 @@ The one sibling component a State Machine plays clips through: it asks for a cli
 _Avoid_: sprite (when the 3D one is meant), animation component, animator (for the 2D one)
 
 **Mirror**:
-The left–right turn of a 2D entity: on while its world x scale is negative (the platformer motor's turn, a Child under a Parent whose Mirror is on) or its Clip Target draws flipped (a directional clip's west played from its east), off when both are, since the two cancel. While it is on, the entity draws mirrored, its Children hang in a mirrored frame, and its Hitbox, Solid and DynamicBody read their x offset and polygon mirrored across its origin, so a box authored on the side its art faces turns with it. Turning is not moving: a body crosses its origin at once, carrying nothing, except a Child's Solid, which the engine moves like a Moving Platform.
+The left–right turn of a 2D entity: on while its world x scale is negative (the platformer motor's turn, a Child under a Parent whose Mirror is on) or its Clip Target draws flipped (a directional clip's west played from its east), off when both are, since the two cancel. While it is on, the entity draws mirrored, its Children hang in a mirrored frame, and its Hitbox, Solid and DynamicBody read their offset and polygon mirrored across its origin the way its art is, along the screen's x axis (in an isometric scene that swaps the logical axes), so a box authored on the side its art faces turns with it. Turning is not moving: a body crosses its origin at once, carrying nothing, except a Child's Solid, which the engine moves like a Moving Platform.
 _Avoid_: flip (the Clip Target's own mirror alone), facing (the direction a motor reports), negative scale (one of the two ways in)
 
 **Chassis**:
@@ -143,7 +143,7 @@ The candidate-narrowing stage for collision geometry in Logical Coordinates. It 
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
-Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders, and so does a Parent moving a Child that has one. Its offset and polygon turn with its entity's **Mirror**, so a ramp placed with a negative x scale rises the way it is drawn.
+Physical geometry in Logical Coordinates that blocks movement and physical rays. A Solid can belong directly to an entity or be derived by a Tilemap. A **One-way Solid** blocks only from above. A Solid stands still unless something moves it; a **Moving Platform** does, carrying its Riders, and so does a Parent moving a Child that has one. Its offset and polygon turn with its entity's **Mirror**, so a ramp placed with a negative x scale rises the way it is drawn; a Tilemap's Solids stay on its grid.
 _Avoid_: Hitbox, sprite bounds
 
 **One-way Solid**:

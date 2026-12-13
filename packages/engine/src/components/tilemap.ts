@@ -30,6 +30,14 @@ interface TileMeshBuffers {
 }
 
 /**
+ * A cell's Solid: it stands on the Tilemap's grid, in the cell `cellAt` and
+ * `cellBounds` name, so it stays out of its entity's mirror (ADR 0062).
+ */
+class CellSolid extends Solid {
+  readonly mirrors = false
+}
+
+/**
  * One authorable cell map rendered as a single merged geometry, except its
  * Tall Tiles: each stands up from its cell and y-sorts on its own (ADR 0041).
  */
@@ -527,7 +535,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
       const row = Math.floor(index / width)
       const bounds = this.cellBounds(column, row)
       if (!bounds) continue
-      const solid = new Solid()
+      const solid = new CellSolid()
       solid.entity = this.entity
       solid.game = this.game
       solid.width = this.cellSize

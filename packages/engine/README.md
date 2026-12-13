@@ -129,9 +129,10 @@ A 2D body's x offset and polygon mirror with its entity (issue #378, ADR 0062). 
 
 - **A `Hitbox`, `Solid` or `DynamicBody` with an `offsetX`, or a polygon not symmetric across its entity,** stands mirrored across its entity's origin while the entity is mirrored: a negative world x scale or a Clip Target drawn flipped, not both. A child of a mirrored parent is mirrored too, so its box no longer needs to be centered on its origin. A prop placed with a negative x scale collides the way it is drawn.
 - **`MeleeAttack`'s 2D swing and a 2D `Chaser`'s body** read their Hitbox the same way.
-- **New exports**: `isMirrored(entity)`, `collisionBody(component)` and `BodyComponent`.
+- **In an isometric scene** the mirror swaps the logical axes: a body's offsets, its width and height, and each polygon point's coordinates swap. A centered body that is not square changes.
+- **New exports**: `isMirrored(entity)`, `collisionBody(component)`, `bodyLayout(component)`, `mirroredLayout(layout, projection)`, `BodyComponent` and `BodyLayout`.
 - **The editor** draws and edits a collision box on an entity placed mirrored where it collides.
-- **The stock archetypes** do not change: their bodies an entity can turn with are centered, and nothing asymmetric is placed mirrored.
+- **The stock archetypes**: only the isometric orc changes. Its 0.8 by 0.7 Hitbox reads 0.7 by 0.8 while its art draws flipped. Every other body an entity can turn with reads the same, and nothing asymmetric is placed mirrored. A Tilemap's Solids never mirror.
 
 ## Migrating to 0.33.0: kinematic bodies on a large floor
 
@@ -296,7 +297,7 @@ A one-way Solid carries what stands on it and, rising, lifts what it moves into 
 
 ## Mirrored bodies (2D)
 
-A 2D entity is mirrored while its world x scale is negative (the platformer motor's turn, `Chaser`, `Patrol`, `Projectile`, a child of a mirrored parent) or its Clip Target draws flipped (a directional clip's `flip` fallback), but not both, as the two cancel where it draws (ADR 0062). `isMirrored(entity)` reads it. While it is, its `Hitbox`, `Solid` and `DynamicBody` read their `offsetX` negated and each polygon point `[x, y]` as `[-x, y]`, mirrored across its origin; `offsetY`, the size and the shape stay. An offset is authored on the side the unmirrored art faces:
+A 2D entity is mirrored while its world x scale is negative (the platformer motor's turn, `Chaser`, `Patrol`, `Projectile`, a child of a mirrored parent) or its Clip Target draws flipped (a directional clip's `flip` fallback), but not both, as the two cancel where it draws (ADR 0062). `isMirrored(entity)` reads it. While it is, its `Hitbox`, `Solid` and `DynamicBody` mirror across its origin the way its art does, along the screen's x axis: they read their `offsetX` negated and each polygon point `[x, y]` as `[-x, y]`; `offsetY`, the size and the shape stay. An offset is authored on the side the unmirrored art faces:
 
 ```json
 { "name": "Sword", "parent": "Hero", "position": [0.5, 0.2], "components": [
@@ -305,10 +306,12 @@ A 2D entity is mirrored while its world x scale is negative (the platformer moto
 { "name": "Ramp-2", "prefab": "tiles/ramp", "position": [20, -2], "scale": [-1, 1, 1] }
 ```
 
-The sword's box stands at the hero's `x + 0.8` facing east and `x - 0.8` facing west; the second ramp rises to the left, as it is drawn. `collisionBody(component)` returns a body where it stands now, as trigger dispatch, the Spatial Query, the Solid solver, the Navigation Grid, a 2D `Chaser` and `MeleeAttack`'s 2D swing read it.
+The sword's box stands at the hero's `x + 0.8` facing east and `x - 0.8` facing west; the second ramp rises to the left, as it is drawn. `collisionBody(component)` returns a body where it stands now, as trigger dispatch, the Spatial Query, the Solid solver, the Navigation Grid, a 2D `Chaser` and `MeleeAttack`'s 2D swing read it; `mirroredLayout(layout, projection)` is the mirror itself. A body a mirror leaves as it is, centered on its entity, never reads the mirror.
 
+- **An isometric scene.** A mirror along the screen's x axis swaps the logical axes there: a body's offsets swap, its width and height swap, and it reads each polygon point `[x, y]` as `[y, x]`. A Hitbox at `offsetX: 0.5, offsetY: -0.5`, one unit east of its character on screen, reads at `(-0.5, 0.5)`, one unit west, when it turns. A centered body reads the same only when it is square.
+- **A Tilemap's Solids.** They stay on its grid, unmirrored, in the cells `cellAt` and `cellBounds` name.
 - **A turn is not a move.** The body crosses its entity's origin at once. A root Solid carries and pushes nothing as it turns, and a body it now overlaps falls out of it. A child's Solid moves through `moveSolid` by its child's move plus its offset's turn, carrying and pushing the whole way. A `DynamicBody` turned into a Solid comes out of it on its next update; a 2D `Chaser` turned into one can move through it.
-- **The editor.** A collision box on a mirrored entity is drawn mirrored, and a drag writes back the authored offset and points.
+- **The editor.** A collision box on a mirrored entity is drawn mirrored, through the scene's projection, and a drag writes back the authored offsets, size and points.
 
 ## Collision broadphase
 

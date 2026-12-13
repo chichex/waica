@@ -13,6 +13,9 @@ const ADR_TOPICS = [
   /\*\*What "mirrored" means\.\*\*/,
   /`isMirrored\(entity\)`/,
   /`\[x, y\]` as `\[-x, y\]`/,
+  /`\[x, y\]` as `\[y, x\]`/,
+  /`mirroredLayout\(layout, projection\)`/,
+  /\*\*A Tilemap's Solids\*\*/,
   /`collisionBody\(component\)`/,
   /"offsetX": 0\.3/,
   /"scale": \[-1, 1, 1\]/,
@@ -53,9 +56,14 @@ describe('the mirrored bodies docs (issue #378)', () => {
   it('documents mirrored bodies in the engine README, its migration note and the parenting bullet', async () => {
     const readme = await text('packages/engine/README.md')
     const section = sectionOf(readme, '## Mirrored bodies (2D)')
-    for (const bullet of ['A turn is not a move', 'The editor']) expect(section, bullet).toContain(`- **${bullet}.**`)
+    for (const bullet of ['An isometric scene', "A Tilemap's Solids", 'A turn is not a move', 'The editor']) {
+      expect(section, bullet).toContain(`- **${bullet}.**`)
+    }
     expect(section).toContain('`isMirrored(entity)`')
-    expect(sectionOf(readme, '## Migrating to 0.33.0: mirrored bodies')).toContain('`isMirrored(entity)`, `collisionBody(component)` and `BodyComponent`')
+    expect(section).toContain('`[x, y]` as `[y, x]`')
+    const migration = sectionOf(readme, '## Migrating to 0.33.0: mirrored bodies')
+    expect(migration).toContain('`isMirrored(entity)`, `collisionBody(component)`, `bodyLayout(component)`, `mirroredLayout(layout, projection)`, `BodyComponent` and `BodyLayout`')
+    expect(migration).toContain('isometric orc')
     const mirroring = sectionOf(readme, '## Entity parenting').split('\n').find((line) => line.startsWith('- **Mirroring (2D).**')) ?? ''
     expect(mirroring).toContain('ADR 0062')
     expect(mirroring).not.toContain("center a child's box on its origin")
