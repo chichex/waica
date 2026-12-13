@@ -179,6 +179,22 @@ it('preflights prefab, instance and parameter composition before a runtime swap'
   game.dispose()
 })
 
+it('preflights the lights a prefab’s children hold, with the instance’s child overrides (ADR 0061)', async () => {
+  const game = await limitedGame()
+  const registry = {
+    ...registryOf({ Sun }),
+    prefabs: { lantern: { waicaPrefab: 1 as const, type: 'object' as const, components: [], children: [{ name: 'Flame', components: [{ type: 'Sun', props: { shadowMapSize: 1024 } }] }] } },
+  }
+  const scene = (shadowMapSize: number) => scene3d([{ name: 'Lantern', prefab: 'lantern', childOverrides: { Flame: { Sun: { shadowMapSize } } } }])
+
+  expect(() => loadScene(game, scene(4096), registry)).toThrow(/4096.*2048/)
+  expect(game.find('Flame')).toBeUndefined()
+  game.paramOverrides = { Flame: { Sun: { castShadows: false } } }
+  expect(() => loadScene(game, scene(4096), registry)).not.toThrow()
+  expect(defined(defined(game.find('Flame')).get(Sun)).shadowMapSize).toBe(4096)
+  game.dispose()
+})
+
 it.each(['3d', '2d'] as const)('uses the retained Editor Camera when preflighting incoming 3D coverage from %s', async (space) => {
   const game = await limitedGame()
   game.cameraRig.setViewCamera(new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 100))

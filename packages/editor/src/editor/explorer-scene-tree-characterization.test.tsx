@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { SceneJson } from '@waica/engine'
+import type { PrefabJson, SceneJson } from '@waica/engine'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemFS } from '../fs/project-fs'
@@ -316,5 +316,27 @@ describe('Explorer scenes panel: entities hanging from others (issue #299, ADR 0
     drop(101)
     expect(spies.onReorderEntity).toHaveBeenLastCalledWith('Ship', { beforeEntity: 'Buoy' })
     expect(spies.onParentEntity).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Explorer: the children a prefab holds (issue #362, ADR 0061)', () => {
+  const KNIGHT: PrefabJson = {
+    waicaPrefab: 1,
+    type: 'character',
+    components: [],
+    children: [{ name: 'Blade', parent: 'Sword' }, { name: 'Sword', bone: 'handslot.r' }, { name: 'Guard', parent: 'Sword' }],
+  }
+  const INSTANCES: SceneJson = { waicaScene: 3, entities: [{ name: 'Knight', prefab: 'characters/knight' }, { name: 'Banner', parent: 'Knight' }, { name: 'Wall' }] }
+
+  it('lists them read-only under each instance, nested as they hang, and a click selects the instance', async () => {
+    const user = userEvent.setup()
+    const spies = renderExplorer({ scene: INSTANCES, prefabLib: { 'characters/knight': KNIGHT } })
+    const rows = screen.getAllByRole('button').filter((button) => /^(▢|◇|🦴)/.test(button.textContent))
+    expect(rows.map((button) => button.textContent)).toEqual(['▢Knight', '🦴Swordhandslot.r', '◇Blade', '◇Guard', '▢Banner', '▢Wall'])
+    expect(row('🦴 Sword handslot.r').className).toContain('is-prefab-child is-depth-1')
+    expect(row('◇ Blade').className).toContain('is-depth-2')
+    expect(row('◇ Blade').getAttribute('draggable')).toBeNull()
+    await user.click(row('◇ Guard'))
+    expect(spies.onSelectEntity).toHaveBeenLastCalledWith('Knight')
   })
 })

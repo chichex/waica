@@ -22,6 +22,22 @@ export function setPrefabProp(
   }
 }
 
+/**
+ * The prefab with one prop of a child's component set (ADR 0061): the first
+ * child of that name, as an instance's child override reaches it. A child or
+ * component the prefab does not have leaves it as it is.
+ */
+export function setPrefabChildProp(prefab: PrefabJson, target: { child: string; componentType: string; key: string }, value: unknown): PrefabJson {
+  const index = (prefab.children ?? []).findIndex((child) => child.name === target.child)
+  if (index < 0) return prefab
+  return {
+    ...prefab,
+    children: (prefab.children ?? []).map((child, at) =>
+      at !== index ? child : { ...child, components: (child.components ?? []).map((c) => (c.type === target.componentType ? { ...c, props: { ...c.props, [target.key]: value } } : c)) },
+    ),
+  }
+}
+
 /** A new prefab's factory components in the project's archetype: the 3D set in a 3D one, as the MCP scaffold writes it (maintainer decision on issue #181). */
 export function factoryComponents(
   archetype: Pick<ArchetypeManifest, 'scene'>,

@@ -10,7 +10,7 @@ vi.mock(
     ),
 )
 
-import { Model, PointLight, Sun, THREE, type Game, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { installViewportHost, liveGame, mountViewport, removeViewportHost, type MountedViewport } from './test-viewport'
@@ -138,6 +138,30 @@ describe('selection boxes (issue #173 CA-13)', () => {
     mounted.rerender({ selected: null, multiSelected: [] })
     await tick()
     expect(overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)).toHaveLength(0)
+  })
+})
+
+describe('a prefab’s children in the 3D edit view (issue #362, ADR 0061)', () => {
+  const KNIGHT: PrefabJson = {
+    waicaPrefab: 1,
+    type: 'character',
+    components: [{ type: 'Model', props: { shape: 'box', size: 2 } }],
+    children: [{ name: 'Blade', position: [0, 2, 0], components: [{ type: 'Model', props: { shape: 'box', size: 1 } }] }],
+  }
+  const KNIGHTS: SceneJson = { ...SCENE, entities: [{ name: 'Knight', prefab: 'characters/knight', position: [0, 1, 0] }] }
+  const registry: SceneRegistry = { ...REGISTRY_3D, prefabs: { 'characters/knight': KNIGHT } }
+
+  it('selects the instance on a click on its prefab’s child: the child is no entry of the scene', async () => {
+    const { mounted, onSelect } = await mount({ scene: KNIGHTS, registry })
+    clickWorld(mounted, { x: 0, y: 3, z: 0.5 })
+    expect(onSelect).toHaveBeenLastCalledWith('Knight')
+  })
+
+  it('boxes the instance with the children it spawns with', async () => {
+    const { game } = await mount({ scene: KNIGHTS, registry, selected: 'Knight' })
+    const [box] = overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)
+    if (!(box instanceof THREE.Box3Helper)) throw new Error('expected a Box3Helper')
+    expect([box.box.min.toArray(), box.box.max.toArray()]).toEqual([[-1, 0, -1], [1, 3.5, 1]])
   })
 })
 

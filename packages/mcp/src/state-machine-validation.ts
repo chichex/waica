@@ -114,6 +114,30 @@ function stateCodeExists(
   )
 }
 
+const STATE_BEHAVIOR_TYPES = new Set(['StateMachine', 'AnimatedSprite'])
+
+/**
+ * The override keys of a Clip Target's 3D siblings that change which clips a
+ * machine's states resolve against (the glb, which of its clips loop, and the
+ * blends that join them); `Model.color` or `Animator.fade` keep the prefab's
+ * state findings as they are (review of PR #168).
+ */
+const STATE_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['clips', 'blends'] }
+
+/**
+ * Whether an entity's inline components or overrides change the state
+ * behavior its prefab already had checked: a scene entity's, or an
+ * instance's child overrides of a prefab's child (ADR 0061).
+ */
+export function changesStateBehavior(inline: readonly SceneComponentJson[], overrides: Record<string, unknown>): boolean {
+  return (
+    inline.some((component) => STATE_BEHAVIOR_TYPES.has(component.type) || Object.hasOwn(STATE_CLIP_KEYS, component.type)) ||
+    Object.entries(overrides).some(
+      ([type, patch]) => STATE_BEHAVIOR_TYPES.has(type) || (STATE_CLIP_KEYS[type] ?? []).some((key) => Object.hasOwn(objectRecord(patch), key)),
+    )
+  )
+}
+
 export function validateStateMachines(
   components: SceneComponentJson[],
   file: string,

@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { expect, vi } from 'vitest'
-import { PointLight, resolveSceneSpace, SpotLight, Sun, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { PointLight, resolveSceneSpace, SpotLight, Sun, type PrefabChildJson, type SceneJson, type SceneRegistry } from '@waica/engine'
 import { defined } from '../../../engine/src/test-support'
 import { MemFS } from '../fs/project-fs'
 import { createCommits, type EditorCore } from './editor-commits'
@@ -51,11 +51,11 @@ export function resetShadowEditor(): void {
   vi.stubGlobal('confirm', () => true)
 }
 
-export async function openShadowEditor(scene: SceneJson = SCENE, prefabProps: Record<string, unknown> = { shadowMapSize: 1024, distance: 9 }, options: { components?: SceneRegistry['components']; prefabType?: 'PointLight' | 'Sun' | 'SpotLight' } = {}) {
+export async function openShadowEditor(scene: SceneJson = SCENE, prefabProps: Record<string, unknown> = { shadowMapSize: 1024, distance: 9 }, options: { components?: SceneRegistry['components']; prefabType?: 'PointLight' | 'Sun' | 'SpotLight'; children?: PrefabChildJson[] } = {}) {
   const fs = new MemFS('shadow-live', {
     'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer' }),
     [MAIN]: JSON.stringify(scene),
-    'src/objects/lamp.object.json': JSON.stringify({ waicaPrefab: 1, type: 'object', components: [{ type: options.prefabType ?? 'PointLight', props: prefabProps }] }),
+    'src/objects/lamp.object.json': JSON.stringify({ waicaPrefab: 1, type: 'object', components: [{ type: options.prefabType ?? 'PointLight', props: prefabProps }], ...(options.children ? { children: options.children } : {}) }),
   })
   saveWorkspace(fs.name, MAIN, { kind: 'scene', path: MAIN })
   const view = render(<Harness fs={fs} components={options.components ?? {}} />, { reactStrictMode: true })

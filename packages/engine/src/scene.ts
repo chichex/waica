@@ -3,8 +3,9 @@ import type { Component, ComponentClass } from './component.js'
 import type { Entity } from './entity.js'
 import { applyTransformJson, type PositionJson, type TransformJson } from './entity-transform.js'
 import type { Game } from './game.js'
-import { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
-export { sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
+import { markPrefabChild, resolvePrefabChildren, type ChildOverridesJson, type PrefabChildJson } from './prefab-children.js'
+import { prefabChildHierarchy, sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
+export { prefabChildHierarchy, sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
 export type { SceneHierarchy, SceneHierarchyIssue, SceneHierarchyIssueCode, SceneNestingJson } from './scene-hierarchy.js'
 import type { SceneSimulationJson } from './scene-simulation.js'
 import type { SceneSpace } from './scene-space.js'
@@ -32,6 +33,11 @@ export interface SceneEntityJson extends TransformJson {
   prefab?: string
   /** Per-component prop overrides on top of the prefab: componentType -> propName -> value. */
   overrides?: Record<string, Record<string, unknown>>
+  /**
+   * The same, for the prefab's children (ADR 0061): child name ->
+   * componentType -> propName -> value, on top of that child's own props.
+   */
+  childOverrides?: ChildOverridesJson
   components?: SceneComponentJson[]
   /** Editor-only grouping label; spawning ignores it. */
   folder?: string
@@ -41,7 +47,14 @@ export interface SceneEntityJson extends TransformJson {
 export interface PrefabJson {
   waicaPrefab: 1
   type: 'character' | 'object' | 'tile'
+  /** The components of its root: the entity a scene entry or `game.spawnPrefab` names. */
   components: SceneComponentJson[]
+  /**
+   * Entities it holds under its root (ADR 0061), a flat list like a scene's:
+   * each one hangs from the child its `parent` names, or from the root, and
+   * spawns, and goes, with every instance.
+   */
+  children?: PrefabChildJson[]
 }
 
 /**
@@ -248,8 +261,8 @@ export function sceneProps(props: Record<string, unknown>, type: string, entityN
   return isComponentProps(kept) ? kept : {}
 }
 
-/** Spawns a scene entity with its declared transform, hanging from `parent` when one is given: its transform is then its local one. */
-function placeSceneEntity(game: Game, json: SceneEntityJson, parent: Entity | null | undefined): Entity {
+/** Spawns a scene entity (or a prefab's child) with its declared transform, hanging from `parent` when one is given: its transform is then its local one. */
+function placeSceneEntity(game: Game, json: SceneEntityJson | PrefabChildJson, parent: Entity | null | undefined): Entity {
   const entity = game.spawn(json.name)
   applyTransformJson(entity, json)
   if (parent) entity.attach(parent, { keep: 'local', ...(json.bone ? { bone: json.bone } : {}) })
@@ -278,13 +291,56 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
 }
 
 /**
- * Instantiates a scene entity into the game. With a `parent`, it hangs from
- * the live entity of that name (ADR 0050): its declared transform is its
- * local one, and it is attached before its components are added, so they see
- * it where it hangs.
+ * Spawns the children an instance's prefab holds (ADR 0061) under its root,
+ * as a scene spawns its entities: each one after what it hangs from, attached
+ * before its components are added, with the instance's child overrides. A
+ * parent no child is named, or a cycle, warns and hangs that child from the root.
+ */
+function spawnPrefabChildren(root: Entity, json: SceneEntityJson, registry: SceneRegistry): void {
+  // Most prefabs hold no children, and some spawn every few steps (a Shooter's shots): they cost nothing more here.
+  const prefab = json.prefab ? registryEntry(registry.prefabs, json.prefab) : undefined
+  if (!prefab || !Array.isArray(prefab.children) || prefab.children.length === 0) return
+  const { game } = root
+  const children = resolvePrefabChildren(json, registry.prefabs)
+  const { parents, issues } = prefabChildHierarchy(children)
+  warnOncePerPrefab(prefab, json.prefab, issues)
+  const spawned: Entity[] = []
+  for (const index of sceneSpawnOrder(parents)) {
+    const child = children[index]
+    const parentIndex = parents[index]
+    if (!child) continue
+    const entity = placeSceneEntity(game, child, parentIndex == null ? root : spawned[parentIndex])
+    markPrefabChild(entity, root)
+    // A child holds its own components: a `prefab` a file gives it is no prefab of its own (validate_project reports it).
+    spawned[index] = addSceneComponents(entity, { name: child.name, components: child.components ?? [] }, registry)
+  }
+}
+
+/** The prefabs whose children's nesting was already warned about: a Spawner's every spawn would warn again. */
+const warnedPrefabs = new WeakSet<PrefabJson>()
+
+/** Warns what cannot be followed of a prefab's children's nesting, once per prefab for as long as its JSON lives. */
+function warnOncePerPrefab(prefab: PrefabJson, ref: string | undefined, issues: readonly { message: string }[]): void {
+  if (issues.length === 0 || warnedPrefabs.has(prefab)) return
+  warnedPrefabs.add(prefab)
+  for (const issue of issues) console.warn(`[waica] Prefab "${ref ?? ''}": ${issue.message}`)
+}
+
+/** Completes a placed scene entry: its components, then whatever its prefab holds under it (ADR 0061). */
+function completeSceneEntry(entity: Entity, json: SceneEntityJson, registry: SceneRegistry): Entity {
+  addSceneComponents(entity, json, registry)
+  spawnPrefabChildren(entity, json, registry)
+  return entity
+}
+
+/**
+ * Instantiates a scene entity into the game, with the children its prefab
+ * holds (ADR 0061). With a `parent`, it hangs from the live entity of that
+ * name (ADR 0050): its declared transform is its local one, and it is attached
+ * before its components are added, so they see it where it hangs.
  */
 export function spawnFromJson(game: Game, json: SceneEntityJson, registry: SceneRegistry): Entity {
-  return addSceneComponents(placeSceneEntity(game, json, liveParent(game, json)), json, registry)
+  return completeSceneEntry(placeSceneEntity(game, json, liveParent(game, json)), json, registry)
 }
 
 /** The live entity a spawned scene entry names as its parent (the first of that name); a name no entity has warns, as `loadScene` does. */
@@ -304,7 +360,7 @@ export interface SpawnPrefabOptions {
   bone?: string
 }
 
-/** `game.spawnPrefab`: a registered prefab, named after it unless `options.name` says otherwise. */
+/** `game.spawnPrefab`: a registered prefab, with the children it holds (ADR 0061), named after it unless `options.name` says otherwise. */
 export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPrefabOptions): Entity | null {
   const registry = game.registry
   if (!registry) {
@@ -318,7 +374,7 @@ export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPref
   const base = prefab.slice(prefab.lastIndexOf('/') + 1) || 'Entity'
   const name = options.name ?? base.charAt(0).toUpperCase() + base.slice(1)
   const json: SceneEntityJson = { name, prefab, ...(options.position ? { position: options.position } : {}), ...(options.bone ? { bone: options.bone } : {}) }
-  return addSceneComponents(placeSceneEntity(game, json, options.parent), json, registry)
+  return completeSceneEntry(placeSceneEntity(game, json, options.parent), json, registry)
 }
 
 /**
@@ -355,16 +411,24 @@ export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry)
 
 /**
  * Spawns a scene's entities in its order, each child after its parent and
- * attached to it (ADR 0050). A parent the scene does not have, or a cycle of
- * parents, warns and leaves the entity a root.
+ * attached to it (ADR 0050), then each instance's prefab children (ADR 0061).
+ * The scene's own entries come first, so `game.find` gives an entry before
+ * any prefab's child that shares its name. A parent the scene does not have,
+ * or a cycle of parents, warns and leaves the entity a root.
  */
 function spawnSceneEntities(game: Game, entities: readonly SceneEntityJson[], registry: SceneRegistry): void {
   const { parents, issues } = sceneHierarchy(entities)
   for (const issue of issues) console.warn(`[waica] ${issue.message}`)
   const spawned: Entity[] = []
-  for (const index of sceneSpawnOrder(parents)) {
+  const order = sceneSpawnOrder(parents)
+  for (const index of order) {
     const json = entities[index]
     const parentIndex = parents[index]
     if (json) spawned[index] = addSceneComponents(placeSceneEntity(game, json, parentIndex == null ? null : spawned[parentIndex]), json, registry)
+  }
+  for (const index of order) {
+    const json = entities[index]
+    const entity = spawned[index]
+    if (json && entity) spawnPrefabChildren(entity, json, registry)
   }
 }

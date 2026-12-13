@@ -252,3 +252,19 @@ describe('Explorer library (characterization): project files', () => {
     expect(spies.onOpenGame).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('Explorer library: the children a prefab holds (issue #362, ADR 0061)', () => {
+  const KNIGHT: PrefabJson = { ...prefab('character'), children: [{ name: 'Blade', parent: 'Sword' }, { name: 'Sword', bone: 'handslot.r' }] }
+  const underPrefab = (): HTMLElement[] => screen.queryAllByTitle('A child of characters/knight: it spawns with every instance')
+
+  it('lists them, nested as they hang, under the prefab’s row while it is open on its stage; a click keeps it open', async () => {
+    const user = userEvent.setup()
+    renderExplorer({ prefabLib: { 'characters/knight': KNIGHT }, view: { kind: 'scene', path: 'main' } })
+    expect(underPrefab()).toEqual([])
+    cleanup()
+    const { spies } = renderExplorer({ prefabLib: { 'characters/knight': KNIGHT }, view: { kind: 'prefab', ref: 'characters/knight' } })
+    expect(underPrefab().map((button) => [button.textContent, button.className.includes('is-depth-1')])).toEqual([['🦴Swordhandslot.r', false], ['◇Blade', true]])
+    await user.click(defined(underPrefab()[1]))
+    expect(spies.onOpenPrefab).toHaveBeenCalledWith('characters/knight')
+  })
+})

@@ -1,4 +1,4 @@
-import type { PrefabJson } from '@waica/engine'
+import { prefabChildrenOf, type PrefabJson } from '@waica/engine'
 import { objectRecord } from './component-metadata.js'
 import { componentList } from './component-validation.js'
 import type { ValidationFinding } from './validation-context.js'
@@ -10,13 +10,16 @@ export interface SpawnerPrefab {
   readonly ref: string
 }
 
-/** The prefabs each prefab's Spawners spawn, among the ones the Project has, by ref. */
+/** A prefab's components and its children's (ADR 0061): an instance spawns them all. */
+const spawnedComponents = (prefab: PrefabJson) => [...componentList(prefab.components), ...prefabChildrenOf(prefab).flatMap((child) => componentList(child.components))]
+
+/** The prefabs each prefab's Spawners spawn (its children's too), among the ones the Project has, by ref. */
 function spawnEdges(prefabs: readonly SpawnerPrefab[]): Map<string, string[]> {
   const known = new Set(prefabs.map(({ ref }) => ref))
   return new Map(
     prefabs.map(({ prefab, ref }) => [
       ref,
-      componentList(prefab.components).flatMap((component) => {
+      spawnedComponents(prefab).flatMap((component) => {
         const target = component.type === 'Spawner' ? objectRecord(component.props).prefab : undefined
         return typeof target === 'string' && known.has(target) ? [target] : []
       }),

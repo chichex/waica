@@ -4,6 +4,7 @@ import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { prefabIcon } from './icons'
 import { RenameInput } from './RenameInput'
+import { PrefabChildRows } from './SceneTreeRows'
 
 const PREFAB_GROUPS: Array<{ title: string; type: PrefabJson['type']; createLabel: string }> = [
   { title: 'Characters', type: 'character', createLabel: 'New character' },
@@ -93,8 +94,24 @@ interface PrefabRowProps {
   panel: PrefabPanelsProps
 }
 
+/** One prefab's row and, while it is open on its stage, the children it holds under it (ADR 0061). */
+function PrefabRow(props: PrefabRowProps) {
+  const { prefabRef: ref, panel } = props
+  const open = panel.view?.kind === 'prefab' && panel.view.ref === ref
+  return (
+    <>
+      <PrefabItem {...props} />
+      {open && (
+        <div className="ed-x-subtree">
+          <PrefabChildRows prefab={panel.prefabLib[ref]} firstDepth={0} title={`A child of ${ref}: it spawns with every instance`} onSelect={() => panel.onOpenPrefab(ref)} />
+        </div>
+      )}
+    </>
+  )
+}
+
 /** One prefab: open it, drag it into the scene, rename it inline, or act from its menu. */
-function PrefabRow({ prefabRef: ref, group, panel }: PrefabRowProps) {
+function PrefabItem({ prefabRef: ref, group, panel }: PrefabRowProps) {
   const archetype = useArchetype()
   const base = refBase(ref)
   const { renaming } = panel

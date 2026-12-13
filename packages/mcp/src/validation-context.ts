@@ -83,6 +83,8 @@ export type FindingCode =
   | 'ambiguous-bone'
   | 'bone-without-parent'
   | 'parented-rigid-body'
+  | 'invalid-prefab-child'
+  | 'duplicate-child-name'
   | 'archetype-package-undeclared'
 
 /** Where a component is judged: the file and carrier findings cite, and the space its entity plays in. */

@@ -1,7 +1,7 @@
 import type { DragEvent } from 'react'
-import type { SceneEntityJson } from '@waica/engine'
+import type { PrefabJson, SceneEntityJson } from '@waica/engine'
 import type { ArchetypeManifest } from '../project/archetype'
-import type { NestedRow } from '../scene/nesting'
+import { prefabChildRows, type NestedRow } from '../scene/nesting'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { entityIcon } from './icons'
@@ -138,8 +138,58 @@ interface EntityRowProps {
 /** The indent class of a row `depth` levels deep; past 4 the rows stop stepping in. */
 const depthCls = (depth: number | undefined): string => (depth ? ` is-depth-${Math.min(depth, 4)}` : '')
 
-/** One entity of the scene tree: select, range, toggle, rename, drag and its menu. */
-export function EntityRow({ entity, inFolder, depth, tree }: EntityRowProps) {
+interface PrefabChildRowsProps {
+  prefab: Pick<PrefabJson, 'children'> | undefined
+  /** How deep the rows of the root's own children are indented. */
+  firstDepth: number
+  inFolder?: boolean
+  /** What hovering a row says: where the children are edited. */
+  title: string
+  /** A click on a row: it selects what holds the children, since they are no entries of their own. */
+  onSelect: () => void
+}
+
+/**
+ * The children a prefab holds (ADR 0061), listed under its row or under an
+ * instance's, each one under the child it hangs from, with the bone it hangs
+ * from. They are read-only here: the prefab's file holds them, not the scene.
+ */
+export function PrefabChildRows({ prefab, firstDepth, inFolder = false, title, onSelect }: PrefabChildRowsProps) {
+  return prefabChildRows(prefab).map(({ child, depth }, index) => (
+    <button
+      key={`${index}:${child.name}`}
+      type="button"
+      className={`ed-x-item is-prefab-child${inFolder ? ' is-in-folder' : ''}${depthCls(firstDepth + depth)}`}
+      title={title}
+      onClick={onSelect}
+    >
+      <span className="ed-x-ico">{child.bone ? '🦴' : '◇'}</span>
+      {child.name}
+      {child.bone && <span className="ed-x-bone">{child.bone}</span>}
+    </button>
+  ))
+}
+
+/** One entity of the scene tree, with the children its prefab holds listed under it (ADR 0061). */
+export function EntityRow(props: EntityRowProps) {
+  const { entity, inFolder, depth, tree } = props
+  const prefab = entity.prefab ? tree.props.prefabLib[entity.prefab] : undefined
+  return (
+    <>
+      <EntityItem {...props} />
+      <PrefabChildRows
+        prefab={prefab}
+        firstDepth={(depth ?? 0) + 1}
+        inFolder={inFolder}
+        title={`From the prefab ${entity.prefab ?? ''}: open it to edit its children`}
+        onSelect={() => tree.props.onSelectEntity(entity.name)}
+      />
+    </>
+  )
+}
+
+/** One entity's own row: select, range, toggle, rename, drag and its menu. */
+function EntityItem({ entity, inFolder, depth, tree }: EntityRowProps) {
   const { props, dnd, renaming } = tree
   const icon = <span className="ed-x-ico">{entityIcon(entity, props.prefabLib, tree.archetype)}</span>
   if (renaming.editing?.kind === 'entity' && renaming.editing.name === entity.name) {

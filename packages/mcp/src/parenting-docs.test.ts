@@ -84,3 +84,48 @@ describe('the entity parenting docs (issue #299)', () => {
     }
   })
 })
+
+const PREFAB_CHILDREN_ADR = 'docs/adr/0061-a-prefab-holds-its-children-as-a-flat-list-that-every-instance-spawns.md'
+
+/** What ADR 0061 must say: the file, spawning, overrides, the editor, validation and what was left out. */
+const PREFAB_CHILDREN_TOPICS = [
+  /`children` is a flat list beside `components`/,
+  /"bone": "handslot\.r"/,
+  /`game\.spawnPrefab\(ref, options\)`/,
+  /`game\.find\(name\)` finds a scene's entry before a prefab's child/,
+  /`childOverrides` reaches a child by its name/,
+  /`prefabInstanceRoot\(entity\)`/,
+  /a click on a child selects its instance/,
+  /`invalid-prefab-child`/,
+  /`duplicate-child-name`/,
+  /## Considered options/,
+  /Left out: a prefab inside a prefab/,
+]
+
+describe('the prefab children docs (issue #362)', () => {
+  it('records the decision in ADR 0061, and ADR 0050 points to it', async () => {
+    const adr = await text(PREFAB_CHILDREN_ADR)
+    expect(adr).toMatch(/^# A prefab holds its children as a flat list that every instance spawns/)
+    for (const topic of PREFAB_CHILDREN_TOPICS) expect(adr, String(topic)).toMatch(topic)
+    expect(await text(ADR)).toContain('> Extended by [ADR 0061](./0061-')
+  })
+
+  it('defines Prefab Child and Child Override in the glossary', async () => {
+    const glossary = await text('CONTEXT.md')
+    for (const term of ['Prefab Child', 'Child Override']) {
+      expect(glossary, term).toMatch(new RegExp(`\\*\\*${term}\\*\\*:\\n[^\\n]+\\n_Avoid_: [^\\n]+`))
+    }
+  })
+
+  it('documents prefab children in the engine README, with its migration note, and their findings in the MCP README', async () => {
+    const readme = await text('packages/engine/README.md')
+    const section = sectionOf(readme, '## Prefab children')
+    for (const bullet of ['The list', 'Spawning', 'Overrides', 'Destroying']) expect(section, bullet).toContain(`- **${bullet}.**`)
+    expect(sectionOf(readme, '## Migrating to 0.33.0: prefab children')).toContain('`SceneEntityJson.childOverrides`')
+    const mcp = await text('packages/mcp/README.md')
+    const children = mcp.slice(mcp.indexOf('- **Prefab children.**'))
+    for (const code of ['invalid-prefab-child', 'duplicate-child-name', 'override-key-not-in-prefab']) {
+      expect(children.slice(0, children.indexOf('\n')), code).toContain(`\`${code}\``)
+    }
+  })
+})

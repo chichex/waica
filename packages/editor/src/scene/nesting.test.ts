@@ -1,6 +1,6 @@
 import type { SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
-import { descendantNames, entityDepths, sceneBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
+import { descendantNames, entityDepths, prefabChildRows, sceneBranches, parentCandidates, setEntityBone, setEntityParent } from './nesting'
 import { deleteFolder, removeEntities, removeEntity, renameEntity } from './ops'
 
 // Issue #299, ADR 0050: the scene stays a flat list where a child names its
@@ -129,5 +129,19 @@ describe('sceneBranches', () => {
     const foldered = scene([{ name: 'Ship' }, { name: 'Deck', parent: 'Ship', folder: 'parts' }])
     const folder = foldered.entities.filter((entity) => entity.folder === 'parts')
     expect([...sceneBranches(foldered)(folder).values()].flat().map(({ entity, depth }) => [entity.name, depth])).toEqual([['Deck', 1]])
+  })
+})
+
+describe('a prefab’s children, as the explorer lists them (issue #362, ADR 0061)', () => {
+  it('puts each child under the one it hangs from, a child that names none (or a parent no child is named) under the root', () => {
+    const rows = prefabChildRows({
+      children: [{ name: 'Blade', parent: 'Sword' }, { name: 'Sword', bone: 'handslot.r' }, { name: 'Gem', parent: 'Blade' }, { name: 'Lost', parent: 'Nobody' }, { name: 'Guard', parent: 'Sword' }],
+    })
+    expect(rows.map(({ child, depth }) => [child.name, depth])).toEqual([['Sword', 0], ['Blade', 1], ['Gem', 2], ['Guard', 1], ['Lost', 0]])
+  })
+
+  it('lists none for a prefab without children, or none at all', () => {
+    expect(prefabChildRows({})).toEqual([])
+    expect(prefabChildRows(undefined)).toEqual([])
   })
 })
