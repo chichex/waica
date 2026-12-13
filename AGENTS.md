@@ -145,6 +145,10 @@ Known limits:
   rule at `warn`, held by a per-file, per-rule ratchet
   (`packages/lint/lint-baseline.json`): a change may remove warnings, never add them.
   `packages/lint/README.md` maps each policy line to its rule.
+- A new `@waica/engine` export goes in its area's barrel under `packages/engine/src/api/`
+  (or `saves/index.ts`), which `index.ts` re-exports; `public-api.test.ts` fails on an
+  export added to `index.ts` itself. A new Game option is declared in
+  `packages/engine/src/game-options.ts`.
 - New lines in `packages/*/src` and `examples/*/src` `.ts` files (tests and `.d.ts`
   excepted) add no `any`, `as any`, `@ts-ignore`, `@ts-expect-error`, `export default`
   or `enum`.

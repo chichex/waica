@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Hitbox } from './components/hitbox.js'
 import { Entity } from './entity.js'
-import { Game, type ParamOverrides } from './game.js'
+import { Game } from './game.js'
+import type { ParamOverrides } from './game-options.js'
 import { resolveEntityComponents, type PrefabJson } from './scene.js'
 
 type ParamOverrideValue = ParamOverrides[string][string][string]

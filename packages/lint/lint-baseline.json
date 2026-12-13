@@ -727,10 +727,9 @@
     "waica/soft-max-lines-per-function": 6
   },
   "packages/engine/src/game.ts": {
-    "complexity": 1,
     "max-depth": 1,
     "waica/soft-max-lines": 1,
-    "waica/soft-max-lines-per-function": 2
+    "waica/soft-max-lines-per-function": 1
   },
   "packages/engine/src/input.test.ts": {
     "max-lines-per-function": 1,
