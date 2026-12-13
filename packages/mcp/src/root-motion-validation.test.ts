@@ -109,19 +109,19 @@ describe('root motion in validate_project', () => {
   it('reports a rootMotion that is not true or false, as an error that needs no glb', async () => {
     const result = await riggedProject({ [PREFAB]: heroOf({ idle: { rootMotion: 'yes' }, Fly: { rootMotion: 1 } }) })
     expect(rootMotion(result)).toEqual([
-      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'Animator.clips.idle.rootMotion' },
-      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'Animator.clips.Fly.rootMotion' },
+      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'characters/hero:Animator.clips.idle.rootMotion' },
+      { severity: 'error', code: 'invalid-root-motion', file: PREFAB, ref: 'characters/hero:Animator.clips.Fly.rootMotion' },
     ])
     expect(result.findings.find((finding) => finding.code === 'invalid-root-motion')?.message).toBe(
-      'Animator clips.idle.rootMotion must be true or false; got "yes", so the clip plays in place. Write true to move the entity by the clip, or remove it.',
+      'Animator on "characters/hero": clips.idle.rootMotion must be true or false; got "yes", so the clip plays in place. Write true to move the entity by the clip, or remove it.',
     )
   })
 
   it('warns for a clip with no position track on the root bone, naming the bone', async () => {
     const result = await riggedProject({ [PREFAB]: heroOf({ walk: { rootMotion: true }, Fly: { rootMotion: true } }) })
-    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'Animator.clips.walk.rootMotion' }])
+    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'characters/hero:Animator.clips.walk.rootMotion' }])
     expect(result.findings.find((finding) => finding.code === 'root-motion-without-root-track')?.message).toBe(
-      'Animator clips.walk.rootMotion is true, but clip "walk" never moves the root bone "root" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.',
+      'Animator on "characters/hero": clips.walk.rootMotion is true, but clip "walk" never moves the root bone "root" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.',
     )
     // Fly is not a clip of the rig: missing-clip says so, and root motion says nothing more.
     expect(result.findings.filter((finding) => finding.code === 'missing-clip').map(({ ref }) => ref)).toEqual(['Animator.clips.Fly'])
@@ -129,12 +129,11 @@ describe('root motion in validate_project', () => {
 
   it('warns for root motion on a model without a skeleton', async () => {
     const result = await riggedProject({ [PREFAB]: heroOf({ Slide: { rootMotion: true } }, 'src/art/slider.gltf') })
-    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-skeleton', file: PREFAB, ref: 'Animator.clips.Slide.rootMotion' }])
+    expect(rootMotion(result)).toEqual([{ severity: 'warning', code: 'root-motion-without-skeleton', file: PREFAB, ref: 'characters/hero:Animator.clips.Slide.rootMotion' }])
     expect(result.findings.find((finding) => finding.code === 'root-motion-without-skeleton')?.message).toBe(
-      'Animator clips.Slide.rootMotion is true, but the Model\'s file has no skeleton, so clip "Slide" plays in place. Remove rootMotion, or use a skinned model.',
+      'Animator on "characters/hero": clips.Slide.rootMotion is true, but the Model\'s file has no skeleton, so clip "Slide" plays in place. Remove rootMotion, or use a skinned model.',
     )
   })
-
 })
 
 describe('root motion on a scene entity', () => {
@@ -150,10 +149,10 @@ describe('root motion on a scene entity', () => {
       ]),
     })
     expect(rootMotion(result)).toEqual([
-      { severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'Animator.clips.walk.rootMotion' },
-      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Animator.clips.idle.rootMotion' },
-      { severity: 'error', code: 'invalid-root-motion', file: SCENE, ref: 'Animator.clips.idle.rootMotion' },
-      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Animator.clips.jump.rootMotion' },
+      { severity: 'warning', code: 'root-motion-without-root-track', file: PREFAB, ref: 'characters/hero:Animator.clips.walk.rootMotion' },
+      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Swapped:Animator.clips.idle.rootMotion' },
+      { severity: 'error', code: 'invalid-root-motion', file: SCENE, ref: 'Retimed:Animator.clips.idle.rootMotion' },
+      { severity: 'warning', code: 'root-motion-without-root-track', file: SCENE, ref: 'Retimed:Animator.clips.jump.rootMotion' },
     ])
   })
 })

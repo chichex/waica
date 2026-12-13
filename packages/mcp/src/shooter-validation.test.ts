@@ -1,4 +1,4 @@
-import type { PrefabJson } from '@waica/engine'
+import type { PrefabJson, SceneComponentJson } from '@waica/engine'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
 import { shooterFindings } from './shooter-validation.js'
@@ -21,6 +21,7 @@ const PREFABS = new Map<string, PrefabJson>([
   ['objects/cannonball', shot([SPRITE, PROJECTILE, HITBOX])],
   ['objects/pebble', shot([SPRITE, PROJECTILE])],
   ['objects/rock', shot([SPRITE, HITBOX])],
+  ['objects/dud', shot([SPRITE, { type: 'Projectile', props: { speed: 0 } }, HITBOX])],
 ])
 const SITE = { file: 'src/objects/turret.object.json', ref: 'objects/turret', space: '2d' as const }
 const shooter = (projectile: string) => ({ type: 'Shooter', props: { projectile, range: 7 } })
@@ -32,13 +33,27 @@ const wiring = (result: ProjectValidationReport) =>
     .map(({ severity, code, file, ref }) => ({ severity, code, file, ref }))
 
 describe('shooterFindings', () => {
-  it('passes a shot with a Projectile and a Hitbox, and a Shooter that names no prefab or one that does not exist', () => {
+  it('passes a shot with a Projectile and a Hitbox, and a Shooter that names a prefab that does not exist', () => {
     expect(shooterFindings([shooter('objects/cannonball')], SITE, PREFABS)).toEqual([])
-    expect(shooterFindings([{ type: 'Shooter' }], SITE, PREFABS)).toEqual([])
     expect(shooterFindings([shooter('objects/missing')], SITE, PREFABS)).toEqual([])
     expect(shooterFindings([{ type: 'Solid' }], SITE, PREFABS)).toEqual([])
   })
 
+  it('reports a Shooter with no projectile prefab, and a shot whose Projectile has no speed: neither ever fires', () => {
+    const refs = (components: SceneComponentJson[]) => shooterFindings(components, SITE, PREFABS).map(({ code, message }) => ({ code, message }))
+    for (const components of [[{ type: 'Shooter' }], [shooter('')]] satisfies SceneComponentJson[][]) {
+      expect(refs(components)).toEqual([
+        { code: 'shooter-without-projectile', message: 'Shooter on "objects/turret" has no projectile prefab, so it never fires. Set projectile to a prefab with a Projectile.' },
+      ])
+    }
+    expect(refs([shooter('objects/dud')])).toEqual([
+      { code: 'shooter-without-projectile', message: 'Shooter on "objects/turret" fires "objects/dud", whose Projectile has speed 0, so it never fires. Set its speed above 0.' },
+    ])
+  })
+
+})
+
+describe('shooterFindings on a shot that cannot do its job', () => {
   it('reports a shot without a Projectile: it never fires', () => {
     expect(shooterFindings([shooter('objects/rock')], SITE, PREFABS)).toEqual([
       {

@@ -78,8 +78,9 @@ facing the state code set that same frame. It warns once when it cannot
 fire: no prefab set, a prefab that does not exist, one without a
 `Projectile`, or one whose `Projectile` has no speed. It does not try that
 prefab again until `projectile` changes, and it leaves no shot behind.
-`validate_project` reports a prefab without a `Projectile` before Play as
-`shooter-without-projectile`, and, in 2D, one with a `Projectile` but no
+`validate_project` reports the other three before Play as
+`shooter-without-projectile` (a prefab that does not exist is
+`broken-prefab-ref`), and, in 2D, a prefab with a `Projectile` but no
 `Hitbox`, whose shots would hurt nothing, as `projectile-without-hitbox`.
 
 ### `Projectile`

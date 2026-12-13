@@ -85,7 +85,6 @@ describe('door-interact-never-opens in validate_project', () => {
     roots.push(project)
     expect(codes(await validateProject(project))).toEqual([{ severity: 'warning', file: 'src/objects/gate.object.json', ref: 'objects/gate:Door.trigger' }])
   })
-
 })
 
 describe('door-interact-never-opens on a top-down scene entity', () => {
@@ -110,7 +109,6 @@ describe('door-interact-never-opens on a top-down scene entity', () => {
       { severity: 'warning', file: 'src/scenes/main.scene.json', ref: 'Fence:Door.trigger' },
     ])
   })
-
 })
 
 describe('door-interact-never-opens in 3D', () => {

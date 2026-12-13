@@ -48,7 +48,6 @@ describe('spawnerLoopFindings', () => {
       },
     ])
   })
-
 })
 
 describe('spawnerLoopFindings through several prefabs', () => {

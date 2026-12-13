@@ -109,17 +109,18 @@ export function projectModelRootMotion(documents: ReadonlyMap<string, Record<str
   return facts
 }
 
-/** Where an Animator's root motion is checked: the file findings cite and the context they join. */
+/** Where an Animator's root motion is checked: the file findings cite, its carrier (a prefab ref or a scene entity's name) and the context they join. */
 interface RootMotionScope {
   readonly file: string
+  readonly ref: string
   readonly context: ValidationContext
 }
 
 /** The `rootMotion` of each `clips` entry that sets one, by clip name. */
 function rootMotionEntries(props: Record<string, unknown>): Array<[string, unknown]> {
-  return Object.entries(objectRecord(props.clips)).flatMap(([name, override]) => {
+  return Object.entries(objectRecord(props.clips)).flatMap<[string, unknown]>(([name, override]) => {
     const record = objectRecord(override)
-    return Object.hasOwn(record, 'rootMotion') ? [[name, record.rootMotion] as [string, unknown]] : []
+    return Object.hasOwn(record, 'rootMotion') ? [[name, record.rootMotion]] : []
   })
 }
 
@@ -128,10 +129,10 @@ function rootMotionEntries(props: Record<string, unknown>): Array<[string, unkno
  * false, which the runtime reads as false (the clip plays in place). Needs
  * no glb.
  */
-export function validateRootMotionValues(props: Record<string, unknown>, { file, context }: RootMotionScope): void {
+export function validateRootMotionValues(props: Record<string, unknown>, { file, ref, context }: RootMotionScope): void {
   for (const [name, value] of rootMotionEntries(props)) {
     if (typeof value === 'boolean') continue
-    add(context, 'error', 'invalid-root-motion', `Animator clips.${name}.rootMotion must be true or false; got ${JSON.stringify(value)}, so the clip plays in place. Write true to move the entity by the clip, or remove it.`, file, `Animator.clips.${name}.rootMotion`)
+    add(context, 'error', 'invalid-root-motion', `Animator on "${ref}": clips.${name}.rootMotion must be true or false; got ${JSON.stringify(value)}, so the clip plays in place. Write true to move the entity by the clip, or remove it.`, file, `${ref}:Animator.clips.${name}.rootMotion`)
   }
 }
 
@@ -149,15 +150,16 @@ export interface RootMotionFile {
  * file are judged: a name that is not one is `missing-clip`, a blend's is
  * `blend-clip-override-ignored`. A file whose skeleton is unknown is not.
  */
-export function validateRootMotionClips(props: Record<string, unknown>, { model, clips }: RootMotionFile, { file, context }: RootMotionScope): void {
+export function validateRootMotionClips(props: Record<string, unknown>, { model, clips }: RootMotionFile, { file, ref, context }: RootMotionScope): void {
   if (!model) return
   for (const [name, value] of rootMotionEntries(props)) {
     if (value !== true || !clips.has(name)) continue
-    const ref = `Animator.clips.${name}.rootMotion`
+    const field = `${ref}:Animator.clips.${name}.rootMotion`
+    const subject = `Animator on "${ref}": clips.${name}.rootMotion is true, but`
     if (model.rootBone === null) {
-      add(context, 'warning', 'root-motion-without-skeleton', `Animator clips.${name}.rootMotion is true, but the Model's file has no skeleton, so clip "${name}" plays in place. Remove rootMotion, or use a skinned model.`, file, ref)
+      add(context, 'warning', 'root-motion-without-skeleton', `${subject} the Model's file has no skeleton, so clip "${name}" plays in place. Remove rootMotion, or use a skinned model.`, file, field)
     } else if (!model.rootTracks.has(name)) {
-      add(context, 'warning', 'root-motion-without-root-track', `Animator clips.${name}.rootMotion is true, but clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.`, file, ref)
+      add(context, 'warning', 'root-motion-without-root-track', `${subject} clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.`, file, field)
     }
   }
 }
