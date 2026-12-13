@@ -12,6 +12,8 @@ import {
   closestLogicSet,
   logicSet,
   registeredLogicSets,
+  registeredRoles,
+  roleDefinition,
   type StateContext,
   type StateHooks,
 } from './hooks.js'
@@ -146,8 +148,9 @@ export class StateMachine extends Component {
   private requestedClip: string | undefined
 
   override onReady(): void {
-    if (this.role && !logicSet(this.role)) {
-      const sets = registeredLogicSets()
+    // A role registered without state code (npc) is known: it has none on purpose.
+    if (this.role && !logicSet(this.role) && !roleDefinition(this.role)) {
+      const sets = [...new Set([...registeredRoles(), ...registeredLogicSets()])]
       const hint = closestLogicSet(this.role)
       console.error(
         `[waica] "${this.entity.name}": role "${this.role}" has no registered state code. ` +

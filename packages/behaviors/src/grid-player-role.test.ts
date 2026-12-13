@@ -128,7 +128,7 @@ function makePlayer() {
 }
 
 describe('the shared grid player graph', () => {
-  it.each([ISO_PLAYER_STATE_GRAPH, TOPDOWN_PLAYER_STATE_GRAPH])(
+  it.each([ISO_PLAYER_STATE_GRAPH])(
     'enters attack on the attack press from idle and walk, and leaves it on a timer',
     ({ states }) => {
       const press = (action: string) => (candidate: string) => candidate === action
@@ -168,6 +168,16 @@ describe('the shared grid player graph', () => {
       expect(states['dead']?.clip).toBe('death')
     },
   )
+})
+
+describe('the top-down player graph', () => {
+  // The top-down archetype binds no attack Action and ships no attack to make (issue #338).
+  it('gives the top-down graph no attack state and no attack edge', () => {
+    const { states } = TOPDOWN_PLAYER_STATE_GRAPH
+
+    expect(Object.keys(states)).toEqual(['idle', 'walk', 'hurt', 'dead', '*'])
+    expect(Object.values(states).flatMap(({ transitions }) => transitions ?? []).map(({ on }) => on)).not.toContain('input:attack')
+  })
 })
 
 describe('the attack state', () => {

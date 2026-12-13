@@ -18,7 +18,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | Component or role | What it does | Space |
 |---|---|---|
 | `PlatformerMotor`, role `player` | Run and jump with coyote time, jump buffering and a jump cut. | 2d |
-| `TopDownMotor`, role `player` | Eight-way overhead movement against Solids. | 2d |
+| `TopDownMotor`, role `player` | Eight-way overhead movement against Solids. Its starter graph has no `attack` state: add one, with its `input:attack` edges, to a Project that binds that Action. | 2d |
 | `IsoMotor`, role `player` | Screen-relative movement on the isometric logical grid. | 2d |
 | `CharacterMotor`, role `character` | Walk, run, roll and jump a kinematic `RigidBody`, on the world axes or relative to the Orbit Camera. | 3d |
 | `Patrol`, role `patroller` | Walks back and forth along an axis. | both |

@@ -129,11 +129,11 @@ export function registeredLogicSets(): string[] {
   return [...sets.keys()]
 }
 
-/** Closest registered set to a (likely typo'd) name, for the not-found error. */
+/** Closest registered set or role to a (likely typo'd) name, for the not-found error. */
 export function closestLogicSet(name: string): string | undefined {
   let best: string | undefined
   let bestDistance = Infinity
-  for (const candidate of sets.keys()) {
+  for (const candidate of new Set([...sets.keys(), ...roles.keys()])) {
     const distance = editDistance(name, candidate)
     if (distance < bestDistance) {
       bestDistance = distance
