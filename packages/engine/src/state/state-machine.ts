@@ -10,8 +10,9 @@ import type { Entity } from '../entity.js'
 import { MAX_CHAINED_HOPS, SIMULATION_TIME_EPSILON } from '../fixed-step.js'
 import {
   closestLogicSet,
+  knownRoleNames,
   logicSet,
-  registeredLogicSets,
+  roleDefinition,
   type StateContext,
   type StateHooks,
 } from './hooks.js'
@@ -146,12 +147,13 @@ export class StateMachine extends Component {
   private requestedClip: string | undefined
 
   override onReady(): void {
-    if (this.role && !logicSet(this.role)) {
-      const sets = registeredLogicSets()
+    // A role registered without state code (npc) is known: it has none on purpose.
+    if (this.role && !logicSet(this.role) && !roleDefinition(this.role)) {
+      const known = knownRoleNames()
       const hint = closestLogicSet(this.role)
       console.error(
         `[waica] "${this.entity.name}": role "${this.role}" has no registered state code. ` +
-          `Known: ${sets.length ? sets.join(', ') : '(none)'}.` +
+          `Known: ${known.length ? known.join(', ') : '(none)'}.` +
           (hint ? ` Did you mean "${hint}"?` : ''),
       )
     }

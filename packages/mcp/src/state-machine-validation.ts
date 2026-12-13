@@ -62,6 +62,17 @@ function roleSourceHasState(source: string, state: string): boolean {
 }
 
 /**
+ * The states a role definition accounts for: the ones it has code for, or, for
+ * a role registered without any (npc), its starter graph's, which need none
+ * (issue #338). A state an author adds to such a role still has no code.
+ */
+function accountedStates(definition: unknown): object | undefined {
+  const { states, graph } = objectRecord(definition)
+  const accounted = states ?? objectRecord(graph).states
+  return accounted && typeof accounted === 'object' ? accounted : undefined
+}
+
+/**
  * The states of every role definition `@waica/behaviors` exports
  * (`CHARACTER_ROLE`, `PLAYER_ROLE`, …), by export name: what a project role
  * file registers when it passes one by reference, `defineRole('character',
@@ -70,8 +81,8 @@ function roleSourceHasState(source: string, state: string): boolean {
 export function behaviorRoleStates(behaviors: Record<string, unknown>): ReadonlyMap<string, ReadonlySet<string>> {
   const roles = new Map<string, ReadonlySet<string>>()
   for (const [name, value] of Object.entries(behaviors)) {
-    const states = objectRecord(value).states
-    if (states && typeof states === 'object') roles.set(name, new Set(Object.keys(states)))
+    const states = accountedStates(value)
+    if (states) roles.set(name, new Set(Object.keys(states)))
   }
   return roles
 }
@@ -89,8 +100,10 @@ function stateCodeExists(
   state: string,
   context: ValidationContext,
 ): boolean {
-  const roleStates = context.manifest.bundle.roles[role]?.states
   const logicStates = context.manifest.bundle.logicSets?.[role]
+  const definition = context.manifest.bundle.roles[role]
+  // A role with its own logic set has code, so its graph accounts for nothing.
+  const roleStates = logicStates ? definition?.states : accountedStates(definition)
   return (
     (!!roleStates && Object.hasOwn(roleStates, state)) ||
     (!!logicStates && Object.hasOwn(logicStates, state)) ||

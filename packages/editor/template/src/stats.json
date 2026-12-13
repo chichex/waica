@@ -5,6 +5,7 @@
     "lives": 3,
     "health": 3,
     "keys": 0,
-    "gateOpen": false
+    "gateOpen": false,
+    "npcLine": ""
   }
 }

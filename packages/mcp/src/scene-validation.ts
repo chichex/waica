@@ -17,6 +17,7 @@ import {
   validateComponentUpdateSchedule,
   validateParamReferences,
 } from './component-validation.js'
+import { entityWiringFindings } from './behavior-wiring-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
@@ -164,15 +165,9 @@ function validateSceneEntity(
   validateEntitySpace({ entity, ref: entityRef, prefab }, space, scope)
   const composition = entityComposition(entity, entityRef, prefab)
   // In a 2D scene the physics components are already space mismatches; a second finding would ask for a Collider that could not run there either.
-  if (space === '3d') {
-    context.findings.push(...physicsCompositionFindings(effectiveComponents(composition), file, entityRef))
-    context.findings.push(...animatorCompositionFindings(effectiveComponents(composition), file, entityRef))
-    // The prefab already checked its Animator's clips; only an entity that changes them is checked again.
-    if (changesAnimatorClips(inline, composition.overrides)) {
-      validateAnimatorClips(composition.effective(), { file, ref: entityRef, context, changed: animatorPropsChanged(inline, composition.overrides) })
-    }
-  }
+  if (space === '3d') validateEntity3dComposition(composition, scope)
   validateEntityParamReferences(composition, scope)
+  context.findings.push(...entityWiringFindings(composition, { file, ref: entityRef, space }, context))
 
   // Re-evaluate inherited state behavior only when this entity actually
   // changes a StateMachine, an AnimatedSprite or the clips its 3D siblings
@@ -192,6 +187,17 @@ function validateSceneEntity(
       ),
     )
     validateComponentUpdateSchedule(composition.effective(), file, entityRef, context, inheritedIssues)
+  }
+}
+
+/** What a 3D scene asks of an entity's composition: its physics bodies, its Animator's Model and, when it changes them, its Animator's clips. */
+function validateEntity3dComposition(composition: EntityComposition, { file, context }: SceneScope): void {
+  const { ref, inline, overrides } = composition
+  context.findings.push(...physicsCompositionFindings(effectiveComponents(composition), file, ref))
+  context.findings.push(...animatorCompositionFindings(effectiveComponents(composition), file, ref))
+  // The prefab already checked its Animator's clips; only an entity that changes them is checked again.
+  if (changesAnimatorClips(inline, overrides)) {
+    validateAnimatorClips(composition.effective(), { file, ref, context, changed: animatorPropsChanged(inline, overrides) })
   }
 }
 

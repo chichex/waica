@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineStates } from '@waica/engine'
+import { defineRole, defineStates } from '@waica/engine'
 import { MemFS } from '../fs/project-fs'
 import {
   listRoleFiles,
@@ -7,6 +7,7 @@ import {
   machineProps,
   removeState,
   roleFileTemplate,
+  roleKnown,
   stateCodeStatus,
   stateFileTemplate,
   stateIssues,
@@ -202,5 +203,15 @@ describe('stateIssues beside a Model (issue #166 CA-11)', () => {
     expect(stateIssues('idle', machine, null, []).map((issue) => issue.text)).not.toContain('No animation for this state')
     expect(stateIssues('dash', machine, null, []).map((issue) => issue.text)).not.toContain('No animation for this state')
     expect(stateIssues('idle', machine, [], []).map((issue) => issue.text)).toContain('No animation for this state')
+  })
+})
+
+describe('roleKnown', () => {
+  it('knows a role registered without state code, like npc (issue #338)', () => {
+    defineRole('code-free-bystander', { description: 'Stands there.' })
+
+    expect(roleKnown('code-free-bystander')).toBe(true)
+    expect(roleKnown('nobody-registered-this')).toBe(false)
+    expect(roleKnown('')).toBe(false)
   })
 })

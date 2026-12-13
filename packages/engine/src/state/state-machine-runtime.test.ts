@@ -5,7 +5,7 @@ import { resolveComponentUpdateSchedule } from '../component-update-schedule'
 import { AnimatedSprite } from '../components/animated-sprite'
 import type { Entity } from '../entity'
 import type { Game } from '../game'
-import { defineStates, resetRegistries } from './hooks'
+import { defineRole, defineStates, resetRegistries } from './hooks'
 import { StateMachine } from './state-machine'
 
 interface MachineHarness {
@@ -679,5 +679,35 @@ describe('StateMachine and a Clip Target whose clips are pending (review of PR #
     expect(sprite.current).toBeUndefined()
     expect(warn).toHaveBeenCalledWith('[waica] "Test character": no clip "walk" for state "walk" — keeping "none"')
     warn.mockRestore()
+  })
+})
+
+describe('StateMachine and its role\'s registration (issue #338)', () => {
+  let error: MockInstance
+  beforeEach(() => {
+    resetRegistries()
+    error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  const ready = (role: string): void => {
+    const { machine } = makeMachine({ idle: {} })
+    machine.role = role
+    machine.onReady()
+  }
+
+  it('logs nothing for a role registered without state code', () => {
+    defineRole('npc', { description: 'Stands there.' })
+
+    ready('npc')
+
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('logs a role nobody registered, and lists the registered roles', () => {
+    defineRole('npc', { description: 'Stands there.' })
+
+    ready('npcc')
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('role "npcc" has no registered state code. Known: npc. Did you mean "npc"?'))
   })
 })
