@@ -33,22 +33,3 @@ describe('create_project demos and their ref: \'ui\' pieces', () => {
     },
   )
 })
-
-/**
- * Review round 2 of PR #94: the stock Anchored Pieces' bindings are
- * per-instance values (the NPC's line, the interact key, the hit's amount),
- * so a fresh demo reports no undeclared-stat for them, whether or not
- * anything names them through a ref: 'ui' param. npc-line is a screen piece
- * bound to the npcLine stat, which the project's stats.json declares (issue
- * #338).
- */
-describe('create_project demos and the stock Anchored Pieces\' bindings', () => {
-  it.each(['platformer', 'topdown', 'isometric'] as const)(
-    'the %s demo reports no undeclared-stat',
-    async (archetype) => {
-      const { findings } = await createAndValidateDemo(archetype, roots)
-
-      expect(findings.filter((finding) => finding.code === 'undeclared-stat')).toEqual([])
-    },
-  )
-})

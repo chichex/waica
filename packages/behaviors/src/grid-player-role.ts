@@ -47,15 +47,15 @@ const HURT_SECONDS = 0.3
  * the state stays, for a Project that binds the Action and adds the state back.
  */
 function gridPlayerGraph({ attack }: GridPlayerOptions): RoleGraph {
-  const swing = attack ? [{ on: 'input:attack', to: 'attack' }] : []
+  const swing = () => (attack ? [{ on: 'input:attack', to: 'attack' }] : [])
   return {
     initial: 'idle',
     states: {
       idle: {
-        transitions: [...swing, { on: 'signal:move', to: 'walk' }],
+        transitions: [...swing(), { on: 'signal:move', to: 'walk' }],
       },
       walk: {
-        transitions: [...swing, { on: 'signal:stop', to: 'idle' }],
+        transitions: [...swing(), { on: 'signal:stop', to: 'idle' }],
       },
       // One swing, body frozen; the strike itself lands on entry.
       ...(attack ? { attack: { transitions: [{ on: `timer:${ATTACK_SECONDS}`, to: 'idle' }] } } : {}),

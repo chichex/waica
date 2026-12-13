@@ -3,7 +3,7 @@
 // art uris into the project's src/art/ paths. This catches a copy nobody
 // re-synced, like the examples' example-archetype-sync.test.ts (issue #337).
 import { ARCHETYPE } from '@waica/archetype-platformer'
-import type { PrefabJson, SceneJson } from '@waica/engine'
+import type { ArchetypeManifest, PrefabJson, SceneJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
 
 const sceneFiles = import.meta.glob<SceneJson>('../../template/src/scenes/*.scene.json', {
@@ -24,6 +24,9 @@ const uiFiles = import.meta.glob<string>('../../template/src/ui/*.html', {
   import: 'default',
 })
 
+// As the manifest contract, which allows extra scenes the platformer does not declare today.
+const manifest: ArchetypeManifest = ARCHETYPE
+
 /** Keys a globbed file as the archetype does: its path under template/src, up to the first dot. */
 const byRef = <T>(files: Record<string, T>, folder: string): Record<string, T> =>
   Object.fromEntries(
@@ -43,7 +46,7 @@ function materialized(value: unknown): unknown {
 
 describe("the editor's project template is a synced copy of the platformer archetype", () => {
   it('ships the archetype scene exactly as the archetype declares it', () => {
-    expect(byRef(sceneFiles, '/scenes/')).toEqual(materialized({ main: ARCHETYPE.scene }))
+    expect(byRef(sceneFiles, '/scenes/')).toEqual(materialized({ main: ARCHETYPE.scene, ...manifest.extraScenes }))
   })
 
   it('ships every archetype prefab exactly as the archetype declares it', () => {

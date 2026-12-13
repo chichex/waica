@@ -41,7 +41,9 @@ describe('stock projects', () => {
     // Inside this monorepo the platformer example's own state module resolves
     // @waica/* to TypeScript sources Node cannot execute; an installed Project
     // resolves them to dist. That note is about where it runs, not the example.
-    expect(findings.filter(({ code, file }) => !(code === 'component-load-unsupported' && file === 'src/states/dash.ts'))).toEqual([])
+    const isMonorepoNote = ({ code, file }: (typeof findings)[number]): boolean =>
+      archetype === 'platformer' && code === 'component-load-unsupported' && file === 'src/states/dash.ts'
+    expect(findings.filter((finding) => !isMonorepoNote(finding))).toEqual([])
   })
 
   it("the editor's project template has no finding", async () => {
