@@ -123,6 +123,17 @@ An entity can hang from another, or from a bone of its Model, in 2D and 3D (issu
 - **`validate_project`** reports `missing-parent`, `parent-cycle` and `unknown-bone` as errors and `ambiguous-parent`, `ambiguous-bone`, `bone-without-parent` and `parented-rigid-body` as warnings.
 - **`@waica/archetype-third-person`'s demo** gives the Gate skeleton a sword hung from its `handslot.r` node. A project created earlier keeps its own scene.
 
+## Migrating to 0.33.0: mirrored bodies
+
+A 2D body's x offset and polygon mirror with its entity (issue #378, ADR 0062). A body centered on its entity, or on one that is never mirrored, collides as before; what changes:
+
+- **A `Hitbox`, `Solid` or `DynamicBody` with an `offsetX`, or a polygon not symmetric across its entity,** stands mirrored across its entity's origin while the entity is mirrored: a negative world x scale or a Clip Target drawn flipped, not both. A child of a mirrored parent is mirrored too, so its box no longer needs to be centered on its origin. A prop placed with a negative x scale collides the way it is drawn.
+- **`MeleeAttack`'s 2D swing and a 2D `Chaser`'s body** read their Hitbox the same way.
+- **In an isometric scene** the mirror swaps the logical axes: a body's offsets, its width and height, and each polygon point's coordinates swap. A centered body that is not square changes.
+- **New exports**: `isMirrored(entity)`, `collisionBody(component)`, `bodyLayout(component)`, `mirroredLayout(layout, projection)`, `BodyComponent` and `BodyLayout`.
+- **The editor** draws and edits a collision box on an entity placed mirrored where it collides.
+- **The stock archetypes**: only the isometric orc changes. Its 0.8 by 0.7 Hitbox reads 0.7 by 0.8 while its art draws flipped. Every other body an entity can turn with reads the same, and nothing asymmetric is placed mirrored. A Tilemap's Solids never mirror.
+
 ## Migrating to 0.33.0: kinematic bodies on a large floor
 
 A kinematic body no longer sinks into a large floor box (issue #336, ADR 0057). The engine snaps each body to its ground itself, because Rapier's own snap misread a large box and sank a capsule that walked diagonally across it. Every scene loads as before; what changes:
@@ -162,7 +173,7 @@ The `Animator` mixes its clips (issue #205, ADR 0033). Every scene file loads as
 
 A fix release for the third-person demo, whose checkpoint banners stood free in the yard: KayKit's banner is single-sided and modelled to hang on a wall, so it floated and vanished from behind. Every existing scene file loads as it did; what changes:
 
-- **`Checkpoint.spawnOffset`** (new, a `vector3`, default `[0, 0, 0]`: unchanged) moves where the player respawns from the checkpoint's position. In a 3D scene it is in the entity's local frame, turned and scaled with it like a `Collider`'s `offset`; in 2D it is in world units, like a `Hitbox`'s or a `Solid`'s offset, whatever the node's scale or rotation. `validate_project` reports a `spawnOffset` that is not three finite numbers as `invalid-checkpoint-param`.
+- **`Checkpoint.spawnOffset`** (new, a `vector3`, default `[0, 0, 0]`: unchanged) moves where the player respawns from the checkpoint's position. In a 3D scene it is in the entity's local frame, turned and scaled with it like a `Collider`'s `offset`; in 2D it is in world units whatever the node's scale or rotation (a body's offset mirrors with its entity, ADR 0062; this one is no body and does not). `validate_project` reports a `spawnOffset` that is not three finite numbers as `invalid-checkpoint-param`.
 - **`@waica/archetype-third-person`'s `objects/checkpoint` prefab is a wall banner.** Its origin goes 0.35 inside a wall's inner face (the cloth's back then lies flush on it), turned so its local +z faces away from the wall. Its sensor `Collider` moves to `offset: [0, 1.5, 1.35]` (same 2 × 3 × 2 size) and its `Checkpoint` gets `spawnOffset: [0, 0, 1.35]`, so the sensor starts at the wall's face and the player respawns standing on the floor 1 in front of it. A project created earlier keeps its own `src/objects/checkpoint.object.json` and behaves as before; one that takes the new prefab should hang its checkpoints on walls. The demo's checkpoints are now `Checkpoint West` at `(-9.85, 0, 4)` turned `[0, 90, 0]` and `Checkpoint East` at `(9.85, 0, 4)` turned `[0, -90, 0]`.
 
 ## Migrating to 0.29.0: third-person archetype
@@ -283,6 +294,24 @@ A Solid moved with `moveSolid(solid, dx, dy)` moves its entity along x, then alo
 - **Leaves alone** a body already inside it when the move starts, and one passing through it.
 
 A one-way Solid carries what stands on it and, rising, lifts what it moves into from above onto its top; sideways and down it pushes nothing, and it squashes nothing. The bodies are the components that implement `getSolidRider()` (`SolidRiderProvider`), returning the `{ entity, body, passThrough }` the solver's helpers take, or null to sit a move out; `PlatformerMotor` does, with its drop-through set as `passThrough`. 3D has no counterpart: `CharacterMotor` does not ride.
+
+## Mirrored bodies (2D)
+
+A 2D entity is mirrored while its world x scale is negative (the platformer motor's turn, `Chaser`, `Patrol`, `Projectile`, a child of a mirrored parent) or its Clip Target draws flipped (a directional clip's `flip` fallback), but not both, as the two cancel where it draws (ADR 0062). `isMirrored(entity)` reads it. While it is, its `Hitbox`, `Solid` and `DynamicBody` mirror across its origin the way its art does, along the screen's x axis: they read their `offsetX` negated and each polygon point `[x, y]` as `[-x, y]`; `offsetY`, the size and the shape stay. An offset is authored on the side the unmirrored art faces:
+
+```json
+{ "name": "Sword", "parent": "Hero", "position": [0.5, 0.2], "components": [
+  { "type": "Hitbox", "props": { "layer": "sword", "collidesWith": ["enemy"], "width": 0.4, "height": 0.2, "offsetX": 0.3 } }
+] },
+{ "name": "Ramp-2", "prefab": "tiles/ramp", "position": [20, -2], "scale": [-1, 1, 1] }
+```
+
+The sword's box stands at the hero's `x + 0.8` facing east and `x - 0.8` facing west; the second ramp rises to the left, as it is drawn. `collisionBody(component)` returns a body where it stands now, as trigger dispatch, the Spatial Query, the Solid solver, the Navigation Grid, a 2D `Chaser` and `MeleeAttack`'s 2D swing read it; `mirroredLayout(layout, projection)` is the mirror itself. A body a mirror leaves as it is, centered on its entity, never reads the mirror.
+
+- **An isometric scene.** A mirror along the screen's x axis swaps the logical axes there: a body's offsets swap, its width and height swap, and it reads each polygon point `[x, y]` as `[y, x]`. A Hitbox at `offsetX: 0.5, offsetY: -0.5`, one unit east of its character on screen, reads at `(-0.5, 0.5)`, one unit west, when it turns. A centered body reads the same only when it is square.
+- **A Tilemap's Solids.** They stay on its grid, unmirrored, in the cells `cellAt` and `cellBounds` name.
+- **A turn is not a move.** The body crosses its entity's origin at once. A root Solid carries and pushes nothing as it turns, and a body it now overlaps falls out of it. A child's Solid moves through `moveSolid` by its child's move plus its offset's turn, carrying and pushing the whole way. A `DynamicBody` turned into a Solid comes out of it on its next update; a 2D `Chaser` turned into one can move through it.
+- **The editor.** A collision box on a mirrored entity is drawn mirrored, through the scene's projection, and a drag writes back the authored offsets, size and points.
 
 ## Collision broadphase
 
@@ -488,7 +517,7 @@ lamp.detach() // a root again, where it is
 - **When it resolves.** In each Simulation Step the engine places every child after the component updates and, in 3D, again after the Rapier step; Hitbox and sensor events come after. It also places them before each frame is drawn. Parents are placed before their children, in the order they were attached: the same scene plays the same way on every run.
 - **The scene file.** The entities array stays flat: a child names its parent with `"parent"` (the first entity of that name) and its transform is local, so reparenting changes the child's own lines. The loader spawns parents first whatever the order, and warns about a missing parent or a cycle (the child spawns as a root) and a shared name (the first entity of it).
 - **Bones.** `"bone"` (or `attach`'s `bone` option) hangs a child from a node of its parent's glTF `Model`, by the name the glb gives it: the child follows the node's position and rotation through every clip, at the parent entity's scale. Until the Model loads, it hangs from the parent itself; an `attach` that kept the entity where it was keeps it there again when the bone appears. A `bone` that is not a string warns and is ignored. When the glb repeats a name, a Bone Path names each node by names above it (ADR 0060): `"Knight/hand.r"` and `"Squire/hand.r"` are the `hand.r` under `Knight` and the one under `Squire`, at any depth; a name or path several nodes answer takes the first in the file's tree order, and `validate_project` warns (`ambiguous-bone`) with a path for each.
-- **Mirroring (2D).** A parent whose Clip Target draws flipped (a top-down or isometric character facing west plays its east clip mirrored) lends its children a mirrored frame (ADR 0060): a child at local `[0.5, 0.2]` stands at its parent's `x - 0.5`, its rotation mirrors and it draws mirrored (its world x scale is negated), and so do its own children. Its `local` does not change, and a child flipped itself under a flipped parent draws unmirrored. A world write is read in the frame of the child's last placement, so one made in the step the parent turns crosses over with the turn. A parent turned by a negative x scale (the platformer motor) mirrors them the same way. A Hitbox's or Solid's offset stays in world units, so it does not mirror: center a child's box on its origin.
+- **Mirroring (2D).** A parent whose Clip Target draws flipped (a top-down or isometric character facing west plays its east clip mirrored) lends its children a mirrored frame (ADR 0060): a child at local `[0.5, 0.2]` stands at its parent's `x - 0.5`, its rotation mirrors and it draws mirrored (its world x scale is negated), and so do its own children. Its `local` does not change, and a child flipped itself under a flipped parent draws unmirrored. A world write is read in the frame of the child's last placement, so one made in the step the parent turns crosses over with the turn. A parent turned by a negative x scale (the platformer motor) mirrors them the same way. A child's Hitbox, Solid or DynamicBody turns with it, its x offset and polygon mirrored (ADR 0062, [Mirrored bodies](#mirrored-bodies-2d)), so its box may sit off its origin.
 - **Physics.** A 2D child with a `Solid` moves through `moveSolid`, carrying and pushing riders like a moving Solid, when its parent moves inside the Simulation Step (a component's `onUpdate`); a parent a `game.onUpdate` callback moves takes it along without carrying. A 3D child's fixed `Collider` (no `RigidBody`) is moved with it before each Rapier step. A 3D child with a `RigidBody` is not placed: Rapier owns its pose.
 - **Destroying.** Destroying an entity destroys its children first; a scene swap destroys them all. `detach()` keeps an entity where it is.
 

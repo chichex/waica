@@ -50,6 +50,8 @@ function makeSolid(game: Game, spec: TestSolid): { solid: Solid; entity: Entity 
   const entity = {
     game,
     position: new THREE.Vector3(spec.x, spec.y, 0),
+    scale: new THREE.Vector3(1, 1, 1),
+    components: [solid],
     get: (Class: unknown) => (Class === Solid ? solid : undefined),
   } as unknown as Entity
   solid.entity = entity

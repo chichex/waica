@@ -1,3 +1,4 @@
+import { collisionBody } from '../collision-body.js'
 import {
   COLLISION_SHAPES,
   collisionBounds,
@@ -37,6 +38,9 @@ const RECOVERY_ITERATIONS = 24
 /**
  * Reusable linear body: integrates its public velocity and resolves only
  * against static Solid geometry. Hitbox trigger overlaps remain independent.
+ * Its offset and polygon mirror with its entity (ADR 0062); a turn that puts
+ * its box inside a Solid is recovered from on its next update, as a spawn
+ * inside one is.
  */
 export class DynamicBody extends Component {
   static override componentName = 'DynamicBody'
@@ -83,7 +87,7 @@ export class DynamicBody extends Component {
       entity: this.entity,
       axis,
       previous,
-      body: () => this.collisionBody(),
+      body: () => this.body(),
       onContact: (solid) => solids.push(solid),
     })
     if (!blocked) return this.entity.alive
@@ -106,19 +110,18 @@ export class DynamicBody extends Component {
    */
   private recoverInitialOverlap(): Recovery | null {
     const solids = this.solids()
-    const overlapping = solids.filter((solid) =>
-      collisionOverlap(this.collisionBody(), this.solidBody(solid)),
-    )
+    const body = this.body()
+    const overlapping = solids.filter((solid) => collisionOverlap(body, collisionBody(solid)))
     if (overlapping.length === 0) return null
 
     const original = { x: this.entity.position.x, y: this.entity.position.y }
-    const bodyBounds = collisionBounds(this.collisionBody())
+    const bodyBounds = collisionBounds(this.body())
     let best: Recovery | null = null
 
     for (const direction of RECOVERY_DIRECTIONS) {
       const shifts = solids
         .map((solid) => {
-          const bounds = collisionBounds(this.solidBody(solid))
+          const bounds = collisionBounds(collisionBody(solid))
           if (direction.axis === 'x') {
             return direction.sign < 0
               ? bounds.left - bodyBounds.right
@@ -181,8 +184,8 @@ export class DynamicBody extends Component {
   }
 
   private overlapsAny(solids: Solid[]): boolean {
-    const body = this.collisionBody()
-    return solids.some((solid) => collisionOverlap(body, this.solidBody(solid)))
+    const body = this.body()
+    return solids.some((solid) => collisionOverlap(body, collisionBody(solid)))
   }
 
   private deliver(
@@ -216,25 +219,8 @@ export class DynamicBody extends Component {
     return sceneSolids(this.game, this.entity).filter((solid) => !solid.oneWay)
   }
 
-  private collisionBody(): CollisionBody {
-    return {
-      x: this.entity.position.x + this.offsetX,
-      y: this.entity.position.y + this.offsetY,
-      width: this.width,
-      height: this.height,
-      shape: this.shape,
-      points: this.points,
-    }
-  }
-
-  private solidBody(solid: Solid): CollisionBody {
-    return {
-      x: solid.entity.position.x + solid.offsetX,
-      y: solid.entity.position.y + solid.offsetY,
-      width: solid.width,
-      height: solid.height,
-      shape: solid.shape,
-      points: solid.points,
-    }
+  /** Its own box where it stands now, mirrored with its entity (ADR 0062). */
+  private body(): CollisionBody {
+    return collisionBody(this)
   }
 }

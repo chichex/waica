@@ -3,6 +3,7 @@ export { applyTransformJson, applyWorldTransformJson, authoredTransform } from '
 export type { FullTransformJson, PositionJson, TransformJson } from '../entity-transform.js'
 export { Entity, type EntityAttachOptions, type LocalTransform } from '../entity.js'
 export { boneMatches, type BoneTreeNode } from '../bone-path.js'
+export { isMirrored } from '../entity-mirror.js'
 export { COMPONENT_SPACES, Component } from '../component.js'
 export { authoringDefaults } from '../authoring-defaults.js'
 export type {

@@ -1,3 +1,4 @@
+import { collisionBody } from '../collision-body.js'
 import { Component, type ComponentSpace } from '../component.js'
 import {
   collisionBounds,
@@ -12,7 +13,9 @@ import {
  * onto it from outside it: bodies pass through it moving up or sideways,
  * and a body already inside it falls out (ADR 0036). It stands still unless
  * something moves it with moveSolid, which carries and pushes the bodies
- * that opt in (ADR 0042).
+ * that opt in (ADR 0042). Its offset and polygon mirror across its
+ * entity's origin while the entity is mirrored (ADR 0062), so a ramp placed
+ * with a negative x scale rises the way it is drawn.
  *
  * TODO(H1): general dynamic bodies via Rapier; genre character controllers
  * stay hand-rolled so their game feel remains deterministic.
@@ -36,15 +39,9 @@ export class Solid extends Component {
   /** Polygon vertices normalized against width/height. */
   points: CollisionPoint[] = resolveCollisionPoints(undefined)
 
+  /** Where it stands now, mirrored with its entity (ADR 0062). */
   private get bounds() {
-    return collisionBounds({
-      x: this.entity.position.x + this.offsetX,
-      y: this.entity.position.y + this.offsetY,
-      width: this.width,
-      height: this.height,
-      shape: this.shape,
-      points: this.points,
-    })
+    return collisionBounds(collisionBody(this))
   }
 
   get left(): number {

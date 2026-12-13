@@ -3,7 +3,7 @@
 // a dragged center maps back to component offsets. Shared by the per-frame
 // selection gizmos and the pointer hit-tests, so both always agree.
 import { componentBox, entityBounds as editorEntityBounds, type EditorBoxBounds, type EditorBoxLike, type EditorBoxRole } from './appearance-bounds'
-import { resolveCollisionPoints, type CollisionPoint, type Component, type Entity, type SceneJson } from '@waica/engine'
+import { isMirrored, mirroredLayout, resolveCollisionPoints, type CollisionPoint, type Component, type Entity, type SceneJson } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
 import { logicalPoint, renderPoint, renderVertices, type ViewportProjection } from './viewport-space'
 
@@ -68,7 +68,9 @@ export function entityBounds(entity: Entity, projection: ViewportProjection): Ed
   const components = entity.components.flatMap((component) => {
     const type = (component.constructor as { componentName?: string }).componentName ?? ''
     const role = roleForType(type)
-    return role ? [{ role, box: editorBoxOf(component) }] : []
+    if (!role) return []
+    const read = role === 'collision' && isLiveBox(component) ? boxAsRead(entity, component, projection) : component
+    return [{ role, box: editorBoxOf(read) }]
   })
   if (projection !== 'isometric') return editorEntityBounds(components)
   const boxes = components.flatMap(({ role, box }) => {
@@ -207,11 +209,35 @@ export function boxCenter(
     const [entityX, entityY] = renderPoint(projection, entity.position.x, entity.position.y)
     return [entityX + bounds.centerX, entityY + bounds.centerY]
   }
-  return renderPoint(
-    projection,
-    entity.position.x + (comp.offsetX ?? 0),
-    entity.position.y + (comp.offsetY ?? 0),
+  return renderPoint(projection, ...collisionCenter(entity, boxAsRead(entity, comp, projection)))
+}
+
+/** A collision box's center in logical space: its entity's position plus its offsets. */
+export function collisionCenter(entity: Entity, comp: LiveBox): CollisionPoint {
+  return [entity.position.x + (comp.offsetX ?? 0), entity.position.y + (comp.offsetY ?? 0)]
+}
+
+/**
+ * A collision box where the engine reads it (ADR 0062): on a mirrored entity,
+ * mirrored the way its art is, through the scene's projection; otherwise as
+ * it is. A mirror is its own inverse, so the same call turns a box edited
+ * where it is drawn back into the authored one.
+ */
+export function boxAsRead(entity: Entity, comp: LiveBox, projection: ViewportProjection): LiveBox {
+  if (!isMirrored(entity)) return comp
+  const shape = boxShape(comp, 'collision')
+  const read = mirroredLayout(
+    { offsetX: comp.offsetX ?? 0, offsetY: comp.offsetY ?? 0, width: comp.width, height: comp.height, shape, points: comp.points },
+    projection ?? null,
   )
+  return {
+    width: read.width,
+    height: read.height,
+    offsetX: read.offsetX,
+    offsetY: read.offsetY,
+    shape: comp.shape,
+    points: shape === 'polygon' ? resolveCollisionPoints(read.points) : comp.points,
+  }
 }
 
 export function boxRenderPoints(
@@ -221,8 +247,8 @@ export function boxRenderPoints(
   projection: ViewportProjection,
   handles: boolean,
 ): CollisionPoint[] {
-  const points = handles ? boxHandlePoints(comp, role) : boxOutline(comp, role)
   if (role === 'appearance') {
+    const points = handles ? boxHandlePoints(comp, role) : boxOutline(comp, role)
     const bounds = liveBoxBounds(comp, 'appearance')
     const [centerX, centerY] = boxCenter(entity, comp, role, projection)
     return points.map(([x, y]) => [
@@ -230,13 +256,14 @@ export function boxRenderPoints(
       centerY + y * bounds.height,
     ])
   }
-  const centerX = entity.position.x + (comp.offsetX ?? 0)
-  const centerY = entity.position.y + (comp.offsetY ?? 0)
+  const read = boxAsRead(entity, comp, projection)
+  const points = handles ? boxHandlePoints(read, role) : boxOutline(read, role)
+  const [centerX, centerY] = collisionCenter(entity, read)
   return renderVertices(
     projection,
     points.map(([x, y]) => [
-      centerX + x * comp.width,
-      centerY + y * comp.height,
+      centerX + x * read.width,
+      centerY + y * read.height,
     ]),
   )
 }

@@ -1,13 +1,31 @@
+import { bodyLayout } from './collision-body.js'
 import { RigidBody } from './components/rigid-body.js'
 import { Solid } from './components/solid.js'
 import type { Entity } from './entity.js'
-import { attachedChildren, childTarget, parentOf, placeChild } from './entity-hierarchy.js'
+import { attachedChildren, childTarget, parentOf, placeChild, type LocalTransform } from './entity-hierarchy.js'
+import { isMirrored, mirroredAt } from './entity-mirror.js'
 import type { Game } from './game.js'
 import { moveSolid } from './solid-move.js'
 
 /** Which resolution an entity was last placed in, so each is placed once per resolution, after its parent. */
 const placedIn = new WeakMap<Entity, number>()
 let resolutions = 0
+
+/**
+ * Moves a child's Solid to where its box stands once the child is at
+ * `target`: by its entity's move plus the turn of its offsets when the child
+ * crosses into a mirrored frame (ADR 0062), so the box carries what stands on
+ * it the whole way.
+ */
+function carrySolid(child: Entity, solid: Solid, target: LocalTransform): void {
+  const from = bodyLayout(solid, isMirrored(child))
+  const to = bodyLayout(solid, mirroredAt(child, target.scale.x))
+  moveSolid(
+    solid,
+    target.position.x + to.offsetX - (child.position.x + from.offsetX),
+    target.position.y + to.offsetY - (child.position.y + from.offsetY),
+  )
+}
 
 /**
  * Places one child after its parent. A child with a Rigid Body is left where
@@ -23,7 +41,7 @@ function place(child: Entity, carry: boolean, resolution: number): void {
   const target = childTarget(child)
   if (!target) return
   const solid = carry ? child.get(Solid) : undefined
-  if (solid) moveSolid(solid, target.position.x - child.position.x, target.position.y - child.position.y)
+  if (solid) carrySolid(child, solid, target)
   placeChild(child, target)
 }
 

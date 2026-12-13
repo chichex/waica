@@ -1,3 +1,4 @@
+import { collisionBody } from './collision-body.js'
 import { collisionBounds, collisionOverlap, type CollisionBody } from './collision-shape.js'
 import type { Solid } from './components/solid.js'
 import type { Entity } from './entity.js'
@@ -44,17 +45,6 @@ function blockingSolids(
   )
 }
 
-function bodyFor(solid: Solid): CollisionBody {
-  return {
-    x: solid.entity.position.x + solid.offsetX,
-    y: solid.entity.position.y + solid.offsetY,
-    width: solid.width,
-    height: solid.height,
-    shape: solid.shape,
-    points: solid.points,
-  }
-}
-
 /** Where a blocked move stops along its axis, and the Solids it touches there. */
 interface Contact {
   at: number
@@ -78,7 +68,7 @@ function nearestContact(options: SolidAxisOptions, [free, blocked]: [number, num
     for (let iteration = 0; iteration < 14; iteration++) {
       const middle = (open + closed) / 2
       position[axis] = middle
-      if (collisionOverlap(options.body(), bodyFor(solid))) closed = middle
+      if (collisionOverlap(options.body(), collisionBody(solid))) closed = middle
       else open = middle
     }
     const distance = Math.abs(open - free)
@@ -102,7 +92,8 @@ function backFromPassed(options: SolidAxisOptions, [free, first]: [number, Conta
   let contact = first
   for (let pass = 0; pass < PASSED_LIMIT; pass++) {
     entity.position[axis] = contact.at
-    const passed = candidates.filter((solid) => collisionOverlap(options.body(), bodyFor(solid)))
+    const there = options.body()
+    const passed = candidates.filter((solid) => collisionOverlap(there, collisionBody(solid)))
     if (passed.length === 0) break
     contact = nearestContact(options, [free, contact.at], passed)
   }
@@ -133,8 +124,10 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
   position[axis] = previous
   // Preserve the established spawn-inside-wall bail: pre-existing overlaps
   // are ignored for this move rather than becoming arbitrary push-out rules.
+  // The body is read once per sample, not once per Solid: it stands still while they are tested.
+  const start = body()
   const ignored = new Set(
-    solids.filter((solid) => collisionOverlap(body(), bodyFor(solid))),
+    solids.filter((solid) => collisionOverlap(start, collisionBody(solid))),
   )
 
   const bounds = collisionBounds(body())
@@ -148,8 +141,9 @@ export function resolveSolidAxis(options: SolidAxisOptions): boolean {
   for (let step = 1; step <= steps; step++) {
     const candidate = previous + displacement * (step / steps)
     position[axis] = candidate
+    const sample = body()
     const blockers = solids.filter(
-      (solid) => !ignored.has(solid) && collisionOverlap(body(), bodyFor(solid)),
+      (solid) => !ignored.has(solid) && collisionOverlap(sample, collisionBody(solid)),
     )
     if (blockers.length === 0) {
       free = candidate

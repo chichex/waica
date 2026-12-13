@@ -7,7 +7,9 @@ import { cornerResize } from './box-math'
 import { snapActive, snapPoint } from './grid'
 import {
   appearanceOffsetForCenter,
+  boxAsRead,
   boxCenter,
+  boxShape,
   findBox,
   liveBoxBounds,
   projectionOf,
@@ -54,8 +56,10 @@ export function beginHandleDrag(game: Game, live: ViewportLive, handle: HandleHi
   if (handle.kind === 'polygon') return handle
   const box = draggedBox(game, handle)
   if (!box) return null
-  const { entity, comp } = box
+  const { entity } = box
   const projection = projectionOf(live.scene)
+  // The handle's corner is the one drawn: a mirrored collision box is drawn as the engine reads it.
+  const comp = handle.role === 'collision' ? boxAsRead(entity, box.comp, projection) : box.comp
   const bounds = liveBoxBounds(comp, handle.role)
   const center: CollisionPoint =
     handle.role === 'appearance'
@@ -115,11 +119,26 @@ function resizeBox({ entity, comp, projection }: BoxTarget, drag: Extract<BoxDra
   ;[comp.offsetX, comp.offsetY] = appearanceOffsetForCenter(entity, comp, projection, next.centerX, next.centerY)
 }
 
-/** Applies one pointer move of `drag` to the live component. */
+/** Writes a box edited as it is read back to the live component, as authored. */
+function writeAuthored(live: LiveBox, authored: LiveBox): void {
+  live.width = authored.width
+  live.height = authored.height
+  live.offsetX = authored.offsetX
+  live.offsetY = authored.offsetY
+  if (boxShape(live, 'collision') === 'polygon') live.points = authored.points
+}
+
+/**
+ * Applies one pointer move of `drag` to the live component. A collision box
+ * on a mirrored entity is edited where it is drawn, as the engine reads it,
+ * and written back as authored: a mirror is its own inverse (ADR 0062).
+ */
 export function dragBox({ game, live }: EditorWorld, drag: BoxDrag, pointer: DragPointer): void {
   const box = draggedBox(game, drag)
   if (!box) return
-  const target = { ...box, projection: projectionOf(live.scene) }
+  const projection = projectionOf(live.scene)
+  const comp = drag.role === 'collision' ? boxAsRead(box.entity, box.comp, projection) : box.comp
+  const target = { entity: box.entity, comp, projection }
   if (drag.kind === 'move') {
     const [wx, wy] = pointer.point
     moveBox(target, drag, snapped(live.grid, { ...pointer, point: [wx - drag.ox, wy - drag.oy] }))
@@ -128,6 +147,7 @@ export function dragBox({ game, live }: EditorWorld, drag: BoxDrag, pointer: Dra
   } else {
     resizeBox(target, drag, snapped(live.grid, pointer))
   }
+  if (comp !== box.comp) writeAuthored(box.comp, boxAsRead(box.entity, comp, projection))
 }
 
 /** Reports the dragged box's final geometry, rounded like the Inspector shows it. */

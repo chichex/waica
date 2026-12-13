@@ -33,6 +33,8 @@ function makeMotor(x = 0, y = 0): MotorHarness {
       const solidEntity = {
         game,
         position: new THREE.Vector3(sx, sy, 0),
+        scale: new THREE.Vector3(1, 1, 1),
+        components: [solid],
         get(Class: unknown) {
           return Class === Solid ? solid : undefined
         },
