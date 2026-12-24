@@ -297,11 +297,11 @@ function jobBlock(workflow: string, job: string): string {
 // ADR 0054: pull request CI does not test WebGPU, on purpose. Headless WebGPU without a
 // real GPU (SwiftShader on the runner) is flaky by nature; the WebGPU Release Gate
 // checks WebGPU on the benchmark host's GPU before a tag (ADR 0053).
-it('runs every e2e group as its own CI job, on the WebGL2 leg alone, and verify needs them all', () => {
+it('runs each e2e group as its own CI job, on the WebGL2 leg alone, and verify needs them', () => {
   const workflow = readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8')
   const e2e = jobBlock(workflow, 'e2e')
-  const matrix = /^ {8}group: \[([^\]]*)\]$/m.exec(e2e)?.[1]
-  expect(matrix?.split(',').map((group) => group.trim())).toEqual(groups)
+  // The groups `changes` picked; ci-scope.test.ts holds them to the policy's.
+  expect(e2e).toContain('        group: ${{ fromJSON(needs.changes.outputs.e2e) }}\n')
   const runs = e2e.split('\n').filter((line) => /^\s*run: .*test:e2e/.test(line)).map((line) => line.trim())
   expect(runs).toEqual([`run: pnpm test:e2e ${CI_ARGS.join(' ')} --group \${{ matrix.group }}`])
   const needs = /^ {4}needs: \[([^\]]*)\]$/m.exec(jobBlock(workflow, 'verify'))?.[1]

@@ -1,7 +1,8 @@
 name: CI
 
-# Pull-request gate: the local verification ladder from AGENTS.md, run
-# on every PR against main so the ladder is no longer only a local habit.
+# Pull-request gate, and the one place the full suite, the builds and the e2e
+# run (AGENTS.md, How to verify). There is no run on push to main: `verify` is
+# required with an up-to-date branch, so the merged tree is the one tested here.
 on:
   pull_request:
     branches: [main]
@@ -13,14 +14,39 @@ concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# The ladder runs as four parallel jobs (each with its own checkout, cached
-# pnpm/node setup and install), the e2e one per group of sub-legs and the
-# desktop one on all three OSes. `verify`
-# aggregates them so the required status check keeps its name and is red
-# unless all of them succeeded.
+# `changes` picks the jobs this pull request needs from the files it changes
+# (scripts/ci-scope.mjs; a file no rule names runs everything). They run in
+# parallel, each with its own checkout, cached pnpm/node setup and install, the
+# e2e one per group of sub-legs and the desktop one on all three OSes. `verify`
+# is the required status check: it always reports, and it is red unless every
+# job picked succeeded and every other one was skipped. Do not filter with
+# `paths:` above: the required check would never report.
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      docs: ${{ steps.plan.outputs.docs }}
+      doc_tests: ${{ steps.plan.outputs.doc_tests }}
+      dist: ${{ steps.plan.outputs.dist }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+    steps:
+      # The pull request's merge commit and its two parents: the diff against
+      # the first parent is what the pull request changes.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Pick the jobs this pull request needs
+        id: plan
+        run: node scripts/ci-scope.mjs plan
+
   checks:
     name: typecheck + lint + test
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -47,8 +73,39 @@ jobs:
       - name: Unit and component tests
         run: pnpm test
 
+  # Only when `checks` does not run: the tests that read a changed document, so a
+  # pull request of documentation alone runs those and nothing else.
+  docs:
+    name: tests that read the changed docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # No version input: pnpm/action-setup reads the packageManager field
+      # from the root package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Unquoted on purpose: a space-separated list of test files.
+      - name: Tests that read the changed docs
+        env:
+          DOC_TESTS: ${{ needs.changes.outputs.doc_tests }}
+        run: pnpm test $DOC_TESTS
+
   dist:
     name: test:dist + audit
+    needs: changes
+    if: needs.changes.outputs.dist == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -78,17 +135,19 @@ jobs:
   # request CI does not test WebGPU, on purpose: headless WebGPU without a real
   # GPU (SwiftShader on this runner) is flaky by nature. WebGPU is checked by the
   # WebGPU Release Gate on the benchmark host's GPU before a tag (ADR 0053, ADR
-  # 0054). The matrix must list every group: packages/mcp/src/runtime-e2e-groups.test.ts
-  # fails when it does not. Each job builds for itself (about 11 s on the
+  # 0054). The matrix is the groups `changes` picked; packages/mcp/src/ci-scope.test.ts
+  # fails when scripts/ci-scope.mjs does not know one. Each job builds for itself (about 11 s on the
   # runner), which is cheaper than waiting for a shared build artifact.
   e2e:
     name: test:e2e (${{ matrix.group }})
+    needs: changes
+    if: needs.changes.outputs.e2e != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        group: [core, third-person, third-person-combat, third-person-respawn, shadows, editor, web-export]
+        group: ${{ fromJSON(needs.changes.outputs.e2e) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -137,6 +196,8 @@ jobs:
   # Windows and macOS builds made from Linux (resedit, Info.plist).
   desktop:
     name: test:desktop (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -192,14 +253,13 @@ jobs:
 
   verify:
     runs-on: ubuntu-latest
-    needs: [checks, dist, e2e, desktop]
+    timeout-minutes: 5
+    needs: [changes, checks, docs, dist, e2e, desktop]
     if: always()
     steps:
-      - name: All CI jobs succeeded
+      - uses: actions/checkout@v7
+
+      - name: Every job this pull request needs passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "needs results: $RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
-          done
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-scope.mjs verify
