@@ -28,9 +28,14 @@
 - **CI.** `.github/workflows/ci.yml` runs on every pull request against `main` (Ubuntu,
   Node 22): typecheck, lint and tests; `test:dist` and `pnpm audit --audit-level high`;
   `test:e2e --backend webgl2` as one job per group; `test:desktop` on Ubuntu, Windows
-  and macOS. The `verify` job aggregates them and is the required check. A pull
-  request whose base is not `main` runs none of it. `publish.yml` runs only on release
-  tags. `claude-review.yml` is an on-demand review. Dependabot proposes npm and Actions
+  and macOS. Its `changes` job picks which of them a pull request needs
+  (`scripts/ci-scope.mjs`): a file no rule there names runs everything, and a pull
+  request of documentation alone runs only the tests that read the changed document. A
+  new package, script or e2e group needs a look at those rules. `verify` is the required
+  check: red unless every picked job passed. A pull request whose base is not `main`
+  runs none of it, and nothing runs again on the push to `main`, whose tree the pull
+  request already tested. `publish.yml` runs only on release tags, and repeats the
+  typecheck, the tests and `test:dist` there, because npm never takes a version back. `claude-review.yml` is an on-demand review. Dependabot proposes npm and Actions
   updates weekly.
 - **CI does not test WebGPU, on purpose.** Headless WebGPU without a real GPU is flaky
   by nature: on the runner's SwiftShader the WebGPU leg failed with no GPU cause and held

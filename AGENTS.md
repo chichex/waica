@@ -6,9 +6,15 @@ English.
 
 ## What to read first
 
-**Before your first code change of the session, read
-[docs/coding-policies.md](./docs/coding-policies.md).** This holds for a one-line change
-too: its MUST rules are followed while writing, not fixed afterwards.
+**Before your first code change of the session, read the sections of
+[docs/coding-policies.md](./docs/coding-policies.md) that apply to it.** This holds for a
+one-line change too: its MUST rules are followed while writing, not fixed afterwards.
+
+- Always: "Clean Code y SOLID", "TypeScript" and "Ajustes de este proyecto", whose
+  decisions override the rest.
+- "React" too for `packages/editor`.
+- "Node.js" too for code that runs in Node: `packages/cli`, `packages/mcp`,
+  `packages/lint`, `packages/bench` and `scripts/`.
 
 Then read the matching row before you work on that part.
 
@@ -20,24 +26,15 @@ Then read the matching row before you work on that part.
 | use a domain term or change a decision | [CONTEXT.md](./CONTEXT.md) and [docs/adr/](./docs/adr/) |
 | publish | [.claude/skills/publish/SKILL.md](./.claude/skills/publish/SKILL.md) |
 
-## Stack
-
-TypeScript (tsc 7) end to end, in a pnpm monorepo (`pnpm@11.4.0`, Node `>=22.18`;
-CI runs Node 22). Sixteen workspace projects: the root, eleven under `packages/` and
-four under `examples/`. The engine is `packages/engine`; the editor, the MCP server and
-the CLI sit on top of it.
-
-Tests use Vitest 5 and happy-dom from the repository root; editor tests use Testing
-Library under StrictMode.
-
 ## Commands
 
 Every command runs from the repository root. A fresh clone or Git worktree needs
 `pnpm install` first.
 
 - `pnpm test <path>` runs one test file. `pnpm editor` and `pnpm dev` start Vite servers.
-- After adding an engine component, run `pnpm build` before `pnpm test`: some tests read
-  built `dist` directories.
+- Some MCP tests read built `dist` directories. A checkout without them needs no build; one
+  with stale ones (you added an engine component, or merged) needs
+  `pnpm --filter "@waica/archetype-*..." build`, not the whole `pnpm build`.
 - `pnpm test:e2e` is the scripted browser e2e. It needs a system Chrome or Chromium (the
   benchmark host runs Chrome 157.0.8103.78) and takes minutes.
 
@@ -48,44 +45,44 @@ Pull request CI runs no WebGPU, on purpose (ADR 0054): do not add it back.
 
 ## How to verify
 
-From cheapest to strongest:
+Each test runs once: locally what you touched, everything else in the pull request's CI.
+A change to documentation alone runs nothing locally.
 
-1. `pnpm typecheck`.
-2. `pnpm lint`.
-3. `pnpm test`: the main seam for engine, behavior, editor and MCP behavior.
-4. `pnpm build`.
-5. `pnpm test:dist`: the packed packages behave like the published ones.
-6. `pnpm test:desktop`: the exported desktop app starts, reads its parameters and quits.
-7. `pnpm test:e2e`: the scripted browser e2e, on both Render Backends unless `--backend`
-   names one (CI runs `--backend webgl2`), with real Chrome and deterministic Run
-   Sessions (movement, collision, combat, audio, scene swaps, screenshots, a
-   pixel-perfect frame, the third-person demo, the editor's 3D view, the editor on a folder
-   the CLI serves with the File System Access API removed, a third-party archetype created,
-   validated and played through the MCP and opened in the editor), and a web export played
-   from a folder inside a cross-origin iframe, as itch.io embeds it.
-8. A live smoke: start the editor or an example and drive it through its DEV hook.
-9. The WebGPU Release Gate, on the benchmark host before a release: `pnpm test:e2e --gpu
-   --webgpu-shadows` (with the host's `VK_DRIVER_FILES`) and `pnpm bench --backend=both
-   --gpu --check`, the same checks on a real GPU (ADR 0053).
+**Locally, before you push:**
+
+1. `pnpm typecheck` and `pnpm lint`.
+2. The tests of the files you touched, by path: `pnpm test <path>` (add `-t "<name>"` for
+   one case). A bug fix still brings the test that fails without it.
+
+**Leave to CI:** the full suite (`pnpm test` with no path), `pnpm build`, `pnpm test:dist`,
+`pnpm test:desktop` and `pnpm test:e2e` (the scripted browser e2e). `scripts/ci-scope.mjs`
+picks the jobs a pull request needs from the files it changes.
+
+**When CI fails,** read the log and reproduce only the test that failed. The command for one
+test of each part, the e2e and desktop legs included, is in
+[docs/agents/commands.md](./docs/agents/commands.md#one-test-of-each-part).
+
+**CI does not cover these. Check them locally when you touch that part, and say so in the
+pull request:**
+
+- WebGPU: `pnpm test:e2e --backend webgpu --group <group>` for a change to rendering,
+  shadows or shaders (`--group shadows` also needs `--webgpu-shadows`). CI's pixel checks
+  all run on WebGL2. The WebGPU Release Gate runs both on a real GPU before a tag (ADR 0053).
+- Benchmark counters: `pnpm bench` on Linux, or the on-demand `bench.yml` workflow, for a
+  change to batching, draw calls or the benchmark.
+- How the editor or an example looks and responds: a live smoke, driven through its DEV hook.
 
 Known limits:
 
-- Pull request CI runs no WebGPU (ADR 0054): every pixel check there, shadows included,
-  runs on WebGL2. A regression that only shows on WebGPU, or only on a real GPU (a driver
-  path, a shader a GPU compiles differently, GPU memory), is caught by the WebGPU Release
-  Gate before a tag (ADR 0053), not by a pull request's CI. To check a suspect branch, run
-  `pnpm test:e2e --backend webgpu` locally.
 - The editor's Safari and Firefox fallback (ADR 0048) is checked in Chrome with
   `showDirectoryPicker` removed before the page loads: no Safari or Firefox runs here or in CI.
 - Game feel, art direction and anything on npm cannot be verified by a script.
 
 ## Code rules
 
-- [docs/coding-policies.md](./docs/coding-policies.md) holds the coding policies.
-  `pnpm lint` runs every MUST rule that names a lint rule at `error` and every SHOULD
-  rule at `warn`, held by a per-file, per-rule ratchet
-  (`packages/lint/lint-baseline.json`): a change may remove warnings, never add them.
-  `packages/lint/README.md` maps each policy line to its rule.
+- `pnpm lint` holds warnings to a per-file, per-rule ratchet
+  (`packages/lint/lint-baseline.json`): a change may remove warnings, never add them, and
+  the baseline is never raised to make one pass.
 - A new `@waica/engine` export goes in its area's barrel under `packages/engine/src/api/`
   (or `saves/index.ts`), which `index.ts` re-exports; `public-api.test.ts` fails on any
   export, value or type, added to `index.ts` itself. A new Game option is declared in

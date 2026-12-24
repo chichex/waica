@@ -63,22 +63,6 @@
 - **MUST** Acotar excepciones de tamaño a código generado, migraciones, fixtures o snapshots extensos, tablas declarativas y adapters mecánicos cuando dividirlos empeore trazabilidad; los tests no quedan exentos por categoría. Porqué: una excepción basada en naturaleza del contenido es revisable, mientras excluir carpetas enteras oculta lógica compleja. Gate: ignore específico en `ESLint`, `detekt`, `golangci-lint` o herramienta equivalente con motivo
 - **MUST** Documentar toda supresión con alcance mínimo y razón concreta, y volver a evaluarla cuando cambie la responsabilidad de la unidad. Porqué: una excepción silenciosa se convierte en permiso permanente para acumular complejidad. Gate: `review de suppressions` y configuración versionada
 
-### Lectura ampliada
-
-- [Google C++ Style Guide: Write Short Functions](https://google.github.io/styleguide/cppguide.html#Write_Short_Functions) — recomienda funciones pequeñas y enfocadas, pero rechaza un límite duro y pide no dañar la estructura al dividir.
-- [ESLint: max-lines-per-function](https://eslint.org/docs/latest/rules/max-lines-per-function) — regla configurable con default de 50 líneas por función.
-- [ESLint: max-lines](https://eslint.org/docs/latest/rules/max-lines) — regla configurable con default de 300 líneas por archivo.
-- [ESLint: complexity](https://eslint.org/docs/latest/rules/complexity) — medición configurable de complejidad ciclomática.
-- [ESLint: max-depth](https://eslint.org/docs/latest/rules/max-depth) — profundidad máxima configurable, con default 4.
-- [ESLint: max-params](https://eslint.org/docs/latest/rules/max-params) — cantidad máxima configurable, con default 3.
-- [Detekt: Complexity Rule Set](https://detekt.dev/docs/rules/complexity/) — defaults para métodos largos, clases grandes, parámetros y complejidad en Kotlin.
-- [golangci-lint: configuración de linters](https://golangci-lint.run/docs/linters/configuration/#funlen) — defaults de `funlen` y `cyclop` para Go.
-- [React: Thinking in React](https://react.dev/learn/thinking-in-react) — separación de componentes por responsabilidad y crecimiento.
-- [Martin Fowler: Function Length](https://martinfowler.com/bliki/FunctionLength.html) — extracción guiada por intención frente a implementación, no por una cifra aislada.
-- [Refactoring: Extract Function](https://refactoring.com/catalog/extractFunction.html) — mecánica y motivación de una extracción con nombre significativo.
-- [Robert C. Martin: The Single Responsibility Principle](https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html) — razón de cambio, actores, cohesión y separación de responsabilidades.
-- [Robert C. Martin: SOLID Relevance](https://blog.cleancoder.com/uncle-bob/2020/10/18/Solid-Relevance.html) — alcance de los cinco principios y su aplicación a diseño y arquitectura.
-
 ## TypeScript
 <!-- coding-policies:stack=typescript; version=2026-09-14 -->
 ### Alcance y configuración
@@ -142,7 +126,7 @@
 
 ### Testing y verificación
 
-- **MUST** Ejecutar los scripts pertinentes del repo para typecheck, lint, tests y build; si no hay typecheck y aplica, usar el compilador local con `--noEmit` y el `tsconfig` correcto. Porqué: cada gate cubre defectos distintos y una herramienta global puede no coincidir con el proyecto. Gate: scripts de CI del repo y `tsc --noEmit -p <tsconfig>`
+- **MUST** Ejecutar los scripts pertinentes del repo para typecheck, lint y los tests de lo tocado, y dejar la suite completa y el build al CI del PR; si no hay typecheck y aplica, usar el compilador local con `--noEmit` y el `tsconfig` correcto. Porqué: cada gate cubre defectos distintos y una herramienta global puede no coincidir con el proyecto. Gate: scripts de CI del repo y `tsc --noEmit -p <tsconfig>`
 - **MUST** Probar comportamiento observable y casos de error relevantes, especialmente validación, narrowing manual, cancelación y concurrencia cuando cambien. Porqué: que el código compile no demuestra que el contrato de runtime se cumpla. Gate: `runner de tests del repo`
 - **MUST** Informar qué verificaciones se ejecutaron y cuáles no; no presentar un build sin typecheck ni una ejecución con type stripping como evidencia de tipos. Porqué: una señal mal etiquetada crea una confianza que la herramienta no produjo. Gate: `reporte final` con comando y resultado
 
@@ -151,30 +135,6 @@
 - **SHOULD** Nombrar cálculos de tipos complejos reutilizados y preferir composición legible; evaluar `interface extends` frente a grandes intersecciones de objetos. Porqué: tipos anónimos e intersecciones profundas pueden repetir trabajo y empeorar diagnósticos. Gate: `tsc --noEmit -p <tsconfig>`
 - **MUST** Medir antes de refactorizar por rendimiento del sistema de tipos. Porqué: sin diagnóstico se puede añadir complejidad sin atacar el cuello de botella real. Gate: `tsc --extendedDiagnostics -p <tsconfig>` o trace del compilador
 - **MUST** No activar `skipLibCheck` automáticamente para ocultar conflictos entre dependencias; investigar el origen y documentar el compromiso si se adopta. Porqué: acelera el chequeo omitiendo errores en declaraciones y reduce la cobertura del compilador. Gate: `tsc --showConfig -p <tsconfig>` y typecheck con la decisión documentada
-
-### Lectura ampliada
-
-- [TypeScript: strict](https://www.typescriptlang.org/tsconfig/strict.html) — familia base de comprobaciones estrictas.
-- [TypeScript: noUncheckedIndexedAccess](https://www.typescriptlang.org/tsconfig/noUncheckedIndexedAccess.html) — ausencia posible en accesos indexados.
-- [TypeScript: exactOptionalPropertyTypes](https://www.typescriptlang.org/tsconfig/exactOptionalPropertyTypes.html) — diferencia entre propiedad ausente y `undefined` explícito.
-- [TypeScript Handbook: Everyday Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html) — inferencia, annotations, unions y assertions.
-- [TypeScript Handbook: Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html) — guards, predicates, uniones discriminadas y exhaustividad.
-- [TypeScript Handbook: More on Functions](https://www.typescriptlang.org/docs/handbook/2/functions.html) — genéricos y overloads simples.
-- [TypeScript: `satisfies`](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator) — comprobación sin perder inferencia específica.
-- [typescript-eslint: typed linting](https://typescript-eslint.io/getting-started/typed-linting/) — configuración de reglas con información de tipos.
-- [typescript-eslint: shared configs](https://typescript-eslint.io/users/configs/) — alcance y estabilidad de los presets.
-- [typescript-eslint: avoiding `any`](https://typescript-eslint.io/blog/avoiding-anys/) — reglas que limitan `any` explícito y propagado.
-- [typescript-eslint: no-floating-promises](https://typescript-eslint.io/rules/no-floating-promises/) — promesas cuyo resultado no se observa.
-- [typescript-eslint: no-misused-promises](https://typescript-eslint.io/rules/no-misused-promises/) — promesas en posiciones que esperan valores síncronos.
-- [typescript-eslint: switch-exhaustiveness-check](https://typescript-eslint.io/rules/switch-exhaustiveness-check/) — exhaustividad type-aware.
-- [TypeScript: choosing compiler options for modules](https://www.typescriptlang.org/docs/handbook/modules/guides/choosing-compiler-options.html) — configuración según Node, bundler o librería.
-- [TypeScript: verbatimModuleSyntax](https://www.typescriptlang.org/tsconfig/verbatimModuleSyntax.html) — relación explícita entre imports y emisión.
-- [Node.js: Modules TypeScript](https://nodejs.org/api/typescript.html) — capacidades y límites de ejecutar TypeScript nativo.
-- [TypeScript: erasableSyntaxOnly](https://www.typescriptlang.org/tsconfig/erasableSyntaxOnly.html) — sintaxis compatible con borrado de tipos.
-- [Zod: Basic usage](https://zod.dev/basics) — validación de entradas y derivación de tipos cuando el repo usa Zod.
-- [TypeScript Performance](https://github.com/microsoft/TypeScript/wiki/Performance) — diagnóstico y diseño de tipos con mejor desempeño.
-- [TypeScript: skipLibCheck](https://www.typescriptlang.org/tsconfig/skipLibCheck.html) — alcance y pérdida de cobertura de la opción.
-- [TypeScript 6.0 release notes](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html) — cambios de defaults y deprecaciones que requieren revisar versiones.
 
 ## React
 <!-- coding-policies:stack=react; version=2026-09-14 -->
@@ -226,23 +186,9 @@
 
 ### Verificación
 
-- **MUST** Ejecutar lint, typecheck, tests y build mediante los scripts existentes del repo. Porqué: Hooks, tipos, comportamiento y bundling fallan por mecanismos distintos. Gate: scripts de CI declarados en `package.json`
+- **MUST** Ejecutar lint, typecheck y los tests de lo tocado mediante los scripts existentes del repo, y dejar la suite completa y el build al CI del PR. Porqué: Hooks, tipos, comportamiento y bundling fallan por mecanismos distintos. Gate: scripts de CI declarados en `package.json`
 - **MUST** Para cambios de interfaz, verificar navegación, foco, estados async y comportamiento accesible en el entorno que integra React. Porqué: un test unitario no ejecuta necesariamente routing, CSS, plataforma ni lector de pantalla. Gate: `tests de integración o prueba humana definida por el proyecto`
 - **MUST** Informar versiones relevantes, comandos ejecutados y flujos visuales o accesibles que quedaron sin probar. Porqué: la evidencia debe distinguir comprobación automática de validación pendiente. Gate: `reporte final` con comando y resultado
-
-### Lectura ampliada
-
-- [Rules of React](https://react.dev/reference/rules) — pureza, inmutabilidad y responsabilidades del render.
-- [eslint-plugin-react-hooks](https://react.dev/reference/eslint-plugin-react-hooks) — reglas recomendadas y diagnósticos del compilador.
-- [Rules of Hooks](https://react.dev/reference/eslint-plugin-react-hooks/lints/rules-of-hooks) — orden de Hooks y caso especial de `use`.
-- [Choosing the State Structure](https://react.dev/learn/choosing-the-state-structure) — estado mínimo y fuentes de verdad.
-- [Extracting State Logic into a Reducer](https://react.dev/learn/extracting-state-logic-into-a-reducer) — cuándo reunir transiciones.
-- [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect) — derivados, eventos y sincronización externa.
-- [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects) — setup, cleanup y lifecycle.
-- [Removing Effect Dependencies](https://react.dev/learn/removing-effect-dependencies) — dependencias reactivas sin supresiones.
-- [Preserving and Resetting State](https://react.dev/learn/preserving-and-resetting-state) — posición, tipo y keys.
-- [React Compiler: Introduction](https://react.dev/learn/react-compiler/introduction) — memoización automática y alcance.
-- [useEffectEvent](https://react.dev/reference/react/useEffectEvent) — separar lógica no reactiva sin ocultar dependencias.
 
 ## Node.js
 <!-- coding-policies:stack=node; version=2026-09-14 -->
@@ -304,24 +250,9 @@
 
 ### Verificación
 
-- **MUST** Ejecutar lint, typecheck si aplica, tests y build o packaging mediante los scripts del repo. Porqué: el runtime puede ejecutar código que todavía incumple tipos, estilo o forma de despliegue. Gate: scripts de CI declarados en `package.json`
+- **MUST** Ejecutar lint, typecheck si aplica y los tests de lo tocado mediante los scripts del repo, y dejar la suite completa, el build y el packaging al CI del PR. Porqué: el runtime puede ejecutar código que todavía incumple tipos, estilo o forma de despliegue. Gate: scripts de CI declarados en `package.json`
 - **SHOULD** Medir event-loop delay, CPU y memoria bajo una carga representativa cuando el cambio afecte rendimiento o concurrencia. Porqué: un microbenchmark aislado no muestra saturación ni interacción entre requests. Gate: `profiler y prueba de carga del proyecto`
 - **MUST** Informar la versión de Node usada, los comandos ejecutados y cualquier lifecycle o carga que quedó sin verificar. Porqué: resultados de una rama o modo local no prueban automáticamente el runtime de producción. Gate: `reporte final` con versión, comando y resultado
-
-### Lectura ampliada
-
-- [Node.js Releases](https://nodejs.org/en/about/previous-releases) — calendario de soporte y ramas LTS.
-- [npm: `npm ci`](https://docs.npmjs.com/cli/commands/npm-ci/) — instalación reproducible desde lockfile.
-- [Node.js: Don't Block the Event Loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop) — trabajo acotado, CPU y entradas adversas.
-- [Node.js: Worker threads](https://nodejs.org/api/worker_threads.html) — paralelismo CPU y pools.
-- [Node.js: AbortController and AbortSignal](https://nodejs.org/api/globals.html#class-abortcontroller) — cancelación y composición de señales.
-- [Node.js: Streams](https://nodejs.org/api/stream.html) — backpressure, pipeline y abort.
-- [Node.js: Errors](https://nodejs.org/api/errors.html) — códigos, propagación y `cause`.
-- [Node.js: Process](https://nodejs.org/api/process.html) — señales, excepciones fatales y terminación.
-- [Node.js: HTTP server close](https://nodejs.org/api/http.html#serverclosecallback) — cierre de conexiones.
-- [Node.js Security Best Practices](https://nodejs.org/learn/getting-started/security-best-practices) — límites, dependencias y entradas no confiables.
-- [Node.js: AsyncLocalStorage](https://nodejs.org/api/async_context.html) — contexto por operación asíncrona.
-- [Node.js: Test runner](https://nodejs.org/api/test.html) — subtests, mocks y cleanup.
 
 ## Ajustes de este proyecto
 <!-- coding-policies:ajustes:start -->
@@ -330,14 +261,14 @@ Decided in the 2026-09-28 coding policies compliance review ([handoff](https://g
 - **Language.** Code, comments, UI strings, tests, docs and commit messages are written in English. This convention lives here instead of `CLAUDE.md`.
 - **Enforcement.** Every MUST rule whose gate names a lint rule runs at `error` in `pnpm lint` (ESLint flat config in `packages/lint`); every SHOULD rule runs at `warn` and is held to `packages/lint/lint-baseline.json` by a per-file, per-rule ratchet: a change may remove warnings but never add them. `packages/lint/README.md` maps each policy line to its rule and severity.
 - **Thresholds.** Logical lines skip blank lines and comments. Error tier: 60 per function (L23), 600 per file (L40). Warn tier: 40 per function (L18), 300 per file (L38), complexity 10 (L25), depth 3 (L26), 3 parameters (L27).
-- **Tests.** Size and complexity rules are warn-only in test code: `*.test.ts(x)`, their `test-*.ts(x)` support modules, and the two scripted harnesses `scripts/runtime-e2e.mjs` and `scripts/test-*.mjs`. Type, promise and suppression rules keep their production severity in tests, except the L99 `no-restricted-syntax` ban on `as unknown as` and `JSON.parse(...) as T`, which is off there because test doubles may pass through `unknown`.
-- **Preset rules.** `recommendedTypeChecked` rules that no policy line names are adopted through L138 (a SHOULD) and run at `warn` under the ratchet; rules a MUST line names run at `error`.
+- **Tests.** Size and complexity rules are warn-only in test code: `*.test.ts(x)`, their `test-*.ts(x)` support modules, and the two scripted harnesses `scripts/runtime-e2e.mjs` and `scripts/test-*.mjs`. Type, promise and suppression rules keep their production severity in tests, except the L83 `no-restricted-syntax` ban on `as unknown as` and `JSON.parse(...) as T`, which is off there because test doubles may pass through `unknown`.
+- **Preset rules.** `recommendedTypeChecked` rules that no policy line names are adopted through L122 (a SHOULD) and run at `warn` under the ratchet; rules a MUST line names run at `error`.
 - **Lint TypeScript.** ESLint's type-aware rules run on a lint-only `typescript@6.0.3` in `packages/lint`, because TypeScript 7 has no JavaScript compiler API and `typescript-eslint` supports `<6.1.0`; builds and `pnpm typecheck` stay on TypeScript 7.
-- **`exactOptionalPropertyTypes` (L91): declined.** Distinguishing an absent property from an explicit `undefined` changes the public engine types (component params, scene JSON, runtime options) across every package; that migration is a separate, deliberate change, not part of compliance.
-- **React Compiler (L215): not enabled.** The build plugin is not configured and there is no plan to enable it here; its diagnostics run through `eslint-plugin-react-hooks` (purity, refs, immutability, static components and the rest of the recommended preset). Existing manual memoization stays (L217).
-- **`noImplicitOverride` and `noFallthroughCasesInSwitch` (L91): enabled** in `tsconfig.base.json` for every workspace project.
-- **`skipLibCheck` (L153): kept, with the reason in `tsconfig.base.json`.** tsc 7.0.2 does not finish checking the declarations of `@types/three` 0.185.1 (a file importing only `three` was still running after 90 s; the engine after 636 s), while tsc 6.0.3 checks the same declarations with zero errors in 3 s. No third-party type is wrong; remove the option once tsc 7 checks them.
-- **Node tsconfig (L133).** `tsconfig.node.json` (lib `ES2022`, no DOM) is the base for `packages/cli` and `packages/lint`; the `cli` and `mcp` builds use `module`/`moduleResolution` `NodeNext`, and `mcp` declares the `?raw` modules its tests need instead of including the editor's declarations. `packages/mcp` keeps the DOM lib: its program compiles the engine, archetype and editor sources it imports (workspace exports point at `src/`) and the `page.evaluate` callbacks that run in the browser, and `lib` is program-wide.
+- **`exactOptionalPropertyTypes` (L75): declined.** Distinguishing an absent property from an explicit `undefined` changes the public engine types (component params, scene JSON, runtime options) across every package; that migration is a separate, deliberate change, not part of compliance.
+- **React Compiler (L175): not enabled.** The build plugin is not configured and there is no plan to enable it here; its diagnostics run through `eslint-plugin-react-hooks` (purity, refs, immutability, static components and the rest of the recommended preset). Existing manual memoization stays (L177).
+- **`noImplicitOverride` and `noFallthroughCasesInSwitch` (L75): enabled** in `tsconfig.base.json` for every workspace project.
+- **`skipLibCheck` (L137): kept, with the reason in `tsconfig.base.json`.** tsc 7.0.2 does not finish checking the declarations of `@types/three` 0.185.1 (a file importing only `three` was still running after 90 s; the engine after 636 s), while tsc 6.0.3 checks the same declarations with zero errors in 3 s. No third-party type is wrong; remove the option once tsc 7 checks them.
+- **Node tsconfig (L117).** `tsconfig.node.json` (lib `ES2022`, no DOM) is the base for `packages/cli` and `packages/lint`; the `cli` and `mcp` builds use `module`/`moduleResolution` `NodeNext`, and `mcp` declares the `?raw` modules its tests need instead of including the editor's declarations. `packages/mcp` keeps the DOM lib: its program compiles the engine, archetype and editor sources it imports (workspace exports point at `src/`) and the `page.evaluate` callbacks that run in the browser, and `lib` is program-wide.
 - **Ratchet across splits (CA-4).** When a file is split, SHOULD warnings may move with the code into the new files. The baseline is regenerated after such a change and holds two conditions, checked in the issue #100 run: no pre-existing file-and-rule entry grows, and no rule's repository-wide total grows. New code carries no warning it did not move.
 - **Size suppressions (L23, L40, L64).** None: every function is at most 60 logical lines and every file at most 600, including `runEntry` and `createGridPlayerRole`, which were split instead of suppressed. The remaining suppressions are four `jsx-a11y/no-autofocus` (focus moves into a field the user just opened), one pair of `jsx-a11y/no-noninteractive-element-interactions` and `jsx-a11y/no-noninteractive-tabindex` on the 3D viewport surface in `packages/editor/src/editor/Viewport.tsx` (a keyboard-operated view, issue #173 CA-11, whose ARIA role `application` jsx-a11y counts as non-interactive), two `max-params`, on `turnYawToward` in `packages/behaviors/src/facing-3d.ts` (the five-parameter signature issue #166 fixes: a node, a planar direction, a turn rate and the step, which bundled would be an unrelated bag) and on `raycastPick` in `packages/engine/src/pointer-raycast.ts` (the four-parameter signature issue #173 fixes: the Pointer's camera, point and entities plus the optional extra targets) and, in tests, two `prefer-promise-reject-errors` and the phantom type parameter of the type-equality check, each with its reason inline; `asSchedulingClass` in `packages/mcp/src/project-component-loader.ts` keeps the only documented `as unknown as`.
 <!-- coding-policies:ajustes:end -->

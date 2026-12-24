@@ -1,6 +1,6 @@
 ---
 name: publish
-description: Release a new waica version to npm — the CLI (@waica/cli) plus six @waica libraries, which ship together on one version number. Bumps all seven, runs the verification ladder, ships the bump through a PR, then tags the release so GitHub Actions publishes it via npm trusted publishing (no token, no 2FA prompt), and verifies the published packages end to end. Use whenever the user wants to publish, release or ship a new version, bump the package version, or says things like "publicá", "sacá una versión", "release the CLI", "ship 0.3.0" — even when they only mention npm or a version number loosely.
+description: Release a new waica version to npm — the CLI (@waica/cli) plus six @waica libraries, which ship together on one version number. Bumps all seven, ships the bump through a PR whose CI runs the full verification, then tags the release so GitHub Actions publishes it via npm trusted publishing (no token, no 2FA prompt), and verifies the published packages end to end. Use whenever the user wants to publish, release or ship a new version, bump the package version, or says things like "publicá", "sacá una versión", "release the CLI", "ship 0.3.0" — even when they only mention npm or a version number loosely.
 ---
 
 # Publish a new waica version
@@ -122,21 +122,17 @@ driving a release it is not. One number for the whole repo, no exceptions.
 Nothing else needs editing: the generated project's `@waica/*` range is read
 from `packages/engine/package.json` at build time, not written down anywhere.
 
-## 3. Ladder, then PR
+## 3. PR, CI, then the WebGPU gate
 
-`AGENTS.md` requires the full local ladder before any PR
-and forbids pushing to `main` directly:
+`AGENTS.md` forbids pushing to `main` directly and leaves the full suite to the
+PR's CI. A bump touches every `package.json`, so CI runs every job on it:
 
-1. `pnpm typecheck && pnpm test && pnpm test:dist` — all green or stop.
-   `test:dist` builds from clean dists and is the only rung that proves the
-   packed CLI still starts `waica mcp` over real stdio with its vendored
-   `@waica` copies; a plain `pnpm build` does not.
-   If `pnpm test` fails only in `packages/mcp` right after a merge
-   (`create-project`, `introspection`), suspect stale library `dist`s, not
-   the code: the MCP resolves archetypes through their built packages
-   (ADR 0001). `pnpm test:dist` rebuilds them; re-run `pnpm test` after it.
+1. `pnpm typecheck && pnpm lint && pnpm test packages/cli/src/package.test.ts`:
+   the last one fails if the versions diverge. Green or stop.
 2. Branch `release-vX.Y.Z`, commit the bump, push, `gh pr create`.
-3. Wait for the PR's CI. Branch protection on `main` requires its checks, so
+3. Wait for the PR's CI, all green or stop. Its `test:dist` job is the only one
+   that proves the packed CLI still starts `waica mcp` over real stdio with its
+   vendored `@waica` copies. Branch protection on `main` requires its checks, so
    an immediate `gh pr merge` fails with "the base branch policy prohibits
    the merge". Never bypass it with `--admin`:
 
@@ -195,7 +191,7 @@ gh run watch --exit-status $(gh run list --workflow=publish.yml --limit 1 --json
 ```
 
 (If `gh run list` comes up empty, the run may not exist yet — retry after a
-few seconds.) The workflow re-runs the ladder, builds fresh, checks the tag
+few seconds.) The workflow runs the typecheck, the tests and `test:dist` again, builds fresh, checks the tag
 matches the package version, lowers the libraries' manifests with
 `scripts/prepare-publish.mjs`, and publishes six libraries before the
 CLI — in that order, so the CLI never lands pointing at versions npm does not
@@ -257,7 +253,7 @@ failed **after** one package went out, do not retry the tag; bump and re-release
 
 - **The one that matters: a generated project installs from npm.** This is the
   whole point of publishing the libraries, and nothing before this step proves
-  it — the local ladder always resolves `@waica/*` from the workspace. Do it in
+  it — the repository's tests always resolve `@waica/*` from the workspace. Do it in
   a scratch directory, never the repo (a project inside the repo would resolve
   through the workspace and pass while npm is broken):
 

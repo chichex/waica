@@ -1,14 +1,35 @@
 # Commands
 
 Every command runs from the repository root. A fresh clone or Git worktree needs
-`pnpm install` first.
+`pnpm install` first. Which of these run locally and which only in CI is in
+[AGENTS.md](../../AGENTS.md#how-to-verify).
+
+## One test of each part
+
+| Part | Command |
+|---|---|
+| Engine | `pnpm test packages/engine/src/point-shadow.test.ts` |
+| Behaviors | `pnpm test packages/behaviors/src/anchor-height.test.ts` |
+| Archetypes | `pnpm test packages/archetype-topdown/src/controls.test.ts` |
+| Editor | `pnpm test packages/editor/src/editor/ArtPicker.test.ts` |
+| MCP server | `pnpm test packages/mcp/src/introspection.test.ts` |
+| CLI | `pnpm test packages/cli/src/package.test.ts` |
+| Lint, benchmark | `pnpm test packages/lint/src/ratchet.test.ts`, `pnpm test packages/bench/src/baseline.test.ts` |
+| Examples | `pnpm test examples/topdown/src/example-archetype-sync.test.ts` |
+| One case of any of them | add `-t "<part of its name>"` |
+| Types of one package | `pnpm --filter @waica/engine typecheck` |
+| A CI `test:e2e (<group>)` job | `pnpm test:e2e --backend webgl2 --group <group>`. It builds first; to run it again without a rebuild, `node scripts/test-runtime-e2e.mjs --backend webgl2 --group <group>`. |
+| The CI `test:dist` job | `pnpm test:dist`; without a rebuild, `node scripts/test-dist.mjs` |
+| A CI `test:desktop` job | `pnpm test:desktop --steam` (CI's Linux job adds `--cross`); without a rebuild, `node scripts/runtime-e2e-desktop.mjs --steam` |
+
+## All commands
 
 | Action | Command | Notes |
 |---|---|---|
 | Install | `pnpm install` | CI uses `pnpm install --frozen-lockfile`. |
 | Typecheck | `pnpm typecheck` | `tsc --noEmit` in every workspace project. A few seconds. |
 | Lint | `pnpm lint` | ESLint over `packages/*/src`, `examples/*/src` and `scripts/`. Exit 0 means no errors and no new warnings against `packages/lint/lint-baseline.json`. About 20 s. |
-| Unit and component tests | `pnpm test` | Vitest, deterministic and network-free. About 20–30 s. Add a path to run one file: `pnpm test packages/engine/src/point-shadow.test.ts`. |
+| Unit and component tests | `pnpm test <path>` | Vitest, deterministic and network-free. With no path it is the full suite, which CI runs. |
 | Build | `pnpm build` | Cleans and builds the libraries, the editor, the examples, the MCP server and the CLI. Vite's >500 kB chunk warnings are informational. |
 | Published-package shape | `pnpm test:dist` | Builds, then checks source/dist parity, the packed packages, plain Node imports, the packed CLI over stdio and a packed browser Run Session. Needs system Chrome. |
 | Scripted browser e2e | `pnpm test:e2e` | Builds, then drives the CLI over real MCP stdio and system Chrome, once per Render Backend (WebGL2 and WebGPU). `--backend webgl2\|webgpu\|both` runs one leg or both (the default; CI runs `webgl2`, ADR 0054). `--group <name>` (repeatable: `core`, `third-person`, `third-person-combat`, `third-person-respawn`, `shadows`, `editor`, `web-export`) runs part of it; `--webgpu-shadows` adds the strict WebGPU shadow suites. `--gpu` (Linux) runs the legs on the host's GPU instead of SwiftShader, and fails a leg that lands on a software renderer or whose frames do not reach a capture (`VK_DRIVER_FILES` selects the Vulkan driver; NVIDIA's cannot composite a headless page). A missing browser is a failure, never a skip. `WAICA_E2E_CHROME=<path>` drives that exact Chrome and never falls back to another (CI pins one, see [environments.md](./environments.md)). Minutes, not seconds. |
@@ -23,8 +44,10 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 Practical notes:
 
 - The MCP's `list_components` tests and the third-person `create_project` and
-  `validate_project` tests read built `dist` directories. After adding an engine
-  component, run `pnpm build` before `pnpm test`.
+  `validate_project` tests read built `dist` directories when there are any, and compile
+  the sources when there are none. After adding an engine component or merging, stale
+  `dist`s fail them: `pnpm --filter "@waica/archetype-*..." build` rebuilds the engine,
+  the behaviors and the four archetypes, which is all they read.
 - Two timing assertions can miss under full-suite load on a many-core machine without
   built `dist`s (`packages/mcp/src/project-component-process.test.ts` and the 1 MiB
   lighting snapshot test). They pass with built `dist`s and with
