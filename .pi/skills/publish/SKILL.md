@@ -1,6 +1,6 @@
 ---
 name: publish
-description: Release a new Waica version to npm — the CLI (@waica/cli) plus six @waica libraries, which ship together on one version number. Bumps all nine workspace manifests, runs the verification ladder, ships the bump through a PR, tags the merge so GitHub Actions publishes through npm trusted publishing, and verifies the published packages end to end. Use whenever the user wants to publish, release, ship, or bump a Waica version.
+description: Release a new Waica version to npm — the CLI (@waica/cli) plus six @waica libraries, which ship together on one version number. Bumps all nine workspace manifests, ships the bump through a PR whose CI runs the full verification, tags the merge so GitHub Actions publishes through npm trusted publishing, and verifies the published packages end to end. Use whenever the user wants to publish, release, ship, or bump a Waica version.
 compatibility: Requires the chichex/waica Git repository, Node.js, npm, pnpm, authenticated GitHub CLI (gh), write access to the repository, network access to npm, and the ask_user_question tool.
 ---
 
@@ -8,7 +8,7 @@ compatibility: Requires the chichex/waica Git repository, Node.js, npm, pnpm, au
 
 ## Canonical workflow
 
-Read [`../../../.claude/skills/publish/SKILL.md`](../../../.claude/skills/publish/SKILL.md) completely before taking any action. It is the single canonical release runbook. Follow every precondition, lockstep-version rule, verification rung, failure decoder, publishing constraint, registry smoke test, cleanup step, and reporting requirement exactly as written there.
+Read [`../../../.claude/skills/publish/SKILL.md`](../../../.claude/skills/publish/SKILL.md) completely before taking any action. It is the single canonical release runbook. Follow every precondition, lockstep-version rule, verification step, failure decoder, publishing constraint, registry smoke test, cleanup step, and reporting requirement exactly as written there.
 
 This adapter changes only Pi's interaction layer. It does not weaken or replace the canonical workflow.
 

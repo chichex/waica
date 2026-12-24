@@ -142,7 +142,7 @@
 
 ### Testing y verificación
 
-- **MUST** Ejecutar los scripts pertinentes del repo para typecheck, lint, tests y build; si no hay typecheck y aplica, usar el compilador local con `--noEmit` y el `tsconfig` correcto. Porqué: cada gate cubre defectos distintos y una herramienta global puede no coincidir con el proyecto. Gate: scripts de CI del repo y `tsc --noEmit -p <tsconfig>`
+- **MUST** Ejecutar los scripts pertinentes del repo para typecheck, lint y los tests de lo tocado, y dejar la suite completa y el build al CI del PR; si no hay typecheck y aplica, usar el compilador local con `--noEmit` y el `tsconfig` correcto. Porqué: cada gate cubre defectos distintos y una herramienta global puede no coincidir con el proyecto. Gate: scripts de CI del repo y `tsc --noEmit -p <tsconfig>`
 - **MUST** Probar comportamiento observable y casos de error relevantes, especialmente validación, narrowing manual, cancelación y concurrencia cuando cambien. Porqué: que el código compile no demuestra que el contrato de runtime se cumpla. Gate: `runner de tests del repo`
 - **MUST** Informar qué verificaciones se ejecutaron y cuáles no; no presentar un build sin typecheck ni una ejecución con type stripping como evidencia de tipos. Porqué: una señal mal etiquetada crea una confianza que la herramienta no produjo. Gate: `reporte final` con comando y resultado
 
@@ -226,7 +226,7 @@
 
 ### Verificación
 
-- **MUST** Ejecutar lint, typecheck, tests y build mediante los scripts existentes del repo. Porqué: Hooks, tipos, comportamiento y bundling fallan por mecanismos distintos. Gate: scripts de CI declarados en `package.json`
+- **MUST** Ejecutar lint, typecheck y los tests de lo tocado mediante los scripts existentes del repo, y dejar la suite completa y el build al CI del PR. Porqué: Hooks, tipos, comportamiento y bundling fallan por mecanismos distintos. Gate: scripts de CI declarados en `package.json`
 - **MUST** Para cambios de interfaz, verificar navegación, foco, estados async y comportamiento accesible en el entorno que integra React. Porqué: un test unitario no ejecuta necesariamente routing, CSS, plataforma ni lector de pantalla. Gate: `tests de integración o prueba humana definida por el proyecto`
 - **MUST** Informar versiones relevantes, comandos ejecutados y flujos visuales o accesibles que quedaron sin probar. Porqué: la evidencia debe distinguir comprobación automática de validación pendiente. Gate: `reporte final` con comando y resultado
 
@@ -304,7 +304,7 @@
 
 ### Verificación
 
-- **MUST** Ejecutar lint, typecheck si aplica, tests y build o packaging mediante los scripts del repo. Porqué: el runtime puede ejecutar código que todavía incumple tipos, estilo o forma de despliegue. Gate: scripts de CI declarados en `package.json`
+- **MUST** Ejecutar lint, typecheck si aplica y los tests de lo tocado mediante los scripts del repo, y dejar la suite completa, el build y el packaging al CI del PR. Porqué: el runtime puede ejecutar código que todavía incumple tipos, estilo o forma de despliegue. Gate: scripts de CI declarados en `package.json`
 - **SHOULD** Medir event-loop delay, CPU y memoria bajo una carga representativa cuando el cambio afecte rendimiento o concurrencia. Porqué: un microbenchmark aislado no muestra saturación ni interacción entre requests. Gate: `profiler y prueba de carga del proyecto`
 - **MUST** Informar la versión de Node usada, los comandos ejecutados y cualquier lifecycle o carga que quedó sin verificar. Porqué: resultados de una rama o modo local no prueban automáticamente el runtime de producción. Gate: `reporte final` con versión, comando y resultado
 

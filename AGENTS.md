@@ -36,8 +36,9 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 `pnpm install` first.
 
 - `pnpm test <path>` runs one test file. `pnpm editor` and `pnpm dev` start Vite servers.
-- After adding an engine component, run `pnpm build` before `pnpm test`: some tests read
-  built `dist` directories.
+- Some MCP tests read built `dist` directories. A checkout without them needs no build; one
+  with stale ones (you added an engine component, or merged) needs
+  `pnpm --filter "@waica/archetype-*..." build`, not the whole `pnpm build`.
 - `pnpm test:e2e` is the scripted browser e2e. It needs a system Chrome or Chromium (the
   benchmark host runs Chrome 157.0.8103.78) and takes minutes.
 
@@ -48,25 +49,32 @@ Pull request CI runs no WebGPU, on purpose (ADR 0054): do not add it back.
 
 ## How to verify
 
-From cheapest to strongest:
+Each test runs once: locally what you touched, everything else in the pull request's CI.
+A change to documentation alone runs nothing locally.
 
-1. `pnpm typecheck`.
-2. `pnpm lint`.
-3. `pnpm test`: the main seam for engine, behavior, editor and MCP behavior.
-4. `pnpm build`.
-5. `pnpm test:dist`: the packed packages behave like the published ones.
-6. `pnpm test:desktop`: the exported desktop app starts, reads its parameters and quits.
-7. `pnpm test:e2e`: the scripted browser e2e, on both Render Backends unless `--backend`
-   names one (CI runs `--backend webgl2`), with real Chrome and deterministic Run
-   Sessions (movement, collision, combat, audio, scene swaps, screenshots, a
-   pixel-perfect frame, the third-person demo, the editor's 3D view, the editor on a folder
-   the CLI serves with the File System Access API removed, a third-party archetype created,
-   validated and played through the MCP and opened in the editor), and a web export played
-   from a folder inside a cross-origin iframe, as itch.io embeds it.
-8. A live smoke: start the editor or an example and drive it through its DEV hook.
-9. The WebGPU Release Gate, on the benchmark host before a release: `pnpm test:e2e --gpu
-   --webgpu-shadows` (with the host's `VK_DRIVER_FILES`) and `pnpm bench --backend=both
-   --gpu --check`, the same checks on a real GPU (ADR 0053).
+**Locally, before you push:**
+
+1. `pnpm typecheck` and `pnpm lint`.
+2. The tests of the files you touched, by path: `pnpm test <path>` (add `-t "<name>"` for
+   one case). A bug fix still brings the test that fails without it.
+
+**Leave to CI:** the full suite (`pnpm test` with no path), `pnpm build`, `pnpm test:dist`,
+`pnpm test:desktop` and `pnpm test:e2e` (the scripted browser e2e). `scripts/ci-scope.mjs`
+picks the jobs a pull request needs from the files it changes.
+
+**When CI fails,** read the log and reproduce only the test that failed. The command for one
+test of each part, the e2e and desktop legs included, is in
+[docs/agents/commands.md](./docs/agents/commands.md#one-test-of-each-part).
+
+**CI does not cover these. Check them locally when you touch that part, and say so in the
+pull request:**
+
+- WebGPU: `pnpm test:e2e --backend webgpu --group <group>` for a change to rendering,
+  shadows or shaders (`--group shadows` also needs `--webgpu-shadows`). The WebGPU Release Gate runs it all on a real GPU before a tag
+  (ADR 0053).
+- Benchmark counters: `pnpm bench` on Linux, or the on-demand `bench.yml` workflow, for a
+  change to batching, draw calls or the benchmark.
+- How the editor or an example looks and responds: a live smoke, driven through its DEV hook.
 
 Known limits:
 
