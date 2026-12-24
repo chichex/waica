@@ -24,6 +24,7 @@ const CASES: ReadonlyArray<readonly [string, readonly string[], object]> = [
   ['a doc no test reads', ['DESIGN.md', 'docs/web-export.md', '.claude/skills/publish/SKILL.md'], nothing],
   ['a doc a test reads', ['CONTEXT.md'], { ...nothing, docTests: ['reads CONTEXT.md'] }],
   ['the engine README, which test:dist reads packed', ['packages/engine/README.md'], { ...nothing, dist: true }],
+  ['a .md packed as an asset, which a test lists by folder', ['packages/archetype-third-person/assets/NOTICE.md'], everything],
   ['another workflow', ['.github/workflows/publish.yml'], nothing],
   ['a unit test', ['packages/engine/src/game.test.ts', 'packages/editor/src/editor/Viewport.test.tsx'], checks],
   ['the benchmark and the linter', ['packages/bench/src/run-bench.ts', 'packages/lint/lint-baseline.json'], checks],

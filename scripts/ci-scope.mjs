@@ -32,7 +32,8 @@ const RULES = Object.freeze([
   // test:dist reads the README packed with the engine.
   [/^packages\/engine\/README\.md$/, { ...NOTHING, dist: true }],
   // Documentation and agent files run no job, only the tests that read them (docTests).
-  [/\.md$|^\.claude\/|^\.pi\/|^\.github\//, NOTHING],
+  // A .md inside a package's src/ or assets/ is package data: the rules below, or everything.
+  [/^(?!packages\/[^/]+\/(src|assets)\/).*\.md$|^\.claude\/|^\.pi\/|^\.github\//, NOTHING],
   [/(^|\/)package\.json$/, EVERYTHING],
   // Unit tests are left out of every build.
   [/^(packages|examples)\/[^/]+\/src\/.*\.test\.tsx?$/, CHECKS],
