@@ -68,7 +68,7 @@ const testSizeRules = Object.fromEntries(
 )
 
 /**
- * Preset rules that no policy line names are adopted through L138 (a SHOULD):
+ * Preset rules that no policy line names are adopted through L122 (a SHOULD):
  * they run at warn under the ratchet. Rules a MUST line names are set again
  * explicitly below.
  */
@@ -191,7 +191,7 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: {
       ...asMust(reactHooks.configs.flat['recommended-latest'].rules),
-      // L203 names exhaustive-deps, which the preset ships at warn.
+      // L163 names exhaustive-deps, which the preset ships at warn.
       'react-hooks/exhaustive-deps': must('react-hooks/exhaustive-deps'),
     },
   },
