@@ -28,8 +28,9 @@ export interface SolidBodyOptions {
   passThrough?: ReadonlySet<Solid>
   /**
    * The Solids it moves among, for a caller that makes several moves in one
-   * Simulation Step and reads them from the scene once: `sceneSolids` without
-   * the entity's own. Read from the scene when absent.
+   * Simulation Step and reads them once: `nearSolids` around all of them.
+   * When absent, `walkSolidSlopes` reads every Solid of the scene, and the
+   * other helpers the ones near their move.
    */
   solids?: readonly Solid[]
 }

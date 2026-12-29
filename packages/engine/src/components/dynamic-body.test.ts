@@ -3,9 +3,11 @@ import { collisionOverlap, type CollisionBody, type CollisionPoint } from '../co
 import { Component, type ComponentClass, type SolidContact } from '../component'
 import { Entity } from '../entity'
 import type { Game } from '../game'
+import { SolidIndex } from '../solid-index'
 import { DynamicBody } from './dynamic-body'
 import { Hitbox } from './hitbox'
 import { Solid } from './solid'
+import { Tilemap } from './tilemap'
 
 interface TestWorld {
   game: Game
@@ -198,6 +200,34 @@ describe('DynamicBody initial overlap recovery', () => {
     expect(outcomes.every(([x, y]) => x === outcomes[0]?.[0] && y === outcomes[0]?.[1])).toBe(
       true,
     )
+  })
+})
+
+describe('DynamicBody recovery out of a thick block (issue #397)', () => {
+  /** Where a unit body that starts in the middle of a 9x9 block of cells ends, and the cells it is told of. */
+  function recovered(indexed: boolean): { at: [number, number]; contacts: number[] } {
+    const world = makeWorld()
+    if (indexed) Object.assign(world.game, { solidIndex: new SolidIndex(world.game) })
+    const map = world.spawn('Block').add(Tilemap, {
+      mapWidth: 9,
+      mapHeight: 9,
+      cells: Array.from({ length: 81 }, () => 0),
+      solidTiles: [0],
+    })
+    const entity = world.spawn('Embedded', 4.5, 4.5)
+    const probe = entity.add(ContactProbe)
+    entity.add(DynamicBody).onUpdate(0)
+    const contacts = probe.contacts.map(({ solid }) => map.solids().indexOf(solid))
+    return { at: [entity.position.x, entity.position.y], contacts }
+  }
+
+  it('comes out past every cell, not into the next one, with the Solid index as with the full list', () => {
+    const { at, contacts } = recovered(true)
+
+    expect({ at, contacts }).toEqual(recovered(false))
+    expect(at[0]).toBeCloseTo(-0.5, 5)
+    expect(at[1]).toBe(4.5)
+    expect(contacts).toEqual([40])
   })
 })
 

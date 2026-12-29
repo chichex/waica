@@ -1,7 +1,7 @@
 import {
   Component,
+  nearSolids,
   resolveSolidAxis,
-  sceneSolids,
   slopeRise,
   snapToSolidGround,
   solidsUnderfoot,
@@ -10,6 +10,7 @@ import {
   type CameraVelocity,
   type CameraVelocityProvider,
   type CollisionBody,
+  type CollisionBounds,
   type CollisionPoint,
   type ComponentSpace,
   type Solid,
@@ -18,8 +19,11 @@ import {
 } from '@waica/engine'
 import { pointedUnderside, settleFooting, type FootingMove } from './platformer-footing.js'
 
-/** One step's collision moves: the motor's body and the scene's Solids, read once. */
+/** One step's collision moves: the motor's body and the Solids within its reach, read once. */
 type StepMove = SolidBodyOptions & { solids: readonly Solid[] }
+
+/** Past what a step's moves add up to: more than the 1/32 a walker probes ahead of itself, and any rounding. */
+const REACH_MARGIN = 1 / 16
 
 /**
  * Passive platformer motor: tuning params, physical state and movement
@@ -188,7 +192,7 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     const wasAirborne = !this.grounded
     const walking = this.grounded && this.vy <= 0
     const run = this.vx * dt
-    const move: StepMove = { ...this.solidMove(), solids: sceneSolids(this.game, this.entity) }
+    const move: StepMove = { ...this.solidMove(), solids: nearSolids(this.entity, this.reach(run, this.vy * dt)) }
     const previousX = pos.x
     pos.x += run
     if (walkSolidSlopes({ ...move, previous: previousX, maxSlope: this.maxSlope, grounded: walking })) {
@@ -216,6 +220,21 @@ export class PlatformerMotor extends Component implements CameraVelocityProvider
     if (!this.squashStretch) return
     this.squashX = x
     this.squashY = y
+  }
+
+  /**
+   * Everywhere a step that runs `run` and falls `fall` can put its hitbox, or
+   * look with it. Up: its climb, a second rise onto a one-way Solid, and a
+   * jump. Down: its fall, the snap that follows a walk, and the drop onto its
+   * pointed underside.
+   */
+  private reach(run: number, fall: number): CollisionBounds {
+    const { x, y } = this.entity.position
+    const rise = slopeRise(run, this.maxSlope)
+    const drop = slopeRise(this.hitboxWidth / 2, this.maxSlope)
+    const sideways = Math.abs(this.hitboxWidth) / 2 + Math.abs(run) + REACH_MARGIN
+    const upright = Math.abs(this.hitboxHeight) / 2 + Math.abs(fall) + REACH_MARGIN
+    return { left: x - sideways, right: x + sideways, top: y + upright + 2 * rise, bottom: y - upright - rise - drop }
   }
 
   /** The body every collision move of this motor moves, with the platforms it drops through. */

@@ -301,8 +301,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.mesh?.material.dispose()
     this.loadedTexture?.dispose()
     this.loadedTexture = undefined
-    this.derivedSolids = []
-    markOccludersChanged(this.game.lighting)
+    this.replaceSolids([])
   }
 
   solids(): readonly Solid[] {
@@ -554,7 +553,13 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
       solid.oneWay = oneWay.has(tile)
       next.push(solid)
     }
-    this.derivedSolids = next
+    this.replaceSolids(next)
+  }
+
+  private replaceSolids(solids: Solid[]): void {
+    this.derivedSolids = solids
+    // A stand-in Game (a test's) keeps no index of its Solids.
+    this.game.solidIndex?.changed(this.entity)
     // Occlusion is rebuilt from the solid tiles only when they change (inference 9).
     markOccludersChanged(this.game.lighting)
   }

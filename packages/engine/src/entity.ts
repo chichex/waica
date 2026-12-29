@@ -43,13 +43,14 @@ export class Entity {
   /** Keeps identity scenes zero-copy while projected scenes own a logical transform. */
   setProjected(projected: boolean): void {
     const logical = this.logicalPosition
-    if (projected) {
-      if (logical === null) this.logicalPosition = this.node.position.clone()
-      return
+    if (projected === (logical !== null)) return
+    if (logical === null) this.logicalPosition = this.node.position.clone()
+    else {
+      this.node.position.copy(logical)
+      this.logicalPosition = null
     }
-    if (logical === null) return
-    this.node.position.copy(logical)
-    this.logicalPosition = null
+    // `position` is another object now, and a Solid here mirrors another way (ADR 0065).
+    this.game.solidIndex?.changed(this)
   }
 
   get scale(): THREE.Vector3 {
@@ -104,6 +105,8 @@ export class Entity {
     this.game.applyParamOverrides(this, component)
     if (component instanceof ShadowLight) this.game.shadows.validateAddition(component)
     this.components.push(component)
+    // A stand-in Game (a test's) keeps no index of its Solids.
+    this.game.solidIndex?.changed(this)
     component.onReady?.()
     return component
   }
@@ -127,6 +130,7 @@ export class Entity {
     for (const child of [...this.children]) child.destroy()
     for (const c of [...this.components]) c.onDestroy?.()
     this.components.length = 0
+    this.game.solidIndex?.remove(this)
     releaseEntity(this)
     this.node.removeFromParent()
     this.game.removeEntity(this)

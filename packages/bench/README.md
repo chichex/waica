@@ -87,8 +87,18 @@ Off). Each Animator plays a 1D blend of the rig's idle, walk and jump clips on
 are skinned-characters': 50 and 200 draw calls and meshes, one geometry and one
 material. The WebGL2 baselines were recorded on `chichex-linux` with
 `pnpm bench:remote --backend=webgl2 --update-baseline` at `e7c0f87` (Chrome
-150.0.7871.186, SwiftShader). With them the sweep has 35 scenarios: the 17
+150.0.7871.186, SwiftShader). With them the sweep had 35 scenarios: the 17
 historical, the 16 shadow cases and these two.
+
+### Solid movers (issue #397)
+
+`solid-movers-{10,500}` are the 2D movement workload: four `DynamicBody` walkers on a
+floor and two platforms that `moveSolid` moves on every step, among 10 or 500 still
+Solids. The floor is the only still one the movers touch; the rest stand far away.
+The movers do the same work in both, so their timings should be close: the gap is what
+a step pays for Solids nobody is near (ADR 0065). `moveSolid` still looks for riders in
+every entity of the scene, so part of that gap is its own. Only the entity counts differ
+between their counters. With them the sweep has 37 scenarios.
 
 ### Recorded WebGL2 run
 

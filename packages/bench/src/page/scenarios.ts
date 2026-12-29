@@ -7,6 +7,7 @@ import { fallingBoxes } from './falling-boxes.ts'
 import { lightsOcclusion } from './lights-occlusion.ts'
 import { skinnedCharacters } from './skinned-characters.ts'
 import { shadowScene } from './shadow-scenes.ts'
+import { solidMovers } from './solid-movers.ts'
 import { SHEET_FRAMES, sheetTexture, squareTexture } from './fixture-art.ts'
 
 /** One deterministic workload: a scene, how many Simulation Steps to run, and per-step work. */
@@ -124,6 +125,7 @@ export const PLAN_BY_KIND: Record<ScenarioKind, (n: number) => ScenarioPlan> = {
   'shadows-spot-off': (n) => shadowScene(n, 'spot', false),
   'shadows-spot-on': (n) => shadowScene(n, 'spot', true),
   'blended-characters': blendedCharacters,
+  'solid-movers': (n) => solidMovers(n, squareTexture(), REGISTRY_COMPONENTS),
 }
 
 /** Builds the plan of one sweep entry; art is generated here, in the page. */
