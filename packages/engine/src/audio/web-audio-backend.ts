@@ -67,6 +67,9 @@ export class WebAudioBackend implements AudioBackend {
         if (ended) return
         const now = context.currentTime
         if (fadeMs && fadeMs > 0) {
+          // A linear ramp starts at the previous event, so without one at `now`
+          // it would start back when the volume was last set.
+          soundGain.gain.setValueAtTime(soundGain.gain.value, now)
           soundGain.gain.linearRampToValueAtTime(0, now + fadeMs / 1000)
           source.stop(now + fadeMs / 1000)
         } else {
