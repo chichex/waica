@@ -279,6 +279,15 @@ describe('the whole-scale viewport of a pixel-perfect frame (ADR 0040)', () => {
     expect(viewport.width).toBeCloseTo(1365.33, 1)
     expect(viewport.height).toBe(768)
   })
+
+  it('covers the whole canvas without a fixed resolution, with no setSize when the scene unloads (issue #407)', async () => {
+    const game = await readyGame({}, { width: 1366, height: 768 })
+    const setSize = vi.spyOn(lastFakeRenderer(), 'setSize')
+    play(game, followScene({ pixelPerfect: true }), 1)
+    game.unloadScene()
+    expect(setSize).not.toHaveBeenCalled()
+    expect(lastFakeRenderer().viewport).toEqual({ x: 0, y: 0, width: 1366, height: 768 })
+  })
 })
 
 describe('the Runtime Snapshot of a pixel-perfect scene (ADR 0040)', () => {
