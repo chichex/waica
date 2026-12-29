@@ -100,8 +100,13 @@ a step pays for Solids nobody is near (ADR 0065). `moveSolid` still looks for ri
 every entity of the scene, so part of that gap is its own. Only the entity counts differ
 between their counters. With them the sweep has 37 scenarios.
 
-**Their baselines are not recorded yet**, on either backend: until
-`--update-baseline` writes them, `--check` stops with `no baseline for …`.
+Their baselines were recorded on `chichex-linux` with `pnpm bench:remote
+--update-baseline`, once per backend, at `ad0f807a` (Chrome 157.0.8103.78,
+SwiftShader). Every other scenario's counters matched the committed baselines in both
+runs. Median and p95 with 10 and with 500 Solids: 0.9/1.8 ms and 1.1/2.0 ms on WebGL2,
+4.4/7.7 ms and 4.4/6.6 ms on WebGPU. A WebGL2 run of `main` before the change
+(`cc900126`) showed the 35 older scenarios faster in some and slower in others, with
+no pattern beyond the noise between runs.
 
 ### Recorded WebGL2 run
 
