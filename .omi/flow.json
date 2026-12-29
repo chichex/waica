@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "steps": [
+    { "id": "disambiguation" },
+    { "id": "triage", "settings": { "auto": true } },
+    { "id": "plan",
+      "settings": { "auto": true, "auto_review": true, "auto_fix": true, "max_rounds": 2 },
+      "lenses": [{ "id": "refuter" }, { "id": "consistency" }, { "id": "completeness" }, { "id": "security" }] },
+    { "id": "implementation",
+      "settings": {
+        "auto": false,
+        "setup": ["pnpm install --frozen-lockfile"],
+        "lockfile": "pnpm install --lockfile-only --ignore-scripts",
+        "gates": ["pnpm typecheck", "pnpm lint", "bash .omi/test-changed.sh"],
+        "max_attempts": 3 } },
+    { "id": "pr",
+      "settings": { "auto": true, "auto_review": true, "auto_fix": true, "max_rounds": 2 },
+      "lenses": [{ "id": "consistency" }, { "id": "quality" }, { "id": "breaking_changes" }, { "id": "best_practices" },
+                  { "id": "security" }, { "id": "completeness" }] },
+    { "id": "merge", "settings": { "auto": false, "method": "merge" } }
+  ]
+}
