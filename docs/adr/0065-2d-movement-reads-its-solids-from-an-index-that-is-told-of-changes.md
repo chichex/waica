@@ -36,7 +36,8 @@ Every 2D mover tested every Solid of the scene on every step, however far away (
 ## Accepted risks
 
 - **A Solid put in with `components.push`** instead of `Entity.add` is not noticed, and may stop nothing. It was never supported: it gets no `entity` nor `game`. The README says so.
-- **Reordering `game.entities` by hand** does not reorder contacts, and an entity taken off that list without `destroy` keeps its Solid. Neither lets a body through.
+- **A body that grows or shifts between the two ends of a move** can pass through a Solid, since `resolveSolidAxis` reads the Solids around those two ends. No stock body does it. One that does passes `solids`; `SolidAxisOptions.body` and the README say so.
+- **Reordering `game.entities` by hand** does not reorder contacts, and an entity taken off that list without `destroy` keeps its Solid. Neither of these two lets a body through.
 - **A scene whose first Solids are far smaller than the later ones** compares the later ones on every read, when they cover more than 256 cells.
 
 ## Consequences

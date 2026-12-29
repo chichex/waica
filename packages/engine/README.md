@@ -37,9 +37,10 @@ A project's own touch controls can have any number of buttons, and a game can le
 
 ## Migrating to 0.34.0: movement reads the Solids near it
 
-2D movers test the Solids near them instead of every Solid of the scene (issue #397, ADR 0065). Movement ends where it did, with the same contacts in the same order; what changes:
+2D movers test the Solids near them instead of every Solid of the scene (issue #397, ADR 0065). A body that only moves along with its entity, as every stock one does, ends where it did, with the same contacts in the same order; what changes:
 
 - **`nearSolids(entity, bounds)`** (new) returns the Solids `entity` can touch inside `bounds`, in `sceneSolids`' order. `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read it when they get no `solids`, and so do the stock motors, the 2D `Chaser`, `moveSolid` and `DynamicBody`. A mover that kept a grid of its own can drop it.
+- **A `body()` that grows or shifts as its position changes passes `solids`.** Without them, `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read the Solids around where the body stands at the two ends of the move, so one that reaches farther in between can pass through a Solid that used to stop it. Give them `nearSolids` around everywhere it reaches, or `sceneSolids(game, entity)`, which is what they read before. `moveSolid` takes no `solids` for the bodies it carries, so a `getSolidRider()` body must only move along with its entity.
 - **Add a Solid with `entity.add`**, never with `entity.components.push`: a pushed one may stop nothing. See [Solids near a mover](#solids-near-a-mover-2d).
 
 ## Migrating to 0.33.0: one-way platforms and slopes

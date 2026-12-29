@@ -100,6 +100,9 @@ a step pays for Solids nobody is near (ADR 0065). `moveSolid` still looks for ri
 every entity of the scene, so part of that gap is its own. Only the entity counts differ
 between their counters. With them the sweep has 37 scenarios.
 
+**Their baselines are not recorded yet**, on either backend: until
+`--update-baseline` writes them, `--check` stops with `no baseline for …`.
+
 ### Recorded WebGL2 run
 
 At `dd8cf9e`, Linux `chichex-linux`, eight CPUs, Chrome 150.0.7871.186,

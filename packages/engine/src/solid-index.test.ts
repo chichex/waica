@@ -70,7 +70,7 @@ class RandomScene {
   }
 }
 
-/** Every way a game changes an ordinary Solid. */
+/** Every way a game changes an ordinary Solid, and leaves it one: standing on another entity has its own case below. */
 const CHANGES: readonly ((scene: RandomScene) => void)[] = [
   (scene) => { scene.solid().entity.position.x = scene.random(-5, 5) },
   (scene) => { scene.solid().entity.position.y = scene.random(-5, 5) },
@@ -83,7 +83,6 @@ const CHANGES: readonly ((scene: RandomScene) => void)[] = [
   (scene) => { scene.solid().offsetY = scene.random(-2, 2) },
   (scene) => { scene.solid().shape = scene.one(SHAPES) },
   (scene) => { scene.solid().points = scene.one([RAMP, SQUARE]) },
-  (scene) => { scene.solid().entity = scene.solid().entity },
   (scene) => { scene.solid().oneWay = scene.random(0, 1) < 0.5 },
   (scene) => { scene.solid().entity.scale.x *= -1 },
   (scene) => { moveSolid(scene.solid(), scene.random(-2, 2), scene.random(-2, 2)) },
@@ -217,6 +216,28 @@ describe('Solids the index cannot file', () => {
     const { blocked, at } = sameMove(mover, { axis: 'x', run: 1000 })
     expect(blocked).toBe(true)
     expect(at).toBeCloseTo(599, 3)
+  })
+})
+
+describe('a Solid made to stand on another entity', () => {
+  it('is compared one by one while it does, and filed again once it is back on its own', () => {
+    const game = makeGame()
+    const mover = game.spawn('Mover')
+    const other = spawnAt(game, 'Other', [4, 5])
+    const wall = spawnSolid(game, [4, 0])
+    const own = wall.entity
+    /** How many Solids a read far from all of them compares: the ones no cell holds. */
+    const compared = (): number => {
+      nearSolids(mover, { left: 90, right: 91, top: 91, bottom: 90 })
+      return game.solidIndex.stats.examined
+    }
+    expect([stopsAt(mover, [4, 0]), compared()]).toEqual([true, 0])
+    wall.entity = other
+    expect([stopsAt(mover, [4, 0]), stopsAt(mover, [4, 5]), compared()]).toEqual([false, true, 1])
+    other.position.y = 9
+    expect([stopsAt(mover, [4, 5]), stopsAt(mover, [4, 9])]).toEqual([false, true])
+    wall.entity = own
+    expect([stopsAt(mover, [4, 9]), stopsAt(mover, [4, 0]), compared()]).toEqual([false, true, 0])
   })
 })
 

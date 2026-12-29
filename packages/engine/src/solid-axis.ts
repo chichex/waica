@@ -12,7 +12,13 @@ export interface SolidAxisOptions {
   axis: CollisionAxis
   /** Known pre-move position on this axis. */
   previous: number
-  /** Current world-space collision body; read again as the axis position changes. */
+  /**
+   * Current world-space collision body; read again as the axis position
+   * changes. Without `solids` it must only move along with the entity: the
+   * Solids are read around where it stands at `previous` and at the target,
+   * so one that grows or shifts in between can pass through a Solid. A body
+   * like that passes `solids`.
+   */
   body(): CollisionBody
   /** Receives each nearest Solid that blocks this axis move. */
   onContact?(solid: Solid): void
