@@ -1,0 +1,34 @@
+{
+  "scenario": "solid-movers-10",
+  "commit": "ad0f807a",
+  "backend": "webgl2",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "counters": {
+    "drawCalls": 1,
+    "meshes": 5,
+    "visibleMeshes": 1,
+    "geometries": 2,
+    "materials": 1,
+    "textures": 1,
+    "textureSources": 1,
+    "entitiesSpawned": 16,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 1,
+    "geometriesCreated": 2
+  },
+  "timings": {
+    "frames": 300,
+    "medianMs": 0.9000000953674316,
+    "p95Ms": 1.7999999523162842,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 45,
+      "totalMs": 9.436
+    }
+  }
+}
