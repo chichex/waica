@@ -116,6 +116,8 @@ export class Game {
   private readonly renderer: THREE.WebGPURenderer
   private readonly readiness: RenderReadiness
   private readonly resizeObserver: ResizeObserver
+  /** What the last setSize was given; zeros before the first one. */
+  private canvasSize = { width: 0, height: 0, pixelRatio: 0 }
   /** Scene-scoped Sprite Batches (ADR 0024); `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
@@ -789,16 +791,32 @@ export class Game {
     const canvas = this.renderer.domElement
     const { clientWidth: w, clientHeight: h } = canvas
     if (w === 0 || h === 0) return
-    this.renderer.setSize(w, h, false)
+    this.sizeCanvas(w, h)
     let aspect = w / h
     const view = this.pixelFrame.viewport(w, h)
+    // Always set: sizeCanvas() may skip the setSize that would put it back to the whole canvas.
+    this.renderer.setViewport(view.x, view.y, view.width, view.height)
     if (this.resolution) {
       // Fixed resolution: the largest centered rect with its aspect (letterbox), or a whole scale of it (ADR 0040).
       aspect = this.resolution.width / this.resolution.height
-      this.renderer.setViewport(view.x, view.y, view.width, view.height)
       this.renderer.setScissor(view.x, view.y, view.width, view.height)
     }
     this.cameraRig.fit(aspect, this.viewHeight)
     layoutCameraEffects(this.cameraEffects, view)
+  }
+
+  /**
+   * Calls setSize only when the size or the pixel ratio changed (issue #407):
+   * it resets the drawing buffer even at the same size, and a smooth zoom
+   * comes through resize() every frame. Known limit: the pixel ratio is the
+   * one the renderer was built with, so a `devicePixelRatio` that changes
+   * while the game is open (a window moved to another monitor) is not followed.
+   */
+  private sizeCanvas(width: number, height: number): void {
+    const pixelRatio = this.renderer.getPixelRatio()
+    const last = this.canvasSize
+    if (width === last.width && height === last.height && pixelRatio === last.pixelRatio) return
+    this.renderer.setSize(width, height, false)
+    this.canvasSize = { width, height, pixelRatio }
   }
 }
