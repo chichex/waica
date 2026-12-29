@@ -313,7 +313,14 @@ export class Input {
     this.padValues = new Map()
   }
 
-  private releaseAll = (): void => {
+  /**
+   * Lets go of every device: keys, mouse buttons, the pad and the touch
+   * controls, whose stick re-centres. The page losing focus does it by
+   * itself; a game calls it as it opens its own menu or covers the screen.
+   * What is still down counts again once it is pressed anew. A hold made
+   * with `injectAction(action, 'hold')` stays until the game releases it.
+   */
+  releaseAll = (): void => {
     this.down.clear()
     this.justDown.clear()
     this.touchValues.clear()

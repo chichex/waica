@@ -37,11 +37,13 @@ describe('Touch: codes', () => {
     expect(TOUCH_BUTTON_CODES).toEqual(['Touch:A', 'Touch:B', 'Touch:X', 'Touch:Y'])
   })
 
-  it('tells an unknown Touch: code from a known one and from other sources', () => {
-    expect(isUnknownTouchCode('Touch:Z')).toBe(true)
-    expect(isUnknownTouchCode('Touch:StickLeft')).toBe(false)
-    expect(isUnknownTouchCode('KeyA')).toBe(false)
-    expect(isUnknownTouchCode('Gamepad:A')).toBe(false)
+  it('takes any name but an empty one and those of the stick’s own parts, and no other source', () => {
+    const touch = ['Touch:', 'Touch:stick', 'Touch:knob', 'Touch:StickLeft', 'Touch:A', 'Touch:Order', 'Touch:a"b']
+    expect([...touch, 'KeyA', 'Gamepad:A'].filter((code) => isUnknownTouchCode(code))).toEqual([
+      'Touch:',
+      'Touch:stick',
+      'Touch:knob',
+    ])
   })
 })
 
@@ -135,10 +137,13 @@ describe('touch stick halves in Input (ADR 0045)', () => {
     expect(input.heldActions()).toEqual([])
   })
 
-  it('warns once for an unknown Touch: code', () => {
+  it('warns once for each Touch: code that can never match, and not for a name of the project’s own', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    makeInput({ jump: ['Touch:Z', 'Touch:Z'], left: ['Touch:StickLeft'] })
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith('[waica] unknown touch binding "Touch:Z": it never matches.')
+    makeInput({ jump: ['Touch:', 'Touch:'], left: ['Touch:StickLeft', 'Touch:stick'], order: ['Touch:Order', 'Touch:knob'] })
+    expect(warn.mock.calls).toEqual([
+      ['[waica] unknown touch binding "Touch:": it never matches.'],
+      ['[waica] unknown touch binding "Touch:stick": it never matches.'],
+      ['[waica] unknown touch binding "Touch:knob": it never matches.'],
+    ])
   })
 })

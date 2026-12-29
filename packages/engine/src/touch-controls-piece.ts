@@ -8,9 +8,10 @@
  * - `data-touch="stick"`: the stick. Its centre and half its width are the
  *   stick's centre and travel; `data-touch="knob"` inside it follows the
  *   thumb (by a CSS `transform`).
- * - `data-touch="A"` (`B`, `X`, `Y`): a button. It carries `data-held`
- *   while pressed, and a `data-touch-label` inside it shows the name of the
- *   first Action that binds it.
+ * - `data-touch="A"` (`B`, `X`, `Y`, or any name of the project's own, as
+ *   many as it draws): a button, whose code is `Touch:` and its name. It
+ *   carries `data-held` while pressed, and a `data-touch-label` inside it
+ *   shows the name of the first Action that binds it.
  *
  * A control no Action binds is hidden (`display: none`). The parts take
  * pointer events (`pointer-events: auto`) and keep the browser's own

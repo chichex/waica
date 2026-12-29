@@ -49,6 +49,11 @@ export function controlPart(ui: GameUi, name: string): HTMLElement {
   return defined(ui.element(TOUCH_CONTROLS_PIECE)?.querySelector<HTMLElement>(`[data-touch="${name}"]`))
 }
 
+/** Every `data-touch` element in the page's pieces, shown or hidden: each piece lives in its own shadow root under `host`. */
+export function mountedTouchParts(host: HTMLElement): Element[] {
+  return [...host.querySelectorAll('*')].flatMap((element) => [...(element.shadowRoot?.querySelectorAll('[data-touch]') ?? [])])
+}
+
 interface PointerAt {
   id?: number
   x?: number

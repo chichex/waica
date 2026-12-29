@@ -18,17 +18,32 @@ export const TOUCH_STICK_CODES = {
   down: 'Touch:StickDown',
 } as const
 
-/** The on-screen buttons: A sits in the corner, B, X and Y around it. */
+/** The default piece's buttons: A sits in the corner, B, X and Y around it. */
 export const TOUCH_BUTTON_CODES = ['Touch:A', 'Touch:B', 'Touch:X', 'Touch:Y'] as const
 
-/** Every `Touch:` code an Action can bind: the stick halves, then the buttons. */
+/**
+ * The default piece's `Touch:` codes: the stick halves, then the buttons. An
+ * Action can bind any other name too, for a button of the project's own piece
+ * (`Touch:Order` for its `data-touch="Order"`).
+ */
 export const TOUCH_CODES: readonly string[] = [...Object.values(TOUCH_STICK_CODES), ...TOUCH_BUTTON_CODES]
 
-const KNOWN_TOUCH_CODES = new Set(TOUCH_CODES)
+/** The stick's own parts in the piece, by `data-touch`: no button can take their names. */
+const TOUCH_STICK_PARTS = ['stick', 'knob'] as const
 
-/** True for a `Touch:` code no control reports, which therefore never matches. */
+export type TouchStickPart = (typeof TOUCH_STICK_PARTS)[number]
+
+const UNKNOWN_TOUCH_CODES: ReadonlySet<string> = new Set(
+  ['', ...TOUCH_STICK_PARTS].map((name) => TOUCH_CODE_PREFIX + name),
+)
+
+/**
+ * True for a `Touch:` code no piece can report, which therefore never
+ * matches: one with no name, or with the name of a stick's part. Whether the
+ * piece has the button any other code names is for `TouchControls` to tell.
+ */
 export function isUnknownTouchCode(code: string): boolean {
-  return code.startsWith(TOUCH_CODE_PREFIX) && !KNOWN_TOUCH_CODES.has(code)
+  return UNKNOWN_TOUCH_CODES.has(code)
 }
 
 /**
