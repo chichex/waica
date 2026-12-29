@@ -22,14 +22,15 @@ const LIFT_ITERATIONS = 14
 export interface SolidBodyOptions {
   /** The moving entity. */
   entity: Entity
-  /** Current world-space collision body; read again as the position changes. */
+  /** Current world-space collision body; read again as the position changes. One that grows or shifts as it moves passes `solids` (`SolidAxisOptions.body`). */
   body: () => CollisionBody
   /** Solids it ignores entirely: the one-way platforms it is dropping through. */
   passThrough?: ReadonlySet<Solid>
   /**
    * The Solids it moves among, for a caller that makes several moves in one
-   * Simulation Step and reads them from the scene once: `sceneSolids` without
-   * the entity's own. Read from the scene when absent.
+   * Simulation Step and reads them once: `nearSolids` around all of them.
+   * When absent, `walkSolidSlopes` reads every Solid of the scene, and the
+   * other helpers the ones near their move.
    */
   solids?: readonly Solid[]
 }

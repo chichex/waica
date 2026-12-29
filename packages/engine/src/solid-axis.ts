@@ -1,8 +1,8 @@
 import { collisionBody } from './collision-body.js'
-import { collisionBounds, collisionOverlap, type CollisionBody } from './collision-shape.js'
+import { collisionBounds, collisionOverlap, unionBounds, type CollisionBody } from './collision-shape.js'
 import type { Solid } from './components/solid.js'
 import type { Entity } from './entity.js'
-import { sceneSolids } from './scene-solids.js'
+import { nearSolids } from './scene-solids.js'
 
 export type CollisionAxis = 'x' | 'y'
 
@@ -12,7 +12,13 @@ export interface SolidAxisOptions {
   axis: CollisionAxis
   /** Known pre-move position on this axis. */
   previous: number
-  /** Current world-space collision body; read again as the axis position changes. */
+  /**
+   * Current world-space collision body; read again as the axis position
+   * changes. Without `solids` it must only move along with the entity: the
+   * Solids are read around where it stands at `previous` and at the target,
+   * so one that grows or shifts in between can pass through a Solid. A body
+   * like that passes `solids`.
+   */
   body(): CollisionBody
   /** Receives each nearest Solid that blocks this axis move. */
   onContact?(solid: Solid): void
@@ -20,27 +26,45 @@ export interface SolidAxisOptions {
   passThrough?: ReadonlySet<Solid>
   /**
    * The Solids it moves among, for a caller that makes several moves in one
-   * Simulation Step and reads them from the scene once: `sceneSolids` without
-   * the entity's own. Read from the scene when absent.
+   * Simulation Step and reads them once: `nearSolids` around all of them.
+   * When absent, the ones near this move are read.
    */
   solids?: readonly Solid[]
 }
 
 const CONTACT_TOLERANCE = 1e-7
+/** How much wider than the move its Solids are read: its last sample may round a hair past the target. */
+const READ_MARGIN = 1e-6
 /** How many times a contact is resolved again against the Solids a body passed on its way to it. */
 const PASSED_LIMIT = 4
+
+/** The scene's Solids near the whole move: the body slides in a straight line between its two ends. Leaves the axis at its target. */
+function solidsAlong(options: SolidAxisOptions): Solid[] {
+  const { entity, axis, previous } = options
+  const position = entity.position
+  const target = position[axis]
+  const end = collisionBounds(options.body())
+  position[axis] = previous
+  const start = collisionBounds(options.body())
+  position[axis] = target
+  const { left, right, top, bottom } = unionBounds(start, end)
+  return nearSolids(entity, {
+    left: left - READ_MARGIN,
+    right: right + READ_MARGIN,
+    top: top + READ_MARGIN,
+    bottom: bottom - READ_MARGIN,
+  })
+}
 
 /**
  * The Solids that can block a move along `axis` toward `target`: every Solid
  * but the passed-through ones, and a one-way Solid only for a downward move
  * (whether the body starts outside it is the caller's pre-overlap rule).
  */
-function blockingSolids(
-  { entity, axis, previous, passThrough, solids }: SolidAxisOptions,
-  target: number,
-): Solid[] {
+function blockingSolids(options: SolidAxisOptions, target: number): Solid[] {
+  const { axis, previous, passThrough } = options
   const downward = axis === 'y' && target < previous
-  return (solids ?? sceneSolids(entity.game, entity)).filter(
+  return (options.solids ?? solidsAlong(options)).filter(
     (solid) => !passThrough?.has(solid) && (!solid.oneWay || downward),
   )
 }

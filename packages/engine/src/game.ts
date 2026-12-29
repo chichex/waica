@@ -53,6 +53,7 @@ import { SceneAmbientLight3d } from './scene-lights-3d.js'
 import { resolveRenderPolicy, type SceneSpace } from './scene-space.js'
 import { GameLighting } from './scene-lighting.js'
 import { runSimulationPhases } from './simulation-phases.js'
+import { SolidIndex } from './solid-index.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats } from './stats.js'
@@ -95,6 +96,8 @@ export class Game {
   readonly shadows = new GameShadows(this)
   /** The live scene's Post Effects (vignette, color grade); they die with their scene. */
   readonly post = new GamePost()
+  /** The live scene's Solids by where they stand (ADR 0065); package-internal, read through `nearSolids`. */
+  readonly solidIndex = new SolidIndex(this)
   /** The live 3D scene's Rapier world and bodies (ADR 0028); package-internal, read by the physics components and the Runtime Snapshot. */
   readonly physics: PhysicsHost
   /** Save and load (ADR 0037): session-scoped, like the stats. */
@@ -320,6 +323,8 @@ export class Game {
     for (const entity of [...this.entities]) entity.destroy()
     // After the cascade removed every body: the world goes with its scene.
     this.physics.unloadScene()
+    // After the cascade too: an entity an onDestroy spawned outlives the scene, and the next read files it.
+    this.solidIndex.clear()
     // Drains transferred by the destruction cascade above are scene-scoped too.
     sceneDrainsOf(this).clear()
     // After the cascade freed every slot: the batches go with their scene.

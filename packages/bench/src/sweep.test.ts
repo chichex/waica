@@ -9,6 +9,12 @@ const SPOT_PAIR = {
   'shadows-spot-on-50': { kind: 'shadows-spot-on', n: 50 }, 'shadows-spot-on-200': { kind: 'shadows-spot-on', n: 200 },
 }
 
+/** Issue #397: the same movers among few still Solids and among many. */
+const SOLID_MOVERS = {
+  'solid-movers-10': { kind: 'solid-movers', n: 10 },
+  'solid-movers-500': { kind: 'solid-movers', n: 500 },
+}
+
 describe('SWEEP', () => {
   it('lists every scenario id with its kind and size', () => {
     expect(SWEEP).toEqual({
@@ -37,19 +43,25 @@ describe('SWEEP', () => {
       'shadows-four-point-on-50': { kind: 'shadows-four-point-on', n: 50 }, 'shadows-four-point-on-200': { kind: 'shadows-four-point-on', n: 200 },
       ...SPOT_PAIR,
       'blended-characters-50': { kind: 'blended-characters', n: 50 },
-      'blended-characters-200': { kind: 'blended-characters', n: 200 },
+      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS,
     })
   })
 
   it('runs the scenarios in sweep order, and every one has a plan', () => {
     expect(SCENARIOS).toEqual(Object.keys(SWEEP))
-    expect(SCENARIOS).toHaveLength(35)
-    expect(new Set(SCENARIOS).size).toBe(35)
+    expect(SCENARIOS).toHaveLength(37)
+    expect(new Set(SCENARIOS).size).toBe(37)
     // Issue #204 CA-17: the spot pair follows the twelve Sun/Point shadow scenarios.
     expect(SCENARIOS.slice(29, 33)).toEqual(['shadows-spot-off-50', 'shadows-spot-off-200', 'shadows-spot-on-50', 'shadows-spot-on-200'])
-    // Issue #205 CA-25: the blended pair closes the sweep, after the seventeen historical, the twelve shadow and the four spot scenarios.
-    expect(SCENARIOS.slice(33)).toEqual(['blended-characters-50', 'blended-characters-200'])
+    // Issue #205 CA-25: the blended pair comes after the seventeen historical, the twelve shadow and the four spot scenarios.
+    expect(SCENARIOS.slice(33, 35)).toEqual(['blended-characters-50', 'blended-characters-200'])
     for (const name of SCENARIOS) expect(PLAN_BY_KIND[SWEEP[name].kind]).toBeTypeOf('function')
+  })
+})
+
+describe('the Solid movers (issue #397)', () => {
+  it('close the sweep', () => {
+    expect(SCENARIOS.slice(35)).toEqual(Object.keys(SOLID_MOVERS))
   })
 })
 

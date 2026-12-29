@@ -1,3 +1,4 @@
+import type { CollisionBounds } from './collision-shape.js'
 import { Solid } from './components/solid.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
@@ -19,7 +20,8 @@ export function isSolidSource(value: unknown): value is SolidSource {
 
 /**
  * All static collision geometry in stable entity/component order. Without a
- * SolidSource this is exactly one direct Solid per entity, as before.
+ * SolidSource this is exactly one direct Solid per entity, as before. It
+ * walks every entity: a mover reads `nearSolids` instead.
  */
 export function sceneSolids(game: Game, except?: Entity): Solid[] {
   const result: Solid[] = []
@@ -32,4 +34,17 @@ export function sceneSolids(game: Game, except?: Entity): Solid[] {
     }
   }
   return result
+}
+
+/**
+ * The Solids `entity` can touch inside `bounds`: those of
+ * `sceneSolids(entity.game, entity)` that may overlap something in there, in
+ * the same order. It may hold a few that do not, and never misses one. What
+ * it costs depends on how many stand near, not on how many the scene holds
+ * (ADR 0065); bounds that are not finite, or far larger than the scene's
+ * Solids, read them all.
+ */
+export function nearSolids(entity: Entity, bounds: CollisionBounds): Solid[] {
+  // A stand-in Game (a test's) keeps no index.
+  return entity.game.solidIndex?.near(entity, bounds) ?? sceneSolids(entity.game, entity)
 }

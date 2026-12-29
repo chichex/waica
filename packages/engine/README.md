@@ -35,6 +35,14 @@ A project's own touch controls can have any number of buttons, and a game can le
 - **A mistyped `Touch:` code** (`Touch:Ordr`) warns on the game's first frame, once the bindings are compared with the piece, instead of when the `Input` is made. Only `Touch:` with no name, `Touch:stick` and `Touch:knob` still warn there.
 - **`TOUCH_CODES`** lists the default piece's codes, which the editor's **+ touch** picker offers, and no longer every code an Action can bind. A name of the project's own is written in `src/controls.json` by hand.
 
+## Migrating to 0.34.0: movement reads the Solids near it
+
+2D movers test the Solids near them instead of every Solid of the scene (issue #397, ADR 0065). A body that only moves along with its entity, as every stock one does, ends where it did, with the same contacts in the same order; what changes:
+
+- **`nearSolids(entity, bounds)`** (new) returns the Solids `entity` can touch inside `bounds`, in `sceneSolids`' order. `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read it when they get no `solids`, and so do the stock motors, the 2D `Chaser`, `moveSolid` and `DynamicBody`. A mover that kept a grid of its own can drop it.
+- **A `body()` that grows or shifts as its position changes passes `solids`.** Without them, `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read the Solids around where the body stands at the two ends of the move, so one that reaches farther in between can pass through a Solid that used to stop it. Give them `nearSolids` around everywhere it reaches, or `sceneSolids(game, entity)`, which is what they read before. `moveSolid` takes no `solids` for the bodies it carries, so a `getSolidRider()` body must only move along with its entity.
+- **Add a Solid with `entity.add`**, never with `entity.components.push`: a pushed one may stop nothing. See [Solids near a mover](#solids-near-a-mover-2d).
+
 ## Migrating to 0.33.0: one-way platforms and slopes
 
 2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:
@@ -300,9 +308,33 @@ A 2D scene's movers collide with `Solid`s through `resolveSolidAxis`, one axis a
 - **`solidsUnderfoot({ entity, body, passThrough })`** names the nearest Solids right under a body's feet, empty in the air.
 - **`slopeRise(run, maxSlope)`** is how far a walkable surface rises over a run, judged over at least the 1/32 probe; `maxSlope` is clamped to 0 to 89 and anything not a number walks no slope.
 - **`solidFooting(body, solids)`** reads what a body resting on Solids stands on: `slopes`, the rise over run of every up-facing Solid edge through its lowest vertices; `onCorner`, whether a Solid's corner holds its underside up; and `overhangs`, whether a lowest vertex rests on nothing. **`solidsOverlapping(body, solids)`** lists the Solids a body is inside.
-- Every helper takes `solids`, the Solids its moves move among (the scene's, without the walker's own); absent, it reads them from the scene. A mover that makes several moves a step reads them once and passes them on.
+- Every helper takes `solids`, the Solids its moves move among (the scene's, without the walker's own); absent, it reads them from the scene. A mover that makes several moves a step reads them once, with `nearSolids` around all of them, and passes them on.
 
 `PlatformerMotor` (`@waica/behaviors`) walks x with `walkSolidSlopes` while grounded and not rising, resolves y, and then snaps down by `slopeRise` of the run while it still walks, so walking down a slope never leaves the ground. Its hitbox is a box, and turns into a Pointed Underside while it stands on a Walkable Slope that is not level, so its feet are on the surface under its center; off the slope, the box comes back where it fits (ADR 0059). A surface steeper than `maxSlope` that alone holds it up slides it down, not grounded. `dropThrough()` starts a drop when every Solid under its feet is one-way, spending the jump press; the dropped Solids are ignored until its feet are below their bottom or back above their top, or it lands.
+
+## Solids near a mover (2D)
+
+`nearSolids(entity, bounds)` returns the Solids `entity` can touch inside `bounds` (`{ left, right, top, bottom }`, Logical Coordinates), its own left out, in the order `sceneSolids` lists them. It may hold a few that touch nothing in there and never misses one that does. It reads an index the Game keeps, so its cost depends on how many Solids stand near, not on how many the scene has (ADR 0065). A mover of your own passes them to the solver:
+
+```ts
+import { nearSolids, resolveSolidAxis, type CollisionBody, type Entity } from '@waica/engine'
+
+declare const entity: Entity
+declare const body: () => CollisionBody
+
+// Everywhere this step's moves can take the body.
+const { x, y } = entity.position
+const solids = nearSolids(entity, { left: x - 2, right: x + 2, top: y + 2, bottom: y - 2 })
+const previous = x
+entity.position.x += 0.1
+resolveSolidAxis({ entity, axis: 'x', previous, body, solids })
+```
+
+The index is never out of date: a write to `entity.position` or to a Solid's fields, a spawn, a destroy, a turn, a parent's move, a Tilemap edit or a new scene shows on the very next read, in the middle of a step too. A game does nothing for it, within these limits:
+
+- **`entity.components.push(solid)` is not noticed**, and such a Solid may stop nothing. Use `entity.add(Solid, props)`. Taking a component out with `splice` is noticed.
+- **A `SolidSource` of your own is walked on every read**, since nothing tells when its list changes: each of its Solids has its bounds compared, and only the near ones reach the solver. So is each polygon `Solid`, whose `points` may be edited in place. With hundreds of rectangles, prefer a `Solid` per entity or a `Tilemap`, which cost nothing from afar.
+- **Bounds that are not finite, or far larger than the scene's Solids**, read every Solid.
 
 ## Moving Solids (2D)
 
@@ -335,7 +367,7 @@ The sword's box stands at the hero's `x + 0.8` facing east and `x - 0.8` facing 
 
 ## Collision broadphase
 
-The Game uses fresh internal uniform grids to accelerate automatic Hitbox dispatch, Hitbox-backed `area`/`point` queries, and Solid-backed `ray` queries. Hitboxes and Solids stay in separate domains. `nearest`, `DynamicBody` physical-contact solving, Pointer picking, navigation, and unrelated scans remain linear or otherwise unchanged.
+The Game uses fresh internal uniform grids to accelerate automatic Hitbox dispatch, Hitbox-backed `area`/`point` queries, and Solid-backed `ray` queries. Hitboxes and Solids stay in separate domains. `nearest`, Pointer picking, navigation, and unrelated scans remain linear or otherwise unchanged. 2D movement reads its Solids from an index of its own, kept up to date instead of built afresh: see [Solids near a mover](#solids-near-a-mover-2d).
 
 The grid changes candidate discovery only: existing exact geometry is still authoritative. Each operation observes candidates alive at its start, preserves Entity or Solid source order and tie behavior, and recomputes after scene swaps, spawns, movement, shape edits, or Tilemap-derived Solid changes. Oversized bodies and query regions fall back conservatively, so they may cost more but cannot lose results. Grid sizing, occupancy limits, indices, and rebuild controls are deliberately package-internal and have no public tuning API.
 

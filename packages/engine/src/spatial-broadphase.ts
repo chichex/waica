@@ -15,7 +15,7 @@ import { usableCollisionBody } from './spatial-query-geometry.js'
 
 const CELL_OCCUPANCY_CAP = 256
 
-interface CellRange {
+export interface CellRange {
   readonly minX: number
   readonly maxX: number
   readonly minY: number
@@ -67,7 +67,8 @@ function rangeSize(range: CellRange): number | null {
   return width * height
 }
 
-function cellRange(bounds: CollisionBounds, cellSize: number): CellRange | null {
+/** The grid cells bounds cover; null when they are not finite or cover more than the occupancy cap. */
+export function cellRange(bounds: CollisionBounds, cellSize: number): CellRange | null {
   const left = Math.min(bounds.left, bounds.right)
   const right = Math.max(bounds.left, bounds.right)
   const bottom = Math.min(bounds.bottom, bounds.top)
@@ -89,7 +90,7 @@ function cellKey(x: number, y: number): string {
   return `${x}:${y}`
 }
 
-function eachCell(range: CellRange, visit: (key: string) => void): void {
+export function eachCell(range: CellRange, visit: (key: string) => void): void {
   for (let x = range.minX; x <= range.maxX; x += 1) {
     for (let y = range.minY; y <= range.maxY; y += 1) visit(cellKey(x, y))
   }

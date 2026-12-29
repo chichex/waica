@@ -4,8 +4,8 @@
  * bullet-hell sizes are spawns per Simulation Step; lights-occlusion sizes
  * are Light counts; falling-boxes sizes are dynamic box counts;
  * skinned-characters and blended-characters sizes are animated rig counts;
- * shadows sizes count all casters, including the animated rig. One baseline
- * per backend and id.
+ * shadows sizes count all casters, including the animated rig; solid-movers
+ * sizes are still Solid counts. One baseline per backend and id.
  */
 export const SCENARIOS = [
   'static-sprites-1000',
@@ -43,6 +43,8 @@ export const SCENARIOS = [
   'shadows-spot-on-200',
   'blended-characters-50',
   'blended-characters-200',
+  'solid-movers-10',
+  'solid-movers-500',
 ] as const
 export type ScenarioName = (typeof SCENARIOS)[number]
 
@@ -63,6 +65,7 @@ export type ScenarioKind =
   | 'shadows-spot-off'
   | 'shadows-spot-on'
   | 'blended-characters'
+  | 'solid-movers'
 
 export interface SweepEntry {
   kind: ScenarioKind
@@ -105,6 +108,8 @@ export const SWEEP: Record<ScenarioName, SweepEntry> = {
   'shadows-spot-on-200': { kind: 'shadows-spot-on', n: 200 },
   'blended-characters-50': { kind: 'blended-characters', n: 50 },
   'blended-characters-200': { kind: 'blended-characters', n: 200 },
+  'solid-movers-10': { kind: 'solid-movers', n: 10 },
+  'solid-movers-500': { kind: 'solid-movers', n: 500 },
 }
 
 /** The view the grid fills: the default 10-unit-high camera, 16:9, with a margin. */

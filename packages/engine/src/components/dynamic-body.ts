@@ -9,7 +9,7 @@ import {
   type CollisionShape,
 } from '../collision-shape.js'
 import { Component, type ComponentSpace, type ContactNormal, type SolidContact } from '../component.js'
-import { sceneSolids } from '../scene-solids.js'
+import { nearSolids, sceneSolids } from '../scene-solids.js'
 import { resolveSolidAxis, type CollisionAxis } from '../solid-axis.js'
 import { Solid } from './solid.js'
 
@@ -104,15 +104,24 @@ export class DynamicBody extends Component {
     )
   }
 
+  /** Whether it stands inside a Solid it has to come out of. */
+  private isInsideSolid(): boolean {
+    const body = this.body()
+    return nearSolids(this.entity, collisionBounds(body)).some(
+      (solid) => !solid.oneWay && collisionOverlap(body, collisionBody(solid)),
+    )
+  }
+
   /**
    * Finds the shortest cardinal translation that clears every Solid.
    * Equal distances keep RECOVERY_DIRECTIONS order: -X, +X, -Y, +Y.
+   * The way out may be as long as a wall is thick, so it reads every Solid.
    */
   private recoverInitialOverlap(): Recovery | null {
+    if (!this.isInsideSolid()) return null
     const solids = this.solids()
     const body = this.body()
     const overlapping = solids.filter((solid) => collisionOverlap(body, collisionBody(solid)))
-    if (overlapping.length === 0) return null
 
     const original = { x: this.entity.position.x, y: this.entity.position.y }
     const bodyBounds = collisionBounds(this.body())

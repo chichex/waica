@@ -91,6 +91,16 @@ export function collisionBounds(body: CollisionBody): CollisionBounds {
   return { left, right, top, bottom }
 }
 
+/** The smallest bounds holding both. */
+export function unionBounds(a: CollisionBounds, b: CollisionBounds): CollisionBounds {
+  return {
+    left: Math.min(a.left, b.left),
+    right: Math.max(a.right, b.right),
+    top: Math.max(a.top, b.top),
+    bottom: Math.min(a.bottom, b.bottom),
+  }
+}
+
 /** Overlap between rectangle, ellipse/circle, and freeform simple polygons. */
 export function collisionOverlap(a: CollisionBody, b: CollisionBody): boolean {
   const boundsA = collisionBounds(a)

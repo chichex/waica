@@ -139,7 +139,7 @@ The set of Collision Layers a Hitbox declares interest in for automatic trigger-
 _Avoid_: collision matrix, query filter
 
 **Collision Broadphase**:
-The candidate-narrowing stage for collision geometry in Logical Coordinates. It keeps Hitbox and Solid candidates in separate domains and cannot change overlap, query, or ordering semantics.
+The candidate-narrowing stage for collision geometry in Logical Coordinates. It keeps Hitbox and Solid candidates in separate domains and cannot change overlap, query, or ordering semantics. Trigger dispatch and Spatial Queries narrow with a fresh grid each time; 2D movement reads the Solids near it from one index the scene keeps, which is told of every change.
 _Avoid_: collision solver, Spatial Query
 
 **Solid**:
