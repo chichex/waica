@@ -69,7 +69,8 @@ function padLabel(code: string): string | undefined {
 /**
  * Friendly name for an on-screen touch control's code (ADR 0045):
  * "Touch:A" → "Touch A", "Touch:StickLeft" → "Touch stick ←"; undefined
- * for a code the engine does not know, which then shows as written.
+ * for any other code (a button of the project's own piece, `Touch:Order`),
+ * which then shows as written.
  */
 function touchLabel(code: string): string | undefined {
   if (!TOUCH_CODES.includes(code)) return undefined

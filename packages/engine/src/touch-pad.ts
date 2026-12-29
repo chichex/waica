@@ -1,10 +1,11 @@
 import {
-  TOUCH_BUTTON_CODES,
+  isUnknownTouchCode,
   TOUCH_CODE_PREFIX,
   TOUCH_STICK_CODES,
   touchKnobOffset,
   touchStickValues,
   type TouchSink,
+  type TouchStickPart,
 } from './input-touch.js'
 
 export interface TouchPadOptions {
@@ -34,8 +35,23 @@ export function touchActionLabel(action: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function part(root: ParentNode, name: string): HTMLElement | null {
+function part(root: ParentNode, name: TouchStickPart): HTMLElement | null {
   return root.querySelector<HTMLElement>(`[data-touch="${name}"]`)
+}
+
+/**
+ * A piece's buttons by `Touch:` code: the first element of each `data-touch`
+ * name, whatever the name, but the stick's own (its parts and its halves).
+ * Names are compared, never put in a selector, so none of them can break one.
+ */
+export function touchButtons(root: ParentNode): Map<string, HTMLElement> {
+  const buttons = new Map<string, HTMLElement>()
+  for (const element of root.querySelectorAll<HTMLElement>('[data-touch]')) {
+    const code = TOUCH_CODE_PREFIX + (element.getAttribute('data-touch') ?? '')
+    if (isUnknownTouchCode(code) || STICK_CODES.includes(code) || buttons.has(code)) continue
+    buttons.set(code, element)
+  }
+  return buttons
 }
 
 function showPart(element: HTMLElement, shown: boolean): void {
@@ -73,7 +89,7 @@ export class TouchPad {
     const stickBound = STICK_CODES.some((code) => bound.has(code))
     if (this.stick) showPart(this.stick, stickBound)
     if (this.stick && stickBound) this.stick.addEventListener('pointerdown', this.onStickDown)
-    for (const code of TOUCH_BUTTON_CODES) this.wireButton(code)
+    for (const [code, element] of touchButtons(root)) this.wireButton(code, element)
     // A long press would open the browser's menu over the controls.
     root.addEventListener('contextmenu', preventDefault)
     window.addEventListener('pointermove', this.onMove)
@@ -105,9 +121,7 @@ export class TouchPad {
     this.stopFollowingInput()
   }
 
-  private wireButton(code: string): void {
-    const element = part(this.options.root, code.slice(TOUCH_CODE_PREFIX.length))
-    if (!element) return
+  private wireButton(code: string, element: HTMLElement): void {
     const action = this.options.bound.get(code)
     showPart(element, action !== undefined)
     if (action === undefined) return

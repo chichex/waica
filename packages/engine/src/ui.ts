@@ -50,7 +50,12 @@ export class GameUi {
       source: (name) => this.sources.get(name),
       overlay: () => this.mountOverlay(),
     })
-    this.touchControls = new TouchControls({ ui: this, input: options.input, mode: options.touchControls })
+    this.touchControls = new TouchControls({
+      ui: this,
+      source: (name) => this.sources.get(name),
+      input: options.input,
+      mode: options.touchControls,
+    })
   }
 
   /**

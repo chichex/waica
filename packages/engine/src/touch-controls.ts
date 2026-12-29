@@ -1,7 +1,7 @@
 import { touchSinkOf, type Input } from './input.js'
-import { TOUCH_CODES } from './input-touch.js'
+import { isUnknownTouchCode, TOUCH_CODE_PREFIX, TOUCH_CODES } from './input-touch.js'
 import { DEFAULT_TOUCH_CONTROLS_PIECE } from './touch-controls-piece.js'
-import { TouchPad } from './touch-pad.js'
+import { touchButtons, TouchPad } from './touch-pad.js'
 
 /** When the on-screen touch controls show: on a touch screen (`'auto'`), `'always'` or `'never'`. */
 export type TouchControlsMode = 'auto' | 'always' | 'never'
@@ -22,6 +22,8 @@ export interface TouchControlsUi {
 
 export interface TouchControlsOptions {
   ui: TouchControlsUi
+  /** A defined piece's HTML, read without mounting the piece. */
+  source: (name: string) => string | undefined
   /** The Input the controls press; without one nothing is bound and they never show. */
   input?: Input
   /** Absent means `'auto'`. */
@@ -44,10 +46,25 @@ function boundTouchCodes(input: Input | undefined): Map<string, string> {
   const bound = new Map<string, string>()
   for (const action of input?.availableActions() ?? []) {
     for (const code of input?.bindingsFor(action) ?? []) {
-      if (TOUCH_CODES.includes(code) && !bound.has(code)) bound.set(code, action)
+      const isTouch = code.startsWith(TOUCH_CODE_PREFIX) && !isUnknownTouchCode(code)
+      if (isTouch && !bound.has(code)) bound.set(code, action)
     }
   }
   return bound
+}
+
+/** Warns of each of `codes` that is no button of the piece's `html`, read in a loose `<template>`: nothing mounts, draws or loads. */
+function warnMissingButtons(codes: readonly string[], html: string): void {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const buttons = touchButtons(template.content)
+  for (const code of codes) {
+    if (buttons.has(code)) continue
+    const name = JSON.stringify(code.slice(TOUCH_CODE_PREFIX.length))
+    console.warn(
+      `[waica] touch binding ${JSON.stringify(code)} has no button: the project's ${TOUCH_CONTROLS_PIECE} piece has no element with data-touch=${name}.`,
+    )
+  }
 }
 
 /** Is the device's primary pointer coarse (a phone or a tablet)? False where `matchMedia` is missing. */
@@ -65,7 +82,9 @@ function primaryPointerIsCoarse(): boolean {
  * mounted the first time they show and again whenever it goes away (a
  * scene that listed it unloads) or the project defines its own, so a
  * project's `src/ui/touch-controls.html` wins even when its first scene
- * loads after the game started.
+ * loads after the game started. The first frame warns of each bound code of
+ * the project's own naming (`Touch:Order`) its piece has no button for,
+ * whether the controls show or not.
  */
 export class TouchControls {
   private chosen: TouchControlsMode
@@ -73,6 +92,7 @@ export class TouchControls {
   private readonly coarse = primaryPointerIsCoarse()
   private touched = false
   private shown = false
+  private checkedButtons = false
   private pad: TouchPad | null = null
 
   constructor(private readonly options: TouchControlsOptions) {
@@ -97,6 +117,7 @@ export class TouchControls {
 
   /** The game loop, once a frame: shows or hides the controls as their mode, the device and the bindings say. */
   sync(): void {
+    if (!this.checkedButtons) this.checkButtons()
     const wanted = this.wanted()
     if (wanted && this.shown && this.lostPiece()) this.mount()
     if (wanted === this.shown) return
@@ -111,6 +132,13 @@ export class TouchControls {
     this.pad?.dispose()
     this.pad = null
     this.shown = false
+  }
+
+  /** Only names of the project's own can be mistyped here: a piece may leave out a stock control on purpose. */
+  private checkButtons(): void {
+    this.checkedButtons = true
+    const named = [...this.bound.keys()].filter((code) => !TOUCH_CODES.includes(code))
+    if (named.length > 0) warnMissingButtons(named, this.options.source(TOUCH_CONTROLS_PIECE) ?? '')
   }
 
   private wanted(): boolean {
