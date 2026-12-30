@@ -13,6 +13,7 @@ import {
 } from '@waica/engine'
 import { Health } from './health'
 import { OutOfBounds } from './out-of-bounds'
+import { DamageGuard } from './test-damage-guard'
 import { defined } from '../../engine/src/test-support'
 
 function makeSubject(y: number, options: { health?: number } = {}) {
@@ -82,6 +83,18 @@ describe('OutOfBounds', () => {
 
     expect(defined(health).current).toBe(0)
     expect(entity.game.events.emit).toHaveBeenCalledWith('death', { entity })
+  })
+
+  it('kills an entity whose components block every hit, without asking them (issue #413)', () => {
+    const { entity, bounds, health } = makeSubject(-20, { health: 3 })
+    const shield = new DamageGuard()
+    entity.addStub(shield)
+
+    bounds.onUpdate()
+
+    expect(shield.asked).toEqual([])
+    expect(defined(health).current).toBe(0)
+    expect(entity.alive).toBe(false)
   })
 
   it('names the falling entity as the source of its own death', () => {

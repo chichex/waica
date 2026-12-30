@@ -14,6 +14,7 @@ import {
 } from '@waica/engine'
 import { Health } from './health'
 import { MeleeAttack } from './melee-attack'
+import { match } from '../../engine/src/test-support'
 
 interface StubEntity extends Entity {
   addStub(component: Component): void
@@ -117,7 +118,7 @@ function arena(
 const IN_FRONT = { x: 0.6, y: -0.6 }
 
 describe('MeleeAttack.strike', () => {
-  it('delegates target discovery to query.area with the typed Health filter', () => {
+  it('delegates target discovery to query.area with the typed Health filter and the mask', () => {
     const { game, player, attack, orc, orcHealth } = arena(0.9, 0, null)
     game.entities.splice(game.entities.indexOf(orc), 1)
     const area = vi.fn().mockReturnValue([orc])
@@ -127,7 +128,7 @@ describe('MeleeAttack.strike', () => {
 
     expect(area).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ x: 0.5, y: 0, width: 1, height: 1, shape: 'polygon' }),
-      { with: [Health], exclude: player },
+      { with: [Health], exclude: player, where: match.any(Function) },
     )
     expect(orcHealth.current).toBe(1)
     expect(struck).toEqual([orc])
@@ -320,8 +321,9 @@ describe('MeleeAttack authoring surface', () => {
     expect(MeleeAttack.updateAfter).toBeUndefined()
   })
 
-  it('exposes damage, range, width, height, knockbackSpeed and swingSound with the documented defaults', () => {
+  it('exposes damage, range, width, height, knockbackSpeed, blockedByWalls and swingSound with the documented defaults', () => {
     expect(Object.keys(MeleeAttack.params ?? {}).sort()).toEqual([
+      'blockedByWalls',
       'damage',
       'height',
       'knockbackSpeed',
@@ -330,7 +332,7 @@ describe('MeleeAttack authoring surface', () => {
       'width',
     ])
     // Issue #181 CA-16, CA-17: height and knockbackSpeed are read only in a 3D scene.
-    expect(authoringDefaults(MeleeAttack)).toEqual({ damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' })
+    expect(authoringDefaults(MeleeAttack)).toEqual({ damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, blockedByWalls: false, swingSound: '' })
   })
 
   it('exposes the swing sound as a typed sound reference for the inspector', () => {

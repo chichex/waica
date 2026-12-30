@@ -66,6 +66,17 @@ Work that only feeds the picture, such as rain, wind or smoke, can run once per 
 - **A component that already has a method named `onFrame`** renames it, or the engine now calls it on every drawn frame.
 - **A component that posed as a y-sort participant** to run once per drawn frame moves that work to `onFrame`, which needs no `render.sort`.
 
+## Migrating to 0.34.0: walls, masks and blocked blows
+
+A `MeleeAttack` respects its mask in 2D and can respect walls, and a target can block or change the damage it takes (issue #413). What changes:
+
+- **A 2D `MeleeAttack` hurts only the layers its attacker's `Hitbox` mask names**, as the `Collider` mask already does in 3D. With the default mask `['*']`, or without a `Hitbox`, it hurts everyone as before. **An attacker with a narrow mask may stop hurting something it hurts today:** one whose mask is `['player']` no longer hurts other enemies, nor a crate on another layer. Add the layers it should hurt to its `collidesWith`, which also makes its components hear `onCollide` for them.
+- **`MeleeAttack.blockedByWalls`** (new, default `false`) keeps a target safe when a wall crosses the line between the two centres, in 2D and in 3D. A one-way Solid stops only a blow coming down onto its top, as it does a `game.query.ray`. `authoringDefaults(MeleeAttack)` gains it, so a test pinning those defaults adds it.
+- **`Component.modifyDamage(amount, source?)`** (new, optional) returns what is left of a hit on its entity before `Health` takes it, and 0 blocks it. It applies to melee blows, projectiles, hazards and every other finite `Health.damage`; infinite damage (a fall out of bounds, a crush by a moving platform) asks no component. A component that already had a method of that name is now called on every hit, and a scene prop of that name is dropped with a warning.
+- **`blocked`** (new) goes out on `game.events` for each blocked hit, with `{ entity, amount, source }`; `isBlockedEvent` and the `BlockedEvent` type (`@waica/behaviors`) read it. A blocked hit emits no `damage`, and a blocked `Projectile` is gone without its `hitSound`.
+
+See [Armor and shields](../behaviors/README.md#armor-and-shields) and [Melee attacks](../behaviors/README.md#melee-attacks).
+
 ## Migrating to 0.33.0: one-way platforms and slopes
 
 2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:
