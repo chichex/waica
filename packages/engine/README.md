@@ -87,6 +87,15 @@ A 2D game can draw between its last two Simulation Steps, so movement looks even
 
 See [Drawing between two steps](#drawing-between-two-steps-2d).
 
+## Migrating to 0.34.0: time scale
+
+A game can run its whole simulation slower or faster, for a slowdown on a heavy hit or a double-speed setting (issue #412, ADR 0014). A game that leaves it at 1 runs the same steps in the same frames as before; what changes:
+
+- **`game.time.scale`** (new, default `1`) multiplies the elapsed time before it becomes Simulation Steps. Every step keeps its length, so timers, combat and collisions give the same results and only take longer, or less, to happen. It replaces a wrapper around `game.tick` that hands it a slower clock.
+- **A short tap on a pad or on the touch stick**, one that starts and ends between two steps, now counts as a press at any speed, as one on a key, a mouse button or a touch button did. For that the pad is also read in a frame that runs no step, so its tap has to last until a frame reads it.
+
+See [Time scale](#time-scale-slow-motion-and-double-speed).
+
 ## Migrating to 0.33.0: one-way platforms and slopes
 
 2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:
@@ -749,9 +758,9 @@ The simulation runs at 60 steps per second. By default each frame draws the last
 const game = new Game({ canvas, interpolate: true })
 ```
 
-- **What it moves.** The position of the entities, of the engine's particles and of the camera. What is drawn with an entity follows it: its children, its lights, its Anchored Pieces and its place in the y-sort. Rotation, scale and zoom still change once per step.
+- **What it moves.** The position of the entities, of the engine's particles and of the camera. What is drawn with an entity follows it: its children, its lights, its Anchored Pieces and its place in the y-sort. Rotation, scale, zoom and the CSS animations inside an Anchored Piece still change once per step.
 - **Only the picture changes.** `entity.position`, `game.query`, the Pointer, saves and `inspect_runtime` always read the last step, in `onFrame` too.
-- **It draws up to one step (17 ms) behind.** While the game is paused it holds the frame it paused on. A 3D scene, the editor's edit mode and a Run Session draw the last step exactly.
+- **It draws up to one step behind:** 17 ms, or 17 ms divided by the [time scale](#time-scale-slow-motion-and-double-speed), so 67 ms at 0.25. While the game is paused it holds the frame it paused on. A 3D scene, the editor's edit mode and a Run Session draw the last step exactly.
 - **What moves outside a step** (in `onFrame`, or while the game is paused) is drawn where it was put, as long as it stood still in the last step.
 
 An entity that goes to another place at once says so, right next to the write that moves it. The call moves nothing, and it covers what hangs from the entity and the 2D camera that follows it:
@@ -886,9 +895,9 @@ game.input.releaseAll()           // let go of every device, as a menu opens
 
 - **Sources.** Keys by `KeyboardEvent.code` (`KeyW`, `Space`, `ShiftLeft`). Player 1's pad as `Gamepad:` codes: the first connected pad with the W3C `standard` mapping, kept until it disconnects; any other pad is ignored. Its buttons are `A`, `B`, `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `Back`, `Start`, `LeftStick`, `RightStick`, `DPadUp`, `DPadDown`, `DPadLeft`, `DPadRight` and `Home`; its stick halves are `LeftStickLeft`, `LeftStickRight`, `LeftStickUp`, `LeftStickDown` and the four `RightStick…` ones. `Mouse:Left` and `Mouse:Right` are pressed on the canvas; touch and pen never press them. The on-screen [touch controls](#touch-controls) as `Touch:` codes: the stick halves `StickLeft`, `StickRight`, `StickUp` and `StickDown`, the buttons `A`, `B`, `X` and `Y` (`TOUCH_CODES`), and any name a project's own piece gives a button (`Touch:Order`). An unknown `Gamepad:` or `Mouse:` code warns once and never matches, and so does a `Touch:` name of your own that no button of the piece has.
 - **Values.** A key that is down is 1, a pad button its analog value, a stick half its component after a radial dead zone (`GameOptions.gamepadDeadZone`, default 0.2): a shorter stick reads centred, a longer one is rescaled to `(m − d) / (1 − d)`. A touch button is pressed as a key is; a touch stick half is the thumb's travel over the stick's radius, clamped to 1, through the same dead zone at 0.2. An Action's value is the largest of its sources, and it is held at `ACTION_HELD_THRESHOLD` (0.5) or above, so letting go of one device never releases what another still holds.
-- **Step-exact.** The pad and the mouse are read once per Simulation Step, before `game.time` and the component updates, and the step's presses end with it. `consume(action)` marks the step's press as spent for whoever checks `consumed(action)`; a `StateMachine`'s `input:<action>` transition does both. `mouseMovement()` is the step's movement while the pointer is locked to the canvas and `wheelDelta()` the step's wheel over the canvas (the Orbit Camera reads both). `requestPointerLock()` and `pointerLocked` reach the Pointer Lock API.
+- **Step-exact.** The pad and the mouse are read once per Simulation Step, before `game.time` and the component updates, and the step's presses end with it. The pad is also read in a frame that runs no step, so a tap on any device that starts and ends between two steps is the next step's press (on a pad, one that lasts long enough for a frame to read it). An Action held as a step closed, then let go and pressed again before the next one, is not a new press. `consume(action)` marks the step's press as spent for whoever checks `consumed(action)`; a `StateMachine`'s `input:<action>` transition does both. `mouseMovement()` is the step's movement while the pointer is locked to the canvas and `wheelDelta()` the step's wheel over the canvas (the Orbit Camera reads both). `requestPointerLock()` and `pointerLocked` reach the Pointer Lock API.
 - **Injection.** `injectAction(action, 'press' | 'hold' | 'release', value?)` adds a source by name and returns `false` for an Action no binding names. Only `hold` takes a value, in (0, 1] (default 1); below 0.5 it moves the Action without holding it. A value outside that range, or any value on `press` or `release`, throws a `RangeError` before anything changes. The Runtime Bridge's `press`, `hold` and `release` go through it, and every control result reports `heldActions` and their `actionValues`.
-- **Letting go.** `releaseAll()` lets go of every key, mouse button, pad control and touch control and centres the on-screen stick, as the page does when it loses focus. Call it when the game opens its own menu or covers the screen, so the character does not keep walking under it. A key, a button or a finger still down counts again once it is pressed anew. Two things it leaves: an Action held with `injectAction(action, 'hold')` stays held until the game releases it, and a pad stick still tilted below 0.5 is read again on the next step, so it can move a character slowly under a menu that does not pause the game.
+- **Letting go.** `releaseAll()` lets go of every key, mouse button, pad control and touch control and centres the on-screen stick, as the page does when it loses focus. Call it when the game opens its own menu or covers the screen, so the character does not keep walking under it. A key, a button or a finger still down counts again once it is pressed anew. Two things it leaves: an Action held with `injectAction(action, 'hold')` stays held until the game releases it, and a pad stick still tilted below 0.5 is read again on the next frame, so it can move a character slowly under a menu that does not pause the game.
 
 ### Touch controls
 
@@ -946,6 +955,25 @@ game.time.now  // seconds of Game Time since the Game started
 - **Step placement.** At the start of every Simulation Step, before the Component Update Schedule, `game.time` advances `now`, runs every due timer (due time, then creation order), then advances every tween that existed before that step (creation order). Work a callback creates is never run or advanced in that same step.
 - **Scope.** A timer or tween is scene-scoped by default: `unloadScene()` and every scene load — including a Game's first — cancel it, running no callback. `{ scope: 'session' }` survives a scene change. `{ owner: entity }` cancels it immediately when that entity is destroyed, whatever its scope; an owner already dead at scheduling time yields an inactive handle. `game.dispose()` cancels everything in both scopes. This is the opposite default from `game.onUpdate`/`game.events` (ADR 0011), which survive a scene change by construction, and the same one `game.audio.play()` uses (ADR 0012) — see ADR 0017 for why timers follow audio's rule rather than the host-subscription one: a timer's callback almost always closes over the scene that scheduled it.
 - **No Promises.** Nothing here returns one, and nothing is async — a `.then` continuation is not step-exact (it runs after the whole synchronous frame), which is exactly what `game.time` exists to avoid. Compose delays with `after`, not `await`.
+
+### Time scale: slow motion and double speed
+
+`game.time.scale` is how fast the whole simulation runs against the wall clock: 1 by default, 0.25 for a quarter of the speed, 2 for double. It changes how many Simulation Steps each frame runs and never how long a step is, so the results are the same ones, sooner or later (ADR 0014):
+
+```ts
+// A heavy hit: slow motion for one second of real time.
+game.time.scale = 0.25
+game.time.after(1 * 0.25, () => { game.time.scale = 1 })
+```
+
+- **Timers count Game Time**, so `after(s)` takes `s / scale` seconds of real time: multiply the real seconds you want by the scale, as above. They still run at the start of a step, and a step takes 17 ms divided by the scale: at 0.05 the next one, and so the shortest timer, can be a third of a second away.
+- **What follows it.** Everything that advances by Simulation Steps: components, timers and tweens, physics, Camera Effects, [Anchored Pieces](#gameuiattach-anchored-pieces) with their `seconds` and CSS animations, and a Run Session playing in real time.
+- **What does not.** The rest of the HTML UI, and sounds and music, which keep their speed. A Run Session asked for steps runs exactly those: 60 steps are 60 steps. A Save does not keep the scale.
+- **Valid values.** A finite number above 0. Anything else logs one `[waica]` warning and the scale stays as it was. 0 is not a pause, because no timer would run to restore the speed: pause with `game.simulate = false`, and use a small value such as 0.05 for a hit freeze.
+- **It goes back to 1** when a scene loads, the first one and a restart included, and on `unloadScene()`, so a game whose timer died with its scene is not left slow. A "speed x2" setting sets it again in each scene: on [`'sceneLoaded'`](#gamesaves-save-and-load) for scenes loaded by name, or right after the call for a direct `loadScene()`, which emits nothing.
+- **When it applies.** From the next frame on: the steps a frame already had due still run.
+- **Above 1 the cap still holds.** A frame runs at most 6 steps and drops the rest, so a 60 Hz display reaches x6 at most and a 30 Hz one x3.
+- **Below 1 there are frames with no step**, so movement looks stepped unless a 2D game [draws between two steps](#drawing-between-two-steps-2d) with `interpolate: true`.
 
 ## game.cameraEffects: shake, fade and flash
 
