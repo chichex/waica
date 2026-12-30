@@ -565,7 +565,7 @@ const flame = torch.add(ParticleEmitter3D, {
 })
 ```
 
-- **World axes.** The vectors are along the world's axes: the entity, or the parent it hangs from, gives only its position in the world. Turning or scaling it changes nothing.
+- **World axes.** The vectors are along the world's axes: turning or scaling the entity, or the parent it hangs from, never changes the direction or the length of `velocity`, `gravity` or the spreads. Particles come out of where the entity stands in the world, so turning or scaling a parent can still move a child placed away from it, such as a torch in a hand, and the emission point with it.
 - **Spread.** With every spread at its default of 0, all the particles come out of one point and move together. Set one to give the effect volume.
 - **Drawing.** Solid objects in front hide the particles. They are not lit, cast no shadow and receive none. With `blend: 'normal'` an emitter draws its particles from back to front; with `'additive'` the order changes nothing, so it is not computed. They are drawn where the last Simulation Step left them, as everything in a 3D scene is.
 - **Color.** A tint shows as it does on the 2D emitter: without a texture, a middle tone comes out lighter than its hex (`0x808080` looks like `0xbcbcbc`).
