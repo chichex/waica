@@ -136,7 +136,7 @@ Subfolders count when the project's `src/main.ts` globs them (`import.meta.glob(
 
 ## Texture path validation
 
-`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` texture, `ClickToMove.markerTexture`, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
+`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` or `ParticleEmitter3D` texture, `ClickToMove.markerTexture`, or any param a project component declares with `kind: 'texture'`. It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
 
 A value is valid when it is:
 

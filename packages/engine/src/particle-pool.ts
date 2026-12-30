@@ -1,4 +1,11 @@
-import type { ParticleOverflow, ParticleSpace } from './components/particle-emitter.js'
+import type { ParticleOverflow, ParticleSpace } from './components/particle-emitter-base.js'
+
+/** A logical point: where the entity of a batch stands. */
+export interface ParticlePoint {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+}
 
 export interface ParticleSpawn {
   origin: readonly number[]
@@ -21,10 +28,13 @@ export interface ParticleSpawn {
 export interface ParticleArrays {
   x: Float64Array
   y: Float64Array
+  z: Float64Array
   vx: Float64Array
   vy: Float64Array
+  vz: Float64Array
   gx: Float64Array
   gy: Float64Array
+  gz: Float64Array
   age: Float64Array
   lifetime: Float64Array
   width: Float64Array
@@ -47,10 +57,13 @@ function particleArrays(capacity: number): ParticleArrays {
   return {
     x: new Float64Array(capacity),
     y: new Float64Array(capacity),
+    z: new Float64Array(capacity),
     vx: new Float64Array(capacity),
     vy: new Float64Array(capacity),
+    vz: new Float64Array(capacity),
     gx: new Float64Array(capacity),
     gy: new Float64Array(capacity),
+    gz: new Float64Array(capacity),
     age: new Float64Array(capacity),
     lifetime: new Float64Array(capacity),
     width: new Float64Array(capacity),
@@ -101,7 +114,7 @@ function normalizedSeed(value: number): number {
 
 function stateArrays(arrays: ParticleArrays): Array<Float64Array | Uint32Array | Uint8Array> {
   return [
-    arrays.x, arrays.y, arrays.vx, arrays.vy, arrays.gx, arrays.gy,
+    arrays.x, arrays.y, arrays.z, arrays.vx, arrays.vy, arrays.vz, arrays.gx, arrays.gy, arrays.gz,
     arrays.age, arrays.lifetime, arrays.width, arrays.height,
     arrays.startScale, arrays.endScale, arrays.startColor, arrays.endColor,
     arrays.startAlpha, arrays.endAlpha, arrays.local, arrays.ordinal,
@@ -109,7 +122,10 @@ function stateArrays(arrays: ParticleArrays): Array<Float64Array | Uint32Array |
   ]
 }
 
-/** Dense, fixed-capacity CPU state and deterministic sampling for one particle batch. */
+/**
+ * Dense, fixed-capacity CPU state and deterministic sampling for one particle
+ * batch. With 2 `axes`, `z` stays 0 and no spawn reads or samples it.
+ */
 export class ParticlePool {
   active = 0
   arrays: ParticleArrays
@@ -117,7 +133,7 @@ export class ParticlePool {
   private rngState: number
   private nextOrdinal = 0
 
-  constructor(private capacity: number, seed: number) {
+  constructor(private capacity: number, seed: number, private readonly axes: 2 | 3) {
     this.arrays = particleArrays(capacity)
     this.rngState = normalizedSeed(seed)
   }
@@ -149,12 +165,13 @@ export class ParticlePool {
     return accepted
   }
 
-  detach(owner: readonly [number, number]): void {
-    const { local, x, y } = this.arrays
+  detach(owner: ParticlePoint): void {
+    const { local, x, y, z } = this.arrays
     for (let slot = 0; slot < this.active; slot += 1) {
       if (local[slot] !== 1) continue
-      x[slot] = particleValueAt(x, slot) + owner[0]
-      y[slot] = particleValueAt(y, slot) + owner[1]
+      x[slot] = particleValueAt(x, slot) + owner.x
+      y[slot] = particleValueAt(y, slot) + owner.y
+      z[slot] = particleValueAt(z, slot) + owner.z
       local[slot] = 0
     }
   }
@@ -169,14 +186,17 @@ export class ParticlePool {
   }
 
   private advanceSlot(slot: number, dt: number): number {
-    const { vx, vy, gx, gy, x, y, age } = this.arrays
+    const { vx, vy, vz, gx, gy, gz, x, y, z, age } = this.arrays
     const nextVx = particleValueAt(vx, slot) + particleValueAt(gx, slot) * dt
     const nextVy = particleValueAt(vy, slot) + particleValueAt(gy, slot) * dt
+    const nextVz = particleValueAt(vz, slot) + particleValueAt(gz, slot) * dt
     const nextAge = particleValueAt(age, slot) + dt
     vx[slot] = nextVx
     vy[slot] = nextVy
+    vz[slot] = nextVz
     x[slot] = particleValueAt(x, slot) + nextVx * dt
     y[slot] = particleValueAt(y, slot) + nextVy * dt
+    z[slot] = particleValueAt(z, slot) + nextVz * dt
     age[slot] = nextAge
     return nextAge
   }
@@ -207,8 +227,21 @@ export class ParticlePool {
       + this.randomized(finiteAxis(config.velocitySpread, 1), velocityY)
     gx[slot] = finiteAxis(config.gravity, 0)
     gy[slot] = finiteAxis(config.gravity, 1)
+    if (this.axes === 3) this.spawnDepth(slot, config, local)
     this.writeSpawnSnapshot(slot, config, local)
     this.active += 1
+  }
+
+  /** The third axis of a spawn. Its two samples come after the four every spawn takes, which a 2D pool keeps as its whole stream. */
+  private spawnDepth(slot: number, config: ParticleSpawn, local: boolean): void {
+    const positionZ = this.random()
+    const velocityZ = this.random()
+    const { z, vz, gz } = this.arrays
+    z[slot] = (local ? 0 : finiteAxis(config.origin, 2))
+      + this.randomized(finiteAxis(config.positionSpread, 2), positionZ)
+    vz[slot] = finiteAxis(config.velocity, 2)
+      + this.randomized(finiteAxis(config.velocitySpread, 2), velocityZ)
+    gz[slot] = finiteAxis(config.gravity, 2)
   }
 
   private writeSpawnSnapshot(slot: number, config: ParticleSpawn, local: boolean): void {

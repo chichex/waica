@@ -194,6 +194,7 @@ it('checks tilesets, particle emitters, animated sprites and their extra sheets'
     'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'topdown' }),
     'src/tiles/ground.tile.json': prefab([{ type: 'Tilemap', props: { texture: 'src/art/tiles.png' } }]),
     'src/objects/fx.object.json': prefab([{ type: 'ParticleEmitter', props: { texture: 'src/art/spark.png' } }]),
+    'src/objects/fx3d.object.json': prefab([{ type: 'ParticleEmitter3D', props: { texture: 'src/art/ember.png' } }]),
     'src/objects/hero.object.json': prefab([
       {
         type: 'AnimatedSprite',
@@ -209,6 +210,7 @@ it('checks tilesets, particle emitters, animated sprites and their extra sheets'
 
   expect(refs.sort()).toEqual([
     'src/objects/fx.object.json ParticleEmitter.texture',
+    'src/objects/fx3d.object.json ParticleEmitter3D.texture',
     'src/objects/hero.object.json AnimatedSprite.extraSheets[1].texture',
     'src/objects/hero.object.json AnimatedSprite.texture',
     'src/tiles/ground.tile.json Tilemap.texture',

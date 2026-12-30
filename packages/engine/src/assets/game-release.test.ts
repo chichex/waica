@@ -10,11 +10,12 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import { Component } from '../component.js'
 import { AnimatedSprite } from '../components/animated-sprite.js'
 import { ParticleEmitter } from '../components/particle-emitter.js'
+import { ParticleEmitter3D } from '../components/particle-emitter-3d.js'
 import { Sprite } from '../components/sprite.js'
 import { Tilemap } from '../components/tilemap.js'
 import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
-import { loadScene } from '../scene.js'
+import { loadScene, type SceneRenderJson } from '../scene.js'
 import { REPLACED_SCENE_STEPS } from '../sprite-batches.js'
 import { fakeRendering } from '../test-renderer.js'
 import {
@@ -36,22 +37,23 @@ useSpriteBatchTestEnvironment()
 const SHEET = '/sheet.png'
 const MAP = { texture: SHEET, mapWidth: 1, mapHeight: 1, cells: [0] }
 
-/** Everything that draws a texture of game.assets, each with the scene's `render.batch`. */
-const USERS: readonly { name: string; batch: boolean; add: (entity: Entity) => unknown }[] = [
-  { name: 'Sprite', batch: true, add: (entity) => entity.add(Sprite, { texture: SHEET }) },
-  { name: 'Sprite with batching off', batch: false, add: (entity) => entity.add(Sprite, { texture: SHEET }) },
-  { name: 'AnimatedSprite', batch: true, add: (entity) => entity.add(AnimatedSprite, { texture: SHEET, cols: 4, rows: 2 }) },
-  { name: 'AnimatedSprite with batching off', batch: false, add: (entity) => entity.add(AnimatedSprite, { texture: SHEET }) },
-  { name: 'Tilemap', batch: true, add: (entity) => entity.add(Tilemap, MAP) },
-  { name: 'Tilemap with a Tall Tile', batch: true, add: (entity) => entity.add(Tilemap, { ...MAP, tallTiles: [{ tile: 0, height: 1 }] }) },
-  { name: 'ParticleEmitter', batch: true, add: (entity) => entity.add(ParticleEmitter, { texture: SHEET }) },
+/** Everything that draws a texture of game.assets, each with its scene's render block. */
+const USERS: readonly { name: string; render: SceneRenderJson; add: (entity: Entity) => unknown }[] = [
+  { name: 'Sprite', render: { batch: true }, add: (entity) => entity.add(Sprite, { texture: SHEET }) },
+  { name: 'Sprite with batching off', render: { batch: false }, add: (entity) => entity.add(Sprite, { texture: SHEET }) },
+  { name: 'AnimatedSprite', render: { batch: true }, add: (entity) => entity.add(AnimatedSprite, { texture: SHEET, cols: 4, rows: 2 }) },
+  { name: 'AnimatedSprite with batching off', render: { batch: false }, add: (entity) => entity.add(AnimatedSprite, { texture: SHEET }) },
+  { name: 'Tilemap', render: { batch: true }, add: (entity) => entity.add(Tilemap, MAP) },
+  { name: 'Tilemap with a Tall Tile', render: { batch: true }, add: (entity) => entity.add(Tilemap, { ...MAP, tallTiles: [{ tile: 0, height: 1 }] }) },
+  { name: 'ParticleEmitter', render: { batch: true }, add: (entity) => entity.add(ParticleEmitter, { texture: SHEET }) },
+  { name: 'ParticleEmitter3D', render: { space: '3d' }, add: (entity) => entity.add(ParticleEmitter3D, { texture: SHEET }) },
 ]
 
-for (const { name, batch, add } of USERS) {
+for (const { name, render, add } of USERS) {
   it(`keeps the texture of a live ${name} and warns, then frees it once it is destroyed, with its scene still loaded`, async () => {
     const backend = new FakeTextureBackend()
     const game = await readyGame(backend)
-    game.setSceneRender({ batch })
+    game.setSceneRender(render)
     const entity = game.spawn('User')
     add(entity)
     await game.assets.ready()

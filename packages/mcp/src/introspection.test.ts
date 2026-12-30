@@ -46,8 +46,33 @@ const EXPECTED_PARTICLE_DEFAULTS = {
   layer: 0,
 }
 
+const EXPECTED_PARTICLE_3D_DEFAULTS = {
+  rate: 0,
+  emitting: true,
+  lifetime: 1,
+  positionSpread: [0, 0, 0],
+  velocity: [0, 0, 0],
+  velocitySpread: [0, 0, 0],
+  gravity: [0, 0, 0],
+  space: 'world',
+  seed: 1,
+  capacity: 256,
+  overflow: 'recycle-oldest',
+  destroyMode: 'clear',
+  width: 1,
+  height: 1,
+  startScale: 1,
+  endScale: 1,
+  startColor: 0xffffff,
+  endColor: 0xffffff,
+  startAlpha: 1,
+  endAlpha: 0,
+  texture: '',
+  blend: 'normal',
+}
+
 describe('listComponents', () => {
-  it('describes all 33 platformer classes (Light since issue #78, Model, Sun and PointLight since issue #154, Collider, RigidBody and CharacterMotor since issue #159, Animator since issue #166, SpotLight since issue #204, Door, Projectile, Shooter and Spawner since issue #201, MovingPlatform since issue #315, Tilemap since issue #342) and only the declared display names', async () => {
+  it('describes all 34 platformer classes (Light since issue #78, Model, Sun and PointLight since issue #154, Collider, RigidBody and CharacterMotor since issue #159, Animator since issue #166, SpotLight since issue #204, Door, Projectile, Shooter and Spawner since issue #201, MovingPlatform since issue #315, Tilemap since issue #342, ParticleEmitter3D since issue #440) and only the declared display names', async () => {
     const project = await makeProject({
       'src/components/dash.ts': `export class Dash { static componentName = 'Dash' }\n`,
       'src/roles/guard.ts': `// project role\n`,
@@ -58,7 +83,7 @@ describe('listComponents', () => {
 
     const result = await listComponents(project)
 
-    expect(result.components).toHaveLength(33)
+    expect(result.components).toHaveLength(34)
     expect(result.components.map((component) => component.componentName)).toEqual(
       expect.arrayContaining([
         'Sprite',
@@ -69,6 +94,7 @@ describe('listComponents', () => {
         'Sun',
         'PointLight',
         'SpotLight',
+        'ParticleEmitter3D',
         'Collider',
         'RigidBody',
         'CharacterMotor',
@@ -104,6 +130,7 @@ describe('listComponents', () => {
       { componentName: 'ParticleEmitter', displayName: 'Particle Emitter' },
       { componentName: 'PointLight', displayName: 'Point light (3D)' },
       { componentName: 'SpotLight', displayName: 'Spot light (3D)' },
+      { componentName: 'ParticleEmitter3D', displayName: 'Particle Emitter (3D)' },
       { componentName: 'StateMachine', displayName: 'State Machine' },
       { componentName: 'PlatformerMotor', displayName: 'Motor' },
       { componentName: 'DustPuffs', displayName: 'Dust puffs' },
@@ -155,6 +182,14 @@ describe('listComponents', () => {
       },
       defaults: EXPECTED_PARTICLE_DEFAULTS,
     })
+    const emitter3d = defined(result.components.find((component) => component.componentName === 'ParticleEmitter3D'))
+    expect(emitter3d).toMatchObject({
+      sourcePackage: '@waica/engine',
+      space: '3d',
+      updates: true,
+      params: { velocity: { label: 'Velocity', kind: 'vector3' }, texture: { label: 'Texture', kind: 'texture' } },
+    })
+    expect(emitter3d.defaults).toEqual(EXPECTED_PARTICLE_3D_DEFAULTS)
     expect(result.components.find((component) => component.componentName === 'Hitbox')).toMatchObject({
       params: {
         layer: { label: 'Collision Layer' },
@@ -223,7 +258,7 @@ describe('listComponents', () => {
       path: 'src/components/explodes.ts',
       validated: false,
     })
-    expect(result.components).toHaveLength(33)
+    expect(result.components).toHaveLength(34)
   })
 
   it('attributes mixed-source components by their stable package contract', async () => {
@@ -247,7 +282,7 @@ describe('listComponents', () => {
 
     const result = await listComponents(project)
 
-    expect(result.components).toHaveLength(33)
+    expect(result.components).toHaveLength(34)
     expect(result.warnings.join('\n')).toMatch(/package\.json.*parse|parse.*package\.json/i)
   })
 

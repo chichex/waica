@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { CHARACTER_ROLE, ENEMY_ROLE } from '@waica/behaviors'
-import { isPerspectiveCameraJson, type ArchetypeManifest, type SceneJson } from '@waica/engine'
+import { authoringDefaults, isPerspectiveCameraJson, type ArchetypeManifest, type SceneJson } from '@waica/engine'
+import { defined } from '../../engine/src/test-support'
 import { ARCHETYPE } from './index'
 import { ARCHETYPE as NODE_ARCHETYPE, THIRD_PERSON_ENTITY_ICONS } from './manifest'
 import { THIRD_PERSON_ART } from './art'
@@ -68,4 +69,17 @@ it('registers the SpotLight next to the PointLight, with its own entity icon (is
   const names = Object.keys(THIRD_PERSON_REGISTRY_DATA.components)
   expect(names.indexOf('SpotLight')).toBe(names.indexOf('PointLight') + 1)
   expect(THIRD_PERSON_ENTITY_ICONS).toMatchObject({ PointLight: '🔥', SpotLight: '🔦' })
+})
+
+it('registers the 3D particle emitter with the engine defaults, and not the 2D one (issue #440)', () => {
+  const { ParticleEmitter3D, ParticleEmitter } = THIRD_PERSON_REGISTRY_DATA.components
+  expect(authoringDefaults(defined(ParticleEmitter3D))).toEqual({
+    rate: 0, emitting: true, lifetime: 1,
+    positionSpread: [0, 0, 0], velocity: [0, 0, 0], velocitySpread: [0, 0, 0], gravity: [0, 0, 0],
+    space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
+    width: 1, height: 1, startScale: 1, endScale: 1,
+    startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
+    texture: '', blend: 'normal',
+  })
+  expect(ParticleEmitter).toBeUndefined()
 })
