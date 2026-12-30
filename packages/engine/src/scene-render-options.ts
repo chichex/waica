@@ -22,12 +22,26 @@ export interface ColorGradeEffect {
   saturation: number
 }
 
+export interface BloomEffect {
+  /** How bright the halo is: 0 none, up to 4. */
+  intensity: number
+  /** How far the halo spreads, from 0 (close to the light) to 1. */
+  radius: number
+  /** The linear light, in a pixel's brightest channel, above which it spreads a halo: 1 is white, 0 is any light. */
+  threshold: number
+}
+
+/** What a bloom takes for the fields it leaves out: light above white glows, an ordinary lit wall does not. */
+export const BLOOM_DEFAULTS: Readonly<BloomEffect> = { intensity: 0.5, radius: 0.5, threshold: 1 }
+
 /** The scene's Post Effects; null, false or a neutral 1 is an effect that is off. */
 export interface PostEffectsState {
   vignette: VignetteEffect | null
   colorGrade: ColorGradeEffect | null
   /** High dynamic range with ACES tone mapping; only a 3D scene has it. */
   hdr: boolean
+  /** The halo of light above its threshold; only a scene in high dynamic range has it. */
+  bloom: BloomEffect | null
   /** A multiplier of the frame's light: 1 leaves it unchanged. */
   exposure: number
   /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
@@ -50,6 +64,9 @@ const RANGES = {
   'render.post.vignette.radius': [0, 1],
   'render.post.colorGrade.contrast': [0, 2],
   'render.post.colorGrade.saturation': [0, 2],
+  'render.post.bloom.intensity': [0, 4],
+  'render.post.bloom.radius': [0, 1],
+  'render.post.bloom.threshold': [0, Number.POSITIVE_INFINITY],
   'render.post.exposure': [0, 8],
   'render.post.gamma': [0, 4],
 } as const satisfies Record<string, readonly [number, number]>
@@ -108,6 +125,16 @@ export function resolveColorGrade(value: unknown): ColorGradeEffect | null {
   }
 }
 
+/** A bloom as the runtime applies it, clamped, absent fields at their defaults; null when the scene has none. */
+export function resolveBloom(value: unknown): BloomEffect | null {
+  if (!isRecord(value)) return null
+  return {
+    intensity: rangedOr(value.intensity, 'render.post.bloom.intensity', BLOOM_DEFAULTS.intensity),
+    radius: rangedOr(value.radius, 'render.post.bloom.radius', BLOOM_DEFAULTS.radius),
+    threshold: rangedOr(value.threshold, 'render.post.bloom.threshold', BLOOM_DEFAULTS.threshold),
+  }
+}
+
 /** An exposure as the runtime applies it, clamped; anything unreadable is the neutral 1. */
 export function resolveExposure(value: unknown): number {
   return rangedOr(value, 'render.post.exposure', 1)
@@ -125,6 +152,7 @@ export function resolvePostEffects(json: ScenePostJson | undefined): PostEffects
     vignette: resolveVignette(post.vignette),
     colorGrade: resolveColorGrade(post.colorGrade),
     hdr: post.hdr === true,
+    bloom: resolveBloom(post.bloom),
     exposure: resolveExposure(post.exposure),
     gamma: resolveGamma(post.gamma),
   }
@@ -135,7 +163,8 @@ const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stri
 function rangeIssue(field: RangedField, value: unknown, issues: SceneRenderIssue[]): void {
   const [min, max] = RANGES[field]
   if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return
-  issues.push({ field, message: `${field} must be a number from ${min} to ${max}; got ${shown(value)}.` })
+  const range = max === Number.POSITIVE_INFINITY ? `of ${min} or more` : `from ${min} to ${max}`
+  issues.push({ field, message: `${field} must be a number ${range}; got ${shown(value)}.` })
 }
 
 /** A switch that is present and not a boolean: a string "true" turns nothing on. */
@@ -166,10 +195,20 @@ function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssu
   if (ambient.intensity !== undefined) rangeIssue('render.lighting.ambient.intensity', ambient.intensity, issues)
 }
 
+/** The bloom's out-of-range fields; an absent one takes its default. */
+function bloomIssues(post: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const bloom = block(post, 'render.post.bloom', issues)
+  if (!bloom) return
+  for (const name of ['intensity', 'radius', 'threshold'] as const) {
+    if (bloom[name] !== undefined) rangeIssue(`render.post.bloom.${name}`, bloom[name], issues)
+  }
+}
+
 function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const post = block(render, 'render.post', issues)
   if (!post) return
   switchIssue('render.post.hdr', post.hdr, issues)
+  bloomIssues(post, issues)
   if (post.exposure !== undefined) rangeIssue('render.post.exposure', post.exposure, issues)
   if (post.gamma !== undefined) rangeIssue('render.post.gamma', post.gamma, issues)
   const vignette = block(post, 'render.post.vignette', issues)

@@ -70,6 +70,21 @@ function recordOf(value: unknown): Record<string, unknown> {
 /** Fields of `render` that only mean something in a 2D scene. */
 const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as const
 
+/** Fields of `render.post` that only mean something in a 3D scene. */
+const THREE_D_POST_FIELDS = ['hdr', 'bloom'] as const
+
+/** The Post Effects the scene's space rules out, and in 3d a bloom without the high dynamic range it reads. */
+function postSpaceIssues(space: SceneSpace, post: Record<string, unknown>, issues: SceneFieldIssue[]): void {
+  if (space === '2d') {
+    for (const field of THREE_D_POST_FIELDS) {
+      if (post[field] === undefined) continue
+      issues.push({ field: `render.post.${field}`, message: `render.post.${field} is a 3D option and has no meaning in a 2d scene.` })
+    }
+  } else if (post.bloom !== undefined && post.hdr !== true) {
+    issues.push({ field: 'render.post.bloom', message: 'render.post.bloom needs render.post.hdr: true; without it there is no light above white to spread.' })
+  }
+}
+
 function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldIssue[]): void {
   if (camera === undefined || camera === null) return
   const kind = recordOf(camera).kind
@@ -90,7 +105,8 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * render options a 3d scene cannot use: a space outside `'2d' | '3d'`, a
  * camera that does not match the space, a perspective camera out of range,
  * `render.sort`, `render.projection`, `render.batch` or
- * `render.pixelPerfect` under 3d, and `render.post.hdr` under 2d. Other
+ * `render.pixelPerfect` under 3d, `render.post.hdr` or `render.post.bloom`
+ * under 2d, and a `render.post.bloom` without `hdr: true` under 3d. Other
  * render fields are `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
@@ -107,9 +123,8 @@ export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIs
       if (block[field] === undefined) continue
       issues.push({ field: `render.${field}`, message: `render.${field} is a 2D option and has no meaning in a 3d scene.` })
     }
-  } else if (recordOf(block.post).hdr !== undefined) {
-    issues.push({ field: 'render.post.hdr', message: 'render.post.hdr is a 3D option and has no meaning in a 2d scene.' })
   }
+  postSpaceIssues(space, recordOf(block.post), issues)
   return issues
 }
 

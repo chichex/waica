@@ -18,14 +18,14 @@ const FALLBACK_PACKAGES = new Set([
   '@waica/archetype-third-person',
 ])
 // The engine draws with three's WebGPU build and writes its shaders in TSL (ADR 0025),
-// and loads glTF with two of three's addons (ADR 0027): mirrors THREE_SPECIFIERS in project-component-fallbacks.ts.
+// loads glTF with two of three's addons (ADR 0027) and blooms with a third: mirrors THREE_SPECIFIERS in
+// project-component-fallbacks.ts.
 const FALLBACK_SPECIFIERS = new Set([
   ...FALLBACK_PACKAGES,
-  'three',
-  'three/webgpu',
-  'three/tsl',
+  'three', 'three/webgpu', 'three/tsl',
   'three/addons/loaders/GLTFLoader.js',
   'three/addons/utils/SkeletonUtils.js',
+  'three/addons/tsl/display/BloomNode.js',
 ])
 const REF_KINDS = new Set(['prefab', 'clip', 'action', 'stat', 'sound', 'ui'])
 // Mirrors COMPONENT_SPACES in the engine's component.ts (this child imports no sibling).

@@ -1,9 +1,11 @@
 import {
+  resolveBloom,
   resolveColorGrade,
   resolveExposure,
   resolveGamma,
   resolvePostEffects,
   resolveVignette,
+  type BloomEffect,
   type ColorGradeEffect,
   type PostEffectsState,
   type VignetteEffect,
@@ -13,14 +15,17 @@ import type { SceneRenderJson } from './scene.js'
 
 /**
  * `game.post` (issue #78): the live scene's Post Effects — a vignette, a
- * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range —
- * each off unless its scene declares it or a game turns it on. With any on,
- * the frame renders through a render target and one full-screen pass; with
- * all off, it draws straight to the canvas. Camera Effects (ADR 0020) sit
+ * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range
+ * and the bloom that needs it — each off unless its scene declares it or a
+ * game turns it on; high dynamic range only its scene can. With any on, the
+ * frame renders through a render target and one full-screen pass; with all
+ * off, it draws straight to the canvas. Camera Effects (ADR 0020) sit
  * above and are never altered. They die with their scene.
  */
 export class GamePost {
   private state: PostEffectsState = resolvePostEffects(undefined)
+  /** Whether this scene's bloom without high dynamic range was already reported. */
+  private bloomRefused = false
 
   /** The vignette now, a copy; null when off. */
   get vignette(): VignetteEffect | null {
@@ -60,6 +65,30 @@ export class GamePost {
     return this.state.hdr
   }
 
+  /** The bloom now, a copy; null when off. */
+  get bloom(): BloomEffect | null {
+    const { bloom } = this.state
+    return bloom ? { ...bloom } : null
+  }
+
+  /**
+   * Turns the bloom off with null, or changes it field by field over the
+   * current one (absent fields take their defaults when it was off), clamped.
+   * Without high dynamic range the frame keeps no light above white: the
+   * bloom stays off, with one warning per scene.
+   */
+  set bloom(value: Partial<BloomEffect> | null) {
+    const bloom = value ? resolveBloom({ ...this.state.bloom, ...value }) : null
+    if (bloom && !this.state.hdr) this.refuseBloom()
+    else this.state = { ...this.state, bloom }
+  }
+
+  private refuseBloom(): void {
+    if (this.bloomRefused) return
+    this.bloomRefused = true
+    console.warn('[waica] post.bloom needs a 3D scene that declares render.post.hdr: true; it is ignored')
+  }
+
   /** The multiplier of the frame's light: 1 leaves it unchanged. */
   get exposure(): number {
     return this.state.exposure
@@ -89,7 +118,9 @@ export class GamePost {
   /** Adopts a scene's `render.post`, replacing whatever the previous scene left. Called by Game. */
   loadScene(render: SceneRenderJson | undefined): void {
     const declared = resolvePostEffects(render?.post)
-    this.state = { ...declared, hdr: declared.hdr && resolveSceneSpace(render) === '3d' }
+    this.state = { ...declared, hdr: declared.hdr && resolveSceneSpace(render) === '3d', bloom: null }
+    this.bloomRefused = false
+    this.bloom = declared.bloom
   }
 
   /** Every effect off again. */

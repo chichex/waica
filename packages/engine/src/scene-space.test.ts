@@ -97,6 +97,23 @@ describe('render.post.hdr is a 3d option (issue #434)', () => {
   })
 })
 
+describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
+  it('is one issue in a 2d scene, beside the one of an hdr declared there', () => {
+    const issue = { field: 'render.post.bloom', message: 'render.post.bloom is a 3D option and has no meaning in a 2d scene.' }
+    expect(sceneSpaceIssues({ post: { bloom: {} } }, undefined)).toEqual([issue])
+    const both = sceneSpaceIssues({ post: { hdr: true, bloom: {} } }, undefined)
+    expect(both.map(({ field }) => field)).toEqual(['render.post.hdr', 'render.post.bloom'])
+  })
+
+  it('is one issue in a 3d scene without hdr: true, and legal with it', () => {
+    const message = 'render.post.bloom needs render.post.hdr: true; without it there is no light above white to spread.'
+    for (const post of [{ bloom: {} }, { hdr: false, bloom: { intensity: 1 } }]) {
+      expect(sceneSpaceIssues({ space: '3d', post }, { kind: 'perspective' })).toEqual([{ field: 'render.post.bloom', message }])
+    }
+    expect(sceneSpaceIssues({ space: '3d', post: { hdr: true, bloom: {} } }, { kind: 'perspective' })).toEqual([])
+  })
+})
+
 describe('render.pixelPerfect is a 2d option (ADR 0040)', () => {
   const fields = (render: unknown, camera?: unknown): string[] => sceneSpaceIssues(render, camera).map((issue) => issue.field)
 
