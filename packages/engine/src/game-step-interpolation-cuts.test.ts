@@ -119,6 +119,27 @@ it('keeps the camera even while what it follows is attached and detached', async
   expect(travels(shots, cameraOf)).toEqual(shots.slice(1).map(() => near({ x: 0.6 * STEP_PER_FRAME, y: 0 })))
 })
 
+it('keeps moving evenly what is detached as a root, or attached to the parent it has, on every step', async () => {
+  const [hero, lamp, ...others] = RUN.entities
+  const show = await play({
+    ...RUN,
+    entities: [defined(hero), { ...defined(lamp), components: [{ type: 'Runner', props: { dx: 0.1 } }] }, ...others],
+  }, { Once })
+  const { game } = show
+  const [root, child] = [defined(game.find('Hero')), defined(game.find('Lamp'))]
+  game.onUpdate(() => {
+    root.detach()
+    child.attach(root)
+  })
+  show.frames(31)
+
+  const shots = show.frames(24)
+
+  const evenly = (x: number): unknown[] => shots.slice(1).map(() => near({ x: x * STEP_PER_FRAME, y: 0 }))
+  expect(travels(shots, drawnAt('Hero'))).toEqual(evenly(0.6))
+  expect(travels(shots, drawnAt('Lamp'))).toEqual(evenly(0.7))
+})
+
 it('draws a spawn at its place from the first frame', async () => {
   const show = await play(RUN, { Once })
   const shots = shotsAround(show, once, () => {

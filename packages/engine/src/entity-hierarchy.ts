@@ -310,9 +310,9 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
     console.warn(`[waica] cannot attach "${child.name}" to "${parent?.name ?? '(none)'}": ${problem}`)
     return false
   }
+  // Its motion is measured in the frame it hangs in: another parent's is another one. It went nowhere, so a camera that follows it goes on.
+  if (parentOf(child) !== parent) child.stepMotion.cut()
   releaseEntity(child)
-  // Its motion is measured in the frame it hangs in, which changes here. It went nowhere: a camera that follows it goes on.
-  child.stepMotion.cut()
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)
   const frame: ChildFrame = { matrix: new THREE.Matrix4(), swapsAxes: false }

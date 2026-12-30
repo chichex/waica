@@ -12,12 +12,17 @@ export interface SceneDrain extends YSortBatchParticipant {
 
 class SceneDrains {
   private readonly drains: SceneDrain[] = []
+  /** The drains whose items did not move in the last Simulation Step: a frame between two steps draws them where they stand. */
+  private readonly still = new Set<SceneDrain>()
 
-  add(drain: SceneDrain): void {
+  /** Takes a drain over; `moved` is false when it was detached in a step before its items moved in it. */
+  add(drain: SceneDrain, moved: boolean): void {
     this.drains.push(drain)
+    if (!moved) this.still.add(drain)
   }
 
   advance(dt: number): void {
+    this.still.clear()
     let index = 0
     while (index < this.drains.length) {
       const drain = this.drains[index]
@@ -30,7 +35,7 @@ class SceneDrains {
   }
 
   syncDrawn(behind: number): void {
-    for (const drain of this.drains) drain.syncDrawn(behind)
+    for (const drain of this.drains) drain.syncDrawn(this.still.has(drain) ? 0 : behind)
   }
 
   participants(): readonly YSortBatchParticipant[] {
@@ -40,6 +45,7 @@ class SceneDrains {
   clear(): void {
     for (const drain of this.drains) drain.dispose()
     this.drains.length = 0
+    this.still.clear()
   }
 }
 

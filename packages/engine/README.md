@@ -743,14 +743,16 @@ const game = new Game({ canvas, interpolate: true })
 - **It draws up to one step (17 ms) behind.** While the game is paused it holds the frame it paused on. A 3D scene, the editor's edit mode and a Run Session draw the last step exactly.
 - **What moves outside a step** (in `onFrame`, or while the game is paused) is drawn where it was put, as long as it stood still in the last step.
 
-An entity that goes to another place at once says so, in the step that moves it. The call moves nothing, and it covers what hangs from the entity and the 2D camera that follows it:
+An entity that goes to another place at once says so, right next to the write that moves it. The call moves nothing, and it covers what hangs from the entity and the 2D camera that follows it:
 
 ```ts
 hero.position.set(40, 2, 0)
 hero.markTeleport()
 ```
 
-The engine does it for a scene load, a spawn, a `Respawnable` and a restored Save. If the game moves the camera itself, `game.placeSceneCamera()` after the move cuts to the new place; `game.setSceneCamera()` always cuts.
+Do not leave the call for later in the step: the camera follows after the component updates, so a call from `game.onUpdate` for a move made in a component cuts the entity and still sweeps the camera.
+
+The engine does it for a scene load, a spawn, a `Respawnable` and a restored Save. A game that moves the camera itself, in a scene whose camera has no `follow`, calls `game.placeSceneCamera()` after the move to cut to the new place. With a `follow`, that call centers the camera on the entity it follows instead. `game.setSceneCamera()` always cuts.
 
 An object you add to `entity.node` already follows the entity. One you add to `game.scene` follows it by keeping the entity's last two positions and drawing at `game.stepFraction`, which is 1 wherever the last step is drawn exactly:
 
@@ -759,7 +761,7 @@ import { Component, THREE } from '@waica/engine'
 
 export class Halo extends Component {
   static override componentName = 'Halo'
-  // After what moves the body, to read where this step leaves it.
+  // The component that moves the body, here a role's StateMachine: this one reads where it leaves it.
   static override updateAfter: readonly string[] = ['StateMachine']
 
   private readonly from = new THREE.Vector3()
@@ -783,9 +785,13 @@ export class Halo extends Component {
 
   override onDestroy(): void {
     this.mesh.removeFromParent()
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
   }
 }
 ```
+
+`updateAfter` has to name the component that moves the body. If it does not, the names of the two decide which runs first (see [Declaring update constraints](#declaring-update-constraints)), and the object can stay a step behind. What moves the body outside its own components, such as a parent or a platform that carries it, can also come later: add the object to `entity.node` then.
 
 Keep the two positions in a component's `onUpdate`, not in `game.onUpdate`: that one also runs on paused frames, where it would lose the earlier position and move the object. After a teleport, copy the new position to both. In an isometric scene, project the result with `projectIsometric`.
 

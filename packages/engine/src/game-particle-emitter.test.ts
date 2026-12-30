@@ -6,8 +6,10 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from './component.js'
 import { ParticleEmitter } from './components/particle-emitter.js'
 import { Sprite } from './components/sprite.js'
+import type { Entity } from './entity.js'
 import { SIMULATION_STEP } from './fixed-step.js'
 import { frameMs } from './fixed-step-test-support.js'
 import type { Game } from './game.js'
@@ -259,6 +261,36 @@ it('keeps a drained particle moving evenly from the frame that destroys its enti
 
   const perFrame = 6 / 144
   expect(drawn.slice(1).map((x, index) => x - defined(drawn[index]))).toEqual(drawn.slice(1).map(() => match.closeTo(perFrame, 4)))
+  game.dispose()
+})
+
+/** Destroys its target in its next update. */
+class Reaper extends Component {
+  static override componentName = 'Reaper'
+  target: Entity | null = null
+  override onUpdate(): void {
+    this.target?.destroy()
+    this.target = null
+  }
+}
+
+it('never draws a drained particle going back when its entity dies in a step before its emitter ran (issue #411)', () => {
+  const game = makeGame(undefined, { interpolate: true })
+  const reaper = game.spawn('Reaper').add(Reaper)
+  const owner = game.spawn('Rocket')
+  owner.add(ParticleEmitter, { velocity: [6, 0], lifetime: 10, destroyMode: 'drain' }).emit(1)
+  const drawn: number[] = []
+  runDisplay(game, [0, 20])
+  reaper.target = owner
+  runDisplay(game, [20, 12], () => {
+    drawn.push(defined(particleCenters(particleMesh(game))[0]))
+  })
+
+  expect(owner.alive).toBe(false)
+  const moves = drawn.slice(1).map((x, index) => x - defined(drawn[index]))
+  // It stands still for the step it was detached in, as without the option, and then goes on.
+  expect(Math.min(...moves)).toBeCloseTo(0, 4)
+  expect(moves.at(-1)).toBeCloseTo(6 / 144, 4)
   game.dispose()
 })
 
