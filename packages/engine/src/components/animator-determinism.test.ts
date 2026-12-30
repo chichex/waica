@@ -12,7 +12,7 @@ import { use3dTestEnvironment } from '../test-game-3d.js'
 import { clipsGlb, turning } from '../test-glb.js'
 import { md5 } from '../test-md5.js'
 import { FLOOR } from '../test-physics-3d.js'
-import { bonesOf, RIG_URL, rigBytes, rigEntity, rigGame, step } from '../test-rig.js'
+import { bonesOf, heldFiles, RIG_URL, rigBytes, rigEntity, rigGame, step } from '../test-rig.js'
 import { defined } from '../test-support.js'
 import type { Game } from '../game.js'
 import { Animator } from './animator.js'
@@ -130,24 +130,11 @@ describe('the mixing is deterministic (issue #205 CA-9)', () => {
 
 const MOVES_URL = '/moves.glb'
 
-/** Bytes a stubbed fetch holds back until `arrive`. */
-function heldBytes(bytes: ArrayBuffer): { bytes: Promise<ArrayBuffer>; arrive: () => void } {
-  let arrive = (): void => {}
-  const held = new Promise<ArrayBuffer>((resolve) => {
-    arrive = () => resolve(bytes)
-  })
-  return { bytes: held, arrive }
-}
-
 /** The Animator's pose hash after each of 40 frames from Assets Ready, with the rig and its animation file arriving in the given order. */
 async function hashesArriving(order: readonly string[], components: SceneEntityJson['components']): Promise<string[]> {
-  const files: Record<string, ReturnType<typeof heldBytes>> = { [RIG_URL]: heldBytes(rigBytes()), [MOVES_URL]: heldBytes(clipsGlb([turning('wave', ['leg.L'])])) }
-  const game = await rigGame([{ name: 'Walker', components }], { files: Object.fromEntries(Object.entries(files).map(([url, file]) => [url, file.bytes])) })
-  for (const [index, url] of order.entries()) {
-    files[url]?.arrive()
-    // The next one leaves once this one settled.
-    await vi.waitFor(() => expect(game.assets.status.pending).toBe(order.length - index - 1))
-  }
+  const { files, settle } = heldFiles({ [RIG_URL]: rigBytes(), [MOVES_URL]: clipsGlb([turning('wave', ['leg.L'])]) })
+  const game = await rigGame([{ name: 'Walker', components }], { files })
+  for (const url of order) await settle(game, url)
   await game.assets.ready()
   const animator = defined(defined(game.find('Walker')).get(Animator))
   const hashes: string[] = []

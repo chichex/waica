@@ -10,7 +10,7 @@ import { flush } from '../assets/test-helpers.js'
 import type { Entity } from '../entity.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { clipsGlb, turning, type TestClip } from '../test-glb.js'
-import { animatedRig, bonesOf, rigEntity, rigGame, RIG_URL, step } from '../test-rig.js'
+import { animatedRig, bonesOf, heldFiles, rigEntity, rigGame, RIG_URL, step } from '../test-rig.js'
 import { defined, match } from '../test-support.js'
 import { Animator } from './animator.js'
 import { Model } from './model.js'
@@ -223,21 +223,23 @@ describe('changing animationFiles on a live Animator (issue #441)', () => {
     expect(turnsOf(entity)[1]).toBeGreaterThan(0.2)
   })
 
-  it('builds only the last of two changes over the same Model, whichever file arrives last', async () => {
-    let arrive = (): void => {}
-    const held = new Promise<ArrayBuffer>((resolve) => {
-      arrive = () => resolve(clipsGlb([WAVE]))
-    })
-    const { game, animator } = await animatedRig({}, { files: { [MOVES]: held, [MORE]: clipsGlb([KICK]) } })
+  it.each([
+    ['last', [MORE, MOVES]],
+    // Nothing is built yet when it settles: only being the old request keeps it out.
+    ['first', [MOVES, MORE]],
+  ])('builds only the last of two changes over the same Model when the replaced file arrives %s', async (_case, order) => {
+    const { files, settle } = heldFiles({ [MOVES]: clipsGlb([WAVE]), [MORE]: clipsGlb([KICK]) })
+    const { game, animator } = await animatedRig({}, { files })
     animator.animationFiles = [MOVES]
     step(game, 1)
     animator.animationFiles = [MORE]
     step(game, 1)
-    await vi.waitFor(() => expect(animator.clipNames).toEqual([...OWN, 'kick']))
+    for (const url of order) {
+      await settle(game, url)
+      await flush()
+      expect(animator.clipNames).not.toContain('wave')
+    }
 
-    arrive()
-    await game.assets.ready()
-    await flush()
     expect(animator.clipNames).toEqual([...OWN, 'kick'])
   })
 })

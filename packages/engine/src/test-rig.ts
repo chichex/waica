@@ -3,7 +3,7 @@
 // served by a stubbed fetch, entities that draw and animate it, and the bones
 // the clips move.
 import * as THREE from 'three/webgpu'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import rig from '../fixtures/rig.glb?inline'
 import { GltfModelBackend, type LoadedModel, type ModelBackend } from './assets/model-backend.js'
 import { Animator } from './components/animator.js'
@@ -35,6 +35,26 @@ export function serveRig(files: ServedFiles = {}): void {
     const bytes = file ?? (asked.endsWith(RIG_URL) ? rigBytes() : undefined)
     return bytes === undefined ? new Response('not found', { status: 404 }) : new Response(await bytes, { status: 200 })
   })
+}
+
+/**
+ * `files` as a stubbed `fetch` holds them back. `settle` lets one arrive, once
+ * the Game asked for them all, and waits until only the held ones are pending.
+ */
+export function heldFiles(files: Readonly<Record<string, ArrayBuffer>>): { files: ServedFiles; settle: (game: Game, url: string) => Promise<void> } {
+  const arrivals = new Map<string, () => void>()
+  const hold = (url: string, bytes: ArrayBuffer): Promise<ArrayBuffer> =>
+    new Promise((resolve) => {
+      arrivals.set(url, () => resolve(bytes))
+    })
+  return {
+    files: Object.fromEntries(Object.entries(files).map(([url, bytes]) => [url, hold(url, bytes)])),
+    settle: async (game, url) => {
+      defined(arrivals.get(url), `a held ${url}`)()
+      arrivals.delete(url)
+      await vi.waitFor(() => expect(game.assets.status.pending).toBe(arrivals.size))
+    },
+  }
 }
 
 /** The real loader, giving every file `clips` after its own (issue #207: the synthetic root-motion clips). */

@@ -100,7 +100,6 @@ describe('validate_project checks each animation file against the Model (issue #
       `Animator on "characters/hero": animation file "${MOVES}" moves bones that "src/art/rig.glb" does not have: tail, wingL. These clips play only on the bones it has: "wag", "flap".`,
     ])
   })
-
 })
 
 describe('validate_project and an animation file that adds no clip (issue #441)', () => {
@@ -127,6 +126,17 @@ describe('validate_project and an animation file that adds no clip (issue #441)'
 
     expect(found(result, [...FILE_CODES, ...NAME_CODES])).toEqual([{ severity: 'error', code: 'missing-model', file: PREFAB, ref: 'Animator.animationFiles' }])
     expect(messages(result, 'missing-model')).toEqual([holding('references missing model "src/art/gone.glb"')])
+  })
+
+  it('reports no clip name as missing beside a file the project has but cannot be parsed', async () => {
+    const animator = { animationFiles: [MOVES, 'src/art/broken.glb'], initialClip: 'perhaps', clips: { maybe: {} }, blends: { Mix: { param: 'speed', points: [{ clip: 'perhaps', at: 0 }] } } }
+    const result = await rigProject({
+      [MOVES]: animationFile({ wave: { 'leg.L': 'rotation' } }),
+      'src/art/broken.glb': 'not a glb',
+      [PREFAB]: heroOf(animator, { greet: { clip: 'perhaps' } }),
+    })
+
+    expect(found(result, [...FILE_CODES, ...NAME_CODES])).toEqual([])
   })
 })
 

@@ -5,12 +5,13 @@
 // glbs lack stays as it is, marked missing, and is never rewritten. An
 // override's fade (issue 205 CA-18) is empty when it inherits the Animator's;
 // its root motion (issue #207) is stored only when on.
-import { useContext, useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
 import { useAnimatorGlbClips } from '../glb-clips'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
+import { SuggestedInput } from '../SuggestedInput'
 import { componentDefaults, playableClips } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 
@@ -22,7 +23,7 @@ type ClipOverrides = Record<string, StoredOverride>
 export interface InspectedAnimator {
   /** The clips of the glb its Model draws, then its animation files'; null while one of the files is unknown. */
   glbClips: readonly string[] | null
-  /** The clips of the files that could be read, for the fields that take a typed name while `glbClips` is null. */
+  /** The clips of the files that could be read: all of `glbClips`, and what is still offered while that is null. */
   readClips: readonly string[]
   /** The names `play` accepts: the glbs' clips, then the Animator's blends; null while the glbs' are unknown. */
   playable: readonly string[] | null
@@ -46,21 +47,7 @@ export function useInspectedAnimator(): InspectedAnimator {
 
 /** A clip name typed by hand, while one of the Animator's files is unknown: the clips of the files that were read are suggested. */
 export function TypedClipInput(input: ComponentProps<'input'>) {
-  const { readClips } = useInspectedAnimator()
-  const id = useId()
-  const suggests = readClips.length > 0
-  return (
-    <>
-      <input type="text" list={suggests ? id : undefined} {...input} />
-      {suggests && (
-        <datalist id={id}>
-          {readClips.map((clip) => (
-            <option key={clip} value={clip} />
-          ))}
-        </datalist>
-      )}
-    </>
-  )
+  return <SuggestedInput suggestions={useInspectedAnimator().readClips} {...input} />
 }
 
 interface ClipRowProps {

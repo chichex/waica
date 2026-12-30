@@ -122,8 +122,10 @@ interface AnimationFilesScope {
  * a node of the Model, so it adds none. `animation-clip-shadowed`: clips whose
  * name the Model or an earlier file has, which never play.
  * `animation-file-missing-bones`: clips that move nodes the Model lacks and
- * play on the rest. A file that cannot be read is `missing-model`'s business,
- * and nothing is judged against a Model that cannot.
+ * play on the rest. Nothing is said here of a file whose clips are unknown,
+ * nor judged against a Model that is: one the project does not have is
+ * `missing-model`'s business, and one it has but cannot be parsed is not
+ * reported, as for a Model.
  */
 export function validateAnimationFiles(src: string, files: readonly string[], { file: carrier, ref, context }: AnimationFilesScope): void {
   if (!context.modelNodes.has(src)) return

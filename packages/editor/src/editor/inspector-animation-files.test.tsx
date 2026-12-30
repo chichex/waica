@@ -154,3 +154,15 @@ describe('the clips of the animation files in the Inspector (issue #441)', () =>
     expect(optionsOf(screen.getByRole('combobox', { name: 'Initial clip' }))).toEqual(['(none)', 'idle', 'walk', 'jump'])
   })
 })
+
+describe('naming a blend beside animation files (issue #441)', () => {
+  it.each(['jump', 'wave'])('refuses %s, a clip that was read, though another file is unreadable', async (clip) => {
+    const props = await inspectRig({ animationFiles: [MOVES, 'waica:dance'], blends: { Move: { param: 'speed', points: [] } } })
+    const name = within(screen.getByRole('group', { name: 'Blend Move' })).getByRole('textbox', { name: 'name' })
+    fireEvent.change(name, { target: { value: clip } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+
+    expect(props.onPatchProps).not.toHaveBeenCalled()
+    expect(name).toHaveProperty('value', 'Move')
+  })
+})

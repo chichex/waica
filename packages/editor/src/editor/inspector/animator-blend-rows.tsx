@@ -47,10 +47,10 @@ function typedNumber(text: string): number | undefined {
 
 /** `Animator.blends`, the "Blends" section: a card per blend and the button that adds one. */
 export function AnimatorBlendsRow({ name, value, onChange, onPatchProps }: BlendsRowProps) {
-  const { glbClips, components } = useInspectedAnimator()
+  const { glbClips, readClips, components } = useInspectedAnimator()
   const blends = blendsOf(value)
   const names = Object.keys(blends)
-  const taken = [...names, ...(glbClips ?? [])]
+  const taken = [...names, ...readClips]
   return (
     <div className="ed-param-block ed-blends" role="group" aria-label="Blends">
       <div className="ed-row">
@@ -86,7 +86,7 @@ interface BlendCardProps {
   blend: StoredBlend
   /** The glb's clips the points may name; null while unknown. */
   clips: readonly string[] | null
-  /** Names a rename may not take: the other blends' and the glb's clips. */
+  /** Names a rename may not take: the other blends' and every clip that was read. */
   taken: readonly string[]
   onChange: (blend: StoredBlend) => void
   onRename: (to: string) => void
