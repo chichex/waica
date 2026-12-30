@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { StateJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { clipChoices, clipShortfall, type ClipShortfall } from '../project/clip-contract'
@@ -7,6 +7,7 @@ import { MissingOption, missingOptionClass } from './missing-option'
 import { ModalBackdrop } from './ModalBackdrop'
 import { applyStateDraft, parseEdge, RESERVED_STATE_NAMES, type EdgeDraft } from './state-draft'
 import { TransitionsSection } from './StateTransitionsEditor'
+import { SuggestedInput } from './SuggestedInput'
 import { useEscapeKey } from './use-escape-key'
 
 interface StateEditorModalProps {
@@ -16,6 +17,8 @@ interface StateEditorModalProps {
   state: string
   /** The clips a state can play; null while they are unknown (a glb the editor cannot read): the clip is then typed. */
   clips: readonly string[] | null
+  /** The clips of the glbs that could be read, suggested while the clip is typed. */
+  readClips: readonly string[]
   /** Action names from src/controls.json, for the input trigger picker. */
   inputActions: string[]
   stateFiles: string[]
@@ -30,7 +33,7 @@ interface StateEditorModalProps {
  * scaffolding into src/states/.
  */
 export function StateEditorModal({
-  title, machine, state, clips, inputActions, stateFiles, onCreateFile, onSave, onCancel,
+  title, machine, state, clips, readClips, inputActions, stateFiles, onCreateFile, onSave, onCancel,
 }: StateEditorModalProps) {
   const def = machine.states[state] ?? {}
   const [name, setName] = useState(state)
@@ -62,7 +65,7 @@ export function StateEditorModal({
 
         <div className="ed-modal-body ed-sm-body">
           <StateNameField name={name} nextName={nextName} renameTaken={renameTaken} onChange={setName} />
-          <StateAnimationField clip={clip} clips={clips} nextName={nextName} onChange={setClip} />
+          <StateAnimationField clip={clip} clips={clips} readClips={readClips} nextName={nextName} onChange={setClip} />
           <TransitionsSection
             machine={machine}
             state={state}
@@ -122,6 +125,7 @@ function StateNameField({ name, nextName, renameTaken, onChange }: StateNameFiel
 interface StateAnimationFieldProps {
   clip: string
   clips: readonly string[] | null
+  readClips: readonly string[]
   nextName: string
   onChange: (clip: string) => void
 }
@@ -132,14 +136,15 @@ interface StateAnimationFieldProps {
  * facing are offered by their plain name, which resolves by facing, and a
  * clip drawn for some facings warns about the others (issue #202).
  */
-function StateAnimationField({ clip, clips, nextName, onChange }: StateAnimationFieldProps) {
+function StateAnimationField({ clip, clips, readClips, nextName, onChange }: StateAnimationFieldProps) {
   const { animation } = useArchetype()
+  const id = useId()
   if (!clips) {
     // Unknown clips are not checked: no warning, the name is typed (issue #173 CA-7).
     return (
-      <label className="ed-row">
+      <label className="ed-row" htmlFor={id}>
         <span>animation</span>
-        <input type="text" value={clip} placeholder={nextName} onChange={(e) => onChange(e.target.value)} />
+        <SuggestedInput id={id} suggestions={readClips} value={clip} placeholder={nextName} onChange={(e) => onChange(e.target.value)} />
       </label>
     )
   }

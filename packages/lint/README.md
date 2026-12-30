@@ -10,7 +10,8 @@ pnpm lint                                   # ESLint + SHOULD-warning ratchet
 pnpm --filter @waica/lint lint -- --update-baseline   # rewrite lint-baseline.json
 ```
 
-`pnpm lint` lints `packages/*/src`, `examples/*/src` and `scripts/`. It exits
+`pnpm lint` lints `packages/*/src`, the benchmark's indoor room
+(`packages/bench/indoor-room/src`), `examples/*/src` and `scripts/`. It exits
 non-zero on any ESLint error, or when a file's warning count for a rule grows
 past `lint-baseline.json`. Lower the baseline after removing warnings; never
 raise it to make a change pass.

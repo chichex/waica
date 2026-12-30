@@ -8,7 +8,7 @@ import { createStateFile } from './code-file-commands'
 import { steamDeclaration } from './export-command'
 import { ExportModal } from './ExportModal'
 import type { EditorCore } from './editor-commits'
-import { useKnownClips } from './glb-clips'
+import { useAnimatorGlbClips, useKnownClips } from './glb-clips'
 import type { AnimTarget } from './Inspector'
 import { saveAnimationClips, saveStateMachinePatch } from './modal-commands'
 import { spawnPrefab, suggestedIdentity } from './prefab-commands'
@@ -98,6 +98,7 @@ function StateModal({ core, target }: { core: EditorCore; target: StateTarget })
   const comps = targetComponents(core, target)
   // Beside a Model that names a file the clips are its glb's (issue #173 CA-7); null while unknown.
   const clips = useKnownClips(comps?.find((c) => c.type === 'AnimatedSprite') ?? null, comps ?? [])
+  const readClips = useAnimatorGlbClips(comps ?? []).read
   const comp = comps?.find((c) => c.type === 'StateMachine')
   if (!comp) return null
   const machine = machineProps(comp)
@@ -107,6 +108,7 @@ function StateModal({ core, target }: { core: EditorCore; target: StateTarget })
       machine={machine}
       state={target.state}
       clips={clips}
+      readClips={readClips}
       inputActions={Object.keys(core.settings.controls ?? {})}
       stateFiles={core.code.stateFiles}
       onCreateFile={(state) => reportRejection(createStateFile(core, machine.role, state), 'create state file')}

@@ -20,24 +20,24 @@ beforeEach(() => stubViewportHandle.reset())
 const HERO_REF = 'characters/hero'
 const HERO_PATH = 'src/characters/hero.character.json'
 const MOVE = { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'walk', at: 1 }, { clip: 'jump', at: 2 }] }
-const HERO: PrefabJson = {
+const heroWith = (animator: Record<string, unknown> = {}): PrefabJson => ({
   waicaPrefab: 1,
   type: 'character',
-  components: [{ type: 'Model', props: { src: 'src/art/rig.glb' } }, { type: 'Animator', props: { initialClip: 'idle', blends: { Move: MOVE } } }],
-}
+  components: [{ type: 'Model', props: { src: 'src/art/rig.glb' } }, { type: 'Animator', props: { initialClip: 'idle', blends: { Move: MOVE }, ...animator } }],
+})
 
 /** A file's bytes, from the data URI Vite inlines it as. */
 function bytesOf(dataUri: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(dataUri.slice(dataUri.indexOf(',') + 1)), (char) => char.charCodeAt(0))
 }
 
-/** A project of `archetype` holding the rigged hero prefab, opened on its Prefab Stage. */
-async function openHeroStage(archetype: 'third-person' | 'platformer') {
+/** A project of `archetype` holding the rigged hero prefab, its Animator's props added to, opened on its Prefab Stage. */
+async function openHeroStage(archetype: 'third-person' | 'platformer', animator?: Record<string, unknown>) {
   const scene: SceneJson = { waicaScene: 3, ...(archetype === 'third-person' ? { render: { space: '3d' } } : {}), entities: [] }
   const fs = new MemFS(`prefab-stage-${archetype}`, {
     'src/game.json': JSON.stringify({ waicaGame: 1, archetype, resolution: { mode: 'fill', width: 640, height: 360 }, pixelsPerUnit: 16 }),
     [MAIN]: JSON.stringify(scene),
-    [HERO_PATH]: JSON.stringify(HERO),
+    [HERO_PATH]: JSON.stringify(heroWith(animator)),
   })
   await fs.writeFile('src/art/rig.glb', bytesOf(rig))
   saveWorkspace(fs.name, MAIN, { kind: 'prefab', ref: HERO_REF })
@@ -101,6 +101,15 @@ describe('the clip preview on the Prefab Stage (issue #297)', () => {
     fireEvent.change(slider(), { target: { value: '1' } })
     expect(stubViewportHandle.previews.at(-1)).toEqual(['hero', 'Move', 'speed', 1])
     expect(clipSelect().value).toBe('')
+  })
+
+  it('still offers the clips it could read while one of the animation files is unreadable (issue #441)', async () => {
+    const { user } = await openHeroStage('third-person', { animationFiles: ['src/art/missing.glb'] })
+    const select = await vi.waitFor(() => clipSelect())
+
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['(none)', 'idle', 'walk', 'jump'])
+    await user.selectOptions(select, 'walk')
+    expect(stubViewportHandle.previews).toEqual([['hero', 'walk', undefined, undefined]])
   })
 
   it('is not offered on a 2D archetype’s stage, where the blend card alone says why', async () => {

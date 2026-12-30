@@ -15,8 +15,10 @@ export interface ModelRootMotion {
 
 const NO_SKELETON: ModelRootMotion = { rootBone: null, rootTracks: new Set() }
 
-const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+/** Whether a glTF value is an index into one of the document's lists. */
+export const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+/** An unchecked value as a list, empty when it is not one. */
+export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 
 /**
  * The first node of the default scene, depth first in file order (the order

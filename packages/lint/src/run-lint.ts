@@ -18,6 +18,7 @@ const baselineFile = fileURLToPath(new URL('../lint-baseline.json', import.meta.
 
 const LINT_PATTERNS = [
   'packages/*/src/**/*.{ts,tsx}',
+  'packages/bench/indoor-room/src/**/*.ts',
   'examples/*/src/**/*.ts',
   'scripts/**/*.mjs',
 ]

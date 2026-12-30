@@ -163,6 +163,19 @@ PR's CI. A bump touches every `package.json`, so CI runs every job on it:
    Run the block in a subshell (`bash -c '…'`) or a fresh terminal, so that
    `set -e` ends the gate, not the shell you work in.
 
+   Before the release PR, check that
+   `packages/bench/baselines/webgpu--indoor-room-1.json` exists. It is left for
+   the close of #432's stage, and without it the benchmark stops with `no
+   baseline for webgpu--indoor-room-1` before it reports any other scenario's
+   difference, so never pass that error off as a known one. If it is missing,
+   record it on `chichex-linux`, restore the baselines git already has and commit
+   the new file through a PR:
+
+   ```sh
+   pnpm bench --backend=webgpu --gpu --update-baseline
+   git checkout -- packages/bench/baselines
+   ```
+
    Both must pass. The e2e runs on the host's integrated AMD GPU because
    NVIDIA's driver cannot composite a headless page: a WebGPU canvas drawn on
    the NVIDIA never reaches a capture, so its pixel checks would read white.

@@ -2126,6 +2126,16 @@ button.ed-crumb:hover {
   margin: var(--space-4) 0;
 }
 
+/* One file of a model list (issue #441): its select | up | down | remove. */
+.ed-row-model-file {
+  grid-template-columns: minmax(0, 1fr) repeat(3, 24px);
+  gap: var(--space-4);
+}
+
+.ed-row-model-file .ed-mini {
+  padding: 0;
+}
+
 .ed-row-string-list {
   align-items: start;
 }

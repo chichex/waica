@@ -1,4 +1,4 @@
-import { applyTransformJson, loadScene, type Game, type SceneCameraJson } from '@waica/engine'
+import { Animator, applyTransformJson, loadScene, resolveProps, type Game, type SceneCameraJson } from '@waica/engine'
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from 'react'
 import { createFrameOverlays, type OverlayHost } from './viewport-frame-overlays'
 import { createEditView3d, type EditView3d, type ScenePoses } from './viewport-3d-view'
@@ -229,7 +229,11 @@ function viewportHandle({ gameRef, liveRef, previewRef }: HandleRefs): ViewportH
   return {
     applyProp(entityName, componentType, key, value) {
       const component = liveComponent(gameRef.current, entityName, componentType)
-      if (component) Reflect.set(component, key, value)
+      if (!component) return
+      // Resolved as loading the scene does: the component gets the url of a `waica:` uri or an art path.
+      Reflect.set(component, key, resolveProps({ [key]: value }, liveRef.current.registry)[key])
+      // Nothing steps an Animator in edit mode: this has it take its new files, so a preview finds their clips (issue #441). In Play it is a no-op.
+      if (key === 'animationFiles' && component instanceof Animator) component.previewStep(0)
     },
     applyMove(entityName, x, y) {
       // z stays: a 3-number position's depth (and in 2D, its draw order) is not part of an XY move.

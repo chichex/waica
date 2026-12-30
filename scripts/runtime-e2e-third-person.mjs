@@ -4,9 +4,9 @@
 // Backend. The leg asserts validate_project, the glbs loaded after a scene
 // swap, the snapshot (the orbit camera's view, the Sun and the torches), the
 // decoded pixels where the frame draws (the sky, the lit ground, a torch's
-// warm pool and depth order), then plays the demo: the physics and the
-// Animator, the camera-relative walk, the camera pulled in by a wall, a fight
-// with a roll through a strike, and a respawn at a checkpoint.
+// warm pool, depth order and a 3D particle), then plays the demo: the physics
+// and the Animator, the camera-relative walk, the camera pulled in by a wall, a
+// fight with a roll through a strike, and a respawn at a checkpoint.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -14,6 +14,7 @@ import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
@@ -73,8 +74,8 @@ async function samplePoints(view) {
   }
 }
 
-/** One paused Run Session over the scene as `edit` leaves it: boot, reload the scene, step to FRAME, screenshot, snapshot. */
-async function capture({ helpers, client, project, chrome, inspector }, edit) {
+/** One paused Run Session over the scene as `edit` leaves it: boot, reload the scene, step to FRAME, screenshot, snapshot, and the pixels at what `pointsOf` answers for the view. */
+async function capture({ helpers, client, project, chrome, inspector }, edit, pointsOf = samplePoints) {
   const { call, assertScreenshot, assertUrlClosed } = helpers
   const restore = await rewriteScene(project, SCENE, edit)
   const start = await call(client, 'start_project', { project_path: project, browser_executable_path: chrome.executablePath, timeout_ms: 30_000 })
@@ -88,7 +89,7 @@ async function capture({ helpers, client, project, chrome, inspector }, edit) {
     const inspected = await call(client, 'inspect_runtime', { project_path: project })
     assert.equal(inspected.isError, undefined, `inspect_runtime failed: ${JSON.stringify(inspected)}`)
     const snapshot = inspected.structuredContent.snapshot
-    const points = await samplePoints(snapshot.view)
+    const points = await pointsOf(snapshot.view)
     const samples = await inspector.evaluate(samplesInPage, { base64: image, points })
     return { image, snapshot, points, samples, assets: { booted: start.structuredContent.assets, swapped: swapped.structuredContent.assets } }
   } finally {
@@ -328,6 +329,7 @@ async function assertPixels(context, shipped) {
   return {
     lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
     highRange: await assertHighRange(context),
+    particles: await assertParticles(context, { capture, projector, shadowOff }),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
   }
 }

@@ -1,11 +1,12 @@
 import path from 'node:path'
-import type { ArchetypeArt, SceneComponentJson } from '@waica/engine'
+import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
+import { projectModelTracks } from './animation-files-validation.js'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE, readModelDocument } from './glb-document.js'
 import { projectSoundRefs } from './param-reference-resolution.js'
-import { projectModelRootMotion } from './root-motion-validation.js'
+import { listOf, projectModelRootMotion } from './root-motion-validation.js'
 import { projectModelNodes } from './scene-nesting-validation.js'
 import { projectTextureRefs } from './texture-reference-validation.js'
 import { add, type ValidationContext } from './validation-context.js'
@@ -36,7 +37,8 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
  * The glTF document of each model file the project bundles from src/art/, by
  * its `src/art/<path>` path, and of the archetype's own models, by their
  * `waica:` uri, read from its package's assets/: each file read once, for its
- * clips, its node names and its root bone. A file that cannot be read is absent.
+ * clips and what they move, its node names and its root bone. A file that
+ * cannot be read is absent.
  */
 async function projectModelDocuments(
   projectPath: string,
@@ -61,7 +63,7 @@ async function projectModelDocuments(
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelRootMotion'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelRootMotion' | 'modelTracks'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -74,21 +76,29 @@ export async function projectArtRefs(
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
     modelRootMotion: projectModelRootMotion(documents),
+    modelTracks: projectModelTracks(documents),
   }
 }
 
-/** One `kind: 'model'` param of one component, as the reference walk meets it. */
+/** What a param of this kind names as models: its value for a `model`, each entry for a `models`, nothing for any other. */
+export function modelsNamed(kind: ParamSpec['kind'], value: unknown): unknown[] {
+  if (kind === 'model') return [value]
+  return kind === 'models' ? listOf(value) : []
+}
+
+/** One model a param of one component names (see modelsNamed), as the reference walk meets it. */
 export interface ModelParamCheck {
   componentType: string
   param: string
-  /** The prop the scene or prefab wrote, else the component's default. */
+  /** From the prop the scene or prefab wrote, else the component's default. */
   value: unknown
   file: string
 }
 
 /**
- * Checks one `kind: 'model'` param: empty means "use the shape" and is fine,
- * anything else must name a model the project ships. Reports `missing-model`.
+ * Checks one model a param names: empty means "use the shape" (or, in a list,
+ * an entry the runtime skips) and is fine, anything else must name a model the
+ * project ships. Reports `missing-model`.
  */
 export function checkModelParam(check: ModelParamCheck, context: ValidationContext): void {
   const { componentType, param, value, file } = check

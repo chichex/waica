@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { benchHostRefusal, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
+import { benchHostRefusal, captureDirectory, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
 
 describe('parseBenchArgs', () => {
   it('defaults to a plain run', () => {
@@ -41,6 +41,30 @@ describe('parseBenchArgs', () => {
   it('rejects invalid and repeated backend selectors', () => {
     expect(() => parseBenchArgs(['--backend=auto'])).toThrow(/--backend/)
     expect(() => parseBenchArgs(['--backend=webgl2', '--backend=webgpu'])).toThrow(/only.*once/)
+  })
+})
+
+describe('--capture (issue #435)', () => {
+  it.each(['webgl2', 'webgpu', 'both'])('takes a folder, with --backend=%s', (backend) => {
+    expect(parseBenchArgs(['--capture=before', `--backend=${backend}`])).toMatchObject({ capture: 'before', backend })
+  })
+
+  it.each(['--capture', '--capture='])('rejects %s, which names no folder', (flag) => {
+    expect(() => parseBenchArgs([flag])).toThrow(/--capture needs a folder/)
+  })
+
+  it.each(['--check', '--update-baseline', '--gpu'])('cannot be combined with %s', (flag) => {
+    expect(() => parseBenchArgs(['--capture=before', flag])).toThrow(/--capture cannot be combined/)
+  })
+
+  it('stays on this machine: bench:remote rejects it', () => {
+    expect(() => parseRemoteArgs(['--capture=before', '--backend=webgl2'])).toThrow(/bench:remote: --capture/)
+  })
+
+  it('saves a relative folder under the one pnpm was called from, and an absolute one as it is', () => {
+    expect(captureDirectory('before', { INIT_CWD: '/work/waica' }, '/work/waica/packages/bench')).toBe('/work/waica/before')
+    expect(captureDirectory('before', {}, '/work/waica')).toBe('/work/waica/before')
+    expect(captureDirectory('/tmp/before', { INIT_CWD: '/work/waica' }, '/work/waica')).toBe('/tmp/before')
   })
 })
 

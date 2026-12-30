@@ -1,0 +1,67 @@
+import type { GameCamera } from '../camera-projection.js'
+import type { ComponentSpace, ParamSpec } from '../component.js'
+import type { Game } from '../game.js'
+import { ParticleBatch3D } from '../particle-batch-3d.js'
+import type { Vec3Json } from '../scene-camera-3d.js'
+import { sceneDrainsOf } from '../scene-drains.js'
+import { EMISSION_PARAMS, PARTICLE_PARAMS, ParticleEmitterBase } from './particle-emitter-base.js'
+
+/**
+ * A fixed-capacity source of short-lived particles in a 3D scene: flat images
+ * that always face the camera, unlit, drawn in one batch. Its fields mean
+ * what the 2D ParticleEmitter's do, with a third axis on the vectors, all of
+ * them along the world's axes: the entity gives its position and nothing
+ * else. In a 2D scene it creates nothing.
+ */
+export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
+  static override componentName = 'ParticleEmitter3D'
+  static override space: ComponentSpace = '3d'
+  static override displayName = 'Particle Emitter (3D)'
+  static override params = {
+    ...EMISSION_PARAMS,
+    positionSpread: { label: 'Position spread', kind: 'vector3' },
+    velocity: { label: 'Velocity', kind: 'vector3' },
+    velocitySpread: { label: 'Velocity spread', kind: 'vector3' },
+    gravity: { label: 'Gravity', kind: 'vector3' },
+    ...PARTICLE_PARAMS,
+    blend: { label: 'Blend', options: ['normal', 'additive'] },
+  } satisfies Record<string, ParamSpec>
+
+  override positionSpread: Vec3Json = [0, 0, 0]
+  override velocity: Vec3Json = [0, 0, 0]
+  override velocitySpread: Vec3Json = [0, 0, 0]
+  override gravity: Vec3Json = [0, 0, 0]
+
+  override onReady(): void {
+    if (this.game.space !== '3d') return
+    this.mount(new ParticleBatch3D(this.batchOptions()))
+  }
+
+  /** @internal Turns the particles to the camera of the frame about to be drawn. */
+  face(camera: GameCamera): void {
+    this._batch?.face(camera, this.entity.position)
+  }
+
+  protected override advanceParticles(dt: number): void {
+    this._batch?.advance(dt)
+  }
+
+  protected override drain(batch: ParticleBatch3D): void {
+    batch.detach(this.entity.position)
+    // A 3D scene draws its last Simulation Step exactly, so whether they moved in it does not matter.
+    sceneDrainsOf(this.game).add(batch, true)
+  }
+}
+
+/** Turns every particle of a 3D scene to the camera its next frame is drawn from; nothing in a 2D one. */
+export function faceParticles(game: Game): void {
+  if (game.space !== '3d') return
+  const { camera, entities } = game
+  camera.updateMatrixWorld()
+  for (const { components } of entities) {
+    for (const component of components) {
+      if (component instanceof ParticleEmitter3D) component.face(camera)
+    }
+  }
+  sceneDrainsOf(game).face(camera)
+}

@@ -2,6 +2,7 @@ import { useContext, useState } from 'react'
 import { IMAGE_RE, importForPick, isPickableImage, isShippedArt, pickerLabel, type ArtItem, type DroppedFile, type ImportArt } from '../use-project-art'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
+import { modelFilesOf } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 import { TexturePicker, TexturePreview } from './TextureControls'
 import { useTextureDrop, type TextureDropProps } from './use-texture-drop'
@@ -89,25 +90,85 @@ export function VectorListParamRow({ label, name, value, onChange }: ParamKindRo
   )
 }
 
-/** A `kind: 'model'` param (Model.src): the project's model art as a select; empty means "none". */
-export function ModelParamRow({ name, value, onChange }: ParamKindRowProps) {
+interface ModelSelectProps {
+  uri: string
+  /** What the empty choice says; without it the select offers none. */
+  empty?: string
+  /** The select's accessible name, where no `<label>` gives it one. */
+  label?: string
+  onChange: (uri: string) => void
+}
+
+/** The project's model art as a select; a `uri` that is not in it stays, marked missing. */
+function ModelSelect({ uri, empty, label, onChange }: ModelSelectProps) {
   const { texture } = useContext(RefTargetsContext)
   const models = texture.art.filter((item) => item.kind === 'model' && isShippedArt(item))
-  const uri = typeof value === 'string' ? value : ''
   const missing = uri !== '' && !models.some((item) => item.uri === uri)
+  return (
+    <select aria-label={label} className={missingOptionClass(missing)} value={uri} onChange={(e) => onChange(e.target.value)}>
+      {empty !== undefined && <option value="">{empty}</option>}
+      {missing && <MissingOption value={uri} />}
+      {models.map((item) => (
+        <option key={item.uri} value={item.uri}>
+          {pickerLabel(item)}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/** A `kind: 'model'` param (Model.src): the project's model art as a select; empty means "none". */
+export function ModelParamRow({ name, value, onChange }: ParamKindRowProps) {
   return (
     <label className="ed-row">
       {name}
-      <select className={missingOptionClass(missing)} value={uri} onChange={(e) => onChange(e.target.value)}>
-        <option value="">none (use the shape)</option>
-        {missing && <MissingOption value={uri} />}
-        {models.map((item) => (
-          <option key={item.uri} value={item.uri}>
-            {pickerLabel(item)}
-          </option>
-        ))}
-      </select>
+      <ModelSelect uri={typeof value === 'string' ? value : ''} empty="none (use the shape)" onChange={onChange} />
     </label>
+  )
+}
+
+/** `files` with the one at `index` and the next one swapped. */
+const swappedWithNext = (files: readonly string[], index: number): string[] => [
+  ...files.slice(0, index),
+  ...files.slice(index, index + 2).reverse(),
+  ...files.slice(index + 2),
+]
+
+/**
+ * A `kind: 'models'` param (Animator.animationFiles): a select per file, in
+ * list order, with buttons that move it up or down (the order can matter) or
+ * remove it, and a select that adds one. Every change writes the whole list
+ * once, without what the engine ignores in it.
+ */
+export function ModelListParamRow({ label, name, value, onChange }: ParamKindRowProps & { label: string }) {
+  const files = modelFilesOf(value)
+  const add = (uri: string): void => {
+    if (uri !== '') onChange([...files, uri])
+  }
+  return (
+    <div className="ed-param-block" role="group" aria-label={label}>
+      <div className="ed-row">
+        {name}
+        <ModelSelect label={`Add to ${label}`} uri="" empty="add a file…" onChange={add} />
+      </div>
+      {files.map((file, index) => {
+        const which = `${label} ${index + 1}`
+        return (
+          <div key={index} className="ed-row ed-row-model-file">
+            <ModelSelect label={which} uri={file} onChange={(uri) => onChange(files.map((each, at) => (at === index ? uri : each)))} />
+            <button className="ed-mini" type="button" aria-label={`Move ${which} up`} disabled={index === 0} onClick={() => onChange(swappedWithNext(files, index - 1))}>
+              ↑
+            </button>
+            <button className="ed-mini" type="button" aria-label={`Move ${which} down`} disabled={index === files.length - 1} onClick={() => onChange(swappedWithNext(files, index))}>
+              ↓
+            </button>
+            <button className="ed-mini" type="button" aria-label={`Remove ${which}`} onClick={() => onChange(files.filter((_, at) => at !== index))}>
+              ✕
+            </button>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

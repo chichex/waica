@@ -22,8 +22,7 @@ export function prefabPropHandlers(core: EditorCore, viewport: ViewportAccess) {
       const scene = core.scenes.scene
       if (scene) validateShadowEdit(viewport, scene, { prefabs: { ...prefabLib, [ref]: next }, types: [componentType], prefab: ref })
       const structural = componentType === 'Tilemap' && key === 'texture'
-      // Stored asset paths need registry resolution, so a Tilemap
-      // texture swap recreates the stage instead of patching the URI.
+      // A Tilemap texture swap recreates the stage instead of patching the live component.
       if (!structural) viewport()?.applyProp(refBase(ref), componentType, key, value)
       core.commitPrefab(ref, next, structural, `prop:${componentType}:${key}`)
     },

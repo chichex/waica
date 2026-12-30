@@ -1,4 +1,4 @@
-import { Mesh, type BufferGeometry, type MeshBasicMaterial } from 'three/webgpu'
+import { Mesh, Vector3, type BufferGeometry, type MeshBasicMaterial } from 'three/webgpu'
 import { vi } from 'vitest'
 import type { TextureBackend } from '../assets/texture-backend.js'
 import { Game } from '../game.js'
@@ -36,6 +36,18 @@ export function particleMesh(game: Game): ParticleMesh {
   const mesh = particleMeshes(game)[0]
   if (!mesh) throw new Error('expected particle mesh')
   return mesh
+}
+
+/** The corner `index` (0 to 3, in the order of the UVs) of the quad in `slot`, in the world. */
+export function particleCorner(mesh: ParticleMesh, slot: number, index: number): Vector3 {
+  return new Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position'), slot * 4 + index)
+}
+
+/** The center of every quad the last frame drew, on the three axes. */
+export function particlePoints(mesh: ParticleMesh): number[][] {
+  return Array.from({ length: mesh.geometry.drawRange.count / 6 }, (_, slot) =>
+    particleCorner(mesh, slot, 0).add(particleCorner(mesh, slot, 2)).divideScalar(2).toArray(),
+  )
 }
 
 export function particleCenters(mesh: ParticleMesh): number[] {

@@ -43,14 +43,14 @@ describe('SWEEP', () => {
       'shadows-four-point-on-50': { kind: 'shadows-four-point-on', n: 50 }, 'shadows-four-point-on-200': { kind: 'shadows-four-point-on', n: 200 },
       ...SPOT_PAIR,
       'blended-characters-50': { kind: 'blended-characters', n: 50 },
-      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS,
+      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS, 'indoor-room-1': { kind: 'indoor-room', n: 1 },
     })
   })
 
   it('runs the scenarios in sweep order, and every one has a plan', () => {
     expect(SCENARIOS).toEqual(Object.keys(SWEEP))
-    expect(SCENARIOS).toHaveLength(37)
-    expect(new Set(SCENARIOS).size).toBe(37)
+    expect(SCENARIOS).toHaveLength(38)
+    expect(new Set(SCENARIOS).size).toBe(38)
     // Issue #204 CA-17: the spot pair follows the twelve Sun/Point shadow scenarios.
     expect(SCENARIOS.slice(29, 33)).toEqual(['shadows-spot-off-50', 'shadows-spot-off-200', 'shadows-spot-on-50', 'shadows-spot-on-200'])
     // Issue #205 CA-25: the blended pair comes after the seventeen historical, the twelve shadow and the four spot scenarios.
@@ -60,8 +60,14 @@ describe('SWEEP', () => {
 })
 
 describe('the Solid movers (issue #397)', () => {
-  it('close the sweep', () => {
-    expect(SCENARIOS.slice(35)).toEqual(Object.keys(SOLID_MOVERS))
+  it('come after the blended pair', () => {
+    expect(SCENARIOS.slice(35, 37)).toEqual(Object.keys(SOLID_MOVERS))
+  })
+})
+
+describe('the indoor room (issue #435)', () => {
+  it('closes the sweep, after the 37 scenarios it found', () => {
+    expect(SCENARIOS.slice(37)).toEqual(['indoor-room-1'])
   })
 })
 

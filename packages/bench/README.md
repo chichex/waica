@@ -29,6 +29,24 @@ WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=webgl2 --check
 Remote execution requires a pushed SHA, unattended SSH and its dedicated clone;
 it never modifies another remote checkout. An inaccessible host is not a pass.
 
+## Capture the indoor room
+
+```sh
+pnpm bench --capture=before --backend=webgl2
+```
+
+This measures no sweep: it saves `before/indoor-room-webgl2.png`, a 1280×720 image of
+the [indoor room](#indoor-room-issue-435), and prints its path. `--backend=webgpu` and
+`--backend=both` name the file after the backend that drew it. The page runs the frames
+a measurement runs and stops on the last one, so the camera and the Knight's pose are
+the same every time: capture once before a change to the picture and once after, each
+in its own folder. A relative folder starts where you call pnpm.
+
+A fallback to another backend or an error in the page fails the capture. It draws on
+the software renderer and does not combine with `--check`, `--update-baseline` or
+`--gpu`, which turns off the compositing a screenshot goes through. macOS needs
+`--local`. `bench:remote` rejects it: the image would stay on the host.
+
 ## Shadow workloads
 
 The historical 17 workloads remain, plus sixteen paired shadow cases: 50/200 casters,
@@ -98,7 +116,7 @@ Solids. The floor is the only still one the movers touch; the rest stand far awa
 The movers do the same work in both, so their timings should be close: the gap is what
 a step pays for Solids nobody is near (ADR 0065). `moveSolid` still looks for riders in
 every entity of the scene, so part of that gap is its own. Only the entity counts differ
-between their counters. With them the sweep has 37 scenarios.
+between their counters. With them the sweep had 37 scenarios.
 
 Their baselines were recorded on `chichex-linux` with `pnpm bench:remote
 --update-baseline`, once per backend, at `ad0f807a` (Chrome 157.0.8103.78,
@@ -107,6 +125,44 @@ runs. Median and p95 with 10 and with 500 Solids: 0.9/1.8 ms and 1.1/2.0 ms on W
 4.4/7.7 ms and 4.4/6.6 ms on WebGPU. A WebGL2 run of `main` before the change
 (`cc900126`) showed the 35 older scenarios faster in some and slower in others, with
 no pattern beyond the noise between runs.
+
+### Indoor room (issue #435)
+
+`indoor-room-1` is the indoor reference scene of #432, the "before" and "after" of its
+image improvements: a closed 16 × 12 room of 224,928 triangles, four warm PointLights
+with shadows, wood and metal props and one animated Knight. The scene is a Waica
+Project, [`indoor-room/`](./indoor-room), and the scenario measures that Project's own
+scene and registry over the shadow workloads' frames. With it the sweep has 38
+scenarios. To open the room in a browser:
+
+```sh
+pnpm --filter @waica/bench exec vite indoor-room
+```
+
+Its art is the third-person archetype's, by uri, plus three glbs that
+`pnpm --filter @waica/bench room-art` generates
+([`ATTRIBUTION.md`](./indoor-room/ATTRIBUTION.md)). The triangle count comes from
+repeating them, and `src/page/indoor-room.test.ts` keeps it within 5% of 225,000. The
+engine has no environment map today, so the metal reflects only the lights and looks
+dark elsewhere: that is the "before" #432 improves.
+
+The WebGL2 baseline was recorded with `pnpm bench --backend=webgl2 --update-baseline`
+(Linux, eight CPUs, Chrome 157.0.8103.78, SwiftShader) from the working tree of this
+change, so its `commit` is the parent, `8597bd9e`. The other baselines were then
+restored from git, and `--check` matched all 38. Its counters: 658 draw calls, 122
+meshes, 26 geometries, 16 materials and 8 textures.
+
+Its timings are information and have no target. A PointLight draws up to six shadow
+views, so without a GPU a frame takes hundreds of milliseconds: the median was 438 ms
+in the recording, with other work on the host, and 282 ms in the check. Read them as an
+order of magnitude. If a run ever nears the five-minute limit per scenario, shorten the
+reach of the lights.
+
+Its WebGPU baseline is not recorded yet: #432 records it when the stage closes, with
+`pnpm bench --backend=webgpu --gpu --update-baseline`. Until then
+`pnpm bench --backend=both --check`, half of the WebGPU Release Gate, fails with
+`no baseline for webgpu--indoor-room-1`, and a release before that has to record it
+first.
 
 ### Recorded WebGL2 run
 
