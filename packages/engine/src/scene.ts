@@ -77,7 +77,7 @@ export interface ScenePostJson {
    * tone mapping instead of clipping it. Fixed when the scene loads.
    */
   hdr?: boolean
-  /** Multiplies the frame's light, from 0 (black) to 8: 1 leaves it unchanged, 2 doubles it. */
+  /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
   exposure?: number
   /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */
   gamma?: number

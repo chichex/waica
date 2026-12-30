@@ -37,7 +37,7 @@ interface PostUniforms {
   gammaPower: THREE.UniformNode<'float', number>
 }
 
-/** The least gamma divides by: a gamma of 0 leaves only pure white, never a division by 0. */
+/** The least gamma divides by: a gamma of 0 leaves only the channels at their maximum, never a division by 0. */
 const GAMMA_FLOOR = 1e-3
 
 function createUniforms(): PostUniforms {
