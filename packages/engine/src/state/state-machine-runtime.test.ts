@@ -88,7 +88,7 @@ function attackMachine(loop: boolean): { machine: StateMachine; step: () => void
 }
 
 /**
- * A mounted sprite whose frame is readable from its texture offset (4-column
+ * A mounted sprite whose frame is readable from its quad's UVs (4-column
  * grid, no sheet url so game.assets is never touched), beside a machine with
  * `states`; both stepped in schedule order.
  */
@@ -100,8 +100,9 @@ function mountedSprite(clips: AnimatedSprite['clips']): { sprite: AnimatedSprite
   sprite.entity = { node: { add: (child: unknown) => added.push(child) } } as unknown as Entity
   sprite.game = {} as Game
   sprite.onReady()
-  const mesh = added[0] as { material: { map: { offset: { x: number } } } }
-  return { sprite, frame: () => Math.round(mesh.material.map.offset.x * 4) }
+  const mesh = added[0] as { geometry: { getAttribute(name: 'uv'): { getX(corner: number): number } } }
+  // Corner 2 of a PlaneGeometry is the bottom-left one.
+  return { sprite, frame: () => Math.round(mesh.geometry.getAttribute('uv').getX(2) * 4) }
 }
 
 beforeEach(() => resetRegistries())

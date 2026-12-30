@@ -12,8 +12,9 @@ import { ParticleEmitter } from '../components/particle-emitter.js'
 import { Sprite } from '../components/sprite.js'
 import { Tilemap } from '../components/tilemap.js'
 import type { Entity } from '../entity.js'
-import { readyGame, renderFrame, useSpriteBatchTestEnvironment } from '../test-sprite-batches.js'
-import { match } from '../test-support.js'
+import { fakeRendering } from '../test-renderer.js'
+import { basic, drawnMeshes, readyGame, renderFrame, useSpriteBatchTestEnvironment } from '../test-sprite-batches.js'
+import { defined, match } from '../test-support.js'
 import { FakeTextureBackend } from './test-helpers.js'
 
 useSpriteBatchTestEnvironment()
@@ -61,6 +62,27 @@ for (const { name, batch, add } of USERS) {
     game.dispose()
   })
 }
+
+it('keeps a prepared texture while a default emitter draws it, and prepared once it is gone, until release() (issue #428)', async () => {
+  const game = await readyGame()
+  await game.assets.prepare([SHEET], { pixelArt: false })
+  const prepared = defined(fakeRendering.uploads[0]) as THREE.Texture
+  const dispose = vi.spyOn(prepared, 'dispose')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const dust = game.spawn('Dust')
+  dust.add(ParticleEmitter, { texture: SHEET }).emit(1)
+  expect(drawnMeshes(game).map((mesh) => basic(mesh.material).map?.id)).toEqual([prepared.id])
+
+  game.assets.release([SHEET])
+  expect(warn).toHaveBeenCalledWith(match.stringContaining(`"${SHEET}" is still in use`))
+  dust.destroy()
+  expect(dispose).not.toHaveBeenCalled()
+
+  game.assets.release([SHEET])
+  expect(dispose).toHaveBeenCalledTimes(1)
+  expect(warn).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
 
 it('draws a sprite of a released image from its new load', async () => {
   const backend = new FakeTextureBackend()

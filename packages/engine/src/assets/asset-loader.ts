@@ -16,19 +16,19 @@ export interface AssetStatus {
 
 export type TextureOutcome = 'loaded' | 'failed'
 
-/** What a consumer gets from `game.assets.texture(url)`: its own clone, and when the image settled. */
+/** What `game.assets.texture(url)` hands out: a clone of the caller's own, and when the image settled. */
 export interface TextureHandle {
   texture: THREE.Texture
   settled: Promise<TextureOutcome>
 }
 
-/** What draws sprites, as `prepare()` and `release()` reach it: `Game` wires its Sprite Batches and its renderer. */
+/** What draws images, as `prepare()` and `release()` reach it: `Game` wires its Sprite Batches, which own the textures its components show, and its renderer. */
 export interface SpriteArt {
   /** Resolves to whether the renderer can upload and compile, once it settled; `game.ready()` reports a failed one. */
   ready(): Promise<boolean>
-  /** Uploads the image and compiles the sprite shader; holds a clone of `url` in use until it settles. */
+  /** Uploads the texture that everything showing `url` with that `pixelArt` shares and compiles the sprite shader; counts as using it until it settles. */
   prepare(url: string, pixelArt: boolean): Promise<void>
-  /** How many clones of `url` it holds that no sprite draws. */
+  /** How many clones of `url` it holds that nothing shows. */
   idleClones(url: string): number
   /** Disposes those clones and what was compiled for them. */
   releaseIdle(url: string): void
@@ -72,9 +72,10 @@ type LoadAttempt =
  * and mirroring `version` instead marks it exactly when the base is. The
  * clones share the decoded image, not its upload: three keeps one GPU
  * texture per Texture object, so each clone that is drawn uploads the image
- * again. What saves uploads is a Sprite Batch, which draws every sprite of
- * its key through one clone (ADR 0024). Colour space is the base's; filters,
- * repeat and offset are the clone's own.
+ * again. That is why the engine's components draw no clone of their own: all
+ * that show an image with the same `pixelArt` draw the one clone its Sprite
+ * Batch has (`SpriteBatches.hold`, ADR 0024). Colour space is the base's;
+ * filters, repeat and offset are the clone's own.
  */
 function cloneOf(base: THREE.Texture): THREE.Texture {
   const clone = new THREE.Texture()
@@ -137,10 +138,11 @@ export class AssetLoader {
   }
 
   /**
-   * The consumer entry (Sprite, AnimatedSprite, Tilemap): requests `url`
-   * — already resolved by `resolveProps` — and returns a clone of its base
-   * right away, so a mesh exists before the image arrives, plus the
-   * settlement of that URL, which also fires on a cache hit.
+   * Requests `url` — already resolved by `resolveProps` — and returns a
+   * clone of its base right away, so a mesh exists before the image arrives,
+   * plus the settlement of that URL, which also fires on a cache hit. The
+   * clone is the caller's alone, to filter, repeat, offset and dispose: drawn,
+   * it uploads the image again, apart from what the components share.
    */
   texture(url: string): TextureHandle {
     const entry = this.request(url)
@@ -209,9 +211,12 @@ export class AssetLoader {
    * Leaves every image ready to draw, so the frame a batched sprite first
    * shows it in neither uploads a texture nor compiles a shader: loads it as
    * `preload()` does, uploads it and compiles the sprite shader. The cost is
-   * paid here, so call it behind a loading screen. `pixelArt` must be the
-   * sprite's own (`true` by default in AnimatedSprite and Tilemap, `false` in
-   * Sprite), or the sprite uploads a copy of its own. An image that fails, or
+   * paid here, so call it behind a loading screen. The upload also serves
+   * sprites with batching off, tilemaps and particles, which may still compile
+   * a shader of their own. `pixelArt` must be that of what shows the image
+   * (`true` by default in AnimatedSprite and Tilemap, `false` in Sprite and
+   * ParticleEmitter), or it uploads again with the other filtering. A batched
+   * Sprite with `shape: 'circle'` uploads apart too. An image that fails, or
    * is released before it is ready, is left as it is. A model is ignored with
    * a warning.
    */

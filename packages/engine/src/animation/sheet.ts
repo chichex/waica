@@ -104,3 +104,14 @@ export function sheetCell(
   const row = Math.floor(frame / c)
   return { x: ox + col * (width + sx), y: oy + row * (height + sy), width, height }
 }
+
+const FULL_SCALE = { x: 1, y: 1 } as const
+
+/** How large a frame draws beside its sheet's largest one, per axis: 1 on a grid, whose cells are all alike. */
+export function frameScale(sheet: SheetDef, frame: number): { readonly x: number; readonly y: number } {
+  if (!sheet.cells?.length) return FULL_SCALE
+  const cell = sheetCell(0, 0, sheet.cols, sheet.rows, frame, sheet)
+  const width = Math.max(...sheet.cells.map((c) => c.width))
+  const height = Math.max(...sheet.cells.map((c) => c.height))
+  return { x: width > 0 ? cell.width / width : 1, y: height > 0 ? cell.height / height : 1 }
+}

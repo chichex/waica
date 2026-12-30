@@ -7,9 +7,12 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { AnimatedSprite } from '../components/animated-sprite.js'
+import { ParticleEmitter } from '../components/particle-emitter.js'
 import { Sprite } from '../components/sprite.js'
+import { Tilemap } from '../components/tilemap.js'
 import { fakeRendering, lastFakeRenderer } from '../test-renderer.js'
-import { basic, makeGame, onlyRun, readyGame, renderFrame, useSpriteBatchTestEnvironment } from '../test-sprite-batches.js'
+import { basic, drawnMeshes, makeGame, onlyRun, readyGame, renderFrame, useSpriteBatchTestEnvironment } from '../test-sprite-batches.js'
 import { match } from '../test-support.js'
 import type { AssetLoader } from './asset-loader.js'
 import { FakeTextureBackend, flush } from './test-helpers.js'
@@ -50,6 +53,24 @@ it.each([
   const run = onlyRun(game)
   expect(basic(run.material).map).toBe(fakeRendering.uploads[0])
   expect((compile?.object as THREE.InstancedMesh).material).toBe(run.material)
+  game.dispose()
+})
+
+it.each([true, false])('uploads the very texture that sprites with batching off, tilemaps and particles with pixelArt %s draw (issue #428)', async (pixelArt) => {
+  const game = await readyGame()
+  await game.assets.prepare([SHEET], { pixelArt })
+  game.setSceneRender({ batch: false })
+  const art = { texture: SHEET, pixelArt }
+
+  game.spawn('Still').add(Sprite, art)
+  game.spawn('Round').add(Sprite, { ...art, shape: 'circle' })
+  game.spawn('Walker').add(AnimatedSprite, art)
+  game.spawn('Floor').add(Tilemap, { ...art, mapWidth: 1, mapHeight: 1, cells: [0] })
+  game.spawn('Dust').add(ParticleEmitter, art).emit(1)
+
+  const maps = drawnMeshes(game).map((mesh) => basic(mesh.material).map)
+  expect(maps).toHaveLength(5)
+  for (const map of maps) expect(map).toBe(fakeRendering.uploads[0])
   game.dispose()
 })
 

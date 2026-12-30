@@ -17,9 +17,9 @@ export interface ScenarioCounters {
   visibleMeshes: number
   geometries: number
   materials: number
-  /** Texture objects; clones of one base each count. */
+  /** Texture objects, each its own upload once drawn: one per image and filtering that the scene shows (ADR 0024). */
   textures: number
-  /** Distinct `texture.source`: the decoded images, which three uploads once per clone it draws. */
+  /** Distinct `texture.source`: the decoded images, whatever filtering they show with. */
   textureSources: number
   entitiesSpawned: number
   entitiesDestroyed: number

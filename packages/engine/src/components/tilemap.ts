@@ -17,7 +17,7 @@ import { reportRejection } from '../report-rejection.js'
 import { markOccludersChanged } from '../scene-lighting.js'
 import { TRANSPARENT_TEXEL_ALPHA } from '../render-layers.js'
 import type { YSortBatchParticipant, YSortEntry } from '../render-sort.js'
-import { spriteBatchesOf } from '../sprite-batches.js'
+import { spriteBatchesOf, type SpriteTextureHold } from '../sprite-batches.js'
 import { TallTileDrawables, type TallTileArt, type TallTileUv } from '../tall-tile-drawables.js'
 import { tallTileHeights, tallTilePlacements, type TallTile } from '../tall-tile-layout.js'
 
@@ -58,7 +58,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     layer: { label: 'layer', min: -5, max: 5, step: 1 },
     tallLayer: { label: 'tall layer', min: -5, max: 5, step: 1 },
   }
-  static override transient = ['frame', 'mesh', 'loadedTexture', 'derivedSolids', 'tallHeights', 'tallDrawables']
+  static override transient = ['frame', 'mesh', 'derivedSolids', 'tallHeights', 'tallDrawables']
 
   readonly [SOLID_SOURCE_SYMBOL] = true
 
@@ -258,7 +258,8 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   /** Where the mesh and the Tall Tiles hang: the entity's position, never its scale or rotation. */
   private frame?: GridFrame
   private mesh?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
-  private loadedTexture?: THREE.Texture
+  /** The shared texture on the mesh, loading or loaded; none without a texture or once it failed. */
+  private _hold?: SpriteTextureHold
   private derivedSolids: Solid[] = []
   private tallHeights = new Map<number, number>()
   private tallDrawables?: TallTileDrawables
@@ -299,8 +300,8 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
     this.mesh?.material.dispose()
-    this.loadedTexture?.dispose()
-    this.loadedTexture = undefined
+    this._hold?.release()
+    this._hold = undefined
     this.replaceSolids([])
   }
 
@@ -338,52 +339,52 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   private rebuildMaterial(): void {
     const mesh = this.mesh
     if (!mesh) return
-    this.loadedTexture?.dispose()
-    this.loadedTexture = undefined
+    const previous = this._hold
+    this._hold = undefined
     mesh.material.dispose()
     mesh.material = this.makeMaterial()
     if (this.texture) this.loadTexture(mesh, this.texture)
     this.rebuildTallTiles()
+    // Last, so a map that keeps its art (a new color) never lets its texture go.
+    previous?.release()
   }
 
-  /** Puts this map's own clone of `requested` on the material, and settles the geometry on its outcome. */
+  /** Puts the shared texture of `requested` on the material, and settles the geometry on its outcome. */
   private loadTexture(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, requested: string): void {
-    // Its own clone of the cached base (game.assets, ADR 0019). The image's
-    // pixel size drives the UVs, so the geometry is rebuilt once the texture
-    // settles — on a cache hit too, whose settlement is already resolved —
-    // and a texture that fails is dropped for the flat colour; neither
-    // happens if the texture was replaced or the component destroyed
+    const hold = spriteBatchesOf(this.game)?.hold({ texture: requested, pixelArt: this.pixelArt, shape: 'rectangle' })
+    if (!hold) return
+    this._hold = hold
+    mesh.material.map = hold.texture
+    mesh.material.color.set(0xffffff)
+    mesh.material.needsUpdate = true
+    if (!hold.settled) return
+    // The image's pixel size drives the UVs, so the geometry is rebuilt once
+    // the texture settles — on a cache hit too, whose settlement is already
+    // resolved — and a texture that fails is dropped for the flat colour;
+    // neither happens if the texture was replaced or the component destroyed
     // meanwhile.
-    const { texture, settled } = this.game.assets.texture(requested)
-    reportRejection(settled.then((outcome) => {
-      if (this.loadedTexture !== texture || this.texture !== requested) return
+    reportRejection(hold.settled.then((outcome) => {
+      if (this._hold !== hold) return
       if (outcome === 'loaded') this.rebuildGeometry()
       else this.dropFailedTexture()
     }), 'tilemap texture settle')
-    if (this.pixelArt) {
-      texture.magFilter = THREE.NearestFilter
-      texture.minFilter = THREE.NearestFilter
-    }
-    this.loadedTexture = texture
-    mesh.material.map = texture
-    mesh.material.color.set(0xffffff)
-    mesh.material.needsUpdate = true
   }
 
   /**
    * CA-4's failure rule: an image that never arrives leaves the flat
    * `color`, not a white map over an empty texture. Only reached while the
-   * failed clone is still the current one (see loadTexture).
+   * failed texture is still the current one (see loadTexture).
    */
   private dropFailedTexture(): void {
     const mesh = this.mesh
     if (!mesh) return
-    this.loadedTexture?.dispose()
-    this.loadedTexture = undefined
+    const failed = this._hold
+    this._hold = undefined
     mesh.material.map = null
     mesh.material.color.setHex(this.color)
     mesh.material.needsUpdate = true
     this.rebuildTallTiles()
+    failed?.release()
   }
 
   private makeMaterial(): THREE.MeshBasicMaterial {
@@ -452,7 +453,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
   private tallTileArt(material: THREE.MeshBasicMaterial): TallTileArt {
     const batches = spriteBatchesOf(this.game)
     if (!batches?.enabled) return { material }
-    const textured = this.texture !== '' && this.loadedTexture !== undefined
+    const textured = this._hold !== undefined
     return {
       batches,
       key: { texture: textured ? this.texture : null, pixelArt: this.pixelArt, shape: 'rectangle' },
@@ -462,7 +463,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
 
   /** The loaded sheet image's size, or one pixel per sheet cell until it arrives. */
   private sheetSize(): { width: number; height: number } {
-    const image = this.loadedTexture?.image as { width?: number; height?: number } | undefined
+    const image = this._hold?.texture?.image as { width?: number; height?: number } | null | undefined
     return {
       width: image?.width && image.width > 0 ? image.width : Math.max(1, this.cols),
       height: image?.height && image.height > 0 ? image.height : Math.max(1, this.rows),

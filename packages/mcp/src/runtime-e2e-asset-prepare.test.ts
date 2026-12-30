@@ -4,10 +4,11 @@ import { expect, it } from 'vitest'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
-/** Runs one expression over scripts/runtime-e2e-asset-prepare.mjs's exports in native Node, as the e2e does. */
+/** Runs one expression over the exports of the leg's two scripts, `leg` and `sharing`, in native Node, as the e2e does. */
 function evaluate(expression: string): unknown {
   const script = `
     import * as leg from './scripts/runtime-e2e-asset-prepare.mjs';
+    import * as sharing from './scripts/runtime-e2e-asset-sharing.mjs';
     let result;
     try { result = { value: await ${expression} }; } catch (error) { result = { error: error.message }; }
     console.log(JSON.stringify(result));
@@ -73,6 +74,48 @@ it('tells a freed sheet from a kept one', () => {
   expect(release({ ...good, shown: { ...kept, freed: 1 } })).toMatchObject(failure('must free nothing'))
   expect(release({ ...good, shown: { ...kept, warnings: [] } })).toMatchObject(failure('must warn once'))
   expect(release({ ...good, colors: [RED[0], [26, 26, 46, 255]] })).toMatchObject(failure('must still show'))
+})
+
+const BACKGROUND = [26, 26, 46, 255]
+
+it('wants one upload for all that shows an image, and none beside a Sprite that shows it (issue #428)', () => {
+  const seen = (uploads: number, colors = RED): object => ({ uploads, colors })
+  const alone = { backend: 'webgl2', appeared: seen(1), again: seen(1) }
+  const beside = { backend: 'webgl2', appeared: seen(0), again: seen(0) }
+  const sharing = (change: object, again = 1): unknown =>
+    evaluate(`sharing.assertSharing(${JSON.stringify({ show: 'emitters', batch: true, again })}, ${JSON.stringify({ alone, beside, ...change })})`)
+  expect(sharing({})).toEqual({})
+  expect(sharing({ alone: { ...alone, again: seen(0) } }, 0)).toEqual({})
+
+  expect(sharing({ alone: { ...alone, appeared: seen(3) } })).toMatchObject(failure('must be uploaded exactly once'))
+  // Nothing reached the counted frame: not a shared texture.
+  expect(sharing({ alone: { ...alone, appeared: seen(0) } })).toMatchObject(failure('must be uploaded exactly once'))
+  expect(sharing({ alone: { ...alone, again: seen(3) } })).toMatchObject(failure('must take 1 uploads'))
+  expect(sharing({ beside: { ...beside, appeared: seen(1) } })).toMatchObject(failure('a Sprite already shows must not be uploaded'))
+  expect(sharing({ beside: { ...beside, again: seen(1) } })).toMatchObject(failure('the Sprite must keep the texture'))
+  expect(sharing({ beside: { ...beside, again: seen(0, [BACKGROUND]) } })).toMatchObject(failure('the image must show in the counted frame'))
+  expect(sharing({ alone: { ...alone, backend: 'webgpu' } })).toMatchObject(failure('the counts are of WebGL2 calls'))
+})
+
+it('wants a prepared image on one emitter after another with no upload (issue #428)', () => {
+  const good = { backend: 'webgl2', uploads: 0, hits: RED }
+  const emitters = (change: object): unknown => evaluate(`sharing.assertPreparedEmitters(${JSON.stringify({ ...good, ...change })})`)
+  expect(emitters({})).toEqual({})
+  expect(emitters({ uploads: 1 })).toMatchObject(failure('no hit may upload the image'))
+  expect(emitters({ hits: [RED[0], BACKGROUND] })).toMatchObject(failure('must show on both hits'))
+  expect(emitters({ hits: [RED[0]] })).toMatchObject(failure('must show on both hits'))
+  expect(emitters({ backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
+})
+
+it('wants each sprite on its own frame of a sheet uploaded once (issue #428)', () => {
+  const green = [0, 255, 0, 255]
+  const good = { backend: 'webgl2', uploads: 1, colors: [RED[0], green] }
+  const apart = (change: object): unknown => evaluate(`sharing.assertFramesApart(${JSON.stringify({ ...good, ...change })})`)
+  expect(apart({})).toEqual({})
+  expect(apart({ uploads: 2 })).toMatchObject(failure('must be uploaded exactly once'))
+  expect(apart({ colors: [green, green] })).toMatchObject(failure('each sprite must show its own frame'))
+  expect(apart({ colors: RED })).toMatchObject(failure('each sprite must show its own frame'))
+  expect(apart({ backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
 })
 
 it('runs on the WebGL2 leg alone and says so on the other', () => {

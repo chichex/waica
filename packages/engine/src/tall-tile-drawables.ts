@@ -27,14 +27,30 @@ export interface TallTileBuild {
   layer: number
 }
 
+/** The UVs of a whole-image unit quad, in PlaneGeometry's corner order. */
+const UNIT_QUAD_UVS = [[0, 1], [1, 1], [0, 0], [1, 0]] as const
+
 /** A unit quad whose UVs show one sheet cell, for a mesh drawn on its own. */
-function quadGeometry(uv: TallTileUv): THREE.BufferGeometry {
+export function quadGeometry(uv: TallTileUv): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(1, 1)
-  const uvs = geometry.getAttribute('uv') as THREE.BufferAttribute
-  for (let index = 0; index < uvs.count; index++) {
-    uvs.setXY(index, uvs.getX(index) * uv.repeat.x + uv.offset.x, uvs.getY(index) * uv.repeat.y + uv.offset.y)
-  }
+  writeQuadUvs(geometry, uv)
   return geometry
+}
+
+/**
+ * Makes a quadGeometry() show another sheet cell; the same one again uploads
+ * nothing. It adds in float32, as the shader does for a Sprite Batch instance
+ * of that cell, so both draw the very same corner UVs.
+ */
+export function writeQuadUvs(geometry: THREE.BufferGeometry, { repeat, offset }: TallTileUv): void {
+  const uvs = geometry.getAttribute('uv') as THREE.BufferAttribute
+  for (const [index, [unitU, unitV]] of UNIT_QUAD_UVS.entries()) {
+    const u = Math.fround(unitU * Math.fround(repeat.x) + Math.fround(offset.x))
+    const v = Math.fround(unitV * Math.fround(repeat.y) + Math.fround(offset.y))
+    if (uvs.getX(index) === u && uvs.getY(index) === v) continue
+    uvs.setXY(index, u, v)
+    uvs.needsUpdate = true
+  }
 }
 
 /**

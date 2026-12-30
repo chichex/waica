@@ -6,17 +6,19 @@ import { FakeTextureBackend } from '../assets/test-helpers'
 import type { Entity } from '../entity'
 import type { Game } from '../game'
 import { Sprite } from './sprite'
+import { unbatchedGame } from '../test-sprite-batches'
 import { defined } from '../test-support'
 
 type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
 
-/** A stub of game.assets: hands out `clone` (sharing `base`'s Source) for every url and records the calls. */
-function assetsStub(): { assets: { texture: ReturnType<typeof vi.fn> }; base: THREE.Texture; clone: THREE.Texture } {
-  const base = new THREE.Texture()
-  const clone = new THREE.Texture()
-  clone.source = base.source
-  const texture = vi.fn(() => ({ texture: clone, settled: Promise.resolve('loaded' as const) }))
-  return { assets: { texture }, base, clone }
+function texturedSprite(props: Partial<Sprite> = {}): Sprite {
+  return Object.assign(new Sprite(), { texture: '/hero.png', ...props })
+}
+
+/** A Game with batching off over a fake backend. */
+function makeGame(): { game: Game; backend: FakeTextureBackend } {
+  const backend = new FakeTextureBackend()
+  return { game: unbatchedGame(new AssetLoader({ backend })), backend }
 }
 
 function mount(sprite: Sprite, game: unknown): Mesh {
@@ -58,107 +60,86 @@ describe('Sprite placement characterization', () => {
   })
 })
 
-describe('Sprite textures through game.assets (CA-5)', () => {
-  it('requests its texture once, maps its own clone with nearest filters under pixelArt and a white colour', () => {
-    const { assets, clone } = assetsStub()
-    const sprite = new Sprite()
-    sprite.texture = '/hero.png'
-    sprite.pixelArt = true
-    sprite.color = 0x123456
+describe('Sprite textures through game.assets with batching off (CA-5)', () => {
+  it('requests its texture once and shows it over a white colour, with nearest filters under pixelArt and linear ones without (issue #428)', () => {
+    const { game, backend } = makeGame()
 
-    const mesh = mount(sprite, { assets })
+    const pixelArt = mount(texturedSprite({ pixelArt: true, color: 0x123456 }), game).material
+    const smooth = mount(texturedSprite(), game).material
 
-    expect(assets.texture).toHaveBeenCalledTimes(1)
-    expect(assets.texture).toHaveBeenCalledWith('/hero.png')
-    expect(mesh.material.map).toBe(clone)
-    expect(clone.magFilter).toBe(THREE.NearestFilter)
-    expect(clone.minFilter).toBe(THREE.NearestFilter)
-    expect(mesh.material.color.getHex()).toBe(0xffffff)
-  })
-
-  it('leaves the filters linear without pixelArt', () => {
-    const { assets, clone } = assetsStub()
-    const sprite = new Sprite()
-    sprite.texture = '/hero.png'
-
-    mount(sprite, { assets })
-
-    expect(clone.magFilter).toBe(THREE.LinearFilter)
-    expect(clone.minFilter).toBe(THREE.LinearMipmapLinearFilter)
+    expect(backend.loadCalls).toEqual(['/hero.png'])
+    expect(pixelArt.color.getHex()).toBe(0xffffff)
+    expect(pixelArt.map).toMatchObject({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })
+    expect(smooth.map).toMatchObject({ magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter })
+    expect(smooth.map?.source).toBe(pixelArt.map?.source)
   })
 
   it('never touches game.assets without a texture and keeps its flat colour', () => {
-    const { assets } = assetsStub()
-    const sprite = new Sprite()
-    sprite.color = 0x123456
+    const { game, backend } = makeGame()
 
-    const mesh = mount(sprite, { assets })
+    const mesh = mount(texturedSprite({ texture: '', color: 0x123456 }), game)
 
-    expect(assets.texture).not.toHaveBeenCalled()
+    expect(backend.loadCalls).toEqual([])
     expect(mesh.material.map).toBeNull()
     expect(mesh.material.color.getHex()).toBe(0x123456)
   })
 
-  it('onDestroy disposes only its own clone, never the cached base', () => {
-    const { assets, base, clone } = assetsStub()
-    const baseDispose = vi.spyOn(base, 'dispose')
-    const cloneDispose = vi.spyOn(clone, 'dispose')
-    const sprite = new Sprite()
-    sprite.texture = '/hero.png'
-    mount(sprite, { assets })
+  it('shares its texture with the next sprite of the image, and only the last one to go frees it, never the cached base (issue #428)', () => {
+    const { game } = makeGame()
+    const [first, second] = [texturedSprite(), texturedSprite()]
+    const [{ material }, other] = [mount(first, game), mount(second, game)]
+    const shared = defined(material.map)
+    expect(other.material.map).toBe(shared)
+    const dispose = vi.spyOn(THREE.Texture.prototype, 'dispose')
 
-    sprite.onDestroy()
+    first.onDestroy()
+    expect(dispose).not.toHaveBeenCalled()
 
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
-    expect(baseDispose).not.toHaveBeenCalled()
+    second.onDestroy()
+    second.onDestroy()
+    expect(dispose.mock.instances).toEqual([shared])
   })
 })
 
 describe('Sprite failure rule (CA-4)', () => {
   it('drops a texture that fails to load and renders its flat colour again', async () => {
-    const backend = new FakeTextureBackend()
+    const { game, backend } = makeGame()
     backend.failUrl('/missing.png')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const assets = new AssetLoader({ backend })
-    const sprite = new Sprite()
-    sprite.texture = '/missing.png'
-    sprite.color = 0x123456
+    const sprite = texturedSprite({ texture: '/missing.png', color: 0x123456 })
 
-    const mesh = mount(sprite, { assets })
-    const clone = mesh.material.map
-    expect(clone).toBeInstanceOf(THREE.Texture)
-    const cloneDispose = vi.spyOn(defined(clone), 'dispose')
+    const mesh = mount(sprite, game)
+    const shared = mesh.material.map
+    expect(shared).toBeInstanceOf(THREE.Texture)
+    const dispose = vi.spyOn(defined(shared), 'dispose')
     const versionBefore = mesh.material.version
     expect(mesh.material.color.getHex()).toBe(0xffffff)
 
-    await assets.ready()
+    await game.assets.ready()
 
     expect(mesh.material.map).toBeNull()
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
+    expect(dispose).toHaveBeenCalledTimes(1)
     expect(mesh.material.color.getHex()).toBe(0x123456)
     expect(mesh.material.version).toBeGreaterThan(versionBefore)
-    // The clone is gone from the material, so onDestroy has nothing left to dispose.
+    // The texture is gone from the material, so onDestroy has nothing left to give back.
     sprite.onDestroy()
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
+    expect(dispose).toHaveBeenCalledTimes(1)
   })
 
   it('ignores a failure that lands after onDestroy', async () => {
-    const backend = new FakeTextureBackend()
+    const { game, backend } = makeGame()
     backend.hold('/missing.png')
     backend.failUrl('/missing.png')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const assets = new AssetLoader({ backend })
-    const sprite = new Sprite()
-    sprite.texture = '/missing.png'
-    sprite.color = 0x123456
-    const mesh = mount(sprite, { assets })
-    const cloneDispose = vi.spyOn(defined(mesh.material.map), 'dispose')
+    const sprite = texturedSprite({ texture: '/missing.png', color: 0x123456 })
+    const mesh = mount(sprite, game)
+    const dispose = vi.spyOn(defined(mesh.material.map), 'dispose')
 
     sprite.onDestroy()
     backend.release('/missing.png')
-    await assets.ready()
+    await game.assets.ready()
 
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
+    expect(dispose).toHaveBeenCalledTimes(1)
     expect(mesh.material.color.getHex()).toBe(0xffffff)
   })
 })

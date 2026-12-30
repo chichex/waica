@@ -80,10 +80,20 @@ export class SpriteInstance implements SpriteBatchInstance {
 export interface PreparingSpriteBatch {
   /** The mesh to compile the batch's shader with. */
   readonly mesh: THREE.InstancedMesh
-  /** The batch's texture clone, to upload; null for an untextured key. */
+  /** The key's texture, to upload; null for an untextured key. */
   readonly texture: THREE.Texture | null
   /** Gives back the slot that kept the batch in use meanwhile. */
   done(): void
+}
+
+/** A key's texture in the hands of something that draws it on a mesh of its own. */
+export interface SpriteTextureHold {
+  /** Shared with everything that shows the key's art: read and drawn, never written nor disposed. Null for an untextured key. */
+  readonly texture: THREE.Texture | null
+  /** When the texture settled; null for an untextured or bare key. */
+  readonly settled: Promise<TextureOutcome> | null
+  /** Gives the texture back; a second call does nothing. */
+  release(): void
 }
 
 type SpriteDrawable = FrameDrawable<SpriteBatch, SpriteInstance>
@@ -166,7 +176,26 @@ export class SpriteBatches {
     return { mesh, texture: batch.material.map, done: () => batch.leave(slot) }
   }
 
-  /** How many clones of `url` are held by batches with no member: nothing draws them. */
+  /**
+   * The key's texture for something that draws it on a mesh of its own (a
+   * sprite with batching off, a Tilemap, an emitter's particles), so that all
+   * that shows an image with one filtering shares one upload. It counts as a
+   * member of the key's batch until `release()`.
+   */
+  hold(key: SpriteBatchKey): SpriteTextureHold {
+    const batch = this.batchFor(key)
+    const slot = batch.join()
+    let isHeld = true
+    const release = (): void => {
+      if (!isHeld) return
+      isHeld = false
+      batch.leave(slot)
+      this.disposeUnused(batch)
+    }
+    return { texture: batch.material.map, settled: batch.settled, release }
+  }
+
+  /** How many textures of `url` are held by batches with no member: nothing draws them. */
   idleClones(url: string): number {
     return this.idleBatches(url).length
   }
@@ -257,6 +286,20 @@ export class SpriteBatches {
     this.unload()
     for (const batch of this.batches.values()) batch.dispose()
     this.batches.clear()
+  }
+
+  /**
+   * Frees a batch whose last hold is gone if holds were its only use. One
+   * that drew sprites waits for the next ones until its scene goes, and a
+   * prepared one until it is released.
+   */
+  private disposeUnused(batch: SpriteBatch): void {
+    if (batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
+    const id = spriteBatchKeyId(batch.key)
+    // unload() may have freed it already, and the key may have a new batch since.
+    if (this.batches.get(id) !== batch) return
+    batch.dispose()
+    this.batches.delete(id)
   }
 
   /** The batches of `url` with no member, by id. */

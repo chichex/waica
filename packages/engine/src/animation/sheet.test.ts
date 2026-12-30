@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { locateFrame, sheetCell, sheetFrameCount } from './sheet'
+import { frameScale, locateFrame, sheetCell, sheetFrameCount } from './sheet'
 
 describe('sheetCell', () => {
   it('splits the image evenly with no params', () => {
@@ -71,6 +71,27 @@ describe('sheetCell with explicit cells', () => {
   it('clamps out-of-range frames to the nearest cell', () => {
     expect(sheetCell(1024, 256, 4, 4, 9, { cells })).toEqual(cells[1])
     expect(sheetCell(1024, 256, 4, 4, -1, { cells })).toEqual(cells[0])
+  })
+})
+
+describe('frameScale', () => {
+  const grid = { texture: '/sheet.png', cols: 4, rows: 2 }
+
+  it('is full size for every frame of a grid', () => {
+    expect(frameScale(grid, 5)).toEqual({ x: 1, y: 1 })
+  })
+
+  it('measures an explicit cell against the largest width and height of the sheet', () => {
+    const cells = [
+      { x: 0, y: 0, width: 16, height: 8 },
+      { x: 16, y: 0, width: 4, height: 32 },
+    ]
+    expect(frameScale({ ...grid, cells }, 0)).toEqual({ x: 1, y: 0.25 })
+    expect(frameScale({ ...grid, cells }, 1)).toEqual({ x: 0.25, y: 1 })
+  })
+
+  it('stays full size on a sheet whose cells measure nothing', () => {
+    expect(frameScale({ ...grid, cells: [{ x: 0, y: 0, width: 0, height: 0 }] }, 0)).toEqual({ x: 1, y: 1 })
   })
 })
 
