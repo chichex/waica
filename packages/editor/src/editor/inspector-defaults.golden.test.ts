@@ -20,6 +20,7 @@ import { componentDefaults, componentKeys } from './Inspector'
  * Issue #204 adds the SpotLight. Issue #201 adds Door and Collectible's
  * `heal` row. Issue #315 adds MovingPlatform. Issue #342 adds the Tilemap.
  * Issue #440 adds ParticleEmitter3D.
+ * Issue #441 adds the Animator's `animationFiles` row.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -160,7 +161,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     attackAction: 'attack',
   },
   // Issue #166 CA-11: the Animator's params reach the inspector through the generic rows.
-  Animator: { initialClip: '', fade: 0.15 },
+  Animator: { initialClip: '', fade: 0.15, animationFiles: [] },
   Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
   // Issue #290 declares `texture` so validate_project checks it; the appearance section still draws it as its picker.
   AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },

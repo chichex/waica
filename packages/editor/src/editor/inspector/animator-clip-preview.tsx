@@ -1,5 +1,5 @@
-// The Animator card's clip preview (issue #297): choosing one of the glb's
-// clips plays it on the live Animator of the inspected entity, or of the prefab
+// The Animator card's clip preview (issue #297): choosing one of the clips the
+// editor read from its glbs plays it on the live Animator of the inspected entity, or of the prefab
 // on its stage, in edit mode, over and over, one step per frame; "(none)" ends
 // it. Like a blend card's slider, it writes nothing and shares the stage's one
 // preview: starting it ends a blend's, and a blend's ends it. It shows only
@@ -18,12 +18,12 @@ const REFUSALS: Readonly<Record<BlendPreviewRefusal, { hint: string; retry: bool
   'not-built': { hint: 'The stage was built before this clip: press Play and Stop to rebuild it, then preview.', retry: true },
 }
 
-/** The row, once the glb's clips are known and the view can preview; reset with every preview session. */
+/** The row, once some clip was read and the view can preview; reset with every preview session. */
 export function AnimatorClipPreviewRow() {
   const preview = useContext(BlendPreviewContext)
-  const { glbClips } = useInspectedAnimator()
-  if (!preview || preview.unavailable || !glbClips || glbClips.length === 0) return null
-  return <ClipPreviewControl key={preview.session} preview={preview} clips={glbClips} />
+  const { readClips } = useInspectedAnimator()
+  if (!preview || preview.unavailable || readClips.length === 0) return null
+  return <ClipPreviewControl key={preview.session} preview={preview} clips={readClips} />
 }
 
 function ClipPreviewControl({ preview, clips }: { preview: BlendPreview; clips: readonly string[] }) {

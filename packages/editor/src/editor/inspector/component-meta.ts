@@ -98,21 +98,33 @@ export function modelSrcOf(components: readonly SceneComponentJson[]): unknown {
   return components.find((c) => c.type === 'Model')?.props?.src
 }
 
+/** The files a `kind: 'models'` value lists, as the engine reads them: a value that is not a list has none, and what is not a file's text is left out. */
+export function modelFilesOf(value: unknown): string[] {
+  const entries: unknown[] = Array.isArray(value) ? value : []
+  return entries.filter((file): file is string => typeof file === 'string' && file !== '')
+}
+
+/** The files whose clips the entity's Animator plays (issue #441): its Model's `src`, then its animation files, in order. */
+export function clipFilesOf(components: readonly SceneComponentJson[]): unknown[] {
+  const animator = components.find((c) => c.type === 'Animator')
+  return [modelSrcOf(components), ...modelFilesOf(animator?.props?.animationFiles)]
+}
+
 /** The names of the entity's Animator blends (issue 205), the ones the Blends section shows: clips its states and its initial clip may name. */
 function animatorBlendNames(components: readonly SceneComponentJson[]): string[] {
   return Object.keys(blendsOf(components.find((c) => c.type === 'Animator')?.props?.blends))
 }
 
-/** The names `play` accepts: the glb's clips, then the blends a clip of the glb does not shadow (the clip plays). */
+/** The names `play` accepts: the glbs' clips, then the blends a clip of theirs does not shadow (the clip plays). */
 export function playableClips(glbClips: readonly string[], components: readonly SceneComponentJson[]): string[] {
   return [...new Set([...glbClips, ...animatorBlendNames(components)])]
 }
 
 /**
  * The clip names a machine's states can be checked against: beside a Model
- * that names a file, its glb's (`modelClips`, issue #173 CA-7) and its
- * Animator's blends, or null while the glb's are unknown (unreadable or still
- * reading); otherwise the sprite's.
+ * that names a file, its glb's and its animation files' (`modelClips`, issue
+ * #173 CA-7, issue #441) and its Animator's blends, or null while the glbs'
+ * are unknown (unreadable or still reading); otherwise the sprite's.
  */
 export function knownClips(
   appearance: SceneComponentJson | null,

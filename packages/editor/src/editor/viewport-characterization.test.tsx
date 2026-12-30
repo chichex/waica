@@ -13,7 +13,7 @@ vi.mock(
     ),
 )
 
-import { Solid, type SceneJson } from '@waica/engine'
+import { Animator, Solid, StateMachine, type SceneJson } from '@waica/engine'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import {
@@ -125,6 +125,21 @@ describe('Viewport imperative handle', () => {
     const wall = defined(liveGame(mounted).find('Wall'))
     expect([wall.position.x, wall.position.y]).toEqual([3, -2])
     expect(defined(wall.get(Solid)).width).toBe(5)
+  })
+})
+
+describe('Viewport imperative handle, asset paths (issue #441)', () => {
+  it('gives the live component the urls the registry resolves, with no scene catalog registered, as on a prefab’s stage', () => {
+    const scene: SceneJson = { waicaScene: 3, entities: [{ name: 'Hero', components: [{ type: 'Animator' }] }] }
+    const resolveAsset = (uri: string): string => (uri.startsWith('src/art/') ? `blob:${uri.slice('src/art/'.length)}` : uri)
+    const mounted = mountViewport({ scene, registry: { components: { Animator, StateMachine }, resolveAsset } })
+
+    mounted.handle().applyProp('Hero', 'Animator', 'animationFiles', ['src/art/moves.glb', 'src/art/fight.glb'])
+    mounted.handle().applyProp('Hero', 'Animator', 'initialClip', 'wave')
+
+    const animator = defined(defined(liveGame(mounted).find('Hero')).get(Animator))
+    expect(animator.animationFiles).toEqual(['blob:moves.glb', 'blob:fight.glb'])
+    expect(animator.initialClip).toBe('wave')
   })
 })
 
