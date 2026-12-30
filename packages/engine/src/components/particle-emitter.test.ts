@@ -143,6 +143,40 @@ it('samples deterministic Mulberry32 position spreads without Math.random (CA-3)
   game.dispose()
 })
 
+it('draws a seeded effect exactly as it did before the simulation had a third axis (issue #440)', () => {
+  const game = makeGame()
+  const emitter = game.spawn('Dust').add(ParticleEmitter, {
+    seed: 7,
+    positionSpread: [2, 3],
+    velocity: [1, 2],
+    velocitySpread: [0.5, 1.5],
+    gravity: [0.5, -4],
+    width: 0.5,
+    height: 0.25,
+    endScale: 2,
+    startColor: 0x808080,
+    endColor: 0x204060,
+  })
+  emitter.emit(3)
+  for (let step = 0; step < 4; step += 1) emitter.onUpdate?.(0.125)
+
+  const { geometry } = particleMeshes(game)[0] as ParticleMesh
+  const positions = geometry.getAttribute('position')
+  const colors = geometry.getAttribute('color')
+  // Two opposite corners of each quad; every particle has the same color at the same age.
+  const corners = [0, 2, 4, 6, 8, 10].map((vertex) => [positions.getX(vertex), positions.getY(vertex), positions.getZ(vertex)])
+  // Literals recorded from the code as it was before ParticleEmitter3D.
+  expect(corners).toEqual([
+    [-1.5116021633148193, -2.142207384109497, 0], [-0.7616021633148193, -1.767207384109497, 0],
+    [0.27202239632606506, -0.7694820761680603, 0], [1.0220223665237427, -0.3944821059703827, 0],
+    [0.29533520340919495, 1.050355076789856, 0], [1.0453351736068726, 1.425355076789856, 0],
+  ])
+  expect([colors.getX(0), colors.getY(0), colors.getZ(0), colors.getW(0)]).toEqual([
+    0.3137255012989044, 0.3764705955982208, 0.43921568989753723, 0.5,
+  ])
+  game.dispose()
+})
+
 it('restarts only future samples when seed changes and keeps the sequence on a no-op assignment (CA-3)', () => {
   const game = makeGame()
   const spread: [number, number] = [2, 3]

@@ -7,8 +7,9 @@
   // parameter properties; the Node runners themselves stay erasable.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"],
+    // vite/client types the import.meta.glob calls of the indoor room's Project.
+    "types": ["node", "vite/client"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "../engine/src/test-fixtures.d.ts"]
+  "include": ["src", "indoor-room", "../engine/src/test-fixtures.d.ts"]
 }

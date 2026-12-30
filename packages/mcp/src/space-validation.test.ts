@@ -173,6 +173,18 @@ describe('components per space (CA-14)', () => {
   })
 })
 
+it('reports a ParticleEmitter3D in a 2d scene and nothing in a 3d one (issue #440)', async () => {
+  const entities = [{ name: 'Torch', components: [{ type: 'ParticleEmitter3D', props: { velocity: [0, 2, 0] } }] }]
+  expect(await spaceFindings({ entities })).toMatchObject([
+    { severity: 'error', code: 'component-space-mismatch', ref: 'Torch' },
+  ])
+
+  const scene = { waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective' }, entities }
+  const project = await makeProject({ [FILE]: JSON.stringify(scene) })
+  roots.push(project)
+  expect((await validateProject(project)).findings.filter((finding) => finding.file === FILE)).toEqual([])
+})
+
 describe('components per space: the marker is read from the registry class (CA-3)', () => {
   const THREE_D = { render: { space: '3d' }, camera: { kind: 'perspective' } }
 

@@ -239,6 +239,41 @@ it('game.lighting — Ambient Light (CA-3): an unreadable intensity is ignored, 
   expect(game.lighting.ambient.intensity).toBe(0.3)
 })
 
+it('game.post — exposure and gamma (issue #434): change at runtime, clamped, and 1 turns each off again', () => {
+  const game = makeGame()
+  loadScene(game, { ...UNLIT, render: { post: { exposure: 2 } } }, registry)
+  expect(game.post).toMatchObject({ exposure: 2, gamma: 1, active: true })
+  game.post.exposure = 100
+  game.post.gamma = -3
+  expect(game.post).toMatchObject({ exposure: 8, gamma: 0 })
+  game.post.exposure = 1
+  expect(game.post.active).toBe(true)
+  game.post.gamma = 1
+  expect(game.post.active).toBe(false)
+})
+
+it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+  'game.post — exposure and gamma (issue #434): %s is the neutral 1, as in a scene',
+  (value) => {
+    const game = makeGame()
+    loadScene(game, { ...UNLIT, render: { post: { exposure: 2, gamma: 2 } } }, registry)
+    game.post.exposure = value
+    game.post.gamma = value
+    expect(game.post).toMatchObject({ exposure: 1, gamma: 1, active: false })
+  },
+)
+
+it('game.post — hdr (issue #434): is on only in a 3D scene that declares it, and everything dies with the scene', () => {
+  const game = makeGame()
+  const post = { hdr: true, exposure: 2, gamma: 1.5 }
+  loadScene(game, { ...UNLIT, render: { post } }, registry)
+  expect(game.post).toMatchObject({ hdr: false, exposure: 2, gamma: 1.5 })
+  loadScene(game, { ...UNLIT, render: { space: '3d', post } }, registry)
+  expect(game.post.hdr).toBe(true)
+  loadScene(game, UNLIT, registry)
+  expect(game.post).toMatchObject({ hdr: false, exposure: 1, gamma: 1, active: false })
+})
+
 it('game.post — Post Effects (CA-2, CA-11): dies with its scene', () => {
   const game = makeGame()
   loadScene(game, UNLIT, registry)

@@ -1,20 +1,10 @@
-import * as THREE from 'three/webgpu'
-import { reportRejection } from './report-rejection.js'
-import type { ParticleBlend, ParticleOverflow } from './components/particle-emitter.js'
-import {
-  ParticlePool,
-  particleValueAt,
-  type ParticleArrays,
-  type ParticleSpawn,
-} from './particle-pool.js'
+import type * as THREE from 'three/webgpu'
+import { ParticleBatchBase, type ParticleBatchBaseOptions } from './particle-batch-base.js'
+import { particleValueAt } from './particle-pool.js'
 import { projectIsometric } from './projection.js'
 import { refreshParticleSortBounds } from './particle-sort-bounds.js'
-import { TRANSPARENT_TEXEL_ALPHA } from './render-layers.js'
-import type { YSortEntry } from './render-sort.js'
+import type { YSortBatchParticipant, YSortEntry } from './render-sort.js'
 import type { SceneDrain } from './scene-drains.js'
-import type { SpriteBatches, SpriteTextureHold } from './sprite-batches.js'
-
-export type { ParticleSpawn } from './particle-pool.js'
 
 export interface ParticleRenderContext {
   owner: readonly [number, number]
@@ -23,13 +13,8 @@ export interface ParticleRenderContext {
   behind?: number
 }
 
-interface ParticleBatchOptions {
-  capacity: number
-  seed: number
+interface ParticleBatchOptions extends ParticleBatchBaseOptions {
   layer: number
-  blend: ParticleBlend
-  /** Where the particles get their texture, the one the Game's sprites of that image draw, and leave their material. */
-  batches: SpriteBatches | undefined
 }
 
 interface SyncSlotOptions {
@@ -39,113 +24,26 @@ interface SyncSlotOptions {
   context: ParticleRenderContext
 }
 
-interface WriteColorOptions {
-  colors: THREE.BufferAttribute
-  vertex: number
-  slot: number
-  progress: number
-  arrays: ParticleArrays
-}
-
-function createGeometry(capacity: number): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry()
-  const uvs = new Float32Array(capacity * 8)
-  const indices = new Uint32Array(capacity * 6)
-  for (let slot = 0; slot < capacity; slot += 1) {
-    uvs.set([0, 0, 1, 0, 1, 1, 0, 1], slot * 8)
-    const vertex = slot * 4
-    indices.set([vertex, vertex + 1, vertex + 2, vertex, vertex + 2, vertex + 3], slot * 6)
-  }
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * 12), 3))
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
-  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(capacity * 16), 4))
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
-  geometry.setDrawRange(0, 0)
-  return geometry
-}
-
-function lerp(start: number, end: number, progress: number): number {
-  return start + (end - start) * progress
-}
-
-/** Fixed Three resources around one dense CPU particle pool. */
-export class ParticleBatch implements SceneDrain {
-  readonly material: THREE.MeshBasicMaterial
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
-
-  private readonly pool: ParticlePool
-  private readonly batches: SpriteBatches | undefined
+/** The particles of a 2D emitter: upright quads in its layer band, each with a y-sort entry of its own. */
+export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSortBatchParticipant {
   private _layer: number
-  /** The shared texture on the material; none without a texture or once it failed. */
-  private hold: SpriteTextureHold | undefined
   private drainProjection: 'isometric' | null = null
-  private disposed = false
 
-  constructor({ capacity, seed, layer, blend, batches }: ParticleBatchOptions) {
-    this.pool = new ParticlePool(capacity, seed)
-    this.batches = batches
+  constructor({ layer, ...options }: ParticleBatchOptions) {
+    super(options, { axes: 2, depthWrite: true })
     this._layer = Number.isFinite(layer) ? layer : 0
-    this.material = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      // alphaTest: see TRANSPARENT_TEXEL_ALPHA (an Emissive behind shows through transparent texels).
-      transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA, vertexColors: true,
-      depthTest: true,
-      depthWrite: true,
-      blending: blend === 'additive' ? THREE.AdditiveBlending : THREE.NormalBlending,
-    })
-    this.mesh = new THREE.Mesh(createGeometry(capacity), this.material)
-    this.mesh.frustumCulled = false
-  }
-
-  get active(): number {
-    return this.pool.active
   }
 
   get layer(): number {
     return this._layer
   }
 
-  setSeed(seed: number): void {
-    this.pool.setSeed(seed)
-  }
-
   setLayer(layer: number): void {
     this._layer = Number.isFinite(layer) ? layer : 0
   }
 
-  setBlend(blend: ParticleBlend): void {
-    this.material.blending = blend === 'additive' ? THREE.AdditiveBlending : THREE.NormalBlending
-    this.material.needsUpdate = true
-  }
-
-  setTexture(uri: string, pixelArt: boolean): void {
-    this.dropTexture()
-    if (!uri || this.disposed) return
-    const hold = this.batches?.hold({ texture: uri, pixelArt, shape: 'rectangle' })
-    if (!hold) return
-    this.hold = hold
-    this.material.map = hold.texture
-    if (!hold.settled) return
-    // A failed image leaves the flat particles, unless another took its place meanwhile.
-    reportRejection(hold.settled.then((outcome) => {
-      if (outcome === 'failed' && this.hold === hold) this.dropTexture()
-    }), 'particle texture settle')
-  }
-
-  resize(capacity: number): void {
-    if (this.disposed || !this.pool.resize(capacity)) return
-    const previous = this.mesh.geometry
-    this.mesh.geometry = createGeometry(capacity)
-    previous.dispose()
-  }
-
-  emit(value: number, overflow: ParticleOverflow, spawn: ParticleSpawn): number {
-    if (this.disposed) return 0
-    return this.pool.emit(value, overflow, spawn)
-  }
-
   detach(context: ParticleRenderContext): void {
-    this.pool.detach(context.owner)
+    this.pool.detach({ x: context.owner[0], y: context.owner[1], z: 0 })
     this.drainProjection = context.projection
     this.sync({ owner: [0, 0], projection: this.drainProjection })
   }
@@ -174,10 +72,7 @@ export class ParticleBatch implements SceneDrain {
     positions.needsUpdate = true
     colors.needsUpdate = true
     this.sortIndices()
-    this.mesh.geometry.setDrawRange(0, this.active * 6)
-    // WebGPURenderer issues a zero-count draw (WebGLRenderer skipped it):
-    // an empty batch is not drawn at all.
-    this.mesh.visible = this.active > 0
+    this.showActive()
   }
 
   ySortEntries(): readonly YSortEntry[] {
@@ -210,24 +105,6 @@ export class ParticleBatch implements SceneDrain {
     this.sortIndices()
   }
 
-  dispose(): void {
-    if (this.disposed) return
-    this.disposed = true
-    this.pool.clear()
-    this.mesh.removeFromParent()
-    this.mesh.geometry.dispose()
-    this.dropTexture()
-    this.batches?.retire(this.material)
-  }
-
-  /** Takes the texture off the material and gives it back. */
-  private dropTexture(): void {
-    this.material.map = null
-    this.material.needsUpdate = true
-    this.hold?.release()
-    this.hold = undefined
-  }
-
   private syncSlot({ positions, colors, slot, context }: SyncSlotOptions): void {
     const arrays = this.pool.arrays
     const local = arrays.local[slot] === 1
@@ -236,12 +113,7 @@ export class ParticleBatch implements SceneDrain {
     const logicalX = particleValueAt(arrays.x, slot) - particleValueAt(arrays.vx, slot) * behind + (local ? context.owner[0] : 0)
     const logicalY = particleValueAt(arrays.y, slot) - particleValueAt(arrays.vy, slot) * behind + (local ? context.owner[1] : 0)
     const center = context.projection === 'isometric' ? projectIsometric(logicalX, logicalY) : { x: logicalX, y: logicalY }
-    const progress = Math.min(1, Math.max(0,
-      particleValueAt(arrays.age, slot) / particleValueAt(arrays.lifetime, slot),
-    ))
-    const scale = lerp(particleValueAt(arrays.startScale, slot), particleValueAt(arrays.endScale, slot), progress)
-    const halfWidth = particleValueAt(arrays.width, slot) * scale / 2
-    const halfHeight = particleValueAt(arrays.height, slot) * scale / 2
+    const { progress, halfWidth, halfHeight } = this.lifeOf(slot)
     const vertex = slot * 4
     const z = this._layer * 0.01
     arrays.renderY[slot] = center.y
@@ -251,22 +123,6 @@ export class ParticleBatch implements SceneDrain {
     positions.setXYZ(vertex + 2, center.x + halfWidth, center.y + halfHeight, z)
     positions.setXYZ(vertex + 3, center.x - halfWidth, center.y + halfHeight, z)
     this.writeColor({ colors, vertex, slot, progress, arrays })
-  }
-
-  private writeColor({ colors, vertex, slot, progress, arrays }: WriteColorOptions): void {
-    const start = particleValueAt(arrays.startColor, slot)
-    const end = particleValueAt(arrays.endColor, slot)
-    const red = lerp((start >>> 16) & 0xff, (end >>> 16) & 0xff, progress) / 255
-    const green = lerp((start >>> 8) & 0xff, (end >>> 8) & 0xff, progress) / 255
-    const blue = lerp(start & 0xff, end & 0xff, progress) / 255
-    const opacity = lerp(
-      particleValueAt(arrays.startAlpha, slot),
-      particleValueAt(arrays.endAlpha, slot),
-      progress,
-    )
-    for (let corner = 0; corner < 4; corner += 1) {
-      colors.setXYZW(vertex + corner, red, green, blue, opacity)
-    }
   }
 
   private writeSortZ(positions: THREE.BufferAttribute, slot: number, z: number): void {
@@ -289,46 +145,5 @@ export class ParticleBatch implements SceneDrain {
       }
       entrySlots[cursor + 1] = candidate
     }
-  }
-
-  private sortIndices(): void {
-    const { order } = this.pool.arrays
-    for (let slot = 0; slot < this.active; slot += 1) order[slot] = slot
-    for (let rank = 1; rank < this.active; rank += 1) this.insertIndex(rank, order)
-    const index = this.mesh.geometry.index
-    if (!index) throw new Error('ParticleBatch geometry has no index')
-    for (let rank = 0; rank < this.active; rank += 1) {
-      const vertex = particleValueAt(order, rank) * 4
-      index.setX(rank * 6, vertex)
-      index.setX(rank * 6 + 1, vertex + 1)
-      index.setX(rank * 6 + 2, vertex + 2)
-      index.setX(rank * 6 + 3, vertex)
-      index.setX(rank * 6 + 4, vertex + 2)
-      index.setX(rank * 6 + 5, vertex + 3)
-    }
-    index.needsUpdate = true
-  }
-
-  private insertIndex(rank: number, order: Uint32Array): void {
-    const candidate = particleValueAt(order, rank)
-    let cursor = rank - 1
-    while (cursor >= 0) {
-      const previous = particleValueAt(order, cursor)
-      if (!this.before(candidate, previous)) break
-      order[cursor + 1] = previous
-      cursor -= 1
-    }
-    order[cursor + 1] = candidate
-  }
-
-  private before(left: number, right: number): boolean {
-    const { sortZ, renderY, ordinal } = this.pool.arrays
-    const leftZ = particleValueAt(sortZ, left)
-    const rightZ = particleValueAt(sortZ, right)
-    if (leftZ !== rightZ) return leftZ < rightZ
-    const leftY = particleValueAt(renderY, left)
-    const rightY = particleValueAt(renderY, right)
-    if (leftY !== rightY) return leftY > rightY
-    return particleValueAt(ordinal, left) < particleValueAt(ordinal, right)
   }
 }

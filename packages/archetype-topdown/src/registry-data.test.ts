@@ -104,32 +104,19 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
   // Issue #166 CA-10: every archetype registers the Animator, the 3D Clip Target.
   Animator: { initialClip: '', fade: 0.15, clips: {}, blends: {}, animationFiles: [] },
   ParticleEmitter: {
-    rate: 0,
-    emitting: true,
-    lifetime: 1,
-    positionSpread: [0, 0],
-    velocity: [0, 0],
-    velocitySpread: [0, 0],
-    gravity: [0, 0],
-    space: 'world',
-    seed: 1,
-    capacity: 256,
-    overflow: 'recycle-oldest',
-    destroyMode: 'clear',
-    width: 1,
-    height: 1,
-    startScale: 1,
-    endScale: 1,
-    startColor: 0xffffff,
-    endColor: 0xffffff,
-    startAlpha: 1,
-    endAlpha: 0,
-    texture: '',
-    pixelArt: false,
-    blend: 'normal',
-    layer: 0,
+    rate: 0, emitting: true, lifetime: 1, space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
+    positionSpread: [0, 0], velocity: [0, 0], velocitySpread: [0, 0], gravity: [0, 0],
+    width: 1, height: 1, startScale: 1, endScale: 1, startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
+    texture: '', pixelArt: false, blend: 'normal', layer: 0,
     // Issue #78 CA-10.
     emissive: false,
+  },
+  // Issue #440: every archetype registers the 3D emitter, which has none of what only 2D draws.
+  ParticleEmitter3D: {
+    rate: 0, emitting: true, lifetime: 1, space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
+    positionSpread: [0, 0, 0], velocity: [0, 0, 0], velocitySpread: [0, 0, 0], gravity: [0, 0, 0],
+    width: 1, height: 1, startScale: 1, endScale: 1, startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
+    texture: '', blend: 'normal',
   },
   Sprite: {
     texture: '',
@@ -302,7 +289,7 @@ describe('TOPDOWN_REGISTRY_DATA ui', () => {
 })
 
 describe('TOPDOWN_REGISTRY_DATA authoring defaults', () => {
-  it('covers exactly the 33 registered components', () => {
+  it('covers exactly the 34 registered components', () => {
     expect(Object.keys(TOPDOWN_REGISTRY_DATA.components).sort()).toEqual(
       Object.keys(EXPECTED_DEFAULTS).sort(),
     )

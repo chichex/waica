@@ -73,6 +73,15 @@ export interface ScenePostJson {
   vignette?: { intensity: number; radius: number }
   /** A `#rrggbb` tint multiplier, and contrast and saturation from 0 to 2 (1 leaves the frame unchanged). */
   colorGrade?: { tint?: string; contrast?: number; saturation?: number }
+  /**
+   * High dynamic range, a 3D option: true keeps light brighter than white in the frame and rolls it off with ACES
+   * tone mapping instead of clipping it. Fixed when the scene loads.
+   */
+  hdr?: boolean
+  /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
+  exposure?: number
+  /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */
+  gamma?: number
 }
 
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high'
@@ -95,7 +104,7 @@ export interface SceneRenderJson {
   lighting?: SceneLightingJson
   /** 3D shadow quality and coverage, independent of Ambient Light. */
   shadows?: SceneShadowsJson
-  /** Vignette and color grade; with either on, the frame renders through a render target. */
+  /** The Post Effects; with any on, the frame renders through a render target. */
   post?: ScenePostJson
   /**
    * 'y' orders same-layer sprites by their render-space Y — lower Y renders

@@ -1,0 +1,8 @@
+{
+  "name": "@waica/indoor-room",
+  "version": "0.0.0",
+  "description": "The indoor reference scene of the benchmark, as a Waica Project; never published",
+  "private": true,
+  "license": "MIT",
+  "type": "module"
+}

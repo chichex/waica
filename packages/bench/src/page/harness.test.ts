@@ -114,6 +114,25 @@ it('starts a real paused Game before reading its bridge and always disposes it a
   expect(Reflect.has(globalThis, RUNTIME_BRIDGE_SYMBOL)).toBe(false)
 })
 
+it('runs the measured steps for a capture too, and leaves the Game alive and paused on the last one', async () => {
+  const bridge = observeBridge()
+  const report = await runScenario('falling-boxes-200', { keepGame: true })
+
+  expect(report.backend).toBe('webgl2')
+  expect(report.frameMs).toHaveLength(300)
+  expect(lastFakeRenderer().disposed).toBe(false)
+  expect(bridge().metadata()).toMatchObject({ mode: 'paused', frame: 300 })
+})
+
+it('disposes the Game of a capture that fails', async () => {
+  const error = new Error('GPU draw failed')
+  fakeRendering.onRender = () => { throw error }
+  await expect(runScenario('falling-boxes-200', { keepGame: true })).rejects.toBe(error)
+
+  expect(lastFakeRenderer().disposed).toBe(true)
+  expect(Reflect.has(globalThis, RUNTIME_BRIDGE_SYMBOL)).toBe(false)
+})
+
 it('propagates draw failures and still releases the counters, Game and public bridge hook', async () => {
   const bridge = observeBridge()
   const error = new Error('GPU draw failed')

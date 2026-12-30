@@ -81,7 +81,7 @@ describe.each(MANIFESTS.map((manifest) => [manifest.id, manifest] as const))(
         return Class && componentSpaceOf(Class)
       }
       // The shipped archetypes register the 3D components; a third-party one registers what it uses.
-      const threeD = SHIPPED.includes(archetype) ? ['Model', 'Sun', 'PointLight', 'SpotLight'] : []
+      const threeD = SHIPPED.includes(archetype) ? ['Model', 'Sun', 'PointLight', 'SpotLight', 'ParticleEmitter3D'] : []
       for (const name of threeD) expect(spaceOf(name), name).toBe('3d')
       // A 2D archetype keeps 3D components out; a 3D one (the third-person) keeps 2D ones out.
       const space = sceneSpace(archetype.scene)
