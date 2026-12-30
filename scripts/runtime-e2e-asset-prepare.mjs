@@ -7,7 +7,9 @@
 // compiled it. After `prepare()` the frame must upload, compile and link nothing, in a
 // plain, a lit, a Post Effects and a pixel-perfect scene. The control only calls
 // `preload()`, and each of its counters must see the work left to that frame, or a
-// broken counter would pass as a prepared sheet. Then `release()` must free the texture
+// broken counter would pass as a prepared sheet. Next, the main use: `prepare()` in the
+// middle of play, with another sheet on screen, which every frame drawn while a compile
+// is pending must keep showing, before the new one appears at no cost. Then `release()` must free the texture
 // of a prepared sheet nothing shows, and keep, with a warning, one that is on screen.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -66,13 +68,16 @@ function countGpuCalls() {
 /** Before the page's own scripts: `__stage`, what the runs below build their Game, sheets and frames with. */
 function installStage() {
   const canvas = () => globalThis.document.querySelector('#game')
+  const spots = [-3, 3]
   globalThis.__stage = {
+    /** The world x of the two places a sheet shows at, which colors() reads. */
+    spots,
     open: (resolution) => new globalThis.__waica.Game({ canvas: canvas(), resolution }),
-    /** The url of a new, wholly red 4×2 sheet. */
-    async sheet() {
+    /** The url of a new 4×2 sheet, wholly red or of `color`. */
+    async sheet(color = '#ff0000') {
       const image = new globalThis.OffscreenCanvas(256, 128)
       const context = image.getContext('2d')
-      context.fillStyle = '#ff0000'
+      context.fillStyle = color
       context.fillRect(0, 0, image.width, image.height)
       return globalThis.URL.createObjectURL(await image.convertToBlob())
     },
@@ -85,12 +90,12 @@ function installStage() {
         resolve()
       })
     }),
-    /** What the canvas shows where the two sprites of spawnPair stand; read right after drawn(), before the page composites. */
+    /** What the canvas shows at the two spots; read right after drawn(), before the page composites. */
     colors(game) {
       const { width, height } = canvas()
       const context = new globalThis.OffscreenCanvas(width, height).getContext('2d')
       context.drawImage(canvas(), 0, 0)
-      return [-3, 3].map((x) => {
+      return spots.map((x) => {
         const at = game.worldToScreen({ x, y: 0, z: 0 })
         return [...context.getImageData(Math.round(at.x), Math.round(at.y), 1, 1).data]
       })
@@ -111,13 +116,16 @@ function installCast() {
       game.start()
       for (let frame = 0; frame < frames; frame += 1) await globalThis.__stage.drawn(game)
     },
-    /** Two AnimatedSprites of `sheet`, one drawn before the untextured sprite and one after it. */
+    /** An AnimatedSprite of `sheet` at one of the two spots: 0 is drawn before the untextured sprite, 1 after it. */
+    spawn(game, sheet, spot) {
+      const entity = game.spawn(`Sheet ${spot}`)
+      entity.position.x = globalThis.__stage.spots[spot]
+      entity.add(globalThis.__waica.AnimatedSprite, { texture: sheet, cols: 4, rows: 2, width: 2, height: 2, layer: spot * 2 })
+      return entity
+    },
+    /** `sheet` at both spots. */
     spawnPair(game, sheet) {
-      for (const [name, x, layer] of [['Left', -3, 0], ['Right', 3, 2]]) {
-        const entity = game.spawn(name)
-        entity.position.x = x
-        entity.add(globalThis.__waica.AnimatedSprite, { texture: sheet, cols: 4, rows: 2, width: 2, height: 2, layer })
-      }
+      for (const spot of [0, 1]) this.spawn(game, sheet, spot)
     },
   }
 }
@@ -136,6 +144,48 @@ async function appear({ method, scene, frames }) {
   calls.take()
   await stage.drawn(game)
   return { backend: game.backend, readied, appeared: calls.take(), colors: stage.colors(game) }
+}
+
+/**
+ * Prepares a red sheet while the loop draws a green one, then shows it beside the green one and counts that frame's
+ * calls. The green sprite changes spot before every frame, so a frame that never reached the canvas cannot pass for
+ * the last one that did.
+ */
+async function appearInPlay({ frames }) {
+  const { __gpuCalls: calls, __stage: stage, __cast: cast } = globalThis
+  const game = stage.open()
+  const [shown, sheet] = [await stage.sheet('#00ff00'), await stage.sheet()]
+  await game.assets.preload([shown])
+  await cast.show(game, { render: {}, frames })
+  const playing = cast.spawn(game, shown, 0)
+  await stage.drawn(game)
+  // Every compile stays pending for `frames` more frames, as on a slow GPU: here it may settle before one is drawn.
+  let held = 0
+  const compile = game.renderer.compileAsync.bind(game.renderer)
+  game.renderer.compileAsync = async (...args) => {
+    await compile(...args)
+    for (let frame = 0; frame < frames; frame += 1) {
+      await stage.drawn(game)
+      held += 1
+    }
+  }
+  calls.take()
+  let preparing = true
+  const prepared = game.assets.prepare([sheet], { pixelArt: true }).finally(() => {
+    preparing = false
+  })
+  const during = []
+  for (let spot = 1; preparing; spot = 1 - spot) {
+    playing.position.x = stage.spots[spot]
+    await stage.drawn(game)
+    during.push(stage.colors(game)[spot])
+  }
+  await prepared
+  playing.position.x = stage.spots[0]
+  cast.spawn(game, sheet, 1)
+  const readied = calls.take()
+  await stage.drawn(game)
+  return { backend: game.backend, held, during, readied, appeared: calls.take(), colors: stage.colors(game) }
 }
 
 /** Releases a prepared sheet nothing shows, then one on screen, counting the calls and warnings of each. */
@@ -165,6 +215,11 @@ function isRed([r, g, b]) {
   return r > 60 && r > 2 * g && r > 2 * b
 }
 
+/** The green of the sheet on screen while another is prepared. */
+function isGreen([r, g, b]) {
+  return g > 60 && g > 2 * r && g > 2 * b
+}
+
 /** One scene: the prepared sheet's first frame costs nothing, and the control shows every counter would have seen it. */
 export function assertAppearance(name, { prepared, preloaded }) {
   const detail = JSON.stringify({ prepared, preloaded })
@@ -178,6 +233,19 @@ export function assertAppearance(name, { prepared, preloaded }) {
     assert.equal(run.backend, 'webgl2', `${name}: the counts are of WebGL2 calls; ${detail}`)
     assert.ok(run.colors.every(isRed), `${name}: both sprites must show the sheet in the counted frame; ${detail}`)
   }
+}
+
+/** The sheet on screen shows in every frame drawn while another is prepared, and that one then appears at no cost. */
+export function assertInPlay(result) {
+  const detail = JSON.stringify(result)
+  assert.equal(result.backend, 'webgl2', `in play: the counts are of WebGL2 calls; ${detail}`)
+  assert.ok(result.held > 0, `in play: frames must be drawn while a compile is pending, or the case proves nothing; ${detail}`)
+  assert.ok(result.during.every(isGreen), `in play: every frame drawn during prepare() must show the sheet on screen; ${detail}`)
+  assert.ok(result.readied.uploads > 0, `in play: prepare() must do the uploads itself; ${detail}`)
+  for (const cost of COSTS) {
+    assert.equal(result.appeared[cost], 0, `in play: the first frame of the prepared sheet must have no ${cost}; ${detail}`)
+  }
+  assert.ok(isGreen(result.colors[0]) && isRed(result.colors[1]), `in play: both sheets must show in the counted frame; ${detail}`)
 }
 
 /** An unused sheet's texture is freed in silence; the one on screen stays there, and the console says so. */
@@ -220,7 +288,7 @@ async function inFreshPage({ page, url }, run, argument) {
   }
 }
 
-/** Every scene, prepared and only preloaded, then the releases. */
+/** Every scene, prepared and only preloaded, then a prepare() in play, then the releases. */
 async function checkInPage(stage) {
   const appearances = {}
   for (const scene of SCENES) {
@@ -229,9 +297,11 @@ async function checkInPage(stage) {
     assertAppearance(scene.name, { prepared, preloaded })
     appearances[scene.name] = { prepared: prepared.appeared, preloaded: preloaded.appeared }
   }
+  const { during, ...inPlay } = await inFreshPage(stage, appearInPlay, { frames: WARM_FRAMES })
+  assertInPlay({ during, ...inPlay })
   const release = await inFreshPage(stage, free, { frames: WARM_FRAMES })
   assertRelease(release)
-  return { appearances, release }
+  return { appearances, inPlay: { ...inPlay, framesDuring: during.length }, release }
 }
 
 /** The whole asset-prepare leg; `helpers` are runtime-e2e.mjs's own. */

@@ -104,6 +104,26 @@ it('releases a load in flight: pending goes down, its late image lands nowhere a
   expect(loader.status).toEqual({ pending: 0, loaded: 1, failed: 0 })
 })
 
+it('lets a ready() already waiting go when the load it waits for is released, though that image never arrives', async () => {
+  const { loader, backend } = make()
+  backend.hold(CRATE)
+  backend.hold('/other.png')
+  for (const url of [CRATE, '/other.png']) loader.texture(url).texture.dispose()
+  let ready = false
+  const waiting = loader.ready().then(() => {
+    ready = true
+  })
+
+  loader.release([CRATE])
+  await flush()
+  // The other image is still pending.
+  expect(ready).toBe(false)
+
+  backend.release('/other.png')
+  await waiting
+  expect(loader.status).toEqual({ pending: 0, loaded: 1, failed: 0 })
+})
+
 it('keeps loaded and failed growing: releasing takes nothing away and a new load counts again', async () => {
   const { loader, backend } = make()
   const warn = spyWarn()

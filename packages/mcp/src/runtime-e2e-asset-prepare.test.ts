@@ -49,6 +49,21 @@ it('rejects a counted frame that did not show the sheet, or drew on another Rend
   expect(appearance({ ...PREPARED, backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
 })
 
+it('judges a sheet prepared in play by every frame drawn meanwhile and by its own first one', () => {
+  const green = [0, 255, 0, 255]
+  const blank = [0, 0, 0, 0]
+  const good = { backend: 'webgl2', held: 3, during: [green, green, green, green], readied: { ...WORK, compiles: 0, links: 0 }, appeared: NONE, colors: [green, RED[0]] }
+  const inPlay = (change: object): unknown => evaluate(`leg.assertInPlay(${JSON.stringify({ ...good, ...change })})`)
+  // The sheet on screen compiled the shader already, so prepare() may have nothing left to compile.
+  expect(inPlay({})).toEqual({})
+  expect(inPlay({ held: 0 })).toMatchObject(failure('while a compile is pending, or the case proves nothing'))
+  expect(inPlay({ during: [green, blank, green] })).toMatchObject(failure('every frame drawn during prepare() must show the sheet on screen'))
+  expect(inPlay({ readied: NONE })).toMatchObject(failure('prepare() must do the uploads itself'))
+  expect(inPlay({ appeared: { ...NONE, uploads: 1 } })).toMatchObject(failure('must have no uploads'))
+  expect(inPlay({ appeared: { ...NONE, compiles: 1 } })).toMatchObject(failure('must have no compiles'))
+  expect(inPlay({ colors: [green, green] })).toMatchObject(failure('both sheets must show'))
+})
+
 it('tells a freed sheet from a kept one', () => {
   const kept = { freed: 0, warnings: ['[waica] assets: "blob:x" is still in use, so release() kept it'] }
   const good = { unused: { freed: 1, warnings: [] }, shown: kept, colors: RED }

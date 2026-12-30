@@ -59,13 +59,18 @@ export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
 /**
  * Draws one frame (issue #78, ADR 0026). Off path (B4): an unlit scene with
  * no Post Effect is one render straight into the canvas, exactly as before,
- * and nothing here is ever built. Lit: the scene without its Emissive
+ * and drawing it builds nothing here. Lit: the scene without its Emissive
  * drawables, then the light-map multiplied over it, then the Emissive
  * drawables. With a Post Effect, all of that goes into a target drawn like the
  * canvas and one pass writes it to the canvas. A pixel-perfect scene under a
  * fixed resolution (ADR 0040) takes that same way through a target of the
  * resolution's size without MSAA, so the pass scales the low-resolution
  * frame onto the canvas's whole-scale viewport.
+ *
+ * It also readies a Sprite Batch before its first frame (`prepare()`, issue
+ * #409), because it knows every target a frame may go through: it builds the
+ * passes of those targets even if no scene ever draws through them, takes
+ * one batch at a time, and `dispose()` ends whatever is still in the queue.
  */
 export class FrameComposer {
   private lightMap: LightMap | null = null

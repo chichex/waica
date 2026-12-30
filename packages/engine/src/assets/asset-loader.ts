@@ -8,9 +8,9 @@ import { reportRejection } from '../report-rejection.js'
 export interface AssetStatus {
   /** Requested URLs that have not settled yet. */
   pending: number
-  /** Settled URLs whose image or model arrived. */
+  /** Loads whose image or model arrived: one per URL, and one more each time a released image is asked for again. */
   loaded: number
-  /** Settled URLs whose load failed — recorded, warned once, never retried. */
+  /** Loads that failed — recorded, warned once, and never retried unless `release()` forgets the image. */
   failed: number
 }
 
@@ -58,6 +58,8 @@ interface CacheEntry {
   clones: number
   outcome: TextureOutcome | null
   settled: Promise<TextureOutcome>
+  /** Resolves when `release()` or `dispose()` disposes `base`: the entry counts as pending no more, settled or not. */
+  forgotten: Promise<unknown>
 }
 
 type LoadAttempt =
@@ -220,9 +222,10 @@ export class AssetLoader {
   /**
    * Frees every image nothing uses, its GPU memory included, and forgets it:
    * asked for again, it loads again. One that is still in use — a live sprite,
-   * tilemap or emitter, or a `prepare()` in progress — stays, with a warning;
-   * nothing is left pending, so release it again once nothing uses it. A
-   * model is ignored with a warning.
+   * tilemap or emitter, or a `prepare()` already uploading or compiling it —
+   * stays, with a warning; nothing is left pending, so release it again once
+   * nothing uses it. One that is still loading is dropped, and a `prepare()`
+   * waiting for it prepares nothing. A model is ignored with a warning.
    */
   release(uris: string[]): void {
     for (const url of this.imageUrls(uris, 'release')) this.releaseImage(url)
@@ -231,7 +234,7 @@ export class AssetLoader {
   /**
    * Assets Ready: resolves the first time `pending` is 0 after the call —
    * at once when nothing is pending, otherwise once every URL requested
-   * before or while waiting has settled. Never rejects. Resolves after the
+   * before or while waiting has settled or was released. Never rejects. Resolves after the
    * `settled` continuations consumers chained before the call, so a host
    * that does `await game.assets.ready()` then `game.start()` renders its
    * first frame with the textures in place.
@@ -239,7 +242,8 @@ export class AssetLoader {
   async ready(): Promise<void> {
     while (this.status.pending > 0) {
       const inFlight = [...this.entries.values()].filter((entry) => entry.outcome === null)
-      await Promise.all([...inFlight.map((entry) => entry.settled), ...this.models.inFlight(), ...this.tracked])
+      const images = inFlight.map((entry) => Promise.race([entry.settled, entry.forgotten]))
+      await Promise.all([...images, ...this.models.inFlight(), ...this.tracked])
     }
   }
 
@@ -300,7 +304,8 @@ export class AssetLoader {
     if (existing) return existing
     const base = new THREE.Texture()
     base.colorSpace = THREE.SRGBColorSpace
-    const entry: CacheEntry = { base, clones: 0, outcome: null, settled: Promise.resolve('failed') }
+    const forgotten = new Promise((resolve) => base.addEventListener('dispose', resolve))
+    const entry: CacheEntry = { base, clones: 0, outcome: null, settled: Promise.resolve('failed'), forgotten }
     // Registered and counted before the backend runs, so a backend that
     // throws synchronously still settles this very entry.
     this.entries.set(url, entry)
