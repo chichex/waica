@@ -43,10 +43,10 @@ async function projector(view) {
 /** A red box between the camera and the Player, spawned first or last. */
 const BLOCKER = { name: 'Blocker', position: [1, 1.5, 6.5], components: [{ type: 'Model', props: { shape: 'box', color: 0xff0000, size: 1.5 } }] }
 
-/** A board of `color` in front of the Player and a light close to its left side, which draws all of a white one brighter than white (issue #434). */
-const boardEntities = (color) => [
+/** A board, white by default, in front of the Player and a light close to its left side, which draws all of a white one brighter than white (issue #434). */
+const boardEntities = ({ color = 0xffffff, light = { intensity: 15 } }) => [
   { name: 'Board', position: [1, 2, 5.5], components: [{ type: 'Model', props: { shape: 'box', color, size: 1.5 } }] },
-  { name: 'Board Light', position: [0.45, 2, 6.95], components: [{ type: 'PointLight', props: { intensity: 15 } }] },
+  { name: 'Board Light', position: [0.45, 2, 6.95], components: [{ type: 'PointLight', props: light }] },
 ]
 
 /**
@@ -268,12 +268,12 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/** The board, white unless `color` says otherwise, drawn with `post` as the scene's Post Effects; undefined declares none. */
-async function captureBoard(context, name, { post, color = 0xffffff } = {}) {
+/** The board, with its `color` and its `light`'s props if given, drawn with `post` as the scene's Post Effects; undefined declares none. */
+async function captureBoard(context, name, { post, ...board } = {}) {
   const frame = await capture(context, (scene) => {
     shadowOff(scene)
     scene.render.post = post
-    scene.entities.push(...boardEntities(color))
+    scene.entities.push(...boardEntities(board))
   })
   await context.keep(`board-${name}`, frame.image)
   return frame
