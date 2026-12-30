@@ -1,3 +1,4 @@
+import type { ClipTracks } from './animation-files-validation.js'
 import type { ProjectArtFiles } from './art-files.js'
 import type { ArchetypeManifest, ComponentClass, GltfNode, ParamSpec, PrefabJson, SceneEntityJson, SceneSpace } from '@waica/engine'
 import type { ModelRootMotion } from './root-motion-validation.js'
@@ -16,6 +17,9 @@ export type FindingCode =
   | 'missing-direction'
   | 'clip-end-on-looping-clip'
   | 'animator-without-model'
+  | 'animation-clip-shadowed'
+  | 'animation-file-missing-bones'
+  | 'animation-file-skeleton-mismatch'
   | 'blend-name-collides-with-clip'
   | 'blend-thresholds-not-increasing'
   | 'blend-points-out-of-order'
@@ -135,7 +139,7 @@ export interface ValidationContext {
   artFiles: ProjectArtFiles
   /** What a texture param may validly name — see projectTextureRefs. */
   textureRefs: TextureRefs
-  /** Every uri a `kind: 'model'` param (Model.src) may validly name — see projectModelRefs. */
+  /** Every uri a `kind: 'model'` param (Model.src), or an entry of a `kind: 'models'` one, may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
   /** The clip names of every readable model file under src/art, by its project path, and of the archetype's own, by uri — see projectModelClips. */
   modelClips: ReadonlyMap<string, readonly string[]>
@@ -143,6 +147,8 @@ export interface ValidationContext {
   modelNodes: ReadonlyMap<string, readonly GltfNode[]>
   /** The root bone of the same model files and the clips that move it, by the same keys — see projectModelRootMotion. */
   modelRootMotion: ReadonlyMap<string, ModelRootMotion>
+  /** What each clip of the same model files moves, by the same keys and then by clip name — see projectModelTracks. */
+  modelTracks: ReadonlyMap<string, ReadonlyMap<string, ClipTracks>>
   uiPieces: ReadonlySet<string>
   /** The stock Anchored Pieces, plus pieces a component names through a `ref: 'ui'` param. */
   anchoredPieces: Set<string>

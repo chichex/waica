@@ -93,7 +93,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
     if (isLightShadowOverride(type, key)) return false
     const paramKind = specs[key]?.kind
     if (hidesInBulk(type, key, paramKind)) return false
-    if (paramKind === 'string-list' || paramKind === 'vector2') return true
+    if (paramKind === 'string-list' || paramKind === 'models' || paramKind === 'vector2') return true
     const sample = comps.map((c) => valueOf(c, key)).find((v) => v !== undefined)
     const kind = typeof sample
     return kind === 'number' || kind === 'boolean' || kind === 'string'

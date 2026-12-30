@@ -1,16 +1,17 @@
 // The Animator's clip rows (issue #173 CA-5, CA-6, CA-8): its initial clip and
-// its per-clip overrides, offered from the clips of the glb its Model draws
-// and the Animator's own blends when the editor can read them, typed by hand
-// when it cannot. A stored name the glb lacks stays as it is, marked missing,
-// and is never rewritten. An override's fade (issue 205 CA-18) is empty when
-// it inherits the Animator's; its root motion (issue #207) is stored only when on.
-import { useContext, useState, type ReactNode } from 'react'
+// its per-clip overrides, offered from the clips of the glb its Model draws,
+// of its animation files (issue #441) and the Animator's own blends when the
+// editor can read them all, typed by hand when it cannot. A stored name the
+// glbs lack stays as it is, marked missing, and is never rewritten. An
+// override's fade (issue 205 CA-18) is empty when it inherits the Animator's;
+// its root motion (issue #207) is stored only when on.
+import { useContext, useId, useState, type ComponentProps, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
-import { useGlbClips } from '../glb-clips'
+import { useAnimatorGlbClips } from '../glb-clips'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
-import { componentDefaults, modelSrcOf, playableClips } from './component-meta'
+import { componentDefaults, playableClips } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 
 /** An override as stored: `loop`, `speed`, `fade` and `rootMotion` (AnimatorClipOverride), plus whatever else the JSON holds. */
@@ -19,9 +20,11 @@ type ClipOverrides = Record<string, StoredOverride>
 
 /** What the inspected entity's or prefab's Animator plays, as its rows offer it. */
 export interface InspectedAnimator {
-  /** The clips of the glb its Model draws; null while unknown. */
+  /** The clips of the glb its Model draws, then its animation files'; null while one of the files is unknown. */
   glbClips: readonly string[] | null
-  /** The names `play` accepts: the glb's clips, then the Animator's blends; null while the glb's are unknown. */
+  /** The clips of the files that could be read, for the fields that take a typed name while `glbClips` is null. */
+  readClips: readonly string[]
+  /** The names `play` accepts: the glbs' clips, then the Animator's blends; null while the glbs' are unknown. */
   playable: readonly string[] | null
   /** The fade a clip without its own inherits: the Animator's `fade`, else its default. */
   fade: number
@@ -33,12 +36,31 @@ export interface InspectedAnimator {
 export function useInspectedAnimator(): InspectedAnimator {
   const archetype = useArchetype()
   const components = useContext(RefTargetsContext).entity?.components ?? []
-  const glbClips = useGlbClips(modelSrcOf(components))
+  const { known: glbClips, read: readClips } = useAnimatorGlbClips(components)
   const animator = components.find((component) => component.type === 'Animator')
   const own = animator?.props?.fade
   const fallback = animator ? componentDefaults(animator, archetype).fade : undefined
   const fade = typeof own === 'number' ? own : typeof fallback === 'number' ? fallback : 0
-  return { glbClips, playable: glbClips && playableClips(glbClips, components), fade, components }
+  return { glbClips, readClips, playable: glbClips && playableClips(glbClips, components), fade, components }
+}
+
+/** A clip name typed by hand, while one of the Animator's files is unknown: the clips of the files that were read are suggested. */
+export function TypedClipInput(input: ComponentProps<'input'>) {
+  const { readClips } = useInspectedAnimator()
+  const id = useId()
+  const suggests = readClips.length > 0
+  return (
+    <>
+      <input type="text" list={suggests ? id : undefined} {...input} />
+      {suggests && (
+        <datalist id={id}>
+          {readClips.map((clip) => (
+            <option key={clip} value={clip} />
+          ))}
+        </datalist>
+      )}
+    </>
+  )
 }
 
 interface ClipRowProps {
@@ -48,7 +70,7 @@ interface ClipRowProps {
   onChange: (value: unknown) => void
 }
 
-/** `Animator.initialClip`: a select over the glb's clips and the blends, "(none)" first, or free text while they are unknown. */
+/** `Animator.initialClip`: a select over the glbs' clips and the blends, "(none)" first, or a typed name while they are unknown. */
 export function AnimatorInitialClipRow({ name, value, onChange }: ClipRowProps) {
   const clips = useInspectedAnimator().playable
   const clip = typeof value === 'string' ? value : ''
@@ -56,7 +78,7 @@ export function AnimatorInitialClipRow({ name, value, onChange }: ClipRowProps) 
     return (
       <label className="ed-row">
         {name}
-        <input type="text" value={clip} onChange={(e) => onChange(e.target.value)} />
+        <TypedClipInput value={clip} onChange={(e) => onChange(e.target.value)} />
       </label>
     )
   }
@@ -165,8 +187,7 @@ function AddClipOverride({ clips, taken, onAdd }: { clips: readonly string[] | n
   const [draft, setDraft] = useState('')
   if (!clips) {
     return (
-      <input
-        type="text"
+      <TypedClipInput
         aria-label="Add override"
         placeholder="clip name, then Enter"
         value={draft}

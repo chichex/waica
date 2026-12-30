@@ -24,12 +24,16 @@ export function rigBytes(): ArrayBuffer {
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)).buffer
 }
 
-/** A `fetch` that serves the rig for RIG_URL and a 404 for any other url. */
-export function serveRig(): void {
-  vi.stubGlobal('fetch', (request: RequestInfo | URL) => {
+/** The files a stubbed `fetch` serves besides the rig, by url: their bytes, or a promise that holds them back. */
+export type ServedFiles = Readonly<Record<string, ArrayBuffer | Promise<ArrayBuffer>>>
+
+/** A `fetch` that serves `files`, the rig for RIG_URL (unless `files` holds that url) and a 404 for any other url. */
+export function serveRig(files: ServedFiles = {}): void {
+  vi.stubGlobal('fetch', async (request: RequestInfo | URL) => {
     const asked = request instanceof Request ? request.url : String(request)
-    const found = asked.endsWith(RIG_URL)
-    return Promise.resolve(found ? new Response(rigBytes(), { status: 200 }) : new Response('not found', { status: 404 }))
+    const file = Object.entries(files).find(([url]) => asked.endsWith(url))?.[1]
+    const bytes = file ?? (asked.endsWith(RIG_URL) ? rigBytes() : undefined)
+    return bytes === undefined ? new Response('not found', { status: 404 }) : new Response(await bytes, { status: 200 })
   })
 }
 
@@ -45,9 +49,10 @@ class RigWithClips implements ModelBackend {
   }
 }
 
-/** What a rig Game adds to the rig: clips after the file's own, and components the scene may name besides Model, Animator and StateMachine. */
+/** What a rig Game adds to the rig: clips after each file's own, other files it may load, and components the scene may name besides Model, Animator and StateMachine. */
 export interface RigGameOptions {
   clips?: readonly THREE.AnimationClip[]
+  files?: ServedFiles
   components?: SceneRegistry['components']
 }
 
@@ -57,15 +62,15 @@ export interface RigGameOptions {
  * after it: a schedule naming an unregistered component fails closed.
  */
 export async function rigGame(entities: SceneEntityJson[] = [], options: RigGameOptions = {}): Promise<Game> {
-  serveRig()
+  serveRig(options.files)
   const { game } = await ready3dGame(undefined, undefined, { models: new RigWithClips(options.clips ?? []) })
   loadScene(game, scene3d(entities), registryOf({ Model, Animator, StateMachine, ...options.components }))
   return game
 }
 
 /** A loaded rig Game whose one entity, `Rig`, has an Animator of the given props. */
-export async function animatedRig(animator: Record<string, unknown> = {}): Promise<{ game: Game; entity: Entity; animator: Animator }> {
-  const game = await rigGame([rigEntity('Rig', animator)])
+export async function animatedRig(animator: Record<string, unknown> = {}, options: RigGameOptions = {}): Promise<{ game: Game; entity: Entity; animator: Animator }> {
+  const game = await rigGame([rigEntity('Rig', animator)], options)
   await game.assets.ready()
   const entity = defined(game.find('Rig'))
   return { game, entity, animator: defined(entity.get(Animator)) }

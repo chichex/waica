@@ -1,5 +1,5 @@
 import { open, readFile, type FileHandle } from 'node:fs/promises'
-import { GLB_HEAD_BYTES, glbJsonChunk, parseGlbDocument, parseGltfDocument } from '@waica/engine'
+import { GLB_HEAD_BYTES, glbJsonChunk, gltfNodeName, parseGlbDocument, parseGltfDocument, type GltfNode } from '@waica/engine'
 import { objectRecord } from './component-metadata.js'
 
 /** glTF in its two forms (matches MODEL_RE in the editor's use-project-art.ts). */
@@ -50,6 +50,17 @@ export async function readGlbHead(file: string): Promise<Uint8Array | null> {
   } finally {
     await handle.close()
   }
+}
+
+/** The names of a tree's nodes in tree order, each once, as three keeps them. */
+export function nodeNames(roots: readonly GltfNode[]): string[] {
+  const names = new Set<string>()
+  const walk = (node: GltfNode): void => {
+    if (node.name) names.add(gltfNodeName(node.name))
+    node.children.forEach(walk)
+  }
+  roots.forEach(walk)
+  return [...names]
 }
 
 /** The document's skins as their joint counts. */
