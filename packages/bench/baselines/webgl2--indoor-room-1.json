@@ -1,0 +1,34 @@
+{
+  "scenario": "indoor-room-1",
+  "commit": "8597bd9e",
+  "backend": "webgl2",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+  },
+  "counters": {
+    "drawCalls": 658,
+    "meshes": 122,
+    "visibleMeshes": 122,
+    "geometries": 26,
+    "materials": 16,
+    "textures": 8,
+    "textureSources": 8,
+    "entitiesSpawned": 92,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 16,
+    "geometriesCreated": 26
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 438.39999997615814,
+    "p95Ms": 507,
+    "overBudget": true,
+    "gcPauses": {
+      "count": 2,
+      "totalMs": 2.03
+    }
+  }
+}

@@ -4,6 +4,7 @@ import type { ShadowWorkloadInfo } from '../shadow-workload.ts'
 import { blendedCharacters } from './blended-characters.ts'
 import { bulletHell } from './bullet-hell.ts'
 import { fallingBoxes } from './falling-boxes.ts'
+import { indoorRoom } from './indoor-room.ts'
 import { lightsOcclusion } from './lights-occlusion.ts'
 import { skinnedCharacters } from './skinned-characters.ts'
 import { shadowScene } from './shadow-scenes.ts'
@@ -126,6 +127,7 @@ export const PLAN_BY_KIND: Record<ScenarioKind, (n: number) => ScenarioPlan> = {
   'shadows-spot-on': (n) => shadowScene(n, 'spot', true),
   'blended-characters': blendedCharacters,
   'solid-movers': (n) => solidMovers(n, squareTexture(), REGISTRY_COMPONENTS),
+  'indoor-room': indoorRoom,
 }
 
 /** Builds the plan of one sweep entry; art is generated here, in the page. */

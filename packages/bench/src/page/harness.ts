@@ -74,11 +74,25 @@ async function prepareScenarioGame(game: Game, plan: ScenarioPlan): Promise<void
   await game.assets.ready()
 }
 
-/** Runs one scenario to completion and reports its counters and per-frame wall times. */
-export async function runScenario(name: ScenarioName): Promise<PageScenarioReport> {
+/** Releases the counters, the Game and the bridge hook, each even when the one before it throws. */
+function endScenario(game: Game | undefined, release: (() => void) | undefined): void {
+  try {
+    release?.()
+  } finally {
+    try { game?.dispose() } finally { Reflect.deleteProperty(globalThis, RUNTIME_BRIDGE_SYMBOL) }
+  }
+}
+
+/**
+ * Runs one scenario to completion and reports its counters and per-frame wall
+ * times. With `keepGame` (`pnpm bench --capture`) a run that succeeds leaves its
+ * Game alive, paused on the last measured frame, for the runner to photograph.
+ */
+export async function runScenario(name: ScenarioName, { keepGame = false }: { keepGame?: boolean } = {}): Promise<PageScenarioReport> {
   const bridge = captureRuntimeBridge()
   let game: Game | undefined
   let release: (() => void) | undefined
+  let kept = false
   try {
     const plan = planFor(name)
     const created = createScenarioGame()
@@ -89,13 +103,10 @@ export async function runScenario(name: ScenarioName): Promise<PageScenarioRepor
     game.start()
     const report = await measureScenario({ name, game, renderer, plan, bridge })
     if (name === SHADOW_RESOURCE_SCENARIO) report.resources = await runShadowResourceProbe({ game, renderer, bridge: bridge() })
+    kept = keepGame
     return report
   } finally {
-    try {
-      release?.()
-    } finally {
-      try { game?.dispose() } finally { Reflect.deleteProperty(globalThis, RUNTIME_BRIDGE_SYMBOL) }
-    }
+    if (!kept) endScenario(game, release)
   }
 }
 

@@ -65,14 +65,18 @@ export function assertPageReport(report: PageScenarioReport, expected: PageExpec
   }
 }
 
+/** The Render Backend of each browser a selection needs; undefined leaves the choice to the browser. */
+export function backendLegs(selection: BackendSelection | undefined): (Backend | undefined)[] {
+  return selection === 'both' ? ['webgl2', 'webgpu'] : [selection]
+}
+
 /** Each selected capability set needs its own browser, not a Game option. */
 export async function runBackendMatrix(
   selection: BackendSelection | undefined,
   runLeg: (backend: Backend | undefined) => Promise<ScenarioResult[]>,
 ): Promise<ScenarioResult[]> {
-  const backends: (Backend | undefined)[] = selection === 'both' ? ['webgl2', 'webgpu'] : [selection]
   const results: ScenarioResult[] = []
-  for (const backend of backends) {
+  for (const backend of backendLegs(selection)) {
     const leg = await runLeg(backend)
     assertResultMatrix(leg, backend)
     results.push(...leg)
