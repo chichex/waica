@@ -282,8 +282,8 @@ export class SpriteBatches {
   }
 
   /**
-   * The live scene is about to be unloaded for another to take its place: the
-   * next unload() frees nothing yet. What an earlier replacement still keeps
+   * The live scene is about to be unloaded for another to take its place:
+   * until endUnloading(), nothing it lets go of is freed. What an earlier replacement still keeps
    * goes now, so that no more than two scenes are in memory, unless the live
    * scene never drew: it put nothing on the GPU, and the next one may still
    * show what waits.
@@ -291,6 +291,11 @@ export class SpriteBatches {
   beginReplacement(): void {
     if (this.replacement?.hasDrawn) this.sweep()
     this.replacement = { steps: 0, hasDrawn: false, isUnloading: true }
+  }
+
+  /** The replaced scene was unloaded, or a component of it threw meanwhile: from now on an unload() frees everything again. */
+  endUnloading(): void {
+    if (this.replacement) this.replacement.isUnloading = false
   }
 
   /**
@@ -325,8 +330,7 @@ export class SpriteBatches {
   unload(): void {
     for (const instance of [...this.live]) instance.release()
     for (const batch of this.batches.values()) batch.endScene()
-    if (this.replacement?.isUnloading) this.replacement.isUnloading = false
-    else this.sweep()
+    if (!this.replacement?.isUnloading) this.sweep()
     for (const geometry of this.geometries.values()) geometry.dispose()
     this.geometries.clear()
     for (const group of this.groups.values()) group.removeFromParent()

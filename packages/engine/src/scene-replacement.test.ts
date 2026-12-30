@@ -6,6 +6,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from './component.js'
 import { AnimatedSprite } from './components/animated-sprite.js'
 import { ParticleEmitter } from './components/particle-emitter.js'
 import { Tilemap } from './components/tilemap.js'
@@ -33,7 +34,15 @@ import { defined } from './test-support.js'
 
 useSpriteBatchTestEnvironment()
 
-const COMPONENTS: SceneRegistry = { components: { ...REGISTRY.components, ParticleEmitter, Tilemap } }
+/** A component of the game's own that fails when its scene is unloaded. */
+class Faulty extends Component {
+  static override componentName = 'Faulty'
+  override onDestroy(): void {
+    throw new Error('faulty onDestroy')
+  }
+}
+
+const COMPONENTS: SceneRegistry = { components: { ...REGISTRY.components, ParticleEmitter, Tilemap, Faulty } }
 
 /** The entities of a level() whose image no other level has. */
 const OWN = ['Hero', 'Ground', 'Dust']
@@ -290,6 +299,22 @@ it('keeps what the first of three scenes left for the third, if the second was n
 
   expect(sorted(first)).toEqual(allOf(OWN))
   expect(sorted(second)).toEqual(allOf(OWN))
+  game.dispose()
+})
+
+it('frees everything at an unloadScene() that follows a replacement whose own unload threw', async () => {
+  const game = await readyGame()
+  const { entities, ...rest } = level('old')
+  // Its emitter comes after the entity that throws, so it is still alive once the load failed.
+  await enter(game, { ...rest, entities: [...entities.slice(0, 3), { name: 'Faulty', components: [{ type: 'Faulty' }] }, ...entities.slice(3)] })
+  play(game, 2)
+  const old = watchDisposals(game, ALL)
+
+  expect(() => loadScene(game, level('new'), COMPONENTS)).toThrow('faulty onDestroy')
+  expect(old).toEqual([])
+
+  game.unloadScene()
+  expect(sorted(old)).toEqual(allOf(ALL))
   game.dispose()
 })
 

@@ -3,11 +3,12 @@
 // another uploads no image and compiles no shader that both use, up to and past the moment
 // the engine frees what only the old one used. A full level (a Sprite, an AnimatedSprite, a
 // Tilemap and an emitter whose first particle comes half a second in) restarts in every kind
-// of 2D scene, batched, and once with batching off; so do an AnimatedSprite that shows its
+// of 2D scene, batched, once with batching off, and once asked for by name in the middle of a
+// Simulation Step, as a game does when its player dies; so do an AnimatedSprite that shows its
 // second sheet before the restart and long after it, and a map of Tall Tiles alone with
 // batching off. The control unloads the scene by hand first: every counter must see that work.
-// Then a scene with one image in common uploads the other one alone, and neither many restarts
-// nor another scene after them leave a texture or a program behind.
+// Then a scene with one image in common uploads the other one alone and compiles nothing, and
+// neither many restarts nor another scene after them leave a texture or a program behind.
 import assert from 'node:assert/strict'
 import { isGreen, isRed } from './runtime-e2e-asset-sharing.mjs'
 
@@ -68,11 +69,23 @@ export function installLevels() {
 
 /** Before the page's own scripts: `__player`, how these cases load and play a scene. */
 export function installPlayer() {
+  const registry = () => {
+    const { AnimatedSprite, Light, ParticleEmitter, Sprite, StateMachine, Tilemap } = globalThis.__waica
+    return { components: { AnimatedSprite, Light, ParticleEmitter, Sprite, StateMachine, Tilemap } }
+  }
   globalThis.__player = {
     /** Loads `scene`, in place of the live one if there is any. */
-    load(game, scene) {
-      const { AnimatedSprite, Light, ParticleEmitter, Sprite, StateMachine, Tilemap, loadScene } = globalThis.__waica
-      loadScene(game, scene, { components: { AnimatedSprite, Light, ParticleEmitter, Sprite, StateMachine, Tilemap } })
+    load: (game, scene) => globalThis.__waica.loadScene(game, scene, registry()),
+    /** Asks for `scene` by name inside the next Simulation Step, which swaps it in only after that step, and resolves once it did. */
+    loadInStep(game, scene) {
+      game.registerSceneCatalog({ scenes: { level: scene }, registry: registry() })
+      return new Promise((resolve) => {
+        game.events.on('sceneLoaded', resolve)
+        const off = game.onUpdate(() => {
+          off()
+          game.loadSceneByName('level')
+        })
+      })
     },
     /** Resolves once `steps` Simulation Steps ran and the frame of the last one was drawn: right after that frame, like the stage's drawn(). */
     stepped: (game, steps) => new Promise((resolve, reject) => {
@@ -99,8 +112,8 @@ export function installPlayer() {
   }
 }
 
-/** Restarts a full level and counts the calls from its load until it has settled. */
-async function restart({ scene, batch, steps }) {
+/** Restarts a full level, from inside a Simulation Step with `inStep`, and counts the calls from its load until it has settled. */
+async function restart({ scene, batch, inStep, steps }) {
   const { __gpuCalls: calls, __stage: stage, __levels: levels, __player: player } = globalThis
   const images = await levels.images()
   const level = levels.full(images, { torch: scene.torch, render: { ...scene.render, batch } })
@@ -108,7 +121,8 @@ async function restart({ scene, batch, steps }) {
   const particles = () => game.find('Dust').get(globalThis.__waica.ParticleEmitter).active
   const before = stage.colors(game, levels.places)
   calls.take()
-  player.load(game, level)
+  if (inStep) await player.loadInStep(game, level)
+  else player.load(game, level)
   await stage.drawn(game)
   const first = particles()
   await player.stepped(game, steps)
@@ -173,11 +187,10 @@ async function change({ steps }) {
   calls.take()
   player.load(game, levels.pair(shared, next))
   await player.stepped(game, steps)
-  const { uploads, freed } = calls.take()
-  return { backend: game.backend, uploads, freed, colors: stage.colors(game) }
+  return { backend: game.backend, changed: calls.take(), colors: stage.colors(game) }
 }
 
-/** What is alive on the GPU after one restart of a full level, after `restarts` of them, all but the last cut short after two frames, and in another scene after them. */
+/** What is alive on the GPU after one restart of a full level, after `restarts` of them, all but the first and the last cut short after two frames, and in another scene after them. */
 async function restartMany({ restarts, steps }) {
   const { __gpuCalls: calls, __stage: stage, __levels: levels, __player: player } = globalThis
   const images = await levels.images()
@@ -252,12 +265,14 @@ export function assertTallTiles(result) {
   assert.ok(isRed(result.after), `Tall Tiles: the tile must show after the restart; ${detail}`)
 }
 
-/** Another scene uploads the one image that is new, and the one it does not show is freed. */
+/** Another scene uploads the one image that is new, compiles nothing, as both draw Sprites alone, and the image it does not show is freed. */
 export function assertChange(result) {
+  const { changed } = result
   const detail = JSON.stringify(result)
   assert.equal(result.backend, 'webgl2', `another scene: the counts are of WebGL2 calls; ${detail}`)
-  assert.equal(result.uploads, 1, `another scene: only the image that is new must be uploaded; ${detail}`)
-  assert.equal(result.freed, 1, `another scene: the image it does not show must be freed; ${detail}`)
+  assert.equal(changed.uploads, 1, `another scene: only the image that is new must be uploaded; ${detail}`)
+  for (const cost of ['compiles', 'links']) assert.equal(changed[cost], 0, `another scene: the shader both scenes use must have no ${cost}; ${detail}`)
+  assert.equal(changed.freed, 1, `another scene: the image it does not show must be freed; ${detail}`)
   assert.ok(isRed(result.colors[0]) && isGreen(result.colors[1]), `another scene: both of its images must show; ${detail}`)
 }
 
@@ -276,10 +291,15 @@ export function assertNothingLeft({ once, many, other, backend }, { alone }) {
 export async function checkRestarts(run, scenes) {
   const steps = SETTLE_STEPS
   const restarts = {}
-  const cases = [...scenes.map((scene) => ({ scene, batch: true })), { scene: scenes[0], batch: false }]
-  for (const { scene, batch } of cases) {
-    const name = `${scene.name} with batch ${batch}`
-    const result = await run(restart, { scene, batch, steps })
+  const [plain] = scenes
+  const cases = [
+    ...scenes.map((scene) => ({ scene, batch: true, inStep: false })),
+    { scene: plain, batch: false, inStep: false },
+    { scene: plain, batch: true, inStep: true },
+  ]
+  for (const { scene, batch, inStep } of cases) {
+    const name = `${scene.name} with batch ${batch}${inStep ? ', from inside a step' : ''}`
+    const result = await run(restart, { scene, batch, inStep, steps })
     assertRestart(name, result)
     restarts[name] = result.restarted
   }
@@ -294,5 +314,5 @@ export async function checkRestarts(run, scenes) {
   const many = await run(restartMany, { restarts: RESTARTS, steps })
   const alone = await run(playAlone, { steps })
   assertNothingLeft(many, alone)
-  return { restarts, reloaded, secondSheet: secondSheet.restarted, tallTiles: tallTiles.restarted, changed, alive: { ...many, ...alone } }
+  return { restarts, reloaded, secondSheet: secondSheet.restarted, tallTiles: tallTiles.restarted, changed: changed.changed, alive: { ...many, ...alone } }
 }

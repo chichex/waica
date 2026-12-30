@@ -391,8 +391,13 @@ export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPref
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)
   if (game.registry) {
-    spriteBatchesOf(game)?.beginReplacement()
-    game.unloadScene()
+    const batches = spriteBatchesOf(game)
+    batches?.beginReplacement()
+    try {
+      game.unloadScene()
+    } finally {
+      batches?.endUnloading()
+    }
   } else {
     // unloadScene() would otherwise be skipped on a Game's first load
     // (F11), leaving a scene-scoped timer/tween created before it — a boot

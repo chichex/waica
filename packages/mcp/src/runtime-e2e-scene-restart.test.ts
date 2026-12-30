@@ -65,14 +65,16 @@ it('wants the second sheet of an AnimatedSprite, and a map of Tall Tiles, to res
   expect(judge('assertTallTiles', { ...tall, after: BACKGROUND })).toMatchObject(failure('the tile must show'))
 })
 
-it('wants another scene to upload its new image alone and free the one it does not show', () => {
-  const good = { backend: 'webgl2', uploads: 1, freed: 1, colors: [RED, GREEN] }
-  const change = (part: object): unknown => judge('assertChange', { ...good, ...part })
+it('wants another scene to upload its new image alone, compile nothing and free the image it does not show', () => {
+  const change = (counts: object, colors = [RED, GREEN]): unknown =>
+    judge('assertChange', { backend: 'webgl2', changed: { ...NONE, uploads: 1, freed: 1, ...counts }, colors })
   expect(change({})).toEqual({})
   expect(change({ uploads: 2 })).toMatchObject(failure('only the image that is new must be uploaded'))
   expect(change({ uploads: 0 })).toMatchObject(failure('only the image that is new must be uploaded'))
+  expect(change({ compiles: 2 })).toMatchObject(failure('the shader both scenes use must have no compiles'))
+  expect(change({ links: 1 })).toMatchObject(failure('the shader both scenes use must have no links'))
   expect(change({ freed: 0 })).toMatchObject(failure('the image it does not show must be freed'))
-  expect(change({ colors: [RED, RED] })).toMatchObject(failure('both of its images must show'))
+  expect(change({}, [RED, RED])).toMatchObject(failure('both of its images must show'))
 })
 
 it('wants nothing left alive by many restarts, nor by them in the scene that comes after', () => {
