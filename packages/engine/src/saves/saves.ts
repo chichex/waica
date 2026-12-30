@@ -186,6 +186,8 @@ export class Saves {
   /** Hands each saved component its state, once every entity of the scene is ready. */
   private restoreEntities(save: SaveFile): void {
     restoreEntities(this.game.entities, save.entities)
+    // A component restores more than its own entity (a checkpoint sends the player to it): each one is drawn where it is now.
+    for (const entity of this.game.entities) entity.markTeleport()
     // A restored component may have moved what an orbit camera follows: frame it again.
     this.game.placeSceneCamera()
   }

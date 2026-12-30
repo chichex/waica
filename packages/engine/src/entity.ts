@@ -12,6 +12,7 @@ import {
   type LocalTransform,
 } from './entity-hierarchy.js'
 import type { Game } from './game.js'
+import { StepMotion } from './step-motion.js'
 
 export type { EntityAttachOptions, LocalTransform } from './entity-hierarchy.js'
 
@@ -24,6 +25,8 @@ export type { EntityAttachOptions, LocalTransform } from './entity-hierarchy.js'
 export class Entity {
   readonly node = new THREE.Group()
   readonly components: Component[] = []
+  /** @internal What it moved in the last Simulation Step, in the frame it hangs in; read by a frame drawn between two steps. */
+  readonly stepMotion = new StepMotion()
   private logicalPosition: THREE.Vector3 | null = null
   private destroyed = false
 
@@ -95,6 +98,19 @@ export class Entity {
   /** Makes this entity a root again, where it is. */
   detach(): void {
     attachEntity(this, null)
+  }
+
+  /**
+   * Says that the entity goes to another place at once, instead of moving
+   * there: with `GameOptions.interpolate`, it, what hangs from it and a 2D
+   * camera that follows it are drawn at the new place on the next frame,
+   * never in between. It moves nothing: call it right next to the write to
+   * `position`, before or after it. A call that comes later in the step, once
+   * the camera has followed the entity, cuts the entity and not the camera. A
+   * spawn, a scene load, a respawn and a restored Save need no call.
+   */
+  markTeleport(): void {
+    this.stepMotion.teleport()
   }
 
   add<T extends Component>(Class: ComponentClass<T>, props?: Partial<T>): T {

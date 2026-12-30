@@ -77,6 +77,16 @@ A `MeleeAttack` respects its mask in 2D and can respect walls, and a target can 
 
 See [Armor and shields](../behaviors/README.md#armor-and-shields) and [Melee attacks](../behaviors/README.md#melee-attacks).
 
+## Migrating to 0.34.0: drawing between two steps
+
+A 2D game can draw between its last two Simulation Steps, so movement looks even on a display faster than 60 Hz (issue #411, ADR 0014). A game that does not ask for it draws exactly as before; what changes:
+
+- **`GameOptions.interpolate`** (new, default `false`) turns it on when the game starts. Steps, and every position the game reads, are the same with it on and off.
+- **`entity.markTeleport()`** (new) says that an entity goes to another place at once. Without it, one step of that jump is drawn as a sweep.
+- **`game.stepFraction`** (new) reads where between the two steps a frame is drawn, for work of your own in `onFrame`.
+
+See [Drawing between two steps](#drawing-between-two-steps-2d).
+
 ## Migrating to 0.33.0: one-way platforms and slopes
 
 2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:
@@ -727,9 +737,74 @@ Only classes whose prototype chain implements `onUpdate` participate in the upda
 Which work goes in each hook:
 
 - **`onUpdate`: everything that changes the simulation.** It runs once per Simulation Step: up to six times in a late frame, and not at all in a frame with no step due.
-- **`onFrame`: work that only feeds the picture**, such as rain, wind or smoke. It runs once per drawn frame, also with zero steps and while the game is paused (`game.simulate = false`). It receives nothing: read `game.time.now`, which stands still during the pause. In the editor, a component's `onFrame` runs in Play and not in edit mode.
+- **`onFrame`: work that only feeds the picture**, such as rain, wind or smoke. It runs once per drawn frame, also with zero steps and while the game is paused (`game.simulate = false`). It receives nothing: read `game.time.now`, which stands still during the pause, and `game.stepFraction` in a game that [draws between two steps](#drawing-between-two-steps-2d). In the editor, a component's `onFrame` runs in Play and not in edit mode.
 
 `onFrame` reads the simulation and never changes it: a change made there would depend on the frame rate (ADR 0014), and nothing checks it at run time. Move render objects of your own, such as a mesh added to `entity.node`, not `entity.position`.
+
+## Drawing between two steps (2D)
+
+The simulation runs at 60 steps per second. By default each frame draws the last step, so on a 144 Hz display a moving entity stands still for one or two frames and then jumps. With `interpolate: true` a 2D scene, orthogonal or isometric, is drawn between its last two steps instead:
+
+```ts
+const game = new Game({ canvas, interpolate: true })
+```
+
+- **What it moves.** The position of the entities, of the engine's particles and of the camera. What is drawn with an entity follows it: its children, its lights, its Anchored Pieces and its place in the y-sort. Rotation, scale and zoom still change once per step.
+- **Only the picture changes.** `entity.position`, `game.query`, the Pointer, saves and `inspect_runtime` always read the last step, in `onFrame` too.
+- **It draws up to one step (17 ms) behind.** While the game is paused it holds the frame it paused on. A 3D scene, the editor's edit mode and a Run Session draw the last step exactly.
+- **What moves outside a step** (in `onFrame`, or while the game is paused) is drawn where it was put, as long as it stood still in the last step.
+
+An entity that goes to another place at once says so, right next to the write that moves it. The call moves nothing, and it covers what hangs from the entity and the 2D camera that follows it:
+
+```ts
+hero.position.set(40, 2, 0)
+hero.markTeleport()
+```
+
+Do not leave the call for later in the step: the camera follows after the component updates, so a call from `game.onUpdate` for a move made in a component cuts the entity and still sweeps the camera.
+
+The engine does it for a scene load, a spawn, a `Respawnable` and a restored Save. A game that moves the camera itself, in a scene whose camera has no `follow`, calls `game.placeSceneCamera()` after the move to cut to the new place. With a `follow`, that call centers the camera on the entity it follows instead. `game.setSceneCamera()` always cuts.
+
+An object you add to `entity.node` already follows the entity. One you add to `game.scene` follows it by keeping the entity's last two positions and drawing at `game.stepFraction`, which is 1 wherever the last step is drawn exactly:
+
+```ts
+import { Component, THREE } from '@waica/engine'
+
+export class Halo extends Component {
+  static override componentName = 'Halo'
+  // The component that moves the body, here a role's StateMachine: this one reads where it leaves it.
+  static override updateAfter: readonly string[] = ['StateMachine']
+
+  private readonly from = new THREE.Vector3()
+  private readonly to = new THREE.Vector3()
+  private readonly mesh = new THREE.Mesh(new THREE.CircleGeometry(0.5), new THREE.MeshBasicMaterial())
+
+  override onReady(): void {
+    this.from.copy(this.entity.position)
+    this.to.copy(this.entity.position)
+    this.game.scene.add(this.mesh)
+  }
+
+  override onUpdate(): void {
+    this.from.copy(this.to)
+    this.to.copy(this.entity.position)
+  }
+
+  override onFrame(): void {
+    this.mesh.position.lerpVectors(this.from, this.to, this.game.stepFraction)
+  }
+
+  override onDestroy(): void {
+    this.mesh.removeFromParent()
+    this.mesh.geometry.dispose()
+    this.mesh.material.dispose()
+  }
+}
+```
+
+`updateAfter` has to name the component that moves the body. If it does not, the names of the two decide which runs first (see [Declaring update constraints](#declaring-update-constraints)), and the object can stay a step behind. What moves the body outside its own components, such as a parent or a platform that carries it, can also come later: add the object to `entity.node` then.
+
+Keep the two positions in a component's `onUpdate`, not in `game.onUpdate`: that one also runs on paused frames, where it would lose the earlier position and move the object. After a teleport, copy the new position to both. In an isometric scene, project the result with `projectIsometric`.
 
 ## Declaring update constraints
 

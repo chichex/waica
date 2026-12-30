@@ -12,6 +12,7 @@ function makeEntity(x: number, y: number) {
     alive: true,
     position: new THREE.Vector3(x, y, 0),
     destroy: vi.fn(),
+    markTeleport: vi.fn(),
     get(Class: new () => Component) {
       return components.find((component) => component instanceof Class)
     },
@@ -31,11 +32,13 @@ describe('Respawnable', () => {
     entity.addStub(respawnable)
     respawnable.onReady()
     entity.position.set(50, -30, 0)
+    const markTeleport = vi.spyOn(entity, 'markTeleport')
 
     respawnable.respawn()
 
     expect(entity.position.x).toBe(3)
     expect(entity.position.y).toBe(4)
+    expect(markTeleport).toHaveBeenCalledOnce()
   })
 
   it('stops the motor so the entity does not arrive still falling', () => {

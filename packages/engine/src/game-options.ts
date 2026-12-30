@@ -38,6 +38,13 @@ export interface GameOptions {
    * 2 by default. A lower cap saves GPU time on phones; `game.maxPixelRatio` changes it while the game runs.
    */
   maxPixelRatio?: number
+  /**
+   * Whether a 2D scene draws its entities, its particles and its camera between their last two Simulation Steps, so
+   * movement looks even on a display faster than 60 Hz; `false` by default. It draws up to one step (17 ms) behind.
+   * Only the picture changes: every position the game reads is still the last step's. An entity that goes to another
+   * place at once says so with `entity.markTeleport()`.
+   */
+  interpolate?: boolean
   /** Control overrides (action → key, `Gamepad:`, `Mouse:` and `Touch:` codes) on top of the defaults. */
   bindings?: Readonly<InputBindings>
   /** Radial stick dead zone of `game.input`, in [0, 1); absent or invalid means 0.2 (ADR 0023). */

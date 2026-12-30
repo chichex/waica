@@ -57,6 +57,7 @@ import { SolidIndex } from './solid-index.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats } from './stats.js'
+import { StepInterpolation } from './step-interpolation.js'
 import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import { componentClassOf } from './component-registry.js'
@@ -132,6 +133,8 @@ export class Game {
   private pixelRatioCap: number
   /** Scene-scoped Sprite Batches (ADR 0024); `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
+  /** What draws each frame between the last two steps; null without `GameOptions.interpolate`. */
+  private readonly interpolation: StepInterpolation | null
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
   private readonly frame: FrameComposer
   private readonly updateFns = new Set<UpdateFn>()
@@ -193,6 +196,7 @@ export class Game {
     this.baseViewHeight = viewHeight
     this.viewHeight = viewHeight
     this.resolution = options.resolution ?? null
+    this.interpolation = options.interpolate === true ? new StepInterpolation(this) : null
     this.input = new Input(options.bindings, {
       gamepadDeadZone: options.gamepadDeadZone,
       canvas,
@@ -498,7 +502,11 @@ export class Game {
     this.setViewHeight(cam.zoom)
   }
 
-  /** Frames the scene camera on what it follows (orbit or 2D center); loadScene calls it after the spawns (issue #181), a load after restoring (#300). */
+  /**
+   * Frames the scene camera on what it follows (orbit or 2D center); loadScene calls it after the spawns (issue #181),
+   * a load after restoring (#300). With `GameOptions.interpolate`, a game that moves a 2D camera itself calls it to cut
+   * to the new place: a camera that follows nothing stays where it is, and no frame is drawn on the way.
+   */
   placeSceneCamera(): void {
     this.cameraRig.place(this.sceneCamera, this.followHost)
   }
@@ -580,6 +588,17 @@ export class Game {
     const render = this.renderPoint(point.x, point.y)
     const at = worldToNormalized(this.camera, { x: render.x, y: render.y, z: point.z })
     return at && { x: view.x + at.nx * view.width, y: view.y + at.ny * view.height }
+  }
+
+  /**
+   * Where between the last two Simulation Steps this frame is drawn, from 0 (the one before the last) to 1 (the last
+   * one): what an `onFrame` hook draws its own work at, to stay with the entity it belongs to. It stands still while
+   * the game is paused. Always 1 where the last step is drawn exactly: without `GameOptions.interpolate`, in a 3D
+   * scene, in the editor's edit mode and in a Run Session.
+   */
+  get stepFraction(): number {
+    if (this.sceneSpace === '3d' || this.editing || this.runtimeBridge) return 1
+    return this.interpolation?.fraction ?? 1
   }
 
   /** Visible world height (2D camera zoom); a perspective camera does not use it. */
@@ -682,6 +701,8 @@ export class Game {
     this.snapResidual = residual
     const { steps, remainder } = consumeSimulationSteps(this.stepRemainder, elapsed)
     this.stepRemainder = remainder
+    // Rounding can leave the remainder a hair below 0.
+    if (this.interpolation) this.interpolation.fraction = Math.max(0, remainder / SIMULATION_STEP)
     this.runFrame(steps, onStep)
   }
 
@@ -740,6 +761,7 @@ export class Game {
    * them handed exactly SIMULATION_STEP (CA-1); then the input frame ends.
    */
   private simulateStep(): void {
+    this.interpolation?.stepBegins()
     this.input.pollGamepad()
     this.input.pollMouse()
     advanceGameTime(this.time)
@@ -753,8 +775,10 @@ export class Game {
     }
     runSimulationPhases(this)
     this.updateSceneCamera(SIMULATION_STEP)
+    this.interpolation?.cameraStepped()
     advanceCameraEffects(this.cameraEffects)
     this.finishStep()
+    this.interpolation?.stepEnds()
   }
 
   /** Closes a step (real or the non-simulating stand-in): host callbacks, then the input frame. */
@@ -799,13 +823,28 @@ export class Game {
     }
     // Before the y-sort, so the draw order follows what a hook moved; never on a frame that draws nothing.
     if (this.readiness.isReady) this.runFrameHooks()
+    // Only the picture is drawn between two steps (ADR 0014): the exact places come back whatever happens in between.
+    const back = 1 - this.stepFraction
+    try {
+      this.interpolation?.takeBack(back)
+      this.drawSurface(back)
+    } finally {
+      this.interpolation?.putBack()
+    }
+  }
+
+  /** Draws the entities where they are now, from a camera `back` of its last step's motion behind. */
+  private drawSurface(back: number): void {
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
-    // The shake offset and the pixel snap exist only while drawing (ADR 0020, ADR 0040): Anchored Pieces
+    const { shake } = this.cameraEffects.state
+    const { motion } = this.cameraRig
+    const offset = { x: shake.x - motion.x * back, y: shake.y - motion.y * back }
+    // This offset and the pixel snap exist only while drawing (ADR 0020, ADR 0040): Anchored Pieces
     // and the render see the drawn center, then the base comes back exactly,
     // so follow smoothing never starts from its own jitter or rounding.
-    const restoreBase = this.cameraRig.shake(this.cameraEffects.state.shake, this.viewHeight, this.pixelFrame.pixels())
+    const restoreBase = this.cameraRig.shake(offset, this.viewHeight, this.pixelFrame.pixels())
     try {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.

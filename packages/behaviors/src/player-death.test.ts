@@ -49,6 +49,7 @@ function makePlayer(spawn: [number, number] = [0, 0]) {
       ;(entity as unknown as { alive: boolean }).alive = false
       game.time.cancelOwnedBy(entity)
     }),
+    markTeleport: vi.fn(),
     components,
     get(Class: new () => Component) {
       return components.find((component) => component instanceof Class)

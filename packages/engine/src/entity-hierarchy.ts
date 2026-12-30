@@ -66,7 +66,9 @@ const attached = new WeakMap<Game, Set<Entity>>()
 const NO_CHILDREN: readonly Entity[] = []
 const NO_ATTACHED: ReadonlySet<Entity> = new Set()
 
-const scratch = { matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose(), scale: new THREE.Vector3() }
+const scratch = {
+  matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose(), scale: new THREE.Vector3(), framed: new THREE.Vector3(),
+}
 
 export function parentOf(entity: Entity): Entity | null {
   return links.get(entity)?.parent ?? null
@@ -179,11 +181,14 @@ function readParentFrame(link: Link): void {
   frame.swapsAxes = swapsChildAxes(frame.matrix, parent.game.projection)
 }
 
+/** The local matrix that puts the child at `world` in the frame it was last placed in; scratch. */
+function localMatrixAt(link: Link, world: Pose): THREE.Matrix4 {
+  return childLocalMatrix(link.frame, scratch.other.compose(world.position, world.quaternion, world.scale), scratch.matrix)
+}
+
 /** The local transform that puts the child at `world` in the frame it was last placed in. */
 function localFromWorld(link: Link, world: Pose): void {
-  const { matrix, other } = scratch
-  childLocalMatrix(link.frame, other.compose(world.position, world.quaternion, world.scale), matrix)
-  matrix.decompose(link.local.position, link.local.quaternion, link.local.scale)
+  localMatrixAt(link, world).decompose(link.local.position, link.local.quaternion, link.local.scale)
 }
 
 /** A script moved the child since its last placement: its new world pose becomes its local one, in the frame it was placed in. */
@@ -192,6 +197,19 @@ function absorbWrites(child: Entity, link: Link): void {
   if (samePose(world, link.written)) return
   localFromWorld(link, world)
   copyPose(link.written, world)
+}
+
+/**
+ * Where an entity stands in the frame it hangs in: its own position for a
+ * root. Unlike `localOf` it only reads, so measuring what a child moves never
+ * changes where the engine places it. The result may be scratch.
+ */
+export function framedPosition(entity: Entity): THREE.Vector3 {
+  const link = links.get(entity)
+  if (!link) return entity.position
+  const world = worldPose(entity)
+  if (samePose(world, link.written)) return link.local.position
+  return scratch.framed.setFromMatrixPosition(localMatrixAt(link, world))
 }
 
 /** A child's local transform, any world write to it taken in first; null for a root. */
@@ -292,6 +310,8 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
     console.warn(`[waica] cannot attach "${child.name}" to "${parent?.name ?? '(none)'}": ${problem}`)
     return false
   }
+  // Its motion is measured in the frame it hangs in: another parent's is another one. It went nowhere, so a camera that follows it goes on.
+  if (parentOf(child) !== parent) child.stepMotion.cut()
   releaseEntity(child)
   if (!parent) return true
   const bone = boneOption(child, parent, options.bone)

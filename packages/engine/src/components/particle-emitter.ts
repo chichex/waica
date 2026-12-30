@@ -140,6 +140,8 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
   private _batch?: ParticleBatch
   private _unsubscribeRenderSync?: () => void
   private _emissionRemainder = 0
+  /** The Game Time of the last Simulation Step that moved the particles. */
+  private _movedAt = 0
   private _destroyed = false
 
   get active(): number {
@@ -167,6 +169,7 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
   override onUpdate(dt: number): void {
     if (this._destroyed) return
     this._batch?.advance(dt, this.renderContext())
+    this._movedAt = this.game.time.now
     if (!this.emitting) return
     const rate = Number.isFinite(this.rate) ? Math.max(0, this.rate) : 0
     if (rate === 0) return
@@ -183,6 +186,11 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
     const accepted = this._batch.emit(value, this.overflow, this.spawnConfig())
     this._batch.sync(this.renderContext())
     return accepted
+  }
+
+  /** @internal Shows the particles `behind` seconds before the last Simulation Step, around where the entity is drawn: a frame between two steps. */
+  syncDrawn(behind: number): void {
+    this._batch?.sync({ ...this.renderContext(), behind })
   }
 
   ySortEntries(): readonly YSortEntry[] {
@@ -210,7 +218,7 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
     if (!batch) return
     if (this.destroyMode === 'drain' && batch.active > 0) {
       batch.detach(this.renderContext())
-      sceneDrainsOf(this.game).add(batch)
+      sceneDrainsOf(this.game).add(batch, this._movedAt === this.game.time.now)
     } else {
       batch.dispose()
     }
