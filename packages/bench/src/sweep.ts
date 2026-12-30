@@ -5,7 +5,8 @@
  * are Light counts; falling-boxes sizes are dynamic box counts;
  * skinned-characters and blended-characters sizes are animated rig counts;
  * shadows sizes count all casters, including the animated rig; solid-movers
- * sizes are still Solid counts. One baseline per backend and id.
+ * sizes are still Solid counts; the indoor-room size is its animated
+ * characters. One baseline per backend and id.
  */
 export const SCENARIOS = [
   'static-sprites-1000',
@@ -45,6 +46,7 @@ export const SCENARIOS = [
   'blended-characters-200',
   'solid-movers-10',
   'solid-movers-500',
+  'indoor-room-1',
 ] as const
 export type ScenarioName = (typeof SCENARIOS)[number]
 
@@ -66,6 +68,7 @@ export type ScenarioKind =
   | 'shadows-spot-on'
   | 'blended-characters'
   | 'solid-movers'
+  | 'indoor-room'
 
 export interface SweepEntry {
   kind: ScenarioKind
@@ -110,6 +113,7 @@ export const SWEEP: Record<ScenarioName, SweepEntry> = {
   'blended-characters-200': { kind: 'blended-characters', n: 200 },
   'solid-movers-10': { kind: 'solid-movers', n: 10 },
   'solid-movers-500': { kind: 'solid-movers', n: 500 },
+  'indoor-room-1': { kind: 'indoor-room', n: 1 },
 }
 
 /** The view the grid fills: the default 10-unit-high camera, 16:9, with a margin. */

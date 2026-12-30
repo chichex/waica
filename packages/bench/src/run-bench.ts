@@ -1,15 +1,17 @@
 // `pnpm bench`: builds the benchmark page, runs every scenario in a fresh
 // headless Chrome page, prints the results line (RESULTS_MARKER) on stdout
 // and a summary on stderr. --check compares counters with baselines/;
-// --update-baseline rewrites them. Refuses macOS unless --local.
+// --update-baseline rewrites them. --capture=<folder> measures nothing: it saves
+// a screenshot of the indoor room. Refuses macOS unless --local.
 import { execFileSync } from 'node:child_process'
 import { cpus, platform } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium, type Browser } from 'playwright-core'
+import { chromium, type Browser, type Page } from 'playwright-core'
 import { build, preview, type PreviewServer } from 'vite'
 import { applyBaselineFlags } from './baseline-files.ts'
-import { assertPageReport, runBackendMatrix } from './backend-matrix.ts'
-import { benchHostRefusal, chromeLaunchArgs, parseBenchArgs, type BenchArgs } from './bench-args.ts'
+import { assertPageReport, backendLegs, runBackendMatrix } from './backend-matrix.ts'
+import { benchHostRefusal, captureDirectory, chromeLaunchArgs, parseBenchArgs, type BenchArgs } from './bench-args.ts'
 import { discoverChrome } from './chrome.ts'
 import type { BenchPageApi } from './page/bench-global.ts'
 import {
@@ -30,10 +32,12 @@ const packageRoot = fileURLToPath(new URL('../', import.meta.url))
 const TRACE_CATEGORIES = ['devtools.timeline', 'v8', 'disabled-by-default-v8.gc', 'blink.user_timing']
 /** Playwright's evaluate never times out; a scenario that hangs fails the run instead. */
 const SCENARIO_TIMEOUT_MS = 5 * 60 * 1000
+/** What --capture photographs: the indoor reference scene (issue #435). */
+const CAPTURE_SCENARIO: ScenarioName = 'indoor-room-1'
 
 /**
  * Rejects after `ms` unless `work` settles first. The race alone does not
- * stop the page's work: runInPage closes the page in its finally, which does.
+ * stop the page's work: withScenarioPage closes the page in its finally, which does.
  */
 async function withDeadline<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,7 +68,8 @@ function serverUrl(server: PreviewServer): string {
   return url
 }
 
-async function runInPage(browser: Browser, url: string, scenario: ScenarioName): Promise<{ report: PageScenarioReport; trace: string; errors: string[] }> {
+/** Gives `use` a fresh page and the errors it reports while open, then closes it. */
+async function withScenarioPage<T>(browser: Browser, scenario: ScenarioName, use: (page: Page, errors: string[]) => Promise<T>): Promise<T> {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   const errors: string[] = []
   const recordError = (message: string): void => {
@@ -76,33 +81,44 @@ async function runInPage(browser: Browser, url: string, scenario: ScenarioName):
     if (message.type() === 'error') recordError(`console: ${message.text()}`)
   })
   try {
+    return await use(page, errors)
+  } finally {
+    await page.close()
+  }
+}
+
+/** Opens the scenario at `address` and waits for its report. */
+async function pageReport(page: Page, address: string, scenario: ScenarioName): Promise<PageScenarioReport> {
+  // Only wait for navigation to commit: the scenario's synchronous step
+  // loop can hold the main thread past goto's 30 s 'load' timeout. Its
+  // end is the result promise below, under SCENARIO_TIMEOUT_MS.
+  await page.goto(address, { waitUntil: 'commit' })
+  // After 'commit' the module may not have run yet: wait in the page for
+  // its entry point, then for the result.
+  const evaluated = page.evaluate(async () => {
+    let api: BenchPageApi | undefined = window.__waicaBench
+    while (!api) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      api = window.__waicaBench
+    }
+    return api.result
+  })
+  return withDeadline(evaluated, SCENARIO_TIMEOUT_MS, scenario)
+}
+
+function runInPage(browser: Browser, url: string, scenario: ScenarioName): Promise<{ report: PageScenarioReport; trace: string; errors: string[] }> {
+  return withScenarioPage(browser, scenario, async (page, errors) => {
     await browser.startTracing(page, { categories: TRACE_CATEGORIES })
     let report: PageScenarioReport
     let trace: string
     try {
-      // Only wait for navigation to commit: the scenario's synchronous step
-      // loop can hold the main thread past goto's 30 s 'load' timeout. Its
-      // end is the result promise below, under SCENARIO_TIMEOUT_MS.
-      await page.goto(`${url}?scenario=${scenario}`, { waitUntil: 'commit' })
-      // After 'commit' the module may not have run yet: wait in the page for
-      // its entry point, then for the result.
-      const evaluated = page.evaluate(async () => {
-        let api: BenchPageApi | undefined = window.__waicaBench
-        while (!api) {
-          await new Promise((resolve) => setTimeout(resolve, 50))
-          api = window.__waicaBench
-        }
-        return api.result
-      })
-      report = await withDeadline(evaluated, SCENARIO_TIMEOUT_MS, scenario)
+      report = await pageReport(page, `${url}?scenario=${scenario}`, scenario)
     } finally {
       // Stopped on every path, so a failed scenario never leaves tracing on.
       trace = (await browser.stopTracing()).toString('utf8')
     }
     return { report, trace, errors }
-  } finally {
-    await page.close()
-  }
+  })
 }
 
 function commitSha(): string {
@@ -134,22 +150,56 @@ async function runEachScenario(browser: Browser, url: string, provenance: Proven
   return results
 }
 
-/** Each resource is released by its own finally, whichever later step fails. */
-async function runScenarios(host: NodeHost, executablePath: string, args: BenchArgs): Promise<ScenarioResult[]> {
-  const commit = commitSha()
+/** Builds and serves the page while `use` runs. */
+async function withPageServer<T>(use: (url: string) => Promise<T>): Promise<T> {
   const server = await servePage()
   try {
-    return await runBackendMatrix(args.backend, async (backend) => {
-      const browser = await chromium.launch({ executablePath, headless: true, args: chromeLaunchArgs(args.gpu, backend) })
-      try {
-        return await runEachScenario(browser, serverUrl(server), { commit, host, backend, gpu: args.gpu })
-      } finally {
-        await browser.close()
-      }
-    })
+    return await use(serverUrl(server))
   } finally {
     await server.close()
   }
+}
+
+/** The browser of one leg: its Chrome, its Render Backend (undefined: the browser's choice) and whether it may use the host's GPU. */
+interface BrowserLeg {
+  executablePath: string
+  backend: ScenarioResult['backend'] | undefined
+  gpu: boolean
+}
+
+async function withBrowser<T>({ executablePath, backend, gpu }: BrowserLeg, use: (browser: Browser) => Promise<T>): Promise<T> {
+  const browser = await chromium.launch({ executablePath, headless: true, args: chromeLaunchArgs(gpu, backend) })
+  try {
+    return await use(browser)
+  } finally {
+    await browser.close()
+  }
+}
+
+function runScenarios(host: NodeHost, executablePath: string, args: BenchArgs): Promise<ScenarioResult[]> {
+  const commit = commitSha()
+  const { gpu } = args
+  return withPageServer((url) => runBackendMatrix(args.backend, (backend) =>
+    withBrowser({ executablePath, backend, gpu }, (browser) => runEachScenario(browser, url, { commit, host, backend, gpu }))))
+}
+
+/** Saves the indoor room's last measured frame, once the report proves the page drew it on `backend` without errors. */
+function captureInPage(browser: Browser, url: string, { backend, directory }: { backend: BrowserLeg['backend']; directory: string }): Promise<void> {
+  return withScenarioPage(browser, CAPTURE_SCENARIO, async (page, errors) => {
+    const report = await pageReport(page, `${url}?scenario=${CAPTURE_SCENARIO}&capture`, CAPTURE_SCENARIO)
+    assertPageReport(report, { scenario: CAPTURE_SCENARIO, backend, errors, gpu: false })
+    const file = join(directory, `indoor-room-${report.backend}.png`)
+    await page.screenshot({ path: file })
+    process.stdout.write(`bench: saved ${file} (${report.renderer})\n`)
+  })
+}
+
+function captureRoom(executablePath: string, directory: string, selection: BenchArgs['backend']): Promise<void> {
+  return withPageServer(async (url) => {
+    for (const backend of backendLegs(selection)) {
+      await withBrowser({ executablePath, backend, gpu: false }, (browser) => captureInPage(browser, url, { backend, directory }))
+    }
+  })
 }
 
 function summary(result: ScenarioResult): string {
@@ -166,6 +216,10 @@ async function main(): Promise<void> {
     return
   }
   const chrome = discoverChrome()
+  if (args.capture !== undefined) {
+    await captureRoom(chrome.executablePath, captureDirectory(args.capture, process.env, process.cwd()), args.backend)
+    return
+  }
   const host: NodeHost = { platform: platform(), cpus: cpus().length, chrome: chrome.version }
   const results = await runScenarios(host, chrome.executablePath, args)
   for (const result of results) process.stderr.write(`${summary(result)}\n`)

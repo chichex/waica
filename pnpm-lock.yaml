@@ -148,6 +148,12 @@ importers:
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
+      '@waica/archetype-third-person':
+        specifier: workspace:*
+        version: link:../archetype-third-person
+      '@waica/behaviors':
+        specifier: workspace:*
+        version: link:../behaviors
       '@waica/engine':
         specifier: workspace:*
         version: link:../engine
