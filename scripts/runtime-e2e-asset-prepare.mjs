@@ -8,9 +8,10 @@
 // plain, a lit, a Post Effects and a pixel-perfect scene. The control only calls
 // `preload()`, and each of its counters must see the work left to that frame, or a
 // broken counter would pass as a prepared sheet. Next, the main use: `prepare()` in the
-// middle of play, with another sheet on screen, which every frame drawn while a compile
-// is pending must keep showing, before the new one appears at no cost. Then `release()` must free the texture
-// of a prepared sheet nothing shows, and keep, with a warning, one that is on screen.
+// middle of play, with another sheet on screen, which every frame drawn before it ends
+// must keep showing, and then the new one appears at no cost. Then `release()` must free
+// the texture of a prepared sheet nothing shows, and keep, with a warning, one that is
+// on screen.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -159,7 +160,8 @@ async function appearInPlay({ frames }) {
   await cast.show(game, { render: {}, frames })
   const playing = cast.spawn(game, shown, 0)
   await stage.drawn(game)
-  // Every compile stays pending for `frames` more frames, as on a slow GPU: here it may settle before one is drawn.
+  // prepare() may end before a frame is drawn, so each compile settles `frames` frames late. three is done with it by
+  // then: those frames show that what a compile leaves behind breaks none, not how one looks while three still compiles.
   let held = 0
   const compile = game.renderer.compileAsync.bind(game.renderer)
   game.renderer.compileAsync = async (...args) => {
@@ -239,8 +241,8 @@ export function assertAppearance(name, { prepared, preloaded }) {
 export function assertInPlay(result) {
   const detail = JSON.stringify(result)
   assert.equal(result.backend, 'webgl2', `in play: the counts are of WebGL2 calls; ${detail}`)
-  assert.ok(result.held > 0, `in play: frames must be drawn while a compile is pending, or the case proves nothing; ${detail}`)
-  assert.ok(result.during.every(isGreen), `in play: every frame drawn during prepare() must show the sheet on screen; ${detail}`)
+  assert.ok(result.held > 0, `in play: frames must be drawn before prepare() ends, or the case proves nothing; ${detail}`)
+  assert.ok(result.during.every(isGreen), `in play: every frame drawn before prepare() ends must show the sheet on screen; ${detail}`)
   assert.ok(result.readied.uploads > 0, `in play: prepare() must do the uploads itself; ${detail}`)
   for (const cost of COSTS) {
     assert.equal(result.appeared[cost], 0, `in play: the first frame of the prepared sheet must have no ${cost}; ${detail}`)

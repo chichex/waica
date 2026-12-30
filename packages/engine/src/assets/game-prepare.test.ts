@@ -109,6 +109,19 @@ it.each(['release', 'dispose'] as const)('prepares nothing when a %s comes while
   if (end === 'release') game.dispose()
 })
 
+it('ends when the image it waits for is released, though that image never arrives', async () => {
+  const backend = new FakeTextureBackend()
+  backend.hold(SHEET)
+  const game = await readyGame(backend)
+  const prepared = game.assets.prepare([SHEET], PIXEL_ART)
+
+  game.assets.release([SHEET])
+
+  await expect(prepared).resolves.toBeUndefined()
+  expectNothingPrepared()
+  game.dispose()
+})
+
 it('counts as in use while it compiles: release() warns and frees nothing, and works without a warning afterwards', async () => {
   const game = await readyGame()
   const open = holdCompiles()

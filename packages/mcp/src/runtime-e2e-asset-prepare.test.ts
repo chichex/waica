@@ -56,8 +56,8 @@ it('judges a sheet prepared in play by every frame drawn meanwhile and by its ow
   const inPlay = (change: object): unknown => evaluate(`leg.assertInPlay(${JSON.stringify({ ...good, ...change })})`)
   // The sheet on screen compiled the shader already, so prepare() may have nothing left to compile.
   expect(inPlay({})).toEqual({})
-  expect(inPlay({ held: 0 })).toMatchObject(failure('while a compile is pending, or the case proves nothing'))
-  expect(inPlay({ during: [green, blank, green] })).toMatchObject(failure('every frame drawn during prepare() must show the sheet on screen'))
+  expect(inPlay({ held: 0 })).toMatchObject(failure('frames must be drawn before prepare() ends, or the case proves nothing'))
+  expect(inPlay({ during: [green, blank, green] })).toMatchObject(failure('every frame drawn before prepare() ends must show the sheet on screen'))
   expect(inPlay({ readied: NONE })).toMatchObject(failure('prepare() must do the uploads itself'))
   expect(inPlay({ appeared: { ...NONE, uploads: 1 } })).toMatchObject(failure('must have no uploads'))
   expect(inPlay({ appeared: { ...NONE, compiles: 1 } })).toMatchObject(failure('must have no compiles'))

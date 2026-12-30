@@ -278,7 +278,7 @@ export class AssetLoader {
 
   private async prepareImage(url: string, pixelArt: boolean): Promise<void> {
     const entry = this.request(url)
-    if ((await entry.settled) === 'failed') return
+    if ((await Promise.race([entry.settled, entry.forgotten])) === 'failed') return
     if (!this.sprites || !(await this.sprites.ready())) return
     // Released, or the Game disposed, during either wait.
     if (this.entries.get(url) !== entry) return
