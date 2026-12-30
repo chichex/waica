@@ -137,6 +137,20 @@ it('is not covered by a wall behind the target, nor by another enemy in between 
   expect(strikeBlockedByWalls(fixture)).toEqual(['Near', 'Far'])
 })
 
+it.each([
+  ['on', 0],
+  ['just under', -0.1],
+])('is stopped by a wall and not by the floor when an attacker without a Collider has its origin %s it (issue #413)', async (_where, y) => {
+  const totem: SceneEntityJson = { name: 'Totem', position: [1.5, y, 0], components: [{ type: 'MeleeAttack', props: { range: 1.5, blockedByWalls: true } }] }
+  const fixture = await arena([totem, body('Front', { x: 1.5, z: 1.2, layer: 'enemy' }), wallAt(0.6)])
+  const attack = defined(defined(fixture.game.find('Totem')).get(MeleeAttack))
+
+  expect(attack.strike()).toEqual([])
+  defined(fixture.game.find('Wall')).destroy()
+  fixture.step(1)
+  expect(attack.strike().map((entity) => entity.name)).toEqual(['Front'])
+})
+
 it('neither pushes nor reports a target that blocks the blow (issue #413)', async () => {
   const fixture = await arena([body('Front', { x: 0, z: 1.2, layer: 'enemy' }, [{ type: 'CharacterMotor' }])])
   const front = defined(fixture.game.find('Front'))

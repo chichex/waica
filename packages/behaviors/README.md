@@ -121,7 +121,7 @@ two centres, so one that shows half its body around a corner may be safe:
 | | 2D | 3D |
 |---|---|---|
 | The centres | The two `Hitbox`es', or the attacker's position without one. | The two `Collider`s', or the attacker's position without one. |
-| What is a wall | Any `Solid`, a `Tilemap`'s cells included, but the two bodies' own. | Any solid `Collider` whose entity has no `Health`: neither another enemy in between nor a crate that breaks covers anyone. |
+| What is a wall | Any `Solid`, a `Tilemap`'s cells included, but the two bodies' own. | Any solid `Collider` whose entity has no `Health`: neither another enemy in between nor a crate that breaks covers anyone. Nor does one the attacker's centre touches, such as the floor under an attacker without a `Collider`. |
 
 A one-way `Solid` is a wall only where a ray stops at one: a blow coming
 down onto its top is stopped, and one going up or sideways passes.

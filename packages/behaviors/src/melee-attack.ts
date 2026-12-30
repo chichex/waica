@@ -11,14 +11,18 @@ const maskNames = (mask: readonly string[], layer: string): boolean => mask.incl
 /**
  * 3D: whether a solid Collider crosses the line between two bodies' centres.
  * Whatever has a Health is no wall, so another enemy in between, or a crate
- * that breaks, covers nobody.
+ * that breaks, covers nobody. Neither is what the attacker's centre touches:
+ * without a Collider that is its origin, often on the floor or just in it,
+ * and the ray would meet the floor before it left.
  */
 function wallBetween3d(attacker: Entity, target: Entity): boolean {
   const from = colliderCentre(attacker, attacker.node.rotation.y)
   const to = colliderCentre(target, target.node.rotation.y)
   const line = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
   const distance = Math.hypot(line.x, line.y, line.z)
-  return attacker.game.query.ray(from, line, distance, { exclude: attacker, without: [Health] }) !== null
+  const { query } = attacker.game
+  const touched = query.area({ shape: 'sphere', center: from, radius: 1e-3, colliders: 'all' })
+  return query.ray(from, line, distance, { exclude: [attacker, ...touched], without: [Health] }) !== null
 }
 
 /**
