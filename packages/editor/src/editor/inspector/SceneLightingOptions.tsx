@@ -1,4 +1,4 @@
-import type { SceneJson, ScenePostJson } from '@waica/engine'
+import { resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
 
 type RenderProp = (key: string, value: unknown) => void
 
@@ -145,7 +145,21 @@ function ColorGradeOptions({ post, setPost }: { post: ScenePostJson | undefined;
   )
 }
 
-/** The scene's Post Effects (issue #78): a vignette and a color grade, written to render.post; none left removes it. */
+/** The scene's exposure and gamma (issue #434); the neutral 1 leaves the field out of the scene. */
+function BrightnessOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  const declared = (value: number): number | undefined => (value === 1 ? undefined : value)
+  return (
+    <>
+      <NumberRow label="Exposure" value={post?.exposure ?? 1} min={0} max={8} step={0.05}
+        onValue={(exposure) => setPost({ ...post, exposure: declared(exposure) })} />
+      <NumberRow label="Gamma" value={post?.gamma ?? 1} min={0} max={4} step={0.05}
+        onValue={(gamma) => setPost({ ...post, gamma: declared(gamma) })} />
+      <div className="ed-hint">Exposure multiplies the frame&apos;s light; a gamma above 1 brightens its midtones. 1 leaves both unchanged</div>
+    </>
+  )
+}
+
+/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range is for 3D scenes. */
 export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const post = scene.render?.post
   const setPost: PostSetter = (next) => {
@@ -154,6 +168,15 @@ export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRende
   }
   return (
     <>
+      {resolveSceneSpace(scene.render) === '3d' && (
+        <Switch
+          label="High dynamic range"
+          checked={post?.hdr === true}
+          onToggle={(on) => setPost({ ...post, hdr: on ? true : undefined })}
+          hint="Light brighter than white rolls off with ACES tone mapping instead of clipping"
+        />
+      )}
+      <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />
     </>

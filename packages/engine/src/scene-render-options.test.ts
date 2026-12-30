@@ -25,14 +25,18 @@ describe('resolveAmbientLight (CA-2)', () => {
   })
 })
 
+/** The Post Effects of a scene that declares none. */
+const OFF = { vignette: null, colorGrade: null, hdr: false, exposure: 1, gamma: 1 }
+
 describe('resolvePostEffects (CA-2, CA-11)', () => {
   it('turns every Post Effect off when the scene declares none', () => {
-    expect(resolvePostEffects(undefined)).toEqual({ vignette: null, colorGrade: null })
-    expect(resolvePostEffects({})).toEqual({ vignette: null, colorGrade: null })
+    expect(resolvePostEffects(undefined)).toEqual(OFF)
+    expect(resolvePostEffects({})).toEqual(OFF)
   })
 
   it('keeps a vignette and fills a color grade’s absent fields with neutral values', () => {
     expect(resolvePostEffects({ vignette: { intensity: 0.6, radius: 0.4 }, colorGrade: { contrast: 1.2 } })).toEqual({
+      ...OFF,
       vignette: { intensity: 0.6, radius: 0.4 },
       colorGrade: { tint: '#ffffff', contrast: 1.2, saturation: 1 },
     })
@@ -43,9 +47,25 @@ describe('resolvePostEffects (CA-2, CA-11)', () => {
       vignette: { intensity: 2, radius: -1 },
       colorGrade: { tint: '#FF8800', contrast: 5, saturation: -2 },
     })).toEqual({
+      ...OFF,
       vignette: { intensity: 1, radius: 0 },
       colorGrade: { tint: '#ff8800', contrast: 2, saturation: 0 },
     })
+  })
+
+  it('keeps a declared hdr, exposure and gamma (issue #434)', () => {
+    expect(resolvePostEffects({ hdr: true, exposure: 2, gamma: 0.5 })).toEqual({ ...OFF, hdr: true, exposure: 2, gamma: 0.5 })
+  })
+
+  it('clamps an out-of-range exposure and gamma, and takes an unreadable one as neutral (issue #434)', () => {
+    expect(resolvePostEffects({ exposure: 20, gamma: 9 })).toEqual({ ...OFF, exposure: 8, gamma: 4 })
+    expect(resolvePostEffects({ exposure: -1, gamma: -1 })).toEqual({ ...OFF, exposure: 0, gamma: 0 })
+    expect(resolvePostEffects({ exposure: Number.NaN, gamma: Number.POSITIVE_INFINITY })).toEqual(OFF)
+  })
+
+  it('turns hdr on only for true: a string "true" from scene JSON does not (issue #434)', () => {
+    const json: Record<string, unknown> = { hdr: 'true' }
+    expect(resolvePostEffects(json)).toEqual(OFF)
   })
 })
 
@@ -84,6 +104,21 @@ describe('sceneRenderIssues (CA-2, inference 12)', () => {
     ])
     expect(sceneRenderIssues({ lighting: 3 })).toEqual([
       { field: 'render.lighting', message: 'render.lighting must be an object; got 3.' },
+    ])
+  })
+})
+
+describe('sceneRenderIssues: hdr, exposure and gamma (issue #434)', () => {
+  it('accepts in-range values, the ends of each range included', () => {
+    expect(sceneRenderIssues({ post: { hdr: true, exposure: 0, gamma: 4 } })).toEqual([])
+    expect(sceneRenderIssues({ post: { hdr: false, exposure: 8, gamma: 0 } })).toEqual([])
+  })
+
+  it('names each invalid field, with no color grade declared', () => {
+    expect(sceneRenderIssues({ post: { hdr: 'true', exposure: 9, gamma: '2' } })).toEqual([
+      { field: 'render.post.hdr', message: 'render.post.hdr must be true or false; got "true".' },
+      { field: 'render.post.exposure', message: 'render.post.exposure must be a number from 0 to 8; got 9.' },
+      { field: 'render.post.gamma', message: 'render.post.gamma must be a number from 0 to 4; got "2".' },
     ])
   })
 })

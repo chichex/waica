@@ -22,10 +22,16 @@ export interface ColorGradeEffect {
   saturation: number
 }
 
-/** The scene's Post Effects; null is an effect that is off. */
+/** The scene's Post Effects; null, false or a neutral 1 is an effect that is off. */
 export interface PostEffectsState {
   vignette: VignetteEffect | null
   colorGrade: ColorGradeEffect | null
+  /** High dynamic range with ACES tone mapping; only a 3D scene has it. */
+  hdr: boolean
+  /** A multiplier of the frame's light: 1 leaves it unchanged. */
+  exposure: number
+  /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
+  gamma: number
 }
 
 /** One field of a scene's `render` block that is outside its range, for validate_project. */
@@ -44,6 +50,8 @@ const RANGES = {
   'render.post.vignette.radius': [0, 1],
   'render.post.colorGrade.contrast': [0, 2],
   'render.post.colorGrade.saturation': [0, 2],
+  'render.post.exposure': [0, 8],
+  'render.post.gamma': [0, 4],
 } as const satisfies Record<string, readonly [number, number]>
 
 type RangedField = keyof typeof RANGES
@@ -100,10 +108,26 @@ export function resolveColorGrade(value: unknown): ColorGradeEffect | null {
   }
 }
 
+/** An exposure as the runtime applies it, clamped; anything unreadable is the neutral 1. */
+export function resolveExposure(value: unknown): number {
+  return rangedOr(value, 'render.post.exposure', 1)
+}
+
+/** A gamma as the runtime applies it, clamped; anything unreadable is the neutral 1. */
+export function resolveGamma(value: unknown): number {
+  return rangedOr(value, 'render.post.gamma', 1)
+}
+
 /** The scene's starting Post Effects: every one off unless `render.post` turns it on. */
 export function resolvePostEffects(json: ScenePostJson | undefined): PostEffectsState {
   const post = recordOf(json)
-  return { vignette: resolveVignette(post.vignette), colorGrade: resolveColorGrade(post.colorGrade) }
+  return {
+    vignette: resolveVignette(post.vignette),
+    colorGrade: resolveColorGrade(post.colorGrade),
+    hdr: post.hdr === true,
+    exposure: resolveExposure(post.exposure),
+    gamma: resolveGamma(post.gamma),
+  }
 }
 
 const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
@@ -112,6 +136,12 @@ function rangeIssue(field: RangedField, value: unknown, issues: SceneRenderIssue
   const [min, max] = RANGES[field]
   if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return
   issues.push({ field, message: `${field} must be a number from ${min} to ${max}; got ${shown(value)}.` })
+}
+
+/** A switch that is present and not a boolean: a string "true" turns nothing on. */
+function switchIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
+  if (value === undefined || typeof value === 'boolean') return
+  issues.push({ field, message: `${field} must be true or false; got ${shown(value)}.` })
 }
 
 function colorIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
@@ -139,6 +169,9 @@ function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssu
 function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const post = block(render, 'render.post', issues)
   if (!post) return
+  switchIssue('render.post.hdr', post.hdr, issues)
+  if (post.exposure !== undefined) rangeIssue('render.post.exposure', post.exposure, issues)
+  if (post.gamma !== undefined) rangeIssue('render.post.gamma', post.gamma, issues)
   const vignette = block(post, 'render.post.vignette', issues)
   if (vignette) {
     rangeIssue('render.post.vignette.intensity', vignette.intensity, issues)
@@ -149,13 +182,6 @@ function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[])
   colorIssue('render.post.colorGrade.tint', grade.tint, issues)
   if (grade.contrast !== undefined) rangeIssue('render.post.colorGrade.contrast', grade.contrast, issues)
   if (grade.saturation !== undefined) rangeIssue('render.post.colorGrade.saturation', grade.saturation, issues)
-}
-
-/** `render.pixelPerfect` when present and not a boolean (ADR 0040): a string "true" turns nothing on. */
-function pixelPerfectIssue(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
-  const value = render.pixelPerfect
-  if (value === undefined || typeof value === 'boolean') return
-  issues.push({ field: 'render.pixelPerfect', message: `render.pixelPerfect must be true or false; got ${shown(value)}.` })
 }
 
 /**
@@ -169,6 +195,7 @@ export function sceneRenderIssues(render: unknown): SceneRenderIssue[] {
   const issues: SceneRenderIssue[] = []
   lightingIssues(render, issues)
   postIssues(render, issues)
-  pixelPerfectIssue(render, issues)
+  // ADR 0040.
+  switchIssue('render.pixelPerfect', render.pixelPerfect, issues)
   return issues
 }

@@ -65,7 +65,8 @@ export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
  * canvas and one pass writes it to the canvas. A pixel-perfect scene under a
  * fixed resolution (ADR 0040) takes that same way through a target of the
  * resolution's size without MSAA, so the pass scales the low-resolution
- * frame onto the canvas's whole-scale viewport.
+ * frame onto the canvas's whole-scale viewport. A 3D scene in high dynamic
+ * range (issue #434) takes it through a half-float target.
  *
  * It also readies a Sprite Batch before its first frame (`prepare()`, issue
  * #409), because it knows every target a frame may go through: it builds the
@@ -77,6 +78,8 @@ export class FrameComposer {
   private postPass: PostPass | null = null
   /** The pixel-perfect frame's pass: the Post Effects' own, over a target without MSAA. */
   private pixelPass: PostPass | null = null
+  /** The pass of a 3D scene in high dynamic range, over a half-float target. */
+  private hdrPass: PostPass | null = null
   private readonly size = new THREE.Vector2()
   /** Settles, never rejecting, once every prepare() so far did. */
   private prepared: Promise<void> = Promise.resolve()
@@ -124,7 +127,8 @@ export class FrameComposer {
       this.drawLit(width, height)
       return
     }
-    this.drawThroughPost(this.passFor(lowResolution), { width, height }, lit)
+    const pass = game.post.hdr ? this.highRangePass() : this.passFor(lowResolution)
+    this.drawThroughPost(pass, { width, height }, lit)
   }
 
   dispose(): void {
@@ -132,9 +136,10 @@ export class FrameComposer {
     this.close()
     this.lightMap?.dispose()
     this.lightMap = null
-    for (const pass of [this.postPass, this.pixelPass]) pass?.dispose()
+    for (const pass of [this.postPass, this.pixelPass, this.hdrPass]) pass?.dispose()
     this.postPass = null
     this.pixelPass = null
+    this.hdrPass = null
   }
 
   private async prepareBatch({ mesh, texture }: PreparingSpriteBatch): Promise<void> {
@@ -173,7 +178,17 @@ export class FrameComposer {
   /** The pass a frame goes through, built on first use: a pixel-perfect one never has MSAA, the Post Effects' has the canvas's. */
   private passFor(lowResolution: boolean): PostPass {
     if (lowResolution) return (this.pixelPass ??= new PostPass({ samples: 0 }))
-    return (this.postPass ??= new PostPass({ samples: this.surface.antialias ? 4 : 0 }))
+    return (this.postPass ??= new PostPass({ samples: this.canvasSamples }))
+  }
+
+  /** The high dynamic range pass, built on first use; prepare() never compiles for it, because only 3D scenes have it and they draw no sprite. */
+  private highRangePass(): PostPass {
+    return (this.hdrPass ??= new PostPass({ samples: this.canvasSamples, hdr: true }))
+  }
+
+  /** The canvas's MSAA samples. */
+  private get canvasSamples(): number {
+    return this.surface.antialias ? 4 : 0
   }
 
   /** The light-map's (and the Post Effects') size: the internal resolution, else the drawing buffer (B2). */
@@ -263,7 +278,7 @@ export class FrameComposer {
     } finally {
       renderer.setRenderTarget(null)
     }
-    this.overLetterbox(() => pass.draw(renderer, { vignette: post.vignette, colorGrade: post.colorGrade }))
+    this.overLetterbox(() => pass.draw(renderer, post))
   }
 
   /**
