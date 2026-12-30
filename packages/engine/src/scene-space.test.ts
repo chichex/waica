@@ -84,6 +84,20 @@ describe('sceneSpaceIssues (CA-13)', () => {
   })
 })
 
+describe('render.post.hdr is a 3d option (issue #434)', () => {
+  it('is rejected in a 2d scene, whatever its value, and legal in a 3d one', () => {
+    const issue = { field: 'render.post.hdr', message: 'render.post.hdr is a 3D option and has no meaning in a 2d scene.' }
+    expect(sceneSpaceIssues({ post: { hdr: true } }, undefined)).toEqual([issue])
+    expect(sceneSpaceIssues({ space: '2d', post: { hdr: false } }, undefined)).toEqual([issue])
+    expect(sceneSpaceIssues({ space: '3d', post: { hdr: true } }, { kind: 'perspective' })).toEqual([])
+  })
+
+  it('leaves exposure and gamma legal in both spaces', () => {
+    expect(sceneSpaceIssues({ post: { exposure: 2, gamma: 1.5 } }, undefined)).toEqual([])
+    expect(sceneSpaceIssues({ space: '3d', post: { exposure: 2, gamma: 1.5 } }, { kind: 'perspective' })).toEqual([])
+  })
+})
+
 describe('render.pixelPerfect is a 2d option (ADR 0040)', () => {
   const fields = (render: unknown, camera?: unknown): string[] => sceneSpaceIssues(render, camera).map((issue) => issue.field)
 

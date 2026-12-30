@@ -28,14 +28,15 @@ export function drawStraightToCanvas(renderer: THREE.WebGPURenderer): void {
   }
 }
 
-/** Render targets that hold a frame exactly as the canvas would: sRGB-encoded 8-bit values. */
+/** Render targets that hold a frame as the canvas would: sRGB-encoded values, past 1 in a half-float one. */
 const canvasLike = new WeakSet<object>()
 
 /**
  * Makes `target` receive what the canvas would (issue #78): every material
  * encodes to sRGB into it and blends on sRGB values, so a frame drawn there
  * and copied to the canvas is the frame drawn straight to the canvas. The
- * Post Effects' 8-bit target.
+ * Post Effects' targets: 8-bit, and half-float in high dynamic range, where
+ * the same encoding goes on above white instead of stopping at 1.
  */
 export function drawLikeCanvas(target: THREE.RenderTarget): THREE.RenderTarget {
   canvasLike.add(target)

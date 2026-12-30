@@ -11,8 +11,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
-import { brightness, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
@@ -42,10 +43,17 @@ async function projector(view) {
 /** A red box between the camera and the Player, spawned first or last. */
 const BLOCKER = { name: 'Blocker', position: [1, 1.5, 6.5], components: [{ type: 'Model', props: { shape: 'box', color: 0xff0000, size: 1.5 } }] }
 
+/** A white board in front of the Player and a light close to its left side, which draws all of it brighter than white (issue #434). */
+const BOARD = [
+  { name: 'Board', position: [1, 2, 5.5], components: [{ type: 'Model', props: { shape: 'box', color: 0xffffff, size: 1.5 } }] },
+  { name: 'Board Light', position: [0.45, 2, 6.95], components: [{ type: 'PointLight', props: { intensity: 15 } }] },
+]
+
 /**
  * The pixels the leg reads: the sky above the far wall, the floor near the
  * Player, the floor under the north-west torch and a floor point out of every
- * torch's reach, and the blocker's centre.
+ * torch's reach, the blocker's centre, and the board's face right under its
+ * light and at its other side.
  */
 async function samplePoints(view) {
   const project = await projector(view)
@@ -59,6 +67,8 @@ async function samplePoints(view) {
     shippedPool: project([-4, 0.05, -8.6]),
     shippedControl: project([-8, 0.05, -1]),
     blocker: project(BLOCKER.position),
+    boardNear: project([0.45, 2, 6.25]),
+    boardFar: project([1.6, 2, 6.25]),
   }
 }
 
@@ -257,55 +267,49 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/** Issue #440: a still, opaque particle above the walls, where only the sky is behind it, and a second one that COVER hides from the first camera. */
-const PARTICLE = { position: [0, 6, 0], width: 2, height: 1, color: 0x408020 }
-const COVERED_PARTICLE = [3, 6, 0]
-const COVER = { name: 'Cover', position: [2, 6, 2], components: [{ type: 'Model', props: { shape: 'box', color: 0xff0000, size: 1 } }] }
-/** Two cameras a quarter turn apart, each with the world direction of its right. */
-const PARTICLE_VIEWS = { front: { camera: [0, 6, 6], right: [1, 0, 0] }, side: { camera: [-6, 6, 0], right: [0, 0, 1] } }
-const PARTICLE_SIDES = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] }
-const PARTICLE_TOLERANCE = 4
-
-/** What a particle color looks like on the canvas: like a 2D emitter's, it is written as a linear value, which the output encodes to sRGB. */
-const particlePixel = (color) => [color >> 16, (color >> 8) & 0xff, color & 0xff].map((byte) => Math.round(255 * (1.055 * (byte / 255) ** (1 / 2.4) - 0.055)))
-
-const particleAt = (name, position) => {
-  const { width, height, color } = PARTICLE
-  const props = { rate: 60, capacity: 1, overflow: 'drop-new', lifetime: 60, width, height, startColor: color, endColor: color, endAlpha: 1 }
-  return { name, position, components: [{ type: 'ParticleEmitter3D', props }] }
+/** The board drawn with `post` as the scene's Post Effects; undefined declares none. */
+async function captureBoard(context, name, post) {
+  const frame = await capture(context, (scene) => {
+    shadowOff(scene)
+    scene.render.post = post
+    scene.entities.push(...BOARD)
+  })
+  await context.keep(`board-${name}`, frame.image)
+  return frame
 }
 
-/** The particle's centre, a point within each of its edges and one past each, as a camera with that `right` sees them, and the hidden one's centre. */
-async function particlePoints(view, right) {
-  const project = await projector(view)
-  const at = (across, up) => project([0, 1, 2].map((axis) => PARTICLE.position[axis] + right[axis] * across * PARTICLE.width / 2 + (axis === 1 ? up * PARTICLE.height / 2 : 0)))
-  const edges = (reach) => Object.entries(PARTICLE_SIDES).map(([side, [across, up]]) => [side, at(across * reach, up * reach)])
-  const named = (where, points) => points.map(([side, point]) => [`${where}-${side}`, point])
-  return Object.fromEntries([['in-centre', at(0, 0)], ...named('in', edges(0.85)), ...named('out', edges(1.2)), ['covered', project(COVERED_PARTICLE)]])
-}
+/** How far apart the board's two points must be once tone mapping keeps their detail: a margin, not a tolerance. */
+const MIN_ROLLED_OFF = 5
+const BOARD_EFFECTS = { colorGrade: { contrast: 0.8 }, vignette: { intensity: 0.8, radius: 0.1 } }
 
-/** Issue #440: a particle shows at its size and color from both cameras, so it faces each, and an object in front hides one that is still alive. */
-async function assertParticles(context) {
-  const samples = {}
-  for (const [name, { camera, right }] of Object.entries(PARTICLE_VIEWS)) {
-    const frame = await capture(context, (scene) => {
-      shadowOff(scene)
-      scene.camera = { kind: 'perspective', position: camera, target: PARTICLE.position, fov: 55 }
-      scene.entities.push(particleAt('Particle', PARTICLE.position), particleAt('Covered Particle', COVERED_PARTICLE), COVER)
-    }, (view) => particlePoints(view, right))
-    await context.keep(`particle-${name}`, frame.image)
-    samples[name] = frame.samples
-    const active = frame.snapshot.entities.flatMap(({ components }) => components.filter(({ type }) => type === 'ParticleEmitter3D').map(({ state }) => state.active))
-    assert.deepEqual(active, [1, 1], 'each emitter must hold its one particle, the hidden one too')
-    for (const [point, pixel] of Object.entries(frame.samples).filter(([key]) => key !== 'covered')) {
-      const difference = maxChannelDifference(pixel, particlePixel(PARTICLE.color))
-      const isRight = point.startsWith('in-') ? difference <= PARTICLE_TOLERANCE : difference > 10 * PARTICLE_TOLERANCE
-      assert.ok(isRight, `the particle must face the ${name} camera at its size and color, and ${point} does not show it; ${JSON.stringify(frame.samples)}`)
-    }
+/**
+ * Issue #434: light above white clips without `hdr` and keeps its detail with it, exposure darkens what it rolled
+ * off, the vignette and the color grade apply on top as in any scene, and the neutral values change no pixel.
+ */
+async function assertHighRange(context) {
+  const plain = await captureBoard(context, 'plain')
+  const neutral = await captureBoard(context, 'neutral', { exposure: 1, gamma: 1 })
+  const hdr = await captureBoard(context, 'hdr', { hdr: true })
+  const dimmed = await captureBoard(context, 'hdr-dimmed', { hdr: true, exposure: 0.5 })
+  const graded = await captureBoard(context, 'hdr-graded', { hdr: true, ...BOARD_EFFECTS })
+  const compared = await context.inspector.compare(neutral.image, plain.image)
+  const predicted = predictedPost(hdr.samples.boardFar, hdr.points.boardFar, BOARD_EFFECTS)
+  const boardOf = ({ samples }) => ({ near: samples.boardNear, far: samples.boardFar })
+  const measured = {
+    neutralDiffering: compared.differing,
+    rolledOff: maxChannelDifference(hdr.samples.boardNear, hdr.samples.boardFar),
+    dimming: brightness(hdr.samples.boardFar) - brightness(dimmed.samples.boardFar),
+    gradedDifference: maxChannelDifference(graded.samples.boardFar, predicted),
+    predicted, plain: boardOf(plain), hdr: boardOf(hdr), dimmed: boardOf(dimmed), graded: boardOf(graded),
   }
-  const [r, g, b] = samples.front.covered
-  assert.ok(r > 100 && g < 60 && b < 60, `the box in front must hide the particle behind it; ${JSON.stringify(samples.front)}`)
-  return samples
+  const detail = JSON.stringify(measured)
+  assert.equal(measured.neutralDiffering, 0, `a neutral exposure and gamma must change no pixel; ${detail}`)
+  assert.deepEqual([...plain.samples.boardNear, ...plain.samples.boardFar], Array(8).fill(255), `without hdr the board must clip to white; ${detail}`)
+  assert.ok(measured.rolledOff >= MIN_ROLLED_OFF, `with hdr the board must keep its detail above white; ${detail}`)
+  assert.ok(measured.dimming > 0, `half the exposure must darken the board; ${detail}`)
+  assert.ok(measured.gradedDifference <= POST_TOLERANCE, `the color grade and the vignette must apply over the tone-mapped frame; ${detail}`)
+  assert.deepEqual(dimmed.snapshot.post, { vignette: null, colorGrade: null, hdr: true, exposure: 0.5, gamma: 1 })
+  return measured
 }
 
 /** The pixel checks, required on every Render Backend leg that runs (pull request CI runs WebGL2 alone, ADR 0054). */
@@ -321,7 +325,9 @@ async function assertPixels(context, shipped) {
   const darkPool = warmth(dark.samples.underTorch) - warmth(dark.samples.farFromTorches)
   assert.ok(darkPool < pool / 2, `without the torches' light the pool must fade; ${JSON.stringify({ pool, darkPool })}`)
   return {
-    lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context), particles: await assertParticles(context),
+    lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
+    highRange: await assertHighRange(context),
+    particles: await assertParticles(context, { capture, projector, shadowOff }),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
   }
 }

@@ -379,7 +379,7 @@ An entity-owned source of 2D light: a radius in logical world space (an ellipse 
 _Avoid_: lamp, glow (in a 3D scene the counterparts are a **Point Light** and a **Spot Light**)
 
 **Post Effect**:
-A screen-wide pass over the finished game frame — a vignette darkening the edges, or a color grade shifting tint, contrast and saturation. Every one is off by default; a scene that uses none draws exactly as one without them. Camera Effects sit above it and are never altered by it.
+A screen-wide pass over the finished game frame — a vignette darkening the edges, a color grade shifting tint, contrast and saturation, an exposure multiplying its light, a gamma brightening its midtones or, in a 3D scene, a high dynamic range whose tone mapping rolls light above white off. Every one is off by default; a scene that uses none draws exactly as one without them. Camera Effects sit above it and are never altered by it.
 _Avoid_: filter, shader, post-processing, Camera Effect
 
 **Host Platform**:
