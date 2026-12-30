@@ -216,11 +216,13 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     }
     if (this.cells.length) main.cells = this.cells
     this.sheets = [main, ...this.extraSheets]
-    this.texs = this.sheets.map((sheet) => {
+    const texOf = (sheet: SheetDef): THREE.Texture => {
       const tex = this.sheetTexture(sheet.texture)
       tex.repeat.set(1 / Math.max(1, sheet.cols), 1 / Math.max(1, sheet.rows))
       return tex
-    })
+    }
+    const mainTex = texOf(main)
+    this.texs = [mainTex, ...this.extraSheets.map(texOf)]
     const batches = spriteBatchesOf(this.game)
     if (batches?.enabled) {
       const instance = batches.attach(this.sheetKey(0))
@@ -228,7 +230,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
       instance.uvSource = this.texs[0] ?? instance.uvSource
       this.mesh = instance.anchor
     } else {
-      this.mesh = this.buildMesh(batches)
+      this.mesh = this.buildMesh(batches, mainTex)
     }
     this.mesh.position.z = this.layer * 0.01
     setEmissive(this.mesh, this._emissive)
@@ -237,12 +239,12 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     if (this.initialClip) this.play(this.initialClip)
   }
 
-  /** The sprite's own quad over the shared texture of each of its sheets. */
-  private buildMesh(batches: SpriteBatches | undefined): SpriteMesh {
+  /** The sprite's own quad over the shared texture of each of its sheets, showing the cell `mainTex` cuts of the first. */
+  private buildMesh(batches: SpriteBatches | undefined, mainTex: THREE.Texture): SpriteMesh {
     this._holds = batches ? this.sheets.map((_, index) => batches.hold(this.sheetKey(index))) : []
     const map = this._holds[0]?.texture ?? null
     const material = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
-    return new THREE.Mesh(quadGeometry(this.texs[0] ?? new THREE.Texture()), material)
+    return new THREE.Mesh(quadGeometry(mainTex), material)
   }
 
   /**

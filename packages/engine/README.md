@@ -92,7 +92,7 @@ See [Drawing between two steps](#drawing-between-two-steps-2d).
 Sprites, tilemaps and particles that show an image with the same `pixelArt` now share one upload to the GPU (issue #428). Only a batched `Sprite` with `shape: 'circle'` still uploads it apart. No API changes; what does:
 
 - **Particles with `pixelArt: false`**, the default, now filter with mipmaps, as sprites do. An image drawn smaller than its size looks slightly softer.
-- **Code that writes on the `material.map` of a sprite's own mesh** (under `render.batch: false`) now changes every sprite of that image. Draw a copy from `game.assets.texture()` instead.
+- **Code that writes on the `material.map` of a component's own mesh**, whether a sprite's under `render.batch: false`, a Tilemap's or an emitter's, now changes everything that shows that image with the same `pixelArt`. For a texture that is only yours, draw a copy from `game.assets.texture()` and dispose it yourself: the engine no longer does.
 
 ## Migrating to 0.33.0: one-way platforms and slopes
 
