@@ -32,6 +32,14 @@ export interface FakeDraw {
   background: unknown
 }
 
+/** One compileAsync call as the fake saw it: what it compiles and the target bound at the call, null for the canvas. */
+export interface FakeCompile {
+  object: unknown
+  camera: unknown
+  scene: unknown
+  target: unknown
+}
+
 /** What a scene or quad drawn by the fake may carry. */
 interface FakeDrawable {
   background?: unknown
@@ -55,6 +63,12 @@ export const fakeRendering = {
   draws: [] as FakeDraw[],
   /** Every `THREE.RenderTarget` constructed since the last reset. */
   renderTargets: [] as unknown[],
+  /** Every texture given to initTexture since the last reset, in call order. */
+  uploads: [] as unknown[],
+  /** Every compileAsync call since the last reset, in call order. */
+  compiles: [] as FakeCompile[],
+  /** What a compileAsync call waits for before it settles; null settles it at once. */
+  compileGate: null as Promise<void> | null,
 }
 
 export function resetFakeRendering(): void {
@@ -64,6 +78,9 @@ export function resetFakeRendering(): void {
   fakeRendering.lostCanvases.clear()
   fakeRendering.draws.length = 0
   fakeRendering.renderTargets.length = 0
+  fakeRendering.uploads.length = 0
+  fakeRendering.compiles.length = 0
+  fakeRendering.compileGate = null
 }
 
 /** The renderer built last, failing the test when there is none. */
@@ -106,6 +123,7 @@ export class FakeWebGPURenderer {
   loop: ((time: number) => void) | null = null
   renders = 0
   disposed = false
+  private compiling = false
   private initialized = false
   private initPromise: Promise<this> | null = null
   private settleInit: (() => void) | null = null
@@ -213,6 +231,31 @@ export class FakeWebGPURenderer {
       background: scene.background,
     })
     fakeRendering.onRender?.(scene, camera)
+  }
+
+  initTexture(texture: unknown): void {
+    this.assertInitialized('initTexture')
+    fakeRendering.uploads.push(texture)
+  }
+
+  /**
+   * Like three 0.187's: the target and the object are read before it returns,
+   * the target of the call is bound again on the way out, before the pipeline
+   * is ready, and a call made before the last one settled breaks.
+   */
+  async compileAsync(object: unknown, camera: unknown, scene: unknown): Promise<void> {
+    this.assertInitialized('compileAsync')
+    if (this.compiling) throw new Error('FakeWebGPURenderer: compileAsync() called before the last call settled')
+    this.compiling = true
+    const target = this.renderTarget
+    fakeRendering.compiles.push({ object, camera, scene, target })
+    try {
+      await Promise.resolve()
+      this.renderTarget = target
+      await fakeRendering.compileGate
+    } finally {
+      this.compiling = false
+    }
   }
 
   /** Like three: applied at once when initialized, otherwise once init() settled, in call order. */

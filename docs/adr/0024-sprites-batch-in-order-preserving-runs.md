@@ -2,6 +2,8 @@
 
 > Amended by [ADR 0041](./0041-tall-tiles-stand-up-as-y-sorted-sprite-batch-quads.md): a Tilemap's Tall Tiles are drawn through the Sprite Batches too, one instance per quad, and fall back to one mesh per quad with `render.batch: false`. Everything else here stands.
 
+> Amended by issue #409: a batch that `game.assets.prepare()` readied outlives its scene. It keeps its material, its uploaded texture and one mesh that is never drawn, because three frees a compiled shader with the last mesh that uses it; its instance buffers still go with the scene. `game.assets.release()` or the Game's disposal frees it. Preparing reaches only what batches: three uploads each texture clone apart, so with `render.batch: false`, where every sprite draws its own clone, there is no one texture to upload ahead. Everything else here stands.
+
 Every Sprite and AnimatedSprite is drawn through a Sprite Batch by default: each frame, sprites are ordered by depth exactly as before (layer bands, then y-sort), and each run of consecutive sprites that share a batch key — texture, pixel-art filtering, shape, and for animated sprites the sheet — becomes one instanced draw with its own render order. A sprite of another key in between ends the run, so batching never changes what is drawn in front of what. A scene can opt out as a whole with `render.batch: false`, which restores one mesh per sprite.
 
 ## Considered Options

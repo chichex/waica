@@ -189,7 +189,8 @@ export class SpriteRunMesh {
  * material, a slot per member, and the pooled run meshes its runs draw
  * through — one per run of the key in a frame, each sized by its own run, so
  * instance memory stays proportional to the sprites drawn. Released at
- * unload (ADR 0011).
+ * unload (ADR 0011), except a prepared batch, which then gives back only its
+ * run meshes.
  */
 export class SpriteBatch {
   readonly material: THREE.MeshBasicNodeMaterial
@@ -202,9 +203,11 @@ export class SpriteBatch {
   private _capacity = INITIAL_SPRITE_BATCH_CAPACITY
   private readonly runs: SpriteRunMesh[] = []
   private runsDrawn = 0
+  /** What `prepare()` compiles; null while nothing prepared the key. */
+  private keeper: SpriteRunMesh | null = null
 
   constructor(
-    key: SpriteBatchKey,
+    readonly key: SpriteBatchKey,
     textures: SpriteBatchTextures,
     private readonly geometry: THREE.BufferGeometry,
   ) {
@@ -221,6 +224,22 @@ export class SpriteBatch {
   /** Live members. */
   get size(): number {
     return this.slots.length - this.freeSlots.length
+  }
+
+  /** Whether `prepare()` made this batch outlive its scene. */
+  get isPrepared(): boolean {
+    return this.keeper !== null
+  }
+
+  /**
+   * Makes the batch outlive its scene (`game.assets.prepare()`) and returns
+   * the mesh to compile its shader with. That mesh is never drawn and never
+   * one of the pooled runs: three frees a shader with the last mesh that uses
+   * it, and a pooled run is replaced when it grows and freed with the scene.
+   */
+  prepare(): THREE.InstancedMesh {
+    this.keeper ??= new SpriteRunMesh(this.geometry, this.material, INITIAL_SPRITE_BATCH_CAPACITY)
+    return this.keeper.mesh
   }
 
   /** Takes a freed slot first, growing the capacity geometrically only when none is left. */
@@ -274,10 +293,17 @@ export class SpriteBatch {
     for (let index = this.runsDrawn; index < this.runs.length; index += 1) this.runs[index]?.mesh.removeFromParent()
   }
 
-  /** Releases every GPU-side object this batch created; its texture clone included. */
-  dispose(): void {
+  /** Releases the pooled run meshes: the scene they drew is gone. */
+  disposeRuns(): void {
     for (const run of this.runs) run.dispose()
     this.runs.length = 0
+  }
+
+  /** Releases every GPU-side object this batch created; its texture clone included. */
+  dispose(): void {
+    this.disposeRuns()
+    this.keeper?.dispose()
+    this.keeper = null
     this.material.map?.dispose()
     this.material.dispose()
   }

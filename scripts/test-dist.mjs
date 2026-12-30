@@ -891,6 +891,7 @@ try {
     includeBatchParity: false,
     includeLighting: false,
     includePixelPerfect: false,
+    includeAssetPrepare: false,
     includePlatformerSlopes: false,
     includeThirdPerson: false,
     includeEditor3d: false,

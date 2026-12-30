@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type * as THREE from 'three/webgpu'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -9,6 +10,7 @@ import { flush } from './assets/test-helpers.js'
 import { Sprite } from './components/sprite.js'
 import type { Game } from './game.js'
 import { loadScene } from './scene.js'
+import { fakeRendering } from './test-renderer.js'
 import { defined } from './test-support.js'
 import {
   basic,
@@ -110,6 +112,64 @@ for (const release of ['unloadScene', 'dispose'] as const) {
     for (const spy of [...spies, map]) expect(spy).toHaveBeenCalledTimes(1)
     expect(meshes(game)).toEqual([])
     if (release === 'unloadScene') game.dispose()
+  })
+}
+
+/** Prepares /hero.png as spawnSprites draws it and returns the mesh its shader was compiled with. */
+async function prepareHero(game: Game): Promise<THREE.InstancedMesh> {
+  await game.assets.prepare(['/hero.png'], { pixelArt: false })
+  return defined(fakeRendering.compiles[0]).object as THREE.InstancedMesh
+}
+
+it('keeps a prepared batch past unloadScene(): the next scene draws with its material and texture, however long or split its runs (issue #409)', async () => {
+  const game = await readyGame()
+  const prepared = await prepareHero(game)
+  const freed = [vi.spyOn(prepared, 'dispose'), vi.spyOn(prepared.geometry, 'dispose'), vi.spyOn(basic(prepared.material), 'dispose')]
+  const map = defined(basic(prepared.material).map)
+  freed.push(vi.spyOn(map, 'dispose'))
+
+  spawnSprites(game, 3, 'A')
+  renderFrame(game)
+  const run = vi.spyOn(onlyRun(game), 'dispose')
+  game.unloadScene()
+  // The scene's own run mesh goes with it.
+  expect(run).toHaveBeenCalledTimes(1)
+
+  // 20 in a row outgrow the first buffer; the other two are split off by a sprite of another key.
+  spawnSprites(game, 20, 'B')
+  game.spawn('Between').add(Sprite, { layer: 1 })
+  for (const name of ['C', 'D']) game.spawn(name).add(Sprite, { texture: '/hero.png', layer: 2 })
+  renderFrame(game)
+  const drawn = runMeshes(game).filter((mesh) => mesh.material === prepared.material)
+  expect(drawn.map((mesh) => mesh.count).sort((a, b) => a - b)).toEqual([2, 20])
+  expect(basic(prepared.material).map).toBe(map)
+  // The compiled mesh is never one of the runs, so growing them never frees the shader.
+  expect(drawn).not.toContain(prepared)
+  for (const spy of freed) expect(spy).not.toHaveBeenCalled()
+  expect(fakeRendering.uploads).toEqual([map])
+  game.dispose()
+})
+
+for (const end of ['release', 'dispose'] as const) {
+  it(`frees a prepared batch at ${end}() (issue #409)`, async () => {
+    const game = await readyGame()
+    const prepared = await prepareHero(game)
+    const material = basic(prepared.material)
+    const spies = [
+      vi.spyOn(prepared, 'dispose'),
+      vi.spyOn(prepared.geometry, 'dispose'),
+      vi.spyOn(material, 'dispose'),
+      vi.spyOn(defined(material.map), 'dispose'),
+    ]
+    game.unloadScene()
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+
+    if (end === 'release') game.assets.release(['/hero.png'])
+    else game.dispose()
+
+    for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1)
+    if (end === 'release') game.dispose()
+    for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1)
   })
 }
 

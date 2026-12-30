@@ -204,7 +204,7 @@ export class Sprite extends Component implements YSortParticipant {
     }
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
-    // Only this sprite's clone: the cached base lives with the Game.
+    // Only this sprite's clone: the cached base is game.assets' own.
     this.mesh?.material.map?.dispose()
     this.mesh?.material.dispose()
     this.mesh = undefined

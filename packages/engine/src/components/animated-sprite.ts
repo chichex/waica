@@ -257,7 +257,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
       this.mesh?.material.dispose()
     }
     this.mesh = undefined
-    // Only this sprite's clones: the cached bases live with the Game.
+    // Only this sprite's clones: the cached bases are game.assets' own.
     for (const tex of this.texs) tex.dispose()
     this.texs = []
     this.failedSheets.clear()

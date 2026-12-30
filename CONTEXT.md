@@ -235,7 +235,7 @@ The named mixing group a sound plays on, with its own volume and mute, scaled by
 _Avoid_: bus, track, group, layer
 
 **Assets Ready**:
-The state of a Game in which every texture and model requested so far — by a spawned component or by an explicit preload — has loaded, or has failed and been recorded; a glTF's clips are playable from then on. A host awaits it before its first frame and a Run Session waits for it before reporting ready or capturing a screenshot; a later spawn that requests new art leaves the state until that art settles.
+The state of a Game in which every texture and model requested so far — by a spawned component or by an explicit preload — has loaded, has failed and been recorded or, for an image, was released while it was still loading; a glTF's clips are playable from then on. A host awaits it before its first frame and a Run Session waits for it before reporting ready or capturing a screenshot; a later spawn that requests new art leaves the state until that art settles.
 _Avoid_: loaded, preloaded, settled, scene ready
 
 **Sprite Batch**:

@@ -76,6 +76,16 @@ export class SpriteInstance implements SpriteBatchInstance {
   }
 }
 
+/** A batch while `game.assets.prepare()` works on it. */
+export interface PreparingSpriteBatch {
+  /** The mesh to compile the batch's shader with. */
+  readonly mesh: THREE.InstancedMesh
+  /** The batch's texture clone, to upload; null for an untextured key. */
+  readonly texture: THREE.Texture | null
+  /** Gives back the slot that kept the batch in use meanwhile. */
+  done(): void
+}
+
 type SpriteDrawable = FrameDrawable<SpriteBatch, SpriteInstance>
 
 const anchors = new WeakMap<THREE.Object3D, SpriteInstance>()
@@ -89,7 +99,9 @@ export function spriteInstanceOf(object: THREE.Object3D | undefined): SpriteInst
  * A Game's Sprite Batches (ADR 0024): one SpriteBatch per key, the hidden
  * anchors of every batched sprite, and the per-frame pass that orders the
  * frame like three would, groups runs and draws each through one instanced
- * mesh. Scene-scoped: unload() releases everything (ADR 0011).
+ * mesh. Scene-scoped: unload() releases everything (ADR 0011) but the
+ * batches `game.assets.prepare()` made, which wait for the scene that draws
+ * them until releaseIdle() or dispose().
  */
 export class SpriteBatches {
   /** Whether sprites readied from now on batch: the scene's `render.batch !== false`. */
@@ -146,6 +158,27 @@ export class SpriteBatches {
     return this.batchFor(key).settled
   }
 
+  /** The key's batch, kept from now on past its scene, with a slot taken until `done()`. */
+  prepare(key: SpriteBatchKey): PreparingSpriteBatch {
+    const batch = this.batchFor(key)
+    const mesh = batch.prepare()
+    const slot = batch.join()
+    return { mesh, texture: batch.material.map, done: () => batch.leave(slot) }
+  }
+
+  /** How many clones of `url` are held by batches with no member: nothing draws them. */
+  idleClones(url: string): number {
+    return this.idleBatches(url).length
+  }
+
+  /** Releases the batches of `url` with no member, prepared or not. */
+  releaseIdle(url: string): void {
+    for (const [id, batch] of this.idleBatches(url)) {
+      batch.dispose()
+      this.batches.delete(id)
+    }
+  }
+
   move(instance: SpriteInstance, key: SpriteBatchKey): void {
     if (spriteBatchKeyId(key) === spriteBatchKeyId(instance.key)) return
     instance.seat.batch.leave(instance.seat.slot)
@@ -200,17 +233,35 @@ export class SpriteBatches {
     }
   }
 
-  /** Releases every batch, geometry and run mesh; batching is on again for the next scene. */
+  /** Releases every geometry, run mesh and batch but the prepared ones; batching is on again for the next scene. */
   unload(): void {
     for (const instance of [...this.live]) instance.release()
-    for (const batch of this.batches.values()) batch.dispose()
-    this.batches.clear()
+    for (const [id, batch] of this.batches) {
+      if (batch.isPrepared) {
+        batch.disposeRuns()
+        continue
+      }
+      batch.dispose()
+      this.batches.delete(id)
+    }
     for (const geometry of this.geometries.values()) geometry.dispose()
     this.geometries.clear()
     for (const group of this.groups.values()) group.removeFromParent()
     this.groups.clear()
     this.root.removeFromParent()
     this.enabled = true
+  }
+
+  /** Releases everything, the prepared batches included: the Game is gone. */
+  dispose(): void {
+    this.unload()
+    for (const batch of this.batches.values()) batch.dispose()
+    this.batches.clear()
+  }
+
+  /** The batches of `url` with no member, by id. */
+  private idleBatches(url: string): [string, SpriteBatch][] {
+    return [...this.batches].filter(([, { key, size }]) => key.texture === url && size === 0)
   }
 
   private batchFor(key: SpriteBatchKey): SpriteBatch {
