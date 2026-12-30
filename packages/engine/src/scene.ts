@@ -232,6 +232,7 @@ const COMPONENT_MEMBERS = {
   restoreState: true,
   onReady: true,
   onUpdate: true,
+  onFrame: true,
   onProjectionChange: true,
   onCollide: true,
   modifyDamage: true,

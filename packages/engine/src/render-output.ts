@@ -79,15 +79,27 @@ export function mapUvPerVertex(renderer: THREE.WebGPURenderer): void {
   }
 }
 
+/** The render quality a Game chooses (`GameOptions`), its defaults already applied. */
+export interface RenderQuality {
+  readonly antialias: boolean
+  readonly maxPixelRatio: number
+}
+
+/** Draws at the screen's density as it is now, up to `maxPixelRatio` drawing-buffer pixels per CSS pixel. */
+export function capPixelRatio(renderer: THREE.WebGPURenderer, maxPixelRatio: number): void {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio))
+}
+
 /**
  * The renderer a Game draws `canvas` with (ADR 0025), set up the way its
- * frames expect: at most two drawing-buffer pixels per CSS pixel, the model
- * view on the CPU, straight to the canvas, and each map's UV transform per
- * vertex. Its initialization is left to the Game's RenderReadiness.
+ * frames expect: the Game's antialiasing, at most its `maxPixelRatio` (2 by
+ * default) drawing-buffer pixels per CSS pixel, the model view on the CPU,
+ * straight to the canvas, and each map's UV transform per vertex. Its
+ * initialization is left to the Game's RenderReadiness.
  */
-export function createGameRenderer(canvas: HTMLCanvasElement): THREE.WebGPURenderer {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+export function createGameRenderer(canvas: HTMLCanvasElement, { antialias, maxPixelRatio }: RenderQuality): THREE.WebGPURenderer {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias })
+  capPixelRatio(renderer, maxPixelRatio)
   // The model view on the CPU, as three's WebGL renderer computed it: a Sprite
   // Batch instance carries that same matrix (ADR 0024), so batched and
   // per-sprite draws stay pixel-identical.

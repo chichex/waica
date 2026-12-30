@@ -17,6 +17,8 @@ export interface FrameSurface {
   readonly spriteBatches: SpriteBatches
   /** The fixed internal resolution, null to fill the canvas. */
   readonly resolution: GameResolution | null
+  /** Whether the canvas has MSAA, which the Post Effects' target matches. */
+  readonly antialias: boolean
 }
 
 /** Layer 0 alone: every drawable that is not Emissive. */
@@ -91,8 +93,7 @@ export class FrameComposer {
       this.drawLit(width, height)
       return
     }
-    const pass = lowResolution ? (this.pixelPass ??= new PostPass({ samples: 0 })) : (this.postPass ??= new PostPass())
-    this.drawThroughPost(pass, { width, height }, lit)
+    this.drawThroughPost(this.passFor(lowResolution), { width, height }, lit)
   }
 
   dispose(): void {
@@ -101,6 +102,12 @@ export class FrameComposer {
     for (const pass of [this.postPass, this.pixelPass]) pass?.dispose()
     this.postPass = null
     this.pixelPass = null
+  }
+
+  /** The pass a frame goes through, built on first use: a pixel-perfect one never has MSAA, the Post Effects' has the canvas's. */
+  private passFor(lowResolution: boolean): PostPass {
+    if (lowResolution) return (this.pixelPass ??= new PostPass({ samples: 0 }))
+    return (this.postPass ??= new PostPass({ samples: this.surface.antialias ? 4 : 0 }))
   }
 
   /** The light-map's (and the Post Effects') size: the internal resolution, else the drawing buffer (B2). */

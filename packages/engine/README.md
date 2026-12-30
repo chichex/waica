@@ -43,6 +43,29 @@ A project's own touch controls can have any number of buttons, and a game can le
 - **A `body()` that grows or shifts as its position changes passes `solids`.** Without them, `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read the Solids around where the body stands at the two ends of the move, so one that reaches farther in between can pass through a Solid that used to stop it. Give them `nearSolids` around everywhere it reaches, or `sceneSolids(game, entity)`, which is what they read before. `moveSolid` takes no `solids` for the bodies it carries, so a `getSolidRider()` body must only move along with its entity.
 - **Add a Solid with `entity.add`**, never with `entity.components.push`: a pushed one may stop nothing. See [Solids near a mover](#solids-near-a-mover-2d).
 
+## Migrating to 0.34.0: render quality options
+
+A game chooses its antialiasing and how finely it draws, without touching the renderer (issue #408). A game that sets neither draws exactly as before; what changes:
+
+- **`GameOptions.antialias`** (new, default `true`) set to `false` turns MSAA off, on the canvas and in the Post Effects. It is chosen when the game starts. It saves GPU time on phones and integrated GPUs, and sprites whose edges are already soft lose nothing.
+- **`GameOptions.maxPixelRatio`** (new, default `2`, a number greater than 0) caps the drawing-buffer pixels per CSS pixel. The game draws at the screen's density up to the cap.
+- **`game.maxPixelRatio`** (new) reads the cap and changes it while the game runs, from the next frame on: for a quality menu, or for a game that lowers it when its own frames take too long. The engine never lowers it by itself.
+
+```ts
+const game = new Game({ canvas, antialias: false, maxPixelRatio: 1.5 })
+game.maxPixelRatio = 1 // later, from a quality menu
+```
+
+Under a fixed `resolution`, a lower cap saves little GPU time in a scene that has Post Effects or is pixel-perfect, because the scene is still drawn at that resolution. With lights alone the scene follows the cap, and only the light-map stays at the resolution. A pixel-perfect scene also keeps its whole scale, so with a low cap the picture may be smaller on the screen.
+
+## Migrating to 0.34.0: a hook per drawn frame
+
+Work that only feeds the picture, such as rain, wind or smoke, can run once per drawn frame instead of once per Simulation Step (issue #396). `onUpdate` works exactly as before; what changes:
+
+- **`Component.onFrame()`** and **`game.onFrame(fn)`** (new) run once per drawn frame, however many steps the frame ran. `game.onFrame` returns the unsubscribe and, like `game.onUpdate`, stays registered across scene changes. See [Component lifecycle](#component-lifecycle) for what goes in each hook.
+- **A component that already has a method named `onFrame`** renames it, or the engine now calls it on every drawn frame.
+- **A component that posed as a y-sort participant** to run once per drawn frame moves that work to `onFrame`, which needs no `render.sort`.
+
 ## Migrating to 0.34.0: walls, masks and blocked blows
 
 A `MeleeAttack` respects its mask in 2D and can respect walls, and a target can block or change the damage it takes (issue #413). What changes:
@@ -693,12 +716,20 @@ Entering a state plays the clip of its name (or its `clip` override) through the
 Waica keeps the lifecycle boundaries distinct:
 
 1. `Entity.add()` mounts a component and calls its `onReady` immediately. This remains component insertion order so setup behavior does not silently move.
-2. During each simulated frame, entities keep their existing entity order. When an entity's turn begins, `Game` snapshots and resolves that entity's component `onUpdate` schedule, then dispatches only that schedule.
+2. During each Simulation Step, entities keep their existing entity order. When an entity's turn begins, `Game` snapshots and resolves that entity's component `onUpdate` schedule, then dispatches only that schedule.
 3. Physical `onContact` hooks run from `DynamicBody` while it updates. After all entity component updates a 3D scene's physics world steps and `onBodyContact` follows, then Hitbox `onCollide` hooks run, then sensor `onCollide` hooks. Their existing component dispatch order is unchanged.
 4. `Game.onUpdate` callbacks run after component updates, collisions, and camera work; input end-of-frame handling follows them.
-5. `Entity.destroy()` calls `onDestroy` in component insertion order.
+5. `onFrame` hooks run once per drawn frame, after its Simulation Steps and the projection of the entities, and before the draw. `updateAfter` does not order them: they run in entity order and, within an entity, in component order, and the `Game.onFrame` callbacks follow.
+6. `Entity.destroy()` calls `onDestroy` in component insertion order.
 
 Only classes whose prototype chain implements `onUpdate` participate in the update schedule. Passive components remain available to their siblings but receive no update position.
+
+Which work goes in each hook:
+
+- **`onUpdate`: everything that changes the simulation.** It runs once per Simulation Step: up to six times in a late frame, and not at all in a frame with no step due.
+- **`onFrame`: work that only feeds the picture**, such as rain, wind or smoke. It runs once per drawn frame, also with zero steps and while the game is paused (`game.simulate = false`). It receives nothing: read `game.time.now`, which stands still during the pause. In the editor, a component's `onFrame` runs in Play and not in edit mode.
+
+`onFrame` reads the simulation and never changes it: a change made there would depend on the frame rate (ADR 0014), and nothing checks it at run time. Move render objects of your own, such as a mesh added to `entity.node`, not `entity.position`.
 
 ## Declaring update constraints
 

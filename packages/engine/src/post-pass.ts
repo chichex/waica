@@ -69,8 +69,8 @@ export class PostPass {
   private readonly uniforms = createUniforms()
   private readonly quad: FrameQuad
 
-  /** `samples` defaults to the canvas's own MSAA (antialias: true): geometry edges match the frame without post. */
-  constructor({ samples = 4 }: { samples?: number } = {}) {
+  /** `samples` is the target's MSAA. The Post Effects take the canvas's own (4 with `antialias`, else 0): geometry edges match the frame without post. */
+  constructor({ samples }: { samples: number }) {
     this.target = drawLikeCanvas(
       new THREE.RenderTarget(1, 1, {
         type: THREE.UnsignedByteType,

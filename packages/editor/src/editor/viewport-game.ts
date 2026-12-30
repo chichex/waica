@@ -50,6 +50,7 @@ export function createViewportGame(canvas: HTMLCanvasElement, live: ViewportLive
   }
   loadScene(game, live.scene, live.registry)
   game.simulate = mode === 'play'
+  game.editing = mode === 'edit'
   // Play mode is meant to be the game (review finding 2): start the
   // archetype's music bed the same way the shipped template's main.ts
   // does on boot, mirrored here because Play builds its own Game instead

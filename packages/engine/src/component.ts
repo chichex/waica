@@ -105,8 +105,20 @@ export abstract class Component {
 
   /** Runs once the component is mounted on its entity. */
   onReady?(): void
-  /** Runs once per frame. */
+  /**
+   * Runs once per Simulation Step, so several times in a late frame and not at
+   * all in a frame with no step due: the place for everything that changes the
+   * simulation.
+   */
   onUpdate?(dt: number): void
+  /**
+   * Runs once per drawn frame, after its steps and before the draw, also with
+   * zero steps and while the game is paused: the place for work that only feeds
+   * the picture (rain, wind, smoke). It reads the simulation, `game.time.now`
+   * included, and never changes it, or the result would depend on the frame
+   * rate (ADR 0014): move render objects of your own, not `entity.position`.
+   */
+  onFrame?(): void
   /** Runs after the scene changes between identity and projected rendering. */
   onProjectionChange?(projection: 'isometric' | null): void
   /**

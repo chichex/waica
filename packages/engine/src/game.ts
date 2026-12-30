@@ -36,7 +36,7 @@ import {
 } from './runtime-bridge.js'
 import { FrameComposer } from './lit-frame.js'
 import { projectIsometric } from './projection.js'
-import { canvasBackground, createGameRenderer } from './render-output.js'
+import { canvasBackground, capPixelRatio, createGameRenderer } from './render-output.js'
 import { RenderReadiness, type RenderBackend } from './render-readiness.js'
 import { applyYSort } from './render-sort.js'
 import {
@@ -109,9 +109,16 @@ export class Game {
   paramOverrides: ParamOverrides = {}
   /**
    * With false, the loop keeps rendering but runs no component updates
-   * or collisions — the editor's edit mode.
+   * or collisions: a paused game, or the editor's edit mode. The `onFrame`
+   * hooks still run.
    */
   simulate = true
+  /**
+   * @internal Editor support, not a stable API: true in the editor's edit
+   * mode, where the components' `onFrame` does not run. `simulate` is false
+   * there too, but also in a paused game, where it does.
+   */
+  editing = false
 
   /** The browser or the desktop shell (ADR 0032). */
   private readonly platform: PlatformBackend
@@ -121,11 +128,14 @@ export class Game {
   private readonly resizeObserver: ResizeObserver
   /** What the last setSize was given; zeros before the first one. */
   private canvasSize = { width: 0, height: 0, pixelRatio: 0 }
+  /** What `maxPixelRatio` reads: the option, or the last value assigned. */
+  private pixelRatioCap: number
   /** Scene-scoped Sprite Batches (ADR 0024); `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
   private readonly frame: FrameComposer
   private readonly updateFns = new Set<UpdateFn>()
+  private readonly frameFns = new Set<() => void>()
   /** Each entity's Component Update Schedule (ADR 0004), resolved once per composition. */
   private readonly updateSchedules = new EntityUpdateSchedules()
   private readonly resolution: GameResolution | null
@@ -179,7 +189,7 @@ export class Game {
   private pendingSceneLoad: (() => void) | null = null
 
   constructor(options: GameOptions) {
-    const { canvas, background = 0x1a1a2e, viewHeight = 10 } = options
+    const { canvas, background = 0x1a1a2e, viewHeight = 10, antialias = true, maxPixelRatio = 2 } = options
     this.baseViewHeight = viewHeight
     this.viewHeight = viewHeight
     this.resolution = options.resolution ?? null
@@ -210,7 +220,8 @@ export class Game {
       // One screen pixel in world units: the shake snaps to it (never the base).
       pixel: () => (this.resolution ? this.viewHeight / this.resolution.height : null),
     })
-    this.renderer = createGameRenderer(canvas)
+    this.pixelRatioCap = maxPixelRatio
+    this.renderer = createGameRenderer(canvas, { antialias, maxPixelRatio })
     this.shadows.connect(this.renderer)
     this.pixelFrame = new PixelFrame(this.renderer, this.resolution)
     this.readiness = new RenderReadiness(this.renderer, (error) => {
@@ -218,7 +229,7 @@ export class Game {
     })
     this.scene.background = canvasBackground(background)
     const { renderer, spriteBatches, resolution } = this
-    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution })
+    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution, antialias })
     this.pointer = new Pointer(canvas, {
       camera: () => this.camera,
       viewport: (w, h) => this.pixelFrame.viewport(w, h),
@@ -430,6 +441,17 @@ export class Game {
   }
 
   /**
+   * Registers a function that runs once per drawn frame, after the components'
+   * `onFrame` and before the draw, also with zero steps and while the Game is
+   * not simulating. For work that only feeds the picture: it reads the
+   * simulation and never changes it (ADR 0014). Returns the unsubscribe.
+   */
+  onFrame(fn: () => void): () => void {
+    this.frameFns.add(fn)
+    return () => this.frameFns.delete(fn)
+  }
+
+  /**
    * Adopts a scene's render block. Called by loadScene; without a block the
    * draw order stays layer-banded with spawn-order ties.
    */
@@ -569,6 +591,20 @@ export class Game {
     // A perspective camera frames by its lens, not by a visible height.
     if (this.sceneSpace === '3d') return
     this.viewHeight = Math.min(Math.max(value, 2), 80)
+    this.resize()
+  }
+
+  /**
+   * The most drawing-buffer pixels per CSS pixel the game draws (`GameOptions.maxPixelRatio`), a number greater
+   * than 0. Assigning it applies at once, for a quality menu or a game that adapts: the next frame uses it.
+   */
+  get maxPixelRatio(): number {
+    return this.pixelRatioCap
+  }
+
+  set maxPixelRatio(value: number) {
+    this.pixelRatioCap = value
+    capPixelRatio(this.renderer, value)
     this.resize()
   }
 
@@ -761,6 +797,8 @@ export class Game {
         entity.node.position.y = projected.y
       }
     }
+    // Before the y-sort, so the draw order follows what a hook moved; never on a frame that draws nothing.
+    if (this.readiness.isReady) this.runFrameHooks()
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
@@ -777,6 +815,16 @@ export class Game {
     } finally {
       restoreBase()
     }
+  }
+
+  /** The `onFrame` hooks: the components' in entity order, unless the editor is editing, then the host's. */
+  private runFrameHooks(): void {
+    if (!this.editing) {
+      for (const entity of this.entities) {
+        for (const component of entity.components) component.onFrame?.()
+      }
+    }
+    for (const fn of this.frameFns) fn()
   }
 
   /** True while a simulating scene's camera orbits a followed entity: what the pointer lock is for. */
@@ -814,8 +862,9 @@ export class Game {
    * Calls setSize only when the size or the pixel ratio changed (issue #407):
    * it resets the drawing buffer even at the same size, and a smooth zoom
    * comes through resize() every frame. Known limit: the pixel ratio is the
-   * one the renderer was built with, so a `devicePixelRatio` that changes
-   * while the game is open (a window moved to another monitor) is not followed.
+   * one of the start or of the last `maxPixelRatio` assigned, so a
+   * `devicePixelRatio` that changes while the game is open (a window moved to
+   * another monitor) is not followed until the next assignment.
    */
   private sizeCanvas(width: number, height: number): void {
     const pixelRatio = this.renderer.getPixelRatio()
