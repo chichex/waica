@@ -4,7 +4,8 @@ import type * as THREE from 'three/webgpu'
  * What a rendered scene holds: meshes plus the distinct three.js objects they
  * reference, counted by identity. A Texture object is one upload once it is
  * drawn: clones that share one Source (game.assets, ADR 0019) count once
- * each, and all that shows an image with one filtering shares one (ADR 0024).
+ * each. What shows an image with one filtering shares one, but for batched
+ * circles, which have theirs apart (ADR 0024).
  */
 export interface SceneCensus {
   meshes: number

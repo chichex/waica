@@ -161,8 +161,8 @@ export class Sprite extends Component implements YSortParticipant {
     const material = new THREE.MeshBasicMaterial({ color: this.color, transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
     this.mesh = new THREE.Mesh(this.createGeometry(), material)
     if (!this.texture || !batches) return
-    // A mesh of its own over the texture that everything with this image and
-    // filtering shares: a circle too, whose UVs are its geometry's.
+    // A mesh of its own over the texture of the image's rectangle batch: a
+    // circle too, whose UVs are its geometry's.
     const hold = batches.hold({ texture: this.texture, pixelArt: this.pixelArt, shape: 'rectangle' })
     this._hold = hold
     material.map = hold.texture

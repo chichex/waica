@@ -192,8 +192,8 @@ export class SpriteRunMesh {
  * through — one per run of the key in a frame, each sized by its own run, so
  * instance memory stays proportional to the sprites drawn. A member is a
  * batched sprite or whatever holds the key's texture to draw it on a mesh of
- * its own. Released at unload (ADR 0011), except a prepared batch, which then
- * gives back only its run meshes.
+ * its own. Released at unload (ADR 0011), except a prepared batch or one still
+ * held, which then gives back only its run meshes.
  */
 export class SpriteBatch {
   readonly material: THREE.MeshBasicNodeMaterial

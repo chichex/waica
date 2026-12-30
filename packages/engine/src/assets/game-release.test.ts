@@ -7,6 +7,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from '../component.js'
 import { AnimatedSprite } from '../components/animated-sprite.js'
 import { ParticleEmitter } from '../components/particle-emitter.js'
 import { Sprite } from '../components/sprite.js'
@@ -80,6 +81,34 @@ it('keeps a prepared texture while a default emitter draws it, and prepared once
 
   game.assets.release([SHEET])
   expect(dispose).toHaveBeenCalledTimes(1)
+  expect(warn).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
+
+/** Leaves smoke behind when it is destroyed, by its scene's unload too. */
+class Fire extends Component {
+  static override componentName = 'Fire'
+  override onDestroy(): void {
+    this.game.spawn('Smoke').add(ParticleEmitter, { texture: SHEET }).emit(1)
+  }
+}
+
+it('keeps the texture of an emitter that an onDestroy left past unloadScene(), and frees it once that one is gone (issue #428)', async () => {
+  const game = await readyGame()
+  await game.assets.preload([SHEET])
+  game.spawn('Fire').add(Fire)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const dispose = vi.spyOn(THREE.Texture.prototype, 'dispose')
+
+  game.unloadScene()
+  game.assets.release([SHEET])
+  expect(warn).toHaveBeenCalledWith(match.stringContaining(`"${SHEET}" is still in use`))
+  expect(dispose).not.toHaveBeenCalled()
+
+  const [smoke] = drawnMeshes(game).map((mesh) => basic(mesh.material).map)
+  defined(game.find('Smoke')).destroy()
+  expect(dispose.mock.instances).toEqual([defined(smoke)])
+  game.assets.release([SHEET])
   expect(warn).toHaveBeenCalledTimes(1)
   game.dispose()
 })

@@ -238,12 +238,37 @@ it.each(['prepared', 'drawn'] as const)('keeps the texture of a %s batch past it
   game.dispose()
 })
 
-it('frees a held texture once at unloadScene(), and its late release leaves the next batch of the key alone (issue #428)', async () => {
+it('keeps a texture still held at unloadScene() for the next scene too, and frees it with its last hold (issue #428)', async () => {
+  const game = await readyGame()
+  const batches = batchesOf(game)
+  const survivor = batches.hold(HERO)
+  spawnSprites(game, 1, 'A')
+  await flush()
+  renderFrame(game)
+  const run = vi.spyOn(onlyRun(game), 'dispose')
+  const dispose = vi.spyOn(defined(survivor.texture), 'dispose')
+
+  game.unloadScene()
+  // The sprites' run mesh goes with their scene, the texture does not.
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(dispose).not.toHaveBeenCalled()
+
+  const next = batches.hold(HERO)
+  expect(next.texture).toBe(survivor.texture)
+  next.release()
+  expect(dispose).not.toHaveBeenCalled()
+  survivor.release()
+  expect(dispose).toHaveBeenCalledTimes(1)
+  game.dispose()
+  expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+it('frees a held texture once at dispose(), and its late release leaves the next batch of the key alone (issue #428)', async () => {
   const game = await readyGame()
   const batches = batchesOf(game)
   const old = batches.hold(HERO)
   const disposeOld = vi.spyOn(defined(old.texture), 'dispose')
-  game.unloadScene()
+  batches.dispose()
   expect(disposeOld).toHaveBeenCalledTimes(1)
   const next = batches.hold(HERO)
   const disposeNext = vi.spyOn(defined(next.texture), 'dispose')

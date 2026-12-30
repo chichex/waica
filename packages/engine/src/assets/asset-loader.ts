@@ -26,7 +26,7 @@ export interface TextureHandle {
 export interface SpriteArt {
   /** Resolves to whether the renderer can upload and compile, once it settled; `game.ready()` reports a failed one. */
   ready(): Promise<boolean>
-  /** Uploads the texture that everything showing `url` with that `pixelArt` shares and compiles the sprite shader; counts as using it until it settles. */
+  /** Uploads the texture of the rectangle batch of `url` with that `pixelArt` and compiles the sprite shader; counts as using it until it settles. */
   prepare(url: string, pixelArt: boolean): Promise<void>
   /** How many clones of `url` it holds that nothing shows. */
   idleClones(url: string): number
@@ -72,10 +72,11 @@ type LoadAttempt =
  * and mirroring `version` instead marks it exactly when the base is. The
  * clones share the decoded image, not its upload: three keeps one GPU
  * texture per Texture object, so each clone that is drawn uploads the image
- * again. That is why the engine's components draw no clone of their own: all
- * that show an image with the same `pixelArt` draw the one clone its Sprite
- * Batch has (`SpriteBatches.hold`, ADR 0024). Colour space is the base's;
- * filters, repeat and offset are the clone's own.
+ * again. That is why the engine's components draw no clone of their own but
+ * a Sprite Batch's: one per image and `pixelArt` for all that show it
+ * (`SpriteBatches.hold`, ADR 0024), except a batched Sprite with
+ * `shape: 'circle'`, whose batch has a clone, and so an upload, apart.
+ * Colour space is the base's; filters, repeat and offset are the clone's own.
  */
 function cloneOf(base: THREE.Texture): THREE.Texture {
   const clone = new THREE.Texture()

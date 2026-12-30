@@ -17,7 +17,7 @@ export interface ScenarioCounters {
   visibleMeshes: number
   geometries: number
   materials: number
-  /** Texture objects, each its own upload once drawn: one per image and filtering that the scene shows (ADR 0024). */
+  /** Texture objects, each its own upload once drawn: one per image and filtering that the scene shows, batched circles apart (ADR 0024). */
   textures: number
   /** Distinct `texture.source`: the decoded images, whatever filtering they show with. */
   textureSources: number

@@ -111,7 +111,8 @@ export function spriteInstanceOf(object: THREE.Object3D | undefined): SpriteInst
  * frame like three would, groups runs and draws each through one instanced
  * mesh. Scene-scoped: unload() releases everything (ADR 0011) but the
  * batches `game.assets.prepare()` made, which wait for the scene that draws
- * them until releaseIdle() or dispose().
+ * them until releaseIdle() or dispose(), and those whose texture something
+ * that outlives the scene still holds.
  */
 export class SpriteBatches {
   /** Whether sprites readied from now on batch: the scene's `render.batch !== false`. */
@@ -178,9 +179,9 @@ export class SpriteBatches {
 
   /**
    * The key's texture for something that draws it on a mesh of its own (a
-   * sprite with batching off, a Tilemap, an emitter's particles), so that all
-   * that shows an image with one filtering shares one upload. It counts as a
-   * member of the key's batch until `release()`.
+   * sprite with batching off, a Tilemap, an emitter's particles), so that it
+   * shares one upload with the key's batched sprites and every other hold. It
+   * counts as a member of the key's batch until `release()`.
    */
   hold(key: SpriteBatchKey): SpriteTextureHold {
     const batch = this.batchFor(key)
@@ -262,11 +263,13 @@ export class SpriteBatches {
     }
   }
 
-  /** Releases every geometry, run mesh and batch but the prepared ones; batching is on again for the next scene. */
+  /** Releases every geometry, run mesh and batch but the prepared and the held ones; batching is on again for the next scene. */
   unload(): void {
     for (const instance of [...this.live]) instance.release()
     for (const [id, batch] of this.batches) {
-      if (batch.isPrepared) {
+      // Every sprite left just above: a member still here is a hold of an
+      // entity that outlives the scene, and its last release() frees the batch.
+      if (batch.isPrepared || batch.size > 0) {
         batch.disposeRuns()
         continue
       }
@@ -281,7 +284,7 @@ export class SpriteBatches {
     this.enabled = true
   }
 
-  /** Releases everything, the prepared batches included: the Game is gone. */
+  /** Releases everything, the prepared and the held batches included: the Game is gone. */
   dispose(): void {
     this.unload()
     for (const batch of this.batches.values()) batch.dispose()
@@ -296,7 +299,7 @@ export class SpriteBatches {
   private disposeUnused(batch: SpriteBatch): void {
     if (batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
     const id = spriteBatchKeyId(batch.key)
-    // unload() may have freed it already, and the key may have a new batch since.
+    // dispose() may have freed it already, and the key may have a new batch since.
     if (this.batches.get(id) !== batch) return
     batch.dispose()
     this.batches.delete(id)

@@ -1,6 +1,6 @@
 // The sharing cases of the asset-prepare leg (issue #428), in the page that
-// runtime-e2e-asset-prepare.mjs serves and with its counters: whatever shows an image with
-// one `pixelArt` draws one GPU texture. An image already loaded is uploaded exactly once
+// runtime-e2e-asset-prepare.mjs serves and with its counters: what shows an image with one
+// `pixelArt` draws one GPU texture, all but a batched circle. An image already loaded is uploaded exactly once
 // however many emitters, sprites or tilemaps show it at once, and not at all beside a Sprite
 // that shows it. A prepared one costs no emitter an upload, not even once the one before it
 // is gone. And two AnimatedSprites with batching off show each its own frame of that one
