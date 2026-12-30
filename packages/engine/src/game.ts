@@ -36,7 +36,7 @@ import {
 } from './runtime-bridge.js'
 import { FrameComposer } from './lit-frame.js'
 import { projectIsometric } from './projection.js'
-import { canvasBackground, createGameRenderer } from './render-output.js'
+import { canvasBackground, capPixelRatio, createGameRenderer } from './render-output.js'
 import { RenderReadiness, type RenderBackend } from './render-readiness.js'
 import { applyYSort } from './render-sort.js'
 import {
@@ -121,6 +121,8 @@ export class Game {
   private readonly resizeObserver: ResizeObserver
   /** What the last setSize was given; zeros before the first one. */
   private canvasSize = { width: 0, height: 0, pixelRatio: 0 }
+  /** What `maxPixelRatio` reads: the option, or the last value assigned. */
+  private pixelRatioCap: number
   /** Scene-scoped Sprite Batches (ADR 0024); `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
@@ -179,7 +181,7 @@ export class Game {
   private pendingSceneLoad: (() => void) | null = null
 
   constructor(options: GameOptions) {
-    const { canvas, background = 0x1a1a2e, viewHeight = 10 } = options
+    const { canvas, background = 0x1a1a2e, viewHeight = 10, antialias = true, maxPixelRatio = 2 } = options
     this.baseViewHeight = viewHeight
     this.viewHeight = viewHeight
     this.resolution = options.resolution ?? null
@@ -210,7 +212,8 @@ export class Game {
       // One screen pixel in world units: the shake snaps to it (never the base).
       pixel: () => (this.resolution ? this.viewHeight / this.resolution.height : null),
     })
-    this.renderer = createGameRenderer(canvas)
+    this.pixelRatioCap = maxPixelRatio
+    this.renderer = createGameRenderer(canvas, { antialias, maxPixelRatio })
     this.shadows.connect(this.renderer)
     this.pixelFrame = new PixelFrame(this.renderer, this.resolution)
     this.readiness = new RenderReadiness(this.renderer, (error) => {
@@ -218,7 +221,7 @@ export class Game {
     })
     this.scene.background = canvasBackground(background)
     const { renderer, spriteBatches, resolution } = this
-    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution })
+    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution, antialias })
     this.pointer = new Pointer(canvas, {
       camera: () => this.camera,
       viewport: (w, h) => this.pixelFrame.viewport(w, h),
@@ -572,6 +575,20 @@ export class Game {
     this.resize()
   }
 
+  /**
+   * The most drawing-buffer pixels per CSS pixel the game draws (`GameOptions.maxPixelRatio`), a number greater
+   * than 0. Assigning it applies at once, for a quality menu or a game that adapts: the next frame uses it.
+   */
+  get maxPixelRatio(): number {
+    return this.pixelRatioCap
+  }
+
+  set maxPixelRatio(value: number) {
+    this.pixelRatioCap = value
+    capPixelRatio(this.renderer, value)
+    this.resize()
+  }
+
   /** Shuts the game down completely (loop, input, GPU). */
   dispose(): void {
     this.disposed = true
@@ -814,8 +831,9 @@ export class Game {
    * Calls setSize only when the size or the pixel ratio changed (issue #407):
    * it resets the drawing buffer even at the same size, and a smooth zoom
    * comes through resize() every frame. Known limit: the pixel ratio is the
-   * one the renderer was built with, so a `devicePixelRatio` that changes
-   * while the game is open (a window moved to another monitor) is not followed.
+   * one of the start or of the last `maxPixelRatio` assigned, so a
+   * `devicePixelRatio` that changes while the game is open (a window moved to
+   * another monitor) is not followed until the next assignment.
    */
   private sizeCanvas(width: number, height: number): void {
     const pixelRatio = this.renderer.getPixelRatio()

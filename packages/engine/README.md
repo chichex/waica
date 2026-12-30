@@ -43,6 +43,21 @@ A project's own touch controls can have any number of buttons, and a game can le
 - **A `body()` that grows or shifts as its position changes passes `solids`.** Without them, `resolveSolidAxis`, `snapToSolidGround` and `solidsUnderfoot` read the Solids around where the body stands at the two ends of the move, so one that reaches farther in between can pass through a Solid that used to stop it. Give them `nearSolids` around everywhere it reaches, or `sceneSolids(game, entity)`, which is what they read before. `moveSolid` takes no `solids` for the bodies it carries, so a `getSolidRider()` body must only move along with its entity.
 - **Add a Solid with `entity.add`**, never with `entity.components.push`: a pushed one may stop nothing. See [Solids near a mover](#solids-near-a-mover-2d).
 
+## Migrating to 0.34.0: render quality options
+
+A game chooses its antialiasing and how finely it draws, without touching the renderer (issue #408). A game that sets neither draws exactly as before; what changes:
+
+- **`GameOptions.antialias`** (new, default `true`) set to `false` turns MSAA off, on the canvas and in the Post Effects. It is chosen when the game starts. It saves GPU time on phones and integrated GPUs, and sprites whose edges are already soft lose nothing.
+- **`GameOptions.maxPixelRatio`** (new, default `2`, a number greater than 0) caps the drawing-buffer pixels per CSS pixel. The game draws at the screen's density up to the cap.
+- **`game.maxPixelRatio`** (new) reads the cap and changes it while the game runs, from the next frame on: for a quality menu, or for a game that lowers it when its own frames take too long. The engine never lowers it by itself.
+
+```ts
+const game = new Game({ canvas, antialias: false, maxPixelRatio: 1.5 })
+game.maxPixelRatio = 1 // later, from a quality menu
+```
+
+Under a fixed `resolution`, a lower cap saves little GPU time in a scene that has Post Effects or is pixel-perfect, because the scene is still drawn at that resolution. With lights alone the scene follows the cap, and only the light-map stays at the resolution. A pixel-perfect scene also keeps its whole scale, so with a low cap the picture may be smaller on the screen.
+
 ## Migrating to 0.33.0: one-way platforms and slopes
 
 2D platformers get One-way Solids and Walkable Slopes in the engine's own solver (issue #286, ADR 0036). Every scene file loads as it did and a level with neither plays as before, except where noted:

@@ -290,6 +290,24 @@ describe('the whole-scale viewport of a pixel-perfect frame (ADR 0040)', () => {
   })
 })
 
+describe('a pixel-perfect frame under a lower maxPixelRatio (issue #408)', () => {
+  it('keeps a whole scale, smaller on the screen, and every screen mapping uses that rect', async () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    const game = await readyGame({ resolution: RESOLUTION }, { width: 960, height: 540 })
+    play(game, followScene({ pixelPerfect: true }, { follow: '', position: [0, 0] }), 1)
+    const rect = (): number[] => {
+      const { x, y, width, height } = defined(lastFakeRenderer().viewport)
+      return [x, y, width, height].map(Math.floor)
+    }
+    expect(rect()).toEqual([0, 0, 960, 540])
+    game.maxPixelRatio = 1
+    expect(rect()).toEqual([160, 90, 640, 360])
+    const corner = defined(game.worldToScreen({ x: (-ZOOM * 16) / 9 / 2, y: ZOOM / 2 }))
+    expect(corner.x).toBeCloseTo(160, 0)
+    expect(corner.y).toBeCloseTo(90, 0)
+  })
+})
+
 describe('the Runtime Snapshot of a pixel-perfect scene (ADR 0040)', () => {
   it('reports where the frame is drawn from beside the simulated center', async () => {
     const game = await readyGame({ resolution: RESOLUTION })
