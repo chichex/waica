@@ -6,8 +6,9 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import type * as THREE from 'three/webgpu'
-import { Game } from './index'
-import { lastFakeRenderer, resetFakeRendering } from './test-renderer'
+import { Game, type GameOptions } from './index'
+import { fakeRendering, lastFakeRenderer, resetFakeRendering } from './test-renderer'
+import { renderFrame } from './test-sprite-batches'
 
 /** Tells the Game built last to look at its canvas again, as the browser does. */
 let notifyResize = (): void => {}
@@ -22,7 +23,7 @@ class ResizeObserverStub {
 }
 
 /** A Game over an 800×400 canvas whose `size` a test may change, with a spy on every setSize after the first. */
-function sizedGame() {
+function sizedGame(options: Partial<GameOptions> = {}) {
   const size = { width: 800, height: 400 }
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, {
@@ -30,7 +31,7 @@ function sizedGame() {
     clientHeight: { get: () => size.height },
   })
   document.body.append(canvas)
-  const game = new Game({ canvas })
+  const game = new Game({ canvas, ...options })
   return { game, size, setSize: vi.spyOn(lastFakeRenderer(), 'setSize') }
 }
 
@@ -70,5 +71,74 @@ describe('when a Game sizes its canvas (issue #407)', () => {
     notifyResize()
     notifyResize()
     expect(setSize.mock.calls).toEqual([[800, 400, false]])
+  })
+})
+
+describe('the render quality a Game chooses (issue #408)', () => {
+  it.each([
+    { density: 3, pixelRatio: 2 },
+    { density: 1, pixelRatio: 1 },
+  ])('is antialiased at pixel ratio $pixelRatio by default on a screen of density $density', ({ density, pixelRatio }) => {
+    vi.stubGlobal('devicePixelRatio', density)
+    const { game } = sizedGame()
+    expect(lastFakeRenderer().antialias).toBe(true)
+    expect(lastFakeRenderer().getPixelRatio()).toBe(pixelRatio)
+    expect(game.maxPixelRatio).toBe(2)
+  })
+
+  it('takes antialias and maxPixelRatio from its options', () => {
+    vi.stubGlobal('devicePixelRatio', 3)
+    const { game } = sizedGame({ antialias: false, maxPixelRatio: 1 })
+    expect(lastFakeRenderer().antialias).toBe(false)
+    expect(lastFakeRenderer().getPixelRatio()).toBe(1)
+    expect(game.maxPixelRatio).toBe(1)
+  })
+
+  it('changes maxPixelRatio while it runs, with one setSize per change', () => {
+    vi.stubGlobal('devicePixelRatio', 3)
+    const { game, setSize } = sizedGame()
+    game.maxPixelRatio = 1.5
+    expect(game.maxPixelRatio).toBe(1.5)
+    expect(lastFakeRenderer().getPixelRatio()).toBe(1.5)
+    expect(setSize.mock.calls).toEqual([[800, 400, false]])
+    game.maxPixelRatio = 1.5
+    expect(setSize).toHaveBeenCalledTimes(1)
+  })
+
+  it('never draws finer than the screen, whatever the cap', () => {
+    vi.stubGlobal('devicePixelRatio', 3)
+    const { game } = sizedGame()
+    game.maxPixelRatio = 4
+    expect(game.maxPixelRatio).toBe(4)
+    expect(lastFakeRenderer().getPixelRatio()).toBe(3)
+  })
+})
+
+describe('the Post Effects at the render quality a Game chooses (issue #408)', () => {
+  /** The target the Post Effects read the scene from, as one more frame drew it. */
+  function postTarget(game: Game): unknown {
+    fakeRendering.draws.length = 0
+    renderFrame(game)
+    return fakeRendering.draws[0]?.target
+  }
+
+  it.each([
+    { antialias: undefined, samples: 4 },
+    { antialias: false, samples: 0 },
+  ])('draw into a target of $samples samples with antialias: $antialias', async ({ antialias, samples }) => {
+    const { game } = sizedGame({ antialias })
+    await game.ready()
+    game.post.vignette = { intensity: 1, radius: 0 }
+    expect(postTarget(game)).toMatchObject({ samples })
+  })
+
+  it('draw the frame after a new maxPixelRatio at that ratio', async () => {
+    vi.stubGlobal('devicePixelRatio', 2)
+    const { game } = sizedGame()
+    await game.ready()
+    game.post.vignette = { intensity: 1, radius: 0 }
+    expect(postTarget(game)).toMatchObject({ width: 1600, height: 800 })
+    game.maxPixelRatio = 1
+    expect(postTarget(game)).toMatchObject({ width: 800, height: 400 })
   })
 })

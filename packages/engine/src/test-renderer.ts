@@ -75,6 +75,8 @@ export function lastFakeRenderer(): FakeWebGPURenderer {
 
 export class FakeWebGPURenderer {
   readonly domElement: HTMLCanvasElement
+  /** The `antialias` it was built with; off by default, like three's. */
+  readonly antialias: boolean
   /** Mirrors the real backend flag, read after init(). */
   maxTextureSize = 8192
   readonly backend = {
@@ -110,8 +112,9 @@ export class FakeWebGPURenderer {
   private failInit: ((error: Error) => void) | null = null
   private readonly initMode: FakeRendererInit
 
-  constructor({ canvas }: { canvas: HTMLCanvasElement }) {
+  constructor({ canvas, antialias = false }: { canvas: HTMLCanvasElement; antialias?: boolean }) {
     this.domElement = canvas
+    this.antialias = antialias
     this.initMode = fakeRendering.init
     fakeRendering.renderers.push(this)
   }

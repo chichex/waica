@@ -28,6 +28,16 @@ export interface GameOptions {
   viewHeight?: number
   /** Fixed resolution (from the project's game.json); absent = fill the canvas. */
   resolution?: GameResolution
+  /**
+   * Whether the canvas and the Post Effects smooth geometry edges with MSAA; `true` by default. Chosen when the
+   * game starts. `false` saves GPU time, and sprites with soft transparent edges look the same without it.
+   */
+  antialias?: boolean
+  /**
+   * The most drawing-buffer pixels per CSS pixel the game draws, however dense the screen: a number greater than 0,
+   * 2 by default. A lower cap saves GPU time on phones; `game.maxPixelRatio` changes it while the game runs.
+   */
+  maxPixelRatio?: number
   /** Control overrides (action → key, `Gamepad:`, `Mouse:` and `Touch:` codes) on top of the defaults. */
   bindings?: Readonly<InputBindings>
   /** Radial stick dead zone of `game.input`, in [0, 1); absent or invalid means 0.2 (ADR 0023). */
