@@ -56,7 +56,7 @@ const game = new Game({ canvas, antialias: false, maxPixelRatio: 1.5 })
 game.maxPixelRatio = 1 // later, from a quality menu
 ```
 
-Under a fixed `resolution`, a lower cap saves little GPU time with lights or Post Effects: the light-map, and the whole scene when it has Post Effects or is pixel-perfect, are still drawn at that resolution. A pixel-perfect scene also keeps its whole scale, so with a low cap the picture may be smaller on the screen.
+Under a fixed `resolution`, a lower cap saves little GPU time in a scene that has Post Effects or is pixel-perfect, because the scene is still drawn at that resolution. With lights alone the scene follows the cap, and only the light-map stays at the resolution. A pixel-perfect scene also keeps its whole scale, so with a low cap the picture may be smaller on the screen.
 
 ## Migrating to 0.33.0: one-way platforms and slopes
 
