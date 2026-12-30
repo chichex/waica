@@ -223,7 +223,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     hitboxHeight: 0.9,
   },
   // Issue #181 CA-16, CA-17: height and knockbackSpeed are read only in a 3D scene.
-  MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, swingSound: '' },
+  MeleeAttack: { damage: 1, range: 1, width: 1, height: 2, knockbackSpeed: 8, blockedByWalls: false, swingSound: '' },
   Interactable: { line: 'Hello, traveler!', radius: 1.5 },
   Dialogue: { lines: [], after: 'restart' },
   Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },

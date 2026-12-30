@@ -1,6 +1,6 @@
 import { Collider, Component, projectIsometric, type Entity, type Point3d } from '@waica/engine'
 import { aimCentre, facingDirection, unit } from './aim.js'
-import { Health } from './health.js'
+import { Health, isBlockedEvent } from './health.js'
 
 /** Whether a collision mask names a layer: `'*'` names every one. */
 const maskNames = (mask: readonly string[], layer: string): boolean => mask.includes('*') || mask.includes(layer)
@@ -22,7 +22,10 @@ const maskNames = (mask: readonly string[], layer: string): boolean => mask.incl
  * fired point-blank into a wall dies at the wall. Placed in a scene by hand,
  * it flies along its entity's facing. The Health it hurts records the
  * projectile as the source, so the top-down and isometric players'
- * knockback pushes away from where it hit; it pushes nothing else.
+ * knockback pushes away from where it hit; it pushes nothing else. A target
+ * whose components block the hit (`modifyDamage`) uses the shot up too, but
+ * without `hitSound`: the `blocked` event, whose source is the projectile,
+ * is where a game plays a sound of its own.
  *
  * One with no speed (0 or less) would never fly its range: it warns and is
  * gone on its first step.
@@ -43,7 +46,7 @@ export class Projectile extends Component {
   damage = 1
   /** How far it flies before it is gone, in world units. */
   range = 12
-  /** Sound played where it hits something. Empty plays nothing; running out of range is silent. */
+  /** Sound played where it hits something. Empty plays nothing; running out of range and a blocked hit are silent. */
   hitSound = ''
 
   /** The unit vector it flies along: launch() sets it, else its entity's facing. */
@@ -95,13 +98,32 @@ export class Projectile extends Component {
     this.hit(other)
   }
 
-  /** Deals `damage` to `target` when it has a Health, plays `hitSound` where it is, and is gone. */
+  /** Deals `damage` to `target` when it has a Health, plays `hitSound` where it is unless the target blocked it, and is gone. */
   hit(target: Entity | null): void {
     if (!this.entity.alive) return
-    if (target?.alive) target.get(Health)?.damage(this.damage, this.entity)
+    const blocked = target?.alive ? this.strike(target) : false
     const { x, y, z } = this.entity.position
-    if (this.hitSound) this.game.audio.play(this.hitSound, { at: { x, y, z } })
+    if (this.hitSound && !blocked) this.game.audio.play(this.hitSound, { at: { x, y, z } })
     this.entity.destroy()
+  }
+
+  /**
+   * Deals `damage` to `target`'s Health, if it has one, and returns whether
+   * the target blocked it. `Health.damage` returns nothing, so this listens
+   * for `blocked` while it runs, and only for this shot on this target: a
+   * handler may hurt something else meanwhile.
+   */
+  private strike(target: Entity): boolean {
+    let blocked = false
+    const stopListening = this.game.events.on('blocked', (event) => {
+      if (isBlockedEvent(event) && event.entity === target && event.source === this.entity) blocked = true
+    })
+    try {
+      target.get(Health)?.damage(this.damage, this.entity)
+    } finally {
+      stopListening()
+    }
+    return blocked
   }
 
   /** Whether a wall lies within `step` ahead: it moves there, strikes it and is gone. */

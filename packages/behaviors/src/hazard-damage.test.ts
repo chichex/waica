@@ -4,6 +4,7 @@ import { Hazard } from './hazard'
 import { Health } from './health'
 import { PlatformerMotor } from './platformer-motor'
 import { Respawnable } from './respawnable'
+import { DamageGuard } from './test-damage-guard'
 import { defined } from '../../engine/src/test-support'
 
 interface StubEntity extends Entity {
@@ -34,6 +35,7 @@ function makeEntity(game: Game, name: string, x = 0, y = 0): StubEntity {
       ;(entity as unknown as { alive: boolean }).alive = false
       game.time.cancelOwnedBy(entity)
     }),
+    components,
     get(Class: new () => Component) {
       return components.find((component) => component instanceof Class)
     },
@@ -212,6 +214,42 @@ describe('Hazard contact', () => {
 
     expect(defined(hazardEntity.get(Health)).current).toBe(3)
     expect(hazardEntity.destroy).not.toHaveBeenCalled()
+  })
+})
+
+describe('Hazard on a target that changes the damage (issue #413)', () => {
+  it('takes off what the target leaves of the contact damage', () => {
+    const { hazard, player } = scene(false)
+    const health = withHealth(player, 3)
+    player.addStub(Object.assign(new DamageGuard(), { change: (amount: number) => amount - 1 }))
+    hazard.contactDamage = 2
+
+    hazard.onCollide(player)
+
+    expect(health.current).toBe(2)
+  })
+
+  it('hurts nobody when the target blocks the contact, naming the hazard as the source', () => {
+    const { game, hazardEntity, hazard, player } = scene(false)
+    const emit = vi.spyOn(game.events, 'emit')
+    const health = withHealth(player, 3)
+    player.addStub(new DamageGuard())
+
+    hazard.onCollide(player)
+
+    expect(health.current).toBe(3)
+    expect(emit.mock.calls).toEqual([['blocked', { entity: player, amount: 1, source: hazardEntity }]])
+  })
+
+  it('bounces the stomper all the same when the enemy blocks the stomp', () => {
+    const { hazardEntity, hazard, player, motor } = scene(true)
+    const health = withHealth(hazardEntity, 3)
+    hazardEntity.addStub(new DamageGuard())
+
+    hazard.onCollide(player)
+
+    expect(health.current).toBe(3)
+    expect(motor.vy).toBe(hazard.bounce)
   })
 })
 

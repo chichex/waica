@@ -17,6 +17,7 @@ import { CHARACTER_ROLE, CHARACTER_STATE_GRAPH } from './character-states.js'
 import { Health } from './health.js'
 import { Projectile } from './projectile.js'
 import { Shooter } from './shooter.js'
+import { DamageGuard } from './test-damage-guard.js'
 
 // Issue #201: in a 3D scene a Projectile flies on its own, stops at the first
 // solid Collider along its path and hurts it when the shooter's Collider
@@ -77,6 +78,57 @@ it('stops at a body the shooter mask does not name without hurting it', async ()
   const bolt = loose(fixture)
   expect(bolt.alive).toBe(false)
   expect(defined(fixture.game.find('Villager')).get(Health)?.current).toBe(3)
+})
+
+/** A bolt of 2 damage that sounds `hit`, and a Skeleton in its way that takes `change(2)` of it. */
+async function guardedCourse(change: (amount: number) => number) {
+  const fixture = await course([ARCHER, BOLT, body('Skeleton', 3, 'enemy'), body('Bystander', 9, 'npc')])
+  const { game } = fixture
+  const skeleton = defined(game.find('Skeleton'))
+  skeleton.add(DamageGuard, { change })
+  const projectile = defined(defined(game.find('Bolt')).get(Projectile))
+  Object.assign(projectile, { damage: 2, hitSound: 'hit' })
+  const blocked: unknown[] = []
+  game.events.on('blocked', (event) => blocked.push(event))
+  return { fixture, skeleton, projectile, blocked, play: vi.spyOn(game.audio, 'play') }
+}
+
+it('is gone without its hitSound when the target blocks it, and is the source of the blocked hit (issue #413)', async () => {
+  const { fixture, skeleton, blocked, play } = await guardedCourse(() => 0)
+  const bolt = loose(fixture)
+  expect(bolt.alive).toBe(false)
+  expect(skeleton.get(Health)?.current).toBe(3)
+  expect(blocked).toEqual([{ entity: skeleton, amount: 2, source: bolt }])
+  expect(play).not.toHaveBeenCalled()
+})
+
+it('takes what the target leaves of its damage and sounds, whatever else is blocked meanwhile (issue #413)', async () => {
+  const { fixture, skeleton, blocked, play } = await guardedCourse((amount) => amount - 1)
+  const bystander = defined(fixture.game.find('Bystander'))
+  bystander.add(DamageGuard)
+  fixture.game.events.on('damage', () => bystander.get(Health)?.damage(1, skeleton))
+  loose(fixture)
+  expect(skeleton.get(Health)?.current).toBe(2)
+  expect(blocked).toEqual([{ entity: bystander, amount: 1, source: skeleton }])
+  expect(play).toHaveBeenCalledOnce()
+})
+
+it('stops listening for blocked hits once its own is over, even when a component throws (issue #413)', async () => {
+  const { fixture, skeleton, projectile } = await guardedCourse(() => {
+    throw new Error('cracked')
+  })
+  const { events } = fixture.game
+  const subscribe = events.on.bind(events)
+  const stopped = vi.fn()
+  vi.spyOn(events, 'on').mockImplementation((event, handler) => {
+    const off = subscribe(event, handler)
+    return () => {
+      stopped(event)
+      off()
+    }
+  })
+  expect(() => projectile.hit(skeleton)).toThrow('cracked')
+  expect(stopped).toHaveBeenCalledExactlyOnceWith('blocked')
 })
 
 it('flies along its yaw when nobody launches it, turned to face its flight', async () => {

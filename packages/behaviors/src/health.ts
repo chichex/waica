@@ -1,8 +1,8 @@
 import {
   Component,
+  Entity,
   StateMachine,
   type AnchoredPieceHandle,
-  type Entity,
   type StateJson,
   type TimerHandle,
 } from '@waica/engine'
@@ -23,6 +23,24 @@ const BLINK_PERIOD = 0.1
 
 /** Seconds of Game Time a damage number lives (issue #72, CA-13). */
 const DAMAGE_NUMBER_SECONDS = 0.8
+
+/** What `blocked` carries on `game.events`. */
+export interface BlockedEvent {
+  /** Who blocked the hit. */
+  entity: Entity
+  /** The damage the hit came with, before any component changed it. */
+  amount: number
+  /** Whatever dealt it, when it was named: a projectile, not its shooter. */
+  source?: Entity
+}
+
+/** Whether a `blocked` payload really carries a blocked hit: `game.events` hands handlers `unknown`. */
+export function isBlockedEvent(payload: unknown): payload is BlockedEvent {
+  if (typeof payload !== 'object' || payload === null) return false
+  const source: unknown = Reflect.get(payload, 'source')
+  if (source !== undefined && !(source instanceof Entity)) return false
+  return Reflect.get(payload, 'entity') instanceof Entity && typeof Reflect.get(payload, 'amount') === 'number'
+}
 
 /**
  * Where a 'signal:death' from `current` could land: the targets of every
@@ -59,6 +77,9 @@ export function declaresDeathHandling(
  *
  * There is no kill(): lethality is arithmetic, so damage(Infinity) is the
  * only death path and every death goes through the same policy.
+ *
+ * The entity's other components can lower, raise or block a finite hit
+ * before it lands, through `modifyDamage` (issue #413).
  */
 export class Health extends Component {
   static override componentName = 'Health'
@@ -202,6 +223,10 @@ export class Health extends Component {
    * Takes `amount` off unless already dead or still invulnerable, then opens
    * the invulnerability window. `source` is whatever dealt the damage, for
    * listeners that care who hit them.
+   *
+   * The entity's components change a finite `amount` first. A hit they leave
+   * nothing of is blocked: it emits 'blocked' and does nothing else. An
+   * infinite one asks none of them, so nothing blocks a fall or a crush.
    */
   damage(amount: number, source?: Entity): void {
     // Written as !(amount > 0) rather than amount <= 0 so NaN is rejected
@@ -209,19 +234,25 @@ export class Health extends Component {
     // and poisons current (NaN - anything is NaN, and every guard against
     // it is false forever after).
     if (!(amount > 0) || this.current <= 0 || this.invulnerable) return
-    this.current = Math.max(0, this.current - amount)
+    const dealt = this.modifiedDamage(amount, source)
+    if (dealt === 0) {
+      const blocked: BlockedEvent = { entity: this.entity, amount, source }
+      this.game.events.emit('blocked', blocked)
+      return
+    }
+    this.current = Math.max(0, this.current - dealt)
     if (this.current < DEATH_EPSILON) this.current = 0
     this.lastDamageSource = source
     this.publish()
     this.syncHealthBar()
     this.game.events.emit('damage', {
       entity: this.entity,
-      amount,
+      amount: dealt,
       current: this.current,
       source,
     })
     if (this.hurtSound) this.game.audio.play(this.hurtSound, { at: this.entity })
-    this.showDamageNumber(amount)
+    this.showDamageNumber(dealt)
     this.openWindow()
     if (this.current === 0) {
       this.die()
@@ -230,6 +261,22 @@ export class Health extends Component {
     // Fire-and-forget, like death: a graph with no 'signal:hurt' edge simply
     // ignores it, so a stunned/knocked-back reaction is the role's to add.
     this.entity.get(StateMachine)?.signal('hurt')
+  }
+
+  /**
+   * What the entity's components leave of a finite hit, 0 when they block
+   * it. The first one to leave nothing above 0 ends it, so a later one
+   * cannot bring a blocked hit back.
+   */
+  private modifiedDamage(amount: number, source?: Entity): number {
+    if (!Number.isFinite(amount)) return amount
+    let left = amount
+    for (const component of [...this.entity.components]) {
+      left = component.modifyDamage?.(left, source) ?? left
+      // !(left > 0), as in damage(): a NaN blocks instead of poisoning current.
+      if (!(left > 0)) return 0
+    }
+    return left
   }
 
   /**
