@@ -31,6 +31,14 @@ class UpdateProbe extends Component {
   }
 }
 
+class FrameProbe extends Component {
+  static override componentName = 'FrameProbe'
+  calls!: string[]
+  override onFrame(): void {
+    this.calls.push('component')
+  }
+}
+
 interface ObservedInput {
   held: boolean
   justPressed: boolean
@@ -310,6 +318,25 @@ describe('Runtime Bridge protocol', () => {
     const second = registered[0]?.control({ operation: 'step', frames: 58 })
     expect(second).toMatchObject({ frame: 60, simulationTime: 1 })
     expect(calls).toHaveLength(120)
+    game.dispose()
+  })
+
+  it('runs onFrame once per draw, the paused baseline included (issue #396)', async () => {
+    const { registered } = installActivation()
+    const game = makeGame()
+    await game.ready()
+    const calls: string[] = []
+    game.spawn('Subject').add(FrameProbe, { calls })
+    game.onFrame(() => calls.push('game'))
+
+    game.start()
+    expect(lastFakeRenderer().renders).toBe(1)
+    expect(calls).toEqual(['component', 'game'])
+
+    calls.length = 0
+    defined(registered[0]).control({ operation: 'step', frames: 3 })
+    expect(lastFakeRenderer().renders).toBe(4)
+    expect(calls).toEqual(['component', 'game', 'component', 'game', 'component', 'game'])
     game.dispose()
   })
 

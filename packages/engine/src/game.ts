@@ -109,9 +109,16 @@ export class Game {
   paramOverrides: ParamOverrides = {}
   /**
    * With false, the loop keeps rendering but runs no component updates
-   * or collisions — the editor's edit mode.
+   * or collisions: a paused game, or the editor's edit mode. The `onFrame`
+   * hooks still run.
    */
   simulate = true
+  /**
+   * @internal Editor support, not a stable API: true in the editor's edit
+   * mode, where the components' `onFrame` does not run. `simulate` is false
+   * there too, but also in a paused game, where it does.
+   */
+  editing = false
 
   /** The browser or the desktop shell (ADR 0032). */
   private readonly platform: PlatformBackend
@@ -128,6 +135,7 @@ export class Game {
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
   private readonly frame: FrameComposer
   private readonly updateFns = new Set<UpdateFn>()
+  private readonly frameFns = new Set<() => void>()
   /** Each entity's Component Update Schedule (ADR 0004), resolved once per composition. */
   private readonly updateSchedules = new EntityUpdateSchedules()
   private readonly resolution: GameResolution | null
@@ -430,6 +438,17 @@ export class Game {
   onUpdate(fn: UpdateFn): () => void {
     this.updateFns.add(fn)
     return () => this.updateFns.delete(fn)
+  }
+
+  /**
+   * Registers a function that runs once per drawn frame, after the components'
+   * `onFrame` and before the draw, also with zero steps and while the Game is
+   * not simulating. For work that only feeds the picture: it reads the
+   * simulation and never changes it (ADR 0014). Returns the unsubscribe.
+   */
+  onFrame(fn: () => void): () => void {
+    this.frameFns.add(fn)
+    return () => this.frameFns.delete(fn)
   }
 
   /**
@@ -778,6 +797,8 @@ export class Game {
         entity.node.position.y = projected.y
       }
     }
+    // Before the y-sort, so the draw order follows what a hook moved; never on a frame that draws nothing.
+    if (this.readiness.isReady) this.runFrameHooks()
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
@@ -794,6 +815,16 @@ export class Game {
     } finally {
       restoreBase()
     }
+  }
+
+  /** The `onFrame` hooks: the components' in entity order, unless the editor is editing, then the host's. */
+  private runFrameHooks(): void {
+    if (!this.editing) {
+      for (const entity of this.entities) {
+        for (const component of entity.components) component.onFrame?.()
+      }
+    }
+    for (const fn of this.frameFns) fn()
   }
 
   /** True while a simulating scene's camera orbits a followed entity: what the pointer lock is for. */
