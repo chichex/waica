@@ -81,7 +81,7 @@ export interface ScenePostJson {
   /**
    * Bloom, a 3D option that needs `hdr: true`: light brighter than `threshold` spreads a soft halo around it. The
    * threshold is linear light, from 0, and 1 is white; `intensity` 0..4 is how bright the halo is and `radius` 0..1
-   * how far it spreads. Absent fields: 1, 0.5 and 0.5.
+   * how far it spreads. Absent fields: threshold 1, intensity 0.5 and radius 0.5.
    */
   bloom?: { intensity?: number; radius?: number; threshold?: number }
   /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
