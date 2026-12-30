@@ -80,6 +80,10 @@ _Avoid_: tick, delta, variable timestep
 The simulated seconds a Game has advanced since it started: the Simulation Steps it has run, times the step. It stands still while the Game is not simulating and runs continuously across scene changes.
 _Avoid_: wall clock, real time, elapsed
 
+**Time Scale**:
+How fast **Game Time** runs against the wall clock: 1 is normal speed, below it slow motion, above it fast forward. It changes how many **Simulation Step**s a frame runs, never how long one is, and goes back to 1 with every scene load. A pause is not a Time Scale of 0: the Game stops simulating.
+_Avoid_: game speed, time dilation, bullet time
+
 **Timer**:
 A callback scheduled on Game Time: it fires only as Simulation Steps advance, never by the wall clock and never while the Game is not simulating. It dies with its scene unless it declares itself session-scoped, and with its owner entity when it names one.
 _Avoid_: setTimeout, delay, alarm

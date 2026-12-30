@@ -58,6 +58,7 @@ const TOUCH = Symbol('waica.input.touch')
 export class Input {
   private readonly bindings = new Map<string, Set<string>>()
   private readonly down = new Set<string>()
+  /** Codes of any device pressed since the last step closed, even if already released. */
   private readonly justDown = new Set<string>()
   private readonly injectedHolds = new Map<ActionName, number>()
   private readonly injectedJustDown = new Set<ActionName>()
@@ -98,7 +99,11 @@ export class Input {
     this.touchSink = {
       press: keyLike.press,
       release: keyLike.release,
-      setValue: (code, value) => (value > 0 ? this.touchValues.set(code, value) : this.touchValues.delete(code)),
+      setValue: (code, value) => {
+        this.notePress(code, this.touchValues.get(code), value)
+        if (value > 0) this.touchValues.set(code, value)
+        else this.touchValues.delete(code)
+      },
       onReleaseAll: (listener) => {
         this.releaseListeners.add(listener)
         return () => {
@@ -119,8 +124,8 @@ export class Input {
 
   /**
    * Was the action pressed exactly this frame? True when no source held it
-   * as the last step closed and some source holds it now — or a key or an
-   * injection held it since, even if already released (a tap between steps).
+   * as the last step closed and some source holds it now, or held it since
+   * even if already released (a tap between steps).
    */
   justPressed(action: ActionName): boolean {
     if (this.heldAtStepEnd.has(action)) return false
@@ -207,7 +212,8 @@ export class Input {
 
   /**
    * Reads player 1's pad. The Game calls this once per Simulation Step,
-   * before component updates.
+   * before component updates, and once in a simulating frame with no step,
+   * so a tap that ends before the next step still counts as a press.
    */
   pollGamepad(): void {
     const { pad, lostActive } = this.padSlot.poll(connectedGamepads())
@@ -218,6 +224,7 @@ export class Input {
     for (const [code, value] of raw) {
       if (value < ACTION_HELD_THRESHOLD) this.disarmed.delete(code)
       else if (this.disarmed.has(code)) raw.set(code, 0)
+      else this.notePress(code, this.padValues.get(code), value)
     }
     this.padValues = raw
   }
@@ -341,6 +348,11 @@ export class Input {
   private press(code: string): void {
     this.down.add(code)
     this.justDown.add(code)
+  }
+
+  /** An analog source went from `before` to `value`: crossing the held threshold upwards is a press, kept as a key's is. */
+  private notePress(code: string, before: number | undefined, value: number): void {
+    if ((before ?? 0) < ACTION_HELD_THRESHOLD && value >= ACTION_HELD_THRESHOLD) this.justDown.add(code)
   }
 
   private onKeyUp = (e: KeyboardEvent): void => {

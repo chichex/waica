@@ -80,7 +80,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Game polls the pad once per Simulation Step (issue #75 CA-6)', () => {
+describe('Game polls the pad before each Simulation Step (issue #75 CA-6)', () => {
   it('reads the pad before component updates, so that step sees its state', () => {
     const game = makeGame()
     game.start()
@@ -90,7 +90,8 @@ describe('Game polls the pad once per Simulation Step (issue #75 CA-6)', () => {
     tick(frameMs(60))
     tick(2 * frameMs(60))
 
-    expect(log).toEqual(['poll', 'update held=true', 'poll', 'update held=true'])
+    // The first frame only seeds the clock: it runs no step, and reads the pad all the same.
+    expect(log).toEqual(['poll', 'poll', 'update held=true', 'poll', 'update held=true'])
   })
 
   it('does not read the pad while the Game is not simulating', () => {
@@ -107,9 +108,28 @@ describe('Game polls the pad once per Simulation Step (issue #75 CA-6)', () => {
     expect(game.input.held('jump')).toBe(false)
   })
 
-  it('does not read the pad before the Game runs a step', () => {
+  it('does not read the pad before the first frame', () => {
     makeGame().start()
     expect(log).toEqual([])
+  })
+})
+
+describe('Game reads the pad in a frame with no step (issue #412)', () => {
+  it('keeps a tap that starts and ends between two steps as the press of the next one', () => {
+    const game = makeGame()
+    const pressed: boolean[] = []
+    game.onUpdate(() => pressed.push(game.input.justPressed('jump')))
+    game.time.scale = 0.05
+    game.start()
+
+    tick(0)
+    pad.buttons[0] = { value: 1 }
+    tick(frameMs(60))
+    pad.buttons[0] = { value: 0 }
+    // One step takes 20 frames, or 21 with the rounding: two of them fit here.
+    for (let frame = 2; frame <= 45; frame += 1) tick(frame * frameMs(60))
+
+    expect(pressed).toEqual([true, false])
   })
 })
 

@@ -392,9 +392,11 @@ export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry)
     // unloadScene() would otherwise be skipped on a Game's first load
     // (F11), leaving a scene-scoped timer/tween created before it — a boot
     // clock, say — to survive this load and die only at the next one
-    // instead. Cancel that slice of unloadScene()'s work directly; there is
-    // no scene, UI or audio yet for the rest of it to touch (ADR 0017, CA-4).
+    // instead, and a time scale to slow this scene down. Do that slice of
+    // unloadScene()'s work directly; there is no scene, UI or audio yet for
+    // the rest of it to touch (ADR 0017, CA-4).
     game.time.cancelSceneScoped()
+    game.time.scale = 1
   }
   game.registry = registry
   game.setSceneRender(scene.render)

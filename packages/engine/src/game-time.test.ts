@@ -25,6 +25,27 @@ describe('GameTime.now (CA-9)', () => {
   })
 })
 
+describe('GameTime.scale (issue #412)', () => {
+  it('is 1 by default and takes any finite number above 0', () => {
+    const time = new GameTime()
+    expect(time.scale).toBe(1)
+    time.scale = 0.25
+    expect(time.scale).toBe(0.25)
+    time.scale = 2
+    expect(time.scale).toBe(2)
+  })
+
+  it.each([0, -1, NaN, Infinity, '2'])('warns about %s and stays as it was', (value) => {
+    const time = new GameTime()
+    time.scale = 0.25
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    time.scale = value as number
+    expect(time.scale).toBe(0.25)
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/^\[waica\] scale must be/)]])
+    warn.mockRestore()
+  })
+})
+
 describe('GameTime.after (CA-1)', () => {
   it.each([
     [0.1, 6],
