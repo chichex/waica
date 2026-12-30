@@ -40,7 +40,13 @@ function flippedTriangles(geometry: THREE.BufferGeometry): number {
   return flipped
 }
 
-/** What a glb is made of, apart from the exact floats: its materials and the size of every accessor. */
+/** Every number of a glb's meshes, in file order: positions, normals and indices. */
+async function meshNumbers(bytes: Buffer): Promise<number[]> {
+  return (await loadMeshes(bytes)).flatMap(({ geometry }) =>
+    [geometry.getAttribute('position'), geometry.getAttribute('normal'), geometry.getIndex()].flatMap((attribute) => [...(attribute?.array ?? [])]))
+}
+
+/** What a glb is made of, apart from its numbers: its materials and the size of every accessor. */
 function makeup(bytes: Uint8Array): unknown {
   const document = parseGlbDocument(bytes)
   const accessors = document?.accessors as { count: number }[] | undefined
@@ -66,9 +72,13 @@ describe('the art of the indoor room (issue #435)', () => {
     expect(bytes.byteLength).toBeLessThan(160_000)
   })
 
-  it.each(ART)('%s is committed as the script writes it (pnpm --filter @waica/bench room-art)', (file, bytes) => {
+  it.each(ART)('%s is committed as the script writes it (pnpm --filter @waica/bench room-art)', async (file, bytes) => {
     const committed = readFileSync(new URL(`../indoor-room/src/art/${file}`, import.meta.url))
+    const written = await meshNumbers(bytes)
+    // A tolerance, not equality: another Node may round the last digit of a sine its own way.
+    const farthest = (await meshNumbers(committed)).reduce((most, value, at) => Math.max(most, Math.abs(value - (written[at] ?? Infinity))), 0)
 
     expect(makeup(committed)).toEqual(makeup(bytes))
+    expect(farthest).toBeLessThan(1e-5)
   })
 })
