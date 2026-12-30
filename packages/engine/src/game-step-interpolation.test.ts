@@ -54,15 +54,19 @@ const RUN: SceneJson = {
 const hero = drawnAt('Hero')
 
 it.each([
-  { view: 'orthogonal', render: {}, step: { x: 0.6, y: 0.3 } },
-  { view: 'isometric', render: { projection: 'isometric' as const }, step: projectIsometric(0.6, 0.3) },
-])('moves a runner and the camera on it the same distance on every 144 Hz frame ($view)', async ({ render, step }) => {
+  { view: 'orthogonal', render: {}, step: { x: 0.6, y: 0.3 }, scale: 1 },
+  { view: 'isometric', render: { projection: 'isometric' as const }, step: projectIsometric(0.6, 0.3), scale: 1 },
+  { view: 'orthogonal', render: {}, step: { x: 0.6, y: 0.3 }, scale: 0.25 },
+])('moves a runner and the camera on it the same distance on every 144 Hz frame ($view, time scale $scale)', async ({ render, step, scale }) => {
   const show = await play({ ...RUN, render })
-  show.frames(10)
+  show.game.time.scale = scale
+  // Past the first two steps, which take 20 frames at 0.25.
+  show.frames(24)
 
   const shots = show.frames(144)
 
-  const even = shots.slice(1).map(() => near({ x: step.x * STEP_PER_FRAME, y: step.y * STEP_PER_FRAME }))
+  const travel = STEP_PER_FRAME * scale
+  const even = shots.slice(1).map(() => near({ x: step.x * travel, y: step.y * travel }))
   expect(travels(shots, hero)).toEqual(even)
   expect(travels(shots, (shot) => shot.camera)).toEqual(even)
 })

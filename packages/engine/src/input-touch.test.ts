@@ -106,6 +106,20 @@ describe('touch buttons in Input (ADR 0045)', () => {
 
 })
 
+describe('a push of the touch stick between two steps (issue #412)', () => {
+  it('is the next step’s press once it passes 0.5, even if the stick is centred again', () => {
+    const input = makeInput({ left: ['Touch:StickLeft'], right: ['Touch:StickRight'] })
+    const sink = touchSinkOf(input)
+    for (const value of [0.8, 0]) sink.setValue('Touch:StickRight', value)
+    for (const value of [0.4, 0]) sink.setValue('Touch:StickLeft', value)
+    expect(input.heldActions()).toEqual([])
+    expect(input.justPressed('right')).toBe(true)
+    expect(input.justPressed('left')).toBe(false)
+    input.endFrame()
+    expect(input.justPressed('right')).toBe(false)
+  })
+})
+
 describe('touch stick halves in Input (ADR 0045)', () => {
   it('moves an Action by the stick half bound to it, the largest of its sources winning', () => {
     const input = makeInput({ left: ['ArrowLeft', 'Touch:StickLeft'], right: ['Touch:StickRight'] })

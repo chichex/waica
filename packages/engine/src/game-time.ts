@@ -186,6 +186,28 @@ export class GameTime {
    */
   private timersDirty = false
   private tweensDirty = false
+  private timeScale = 1
+
+  /**
+   * How fast the whole simulation runs against the wall clock, a finite
+   * number above 0 (issue #412): 0.25 is slow motion, 2 is double speed.
+   * Every step keeps its length; the Game runs fewer or more of them, never
+   * past its cap per frame. A value written during a step counts from the
+   * next frame. It is 1 by default and again on every scene load and unload.
+   * An invalid value warns and changes nothing: a pause is
+   * `game.simulate = false`, because at 0 no timer could restore the speed.
+   */
+  get scale(): number {
+    return this.timeScale
+  }
+
+  set scale(value: number) {
+    if (!Number.isFinite(value) || value <= 0) {
+      this.invalid('scale must be a finite number above 0; to pause, set game.simulate to false')
+      return
+    }
+    this.timeScale = value
+  }
 
   /** 0 on a new GameTime; `N * SIMULATION_STEP` exactly after N steps — computed, never summed (CA-9). */
   get now(): number {

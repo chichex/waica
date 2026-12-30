@@ -89,7 +89,7 @@ export class Game {
    * (ADR 0020). A Fade survives `unloadScene()`; a Shake or Flash does not.
    */
   readonly cameraEffects: CameraEffects
-  /** Simulated scheduling: `after`, `every`, `tween`, `now`. See ADR 0017. */
+  /** Simulated scheduling: `after`, `every`, `tween`, `now` (ADR 0017), and the speed of it all, `scale`. */
   readonly time = new GameTime()
   /** The live scene's Ambient Light and Lights (ADR 0026); it dies with its scene. */
   readonly lighting = new GameLighting()
@@ -323,7 +323,8 @@ export class Game {
    * Destroys the live scene — every entity (Entity.destroy(), so onDestroy
    * cascades and GPU resources release) and its scene-scoped UI — and
    * leaves the Game as newly constructed: no registry, no scene camera, no
-   * render sort or projection, viewHeight back to the constructor's.
+   * render sort or projection, viewHeight back to the constructor's, time
+   * scale back to 1.
    * Session-scoped state (stats, paramOverrides, subscriptions, the scene
    * catalog) is untouched. See ADR 0011. Public: the seam `loadScene` calls
    * to replace a scene, and how a host leaves the Game with none loaded.
@@ -344,6 +345,8 @@ export class Game {
     // Entity.destroy() splices itself out of `this.entities` in place — the
     // Pointer holds that array by reference, so it must never be reassigned.
     for (const entity of [...this.entities]) entity.destroy()
+    // After the cascade, whose onDestroy hooks may still write it: the next scene starts at normal speed.
+    this.time.scale = 1
     // After the cascade removed every body: the world goes with its scene.
     this.physics.unloadScene()
     // After the cascade too: an entity an onDestroy spawned outlives the scene, and the next read files it.
@@ -688,13 +691,13 @@ export class Game {
   }
 
   /**
-   * One animation frame (ADR 0014): the elapsed wall-clock time joins the
-   * retained remainder, and as many whole Simulation Steps as it holds run
-   * — capped, with the excess dropped, so a hitch can neither spiral nor
-   * play in slow motion. Not simulating: no time accrues at all. The
-   * measured duration is frame-rate-snapped first (round 2 correctness) so
-   * sub-millisecond timestamp jitter at an exact cadence like 60 Hz can't
-   * flip the whole-steps floor and judder 0/2/0/2.
+   * One animation frame (ADR 0014): the elapsed wall-clock time, times
+   * `time.scale`, joins the retained remainder, and as many whole Simulation
+   * Steps as it holds run — capped, with the excess dropped, so a hitch can
+   * neither spiral nor play in slow motion. Not simulating: no time accrues
+   * at all. The measured duration is frame-rate-snapped before it is scaled
+   * (round 2 correctness) so sub-millisecond timestamp jitter at an exact
+   * cadence like 60 Hz can't flip the whole-steps floor and judder 0/2/0/2.
    */
   private tick(time: number, onStep?: () => void): void {
     const measured = this.lastTime === null ? 0 : (time - this.lastTime) / 1000
@@ -707,7 +710,7 @@ export class Game {
     }
     const { elapsed, residual } = snapElapsedToStep(measured, this.snapResidual)
     this.snapResidual = residual
-    const { steps, remainder } = consumeSimulationSteps(this.stepRemainder, elapsed)
+    const { steps, remainder } = consumeSimulationSteps(this.stepRemainder, elapsed * this.time.scale)
     this.stepRemainder = remainder
     // Rounding can leave the remainder a hair below 0.
     if (this.interpolation) this.interpolation.fraction = Math.max(0, remainder / SIMULATION_STEP)
@@ -729,6 +732,8 @@ export class Game {
     try {
       this.flushPendingSceneLoad()
       if (this.simulate) {
+        // The pad reports no events: read it in a frame with no step too, so a tap that ends before the next step counts.
+        if (steps === 0) this.input.pollGamepad()
         // Re-read every iteration, not just once before the loop: a
         // component or host callback can set `simulate = false` mid-step,
         // and the remaining steps of this catch-up frame must not run.
