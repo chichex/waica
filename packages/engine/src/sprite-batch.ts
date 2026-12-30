@@ -132,7 +132,11 @@ export interface SpriteBatchInstance {
  * One pooled draw of a run: an instanced quad and its three typed instance
  * attributes (view × world, tint, map UV transform), sized by the longest
  * run it has drawn — 16 instances at first, doubling when a longer run
- * needs it, never shrinking during the scene.
+ * needs it, never shrinking while it lives. The scene that replaces its own
+ * may go on drawing with it (SpriteBatch.endScene). three writes that size
+ * into the shader, so one that an earlier scene grew may keep a program of
+ * its size that the live scene alone would not need: accepted, since the
+ * next scene draws with it again instead of adding another.
  */
 export class SpriteRunMesh {
   readonly mesh: THREE.InstancedMesh
@@ -192,8 +196,8 @@ export class SpriteRunMesh {
  * through — one per run of the key in a frame, each sized by its own run, so
  * instance memory stays proportional to the sprites drawn. A member is a
  * batched sprite or whatever holds the key's texture to draw it on a mesh of
- * its own. Released at unload (ADR 0011), except a prepared batch or one still
- * held, which then gives back only its run meshes.
+ * its own. SpriteBatches releases it after its scene (ADR 0011), except a
+ * prepared batch or one still held, which then gives back only its run meshes.
  */
 export class SpriteBatch {
   readonly material: THREE.MeshBasicNodeMaterial
@@ -206,6 +210,8 @@ export class SpriteBatch {
   private _capacity = INITIAL_SPRITE_BATCH_CAPACITY
   private readonly runs: SpriteRunMesh[] = []
   private runsDrawn = 0
+  /** The most runs one frame has drawn since the last endScene(): the first ones of the pool, always. */
+  private runsUsed = 0
   /** What `prepare()` compiles; null while nothing prepared the key. */
   private keeper: SpriteRunMesh | null = null
 
@@ -234,9 +240,9 @@ export class SpriteBatch {
     return this.keeper !== null
   }
 
-  /** Whether sprites of the key were drawn in this scene: the next ones find the batch still here. */
+  /** Whether sprites of the key were drawn since the last endScene(): the next ones find the batch still here. */
   get hasDrawn(): boolean {
-    return this.runs.length > 0
+    return this.runsUsed > 0
   }
 
   /**
@@ -282,6 +288,7 @@ export class SpriteBatch {
   nextRun(length: number): SpriteRunMesh {
     const index = this.runsDrawn
     this.runsDrawn += 1
+    this.runsUsed = Math.max(this.runsUsed, this.runsDrawn)
     const pooled = this.runs[index]
     if (pooled && pooled.capacity >= length) return pooled
     let capacity = pooled?.capacity ?? INITIAL_SPRITE_BATCH_CAPACITY
@@ -301,15 +308,22 @@ export class SpriteBatch {
     for (let index = this.runsDrawn; index < this.runs.length; index += 1) this.runs[index]?.mesh.removeFromParent()
   }
 
-  /** Releases the pooled run meshes: the scene they drew is gone. */
-  disposeRuns(): void {
-    for (const run of this.runs) run.dispose()
-    this.runs.length = 0
+  /** The scene is over: its run meshes leave it and stay in the pool, for the next scene to draw with or for disposeUnusedRuns(). */
+  endScene(): void {
+    this.runsDrawn = 0
+    this.runsUsed = 0
+    this.detachUndrawn()
+  }
+
+  /** Releases the pooled run meshes nothing has drawn with since the last endScene(). */
+  disposeUnusedRuns(): void {
+    for (const run of this.runs.splice(this.runsUsed)) run.dispose()
   }
 
   /** Releases every GPU-side object this batch created; the key's texture included. */
   dispose(): void {
-    this.disposeRuns()
+    this.endScene()
+    this.disposeUnusedRuns()
     this.keeper?.dispose()
     this.keeper = null
     this.material.map?.dispose()

@@ -98,6 +98,13 @@ export interface SpriteTextureHold {
 
 type SpriteDrawable = FrameDrawable<SpriteBatch, SpriteInstance>
 
+/**
+ * The Simulation Steps a scene that replaced another runs before what only
+ * the old one used is freed. An emitter whose first particle comes in one of
+ * them still finds its shader compiled.
+ */
+export const REPLACED_SCENE_STEPS = 60
+
 const anchors = new WeakMap<THREE.Object3D, SpriteInstance>()
 
 /** The batch instance whose hidden anchor this is; undefined for an ordinary mesh. */
@@ -113,6 +120,13 @@ export function spriteInstanceOf(object: THREE.Object3D | undefined): SpriteInst
  * batches `game.assets.prepare()` made, which wait for the scene that draws
  * them until releaseIdle() or dispose(), and those whose texture something
  * that outlives the scene still holds.
+ *
+ * When a scene replaces another (beginReplacement()), nothing is released at
+ * unload(): the batches, their run meshes and the materials given to
+ * retire() wait until the new scene has drawn and run REPLACED_SCENE_STEPS.
+ * It takes the batches it shows by their key, and three gives its materials
+ * the programs those of the old scene keep alive, so what both scenes show
+ * is neither uploaded nor compiled again (issue #410).
  */
 export class SpriteBatches {
   /** Whether sprites readied from now on batch: the scene's `render.batch !== false`. */
@@ -120,6 +134,10 @@ export class SpriteBatches {
   private readonly batches = new Map<string, SpriteBatch>()
   private readonly geometries = new Map<SpriteBatchShape, THREE.BufferGeometry>()
   private readonly live = new Set<SpriteInstance>()
+  /** While what a replaced scene used waits to be freed: how far the scene after it got, and whether the old one is still unloading. */
+  private replacement: { steps: number; hasDrawn: boolean; isUnloading: boolean } | null = null
+  /** The replaced scene's own materials, which only keep their programs alive now. */
+  private readonly retired: THREE.Material[] = []
   private readonly root = new THREE.Group()
   /** Under root, one Group per non-zero group order, so a run keeps its sprites' Group renderOrder. */
   private readonly groups = new Map<number, THREE.Group>()
@@ -263,19 +281,52 @@ export class SpriteBatches {
     }
   }
 
-  /** Releases every geometry, run mesh and batch but the prepared and the held ones; batching is on again for the next scene. */
+  /**
+   * The live scene is about to be unloaded for another to take its place: the
+   * next unload() frees nothing yet. What an earlier replacement still keeps
+   * goes now, so that no more than two scenes are in memory, unless the live
+   * scene never drew: it put nothing on the GPU, and the next one may still
+   * show what waits.
+   */
+  beginReplacement(): void {
+    if (this.replacement?.hasDrawn) this.sweep()
+    this.replacement = { steps: 0, hasDrawn: false, isUnloading: true }
+  }
+
+  /**
+   * Disposes the material a destroyed component drew its own mesh with; that
+   * of a scene being replaced, with what waits for the next one. Only those
+   * wait: in a paused game or the editor no step runs, and what is destroyed
+   * there would pile up.
+   */
+  retire(material: THREE.Material): void {
+    if (this.replacement?.isUnloading) this.retired.push(material)
+    else material.dispose()
+  }
+
+  /** One Simulation Step ran. */
+  stepped(): void {
+    if (this.replacement) this.replacement.steps += 1
+  }
+
+  /** One frame was drawn: frees what the replaced scene left once the live one has run REPLACED_SCENE_STEPS. */
+  frameDrawn(): void {
+    if (!this.replacement) return
+    this.replacement.hasDrawn = true
+    if (this.replacement.steps >= REPLACED_SCENE_STEPS) this.sweep()
+  }
+
+  /**
+   * Ends the scene, with batching on again for the next one: releases every
+   * geometry, run mesh and batch but the prepared and the held ones, together
+   * with whatever an earlier replacement kept. In a replacement, the run
+   * meshes and the batches wait instead (beginReplacement()).
+   */
   unload(): void {
     for (const instance of [...this.live]) instance.release()
-    for (const [id, batch] of this.batches) {
-      // Every sprite left just above: a member still here is a hold of an
-      // entity that outlives the scene, and its last release() frees the batch.
-      if (batch.isPrepared || batch.size > 0) {
-        batch.disposeRuns()
-        continue
-      }
-      batch.dispose()
-      this.batches.delete(id)
-    }
+    for (const batch of this.batches.values()) batch.endScene()
+    if (this.replacement?.isUnloading) this.replacement.isUnloading = false
+    else this.sweep()
     for (const geometry of this.geometries.values()) geometry.dispose()
     this.geometries.clear()
     for (const group of this.groups.values()) group.removeFromParent()
@@ -291,13 +342,24 @@ export class SpriteBatches {
     this.batches.clear()
   }
 
+  /** Frees what waited for a scene, but what the live one uses: the batches it holds or has drawn, and the run meshes it has drawn with. */
+  private sweep(): void {
+    this.replacement = null
+    for (const material of this.retired.splice(0)) material.dispose()
+    for (const batch of this.batches.values()) {
+      batch.disposeUnusedRuns()
+      this.disposeUnused(batch)
+    }
+  }
+
   /**
    * Frees a batch whose last hold is gone if holds were its only use. One
-   * that drew sprites waits for the next ones until its scene goes, and a
-   * prepared one until it is released.
+   * that drew sprites waits for the next ones until its scene goes, a
+   * prepared one until it is released, and any of them for sweep() while a
+   * scene takes the place of another.
    */
   private disposeUnused(batch: SpriteBatch): void {
-    if (batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
+    if (this.replacement || batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
     const id = spriteBatchKeyId(batch.key)
     // dispose() may have freed it already, and the key may have a new batch since.
     if (this.batches.get(id) !== batch) return
