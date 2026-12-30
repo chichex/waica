@@ -25,8 +25,8 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `Chaser`, role `chaser` | Moves toward the player within its range. | both |
 | role `npc` | A bystander: no driver, no input, harmless; with an `Interactable` it is a code-free villager. | both |
 | role `enemy` | A 3D melee foe: patrols, chases, winds up, strikes, flinches and dies. | 3d |
-| `Health` | Can be hurt and healed; the damage model (ADR 0003). | both |
-| `MeleeAttack` | A short strike in front of the attacker. | both |
+| `Health` | Can be hurt and healed; the damage model (ADR 0003). See [Armor and shields](#armor-and-shields). | both |
+| `MeleeAttack` | A short strike in front of the attacker. See [Melee attacks](#melee-attacks). | both |
 | `Shooter` | Fires a projectile prefab on an Action press, or on its own at a player in range. See [Ranged attacks](#ranged-attacks). | both |
 | `Projectile` | Flies straight on its own and hurts what it hits; a wall or its range ends it. | both |
 | `Hazard` | Hurts what touches it; stompable from above. | 2d |
@@ -43,6 +43,88 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `MovingPlatform` | Moves its `Solid` along a path, carrying the player standing on it and pushing what it runs into. See [Moving platforms](#moving-platforms). | 2d |
 | `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid, which walks through one-way Solids but never steps down into one. | 2d |
 | `SwingSparks`, `DamagePuff`, `DustPuffs`, `DustTrail` | Particle cues on a sibling `ParticleEmitter`. | 2d |
+
+## Armor and shields
+
+Every hit goes through the target's `Health.damage(amount, source?)`: a
+`MeleeAttack`'s, a `Projectile`'s, a `Hazard`'s and a project's own. Before
+it lands, each component of the target that has a `modifyDamage(amount,
+source?)` returns what is left of it, in the order they have on the entity.
+Here armor takes a hit of 5 to 3, and a raised shield behind it to 0:
+
+```ts
+import { Component } from '@waica/engine'
+
+export class Armor extends Component {
+  static override componentName = 'Armor'
+  defense = 2
+
+  override modifyDamage(amount: number): number {
+    return amount - this.defense
+  }
+}
+
+export class Shield extends Component {
+  static override componentName = 'Shield'
+  raised = false
+
+  override modifyDamage(amount: number): number {
+    return this.raised ? 0 : amount
+  }
+}
+```
+
+- **A reduced hit** is a hit like any other. The `damage` event and the
+  damage number carry what the components left.
+- **A blocked hit** is one a component leaves at 0, below 0 or `NaN`. The
+  components after it are not asked, so none can bring it back. It takes no
+  health and does nothing a hit does: no invulnerability, blink, hurt sound,
+  damage number or `hurt` signal.
+- **`blocked`** goes out on `game.events` instead, with
+  `{ entity, amount, source }`: who blocked, the damage the hit came with,
+  and whatever struck. A hazard that keeps touching a target that blocks it
+  tries again every step, and each try emits one.
+- **Infinite damage asks nobody.** A fall out of bounds and a crush by a
+  moving platform deal `Infinity`, so nothing blocks them.
+- A hit on someone dead or invulnerable is ignored as always: no component
+  is asked and nothing is emitted.
+
+`isBlockedEvent` narrows the event's payload, which handlers receive as
+`unknown`. For example, a clang where a blow is blocked, and the attacker
+staggered:
+
+```ts
+import { StateMachine } from '@waica/engine'
+import { isBlockedEvent } from '@waica/behaviors'
+
+game.events.on('blocked', (payload) => {
+  if (!isBlockedEvent(payload)) return
+  game.audio.play('src/art/clang.ogg', { at: payload.entity })
+  payload.source?.get(StateMachine)?.signal('stagger')
+})
+```
+
+## Melee attacks
+
+`MeleeAttack.strike(facing?)` lands one blow in front of the attacker and
+returns who lost health: a target that blocked the blow is not among them.
+
+**Who it hurts.** Every entity with a `Health` in the area whose layer the
+attacker's own mask names: the `Hitbox` mask in 2D, the `Collider` mask in
+3D. An orc whose mask is `["player"]` hurts the player and no other orc. An
+attacker without a `Hitbox` (2D) or a `Collider` (3D) hurts every layer.
+
+**Walls.** A blow goes through walls. With `blockedByWalls` on (off by
+default), a target is safe when a wall crosses the straight line between the
+two centres, so one that shows half its body around a corner may be safe:
+
+| | 2D | 3D |
+|---|---|---|
+| The centres | The two `Hitbox`es', or the attacker's position without one. | The two `Collider`s', or the attacker's position without one. |
+| What is a wall | Any `Solid`, a `Tilemap`'s cells included, but the two bodies' own. | Any solid `Collider` whose entity has no `Health`: neither another enemy in between nor a crate that breaks covers anyone. Nor does one the attacker's centre touches, such as the floor under an attacker without a `Collider`. |
+
+A one-way `Solid` is a wall only where a ray stops at one: a blow coming
+down onto its top is stopped, and one going up or sideways passes.
 
 ## Ranged attacks
 
@@ -90,7 +172,7 @@ prefab again until `projectile` changes, and it leaves no shot behind.
 | `speed` | `12` | Units per second. |
 | `damage` | `1` | Health it takes from what it hurts. |
 | `range` | `12` | How far it flies before it is gone. |
-| `hitSound` | `''` | Played where it hits something. Running out of range is silent. |
+| `hitSound` | `''` | Played where it hits something. Running out of range and a blocked hit are silent. |
 
 It flies straight and needs no physics body (ADR 0035). Each step it casts a
 ray along its path with `game.query.ray`, so it never passes through a wall,
@@ -109,6 +191,11 @@ centre, so a shot fired point-blank into a wall dies at the wall. A
 `Projectile` placed in a scene by hand flies along its entity's facing.
 `projectile.launch(direction, shooter?)` sends one from code. One whose
 `speed` is 0 or less warns and is gone on its first step.
+
+A target that blocks the hit ([Armor and shields](#armor-and-shields)) uses
+the shot up all the same, but `hitSound` does not play. The `source` of that
+`blocked` event is the projectile, not whoever fired it: read the
+projectile's `shooter`.
 
 The `Health` it hurts records the projectile as the damage source. The
 top-down and isometric players' knockback reads it and pushes away from

@@ -126,6 +126,14 @@ export abstract class Component {
    * mask names the other's layer.
    */
   onCollide?(other: Entity): void
+  /**
+   * Runs before a finite hit lands on this entity's Health
+   * (`@waica/behaviors`): returns what is left of `amount`, and 0 blocks the
+   * hit. The entity's components run in order, each given what the one
+   * before it left. `source` is whatever dealt the hit, a projectile rather
+   * than its shooter.
+   */
+  modifyDamage?(amount: number, source?: Entity): number
   /** Runs once per Simulation Step for each entity this entity's solid Collider is in contact with (3D, issue #159). */
   onBodyContact?(contact: BodyContact): void
   /** Runs when this entity's DynamicBody physically contacts a Solid. */

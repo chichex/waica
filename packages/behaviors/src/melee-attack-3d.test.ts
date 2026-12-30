@@ -15,6 +15,7 @@ import { defined } from '../../engine/src/test-support.js'
 import { CharacterMotor } from './character-motor.js'
 import { Health } from './health.js'
 import { MeleeAttack } from './melee-attack.js'
+import { DamageGuard } from './test-damage-guard.js'
 
 // Issue #181 CA-16 (the 3D strike) and CA-17 (knockback).
 
@@ -111,6 +112,56 @@ it('lets a wall stop the push (CA-17)', async () => {
   fixture.step(30)
 
   expect(defined(fixture.game.find('Front')).position.z).toBeLessThan(2 - 0.1 - 0.4 + 0.02)
+})
+
+/** A wall across the walk north, 0.1 thick, centred at `z`. */
+const wallAt = (z: number): SceneEntityJson => ({ name: 'Wall', position: [0, 1, z], components: [{ type: 'Collider', props: { size: [4, 2, 0.1] } }] })
+
+/** Who the Hero's blow hurts with `blockedByWalls` on. */
+function strikeBlockedByWalls(fixture: PhysicsFixture): string[] {
+  defined(defined(fixture.game.find('Hero')).get(MeleeAttack)).blockedByWalls = true
+  return strike(fixture)
+}
+
+it('strikes through a wall, unless blockedByWalls (issue #413)', async () => {
+  const fixture = await arena([body('Front', { x: 0, z: 1.2, layer: 'enemy' }), wallAt(0.6)])
+
+  expect(strike(fixture)).toEqual(['Front'])
+  expect(strikeBlockedByWalls(fixture)).toEqual([])
+  expect(healthOf(fixture, 'Front')).toBe(2)
+})
+
+it('is not covered by a wall behind the target, nor by another enemy in between (issue #413)', async () => {
+  const fixture = await arena([body('Near', { x: 0, z: 0.9, layer: 'enemy' }), body('Far', { x: 0, z: 1.8, layer: 'enemy' }), wallAt(2.3)])
+
+  expect(strikeBlockedByWalls(fixture)).toEqual(['Near', 'Far'])
+})
+
+it.each([
+  ['on', 0],
+  ['just under', -0.1],
+])('is stopped by a wall and not by the floor when an attacker without a Collider has its origin %s it (issue #413)', async (_where, y) => {
+  const totem: SceneEntityJson = { name: 'Totem', position: [1.5, y, 0], components: [{ type: 'MeleeAttack', props: { range: 1.5, blockedByWalls: true } }] }
+  const fixture = await arena([totem, body('Front', { x: 1.5, z: 1.2, layer: 'enemy' }), wallAt(0.6)])
+  const attack = defined(defined(fixture.game.find('Totem')).get(MeleeAttack))
+
+  expect(attack.strike()).toEqual([])
+  defined(fixture.game.find('Wall')).destroy()
+  fixture.step(1)
+  expect(attack.strike().map((entity) => entity.name)).toEqual(['Front'])
+})
+
+it('neither pushes nor reports a target that blocks the blow (issue #413)', async () => {
+  const fixture = await arena([body('Front', { x: 0, z: 1.2, layer: 'enemy' }, [{ type: 'CharacterMotor' }])])
+  const front = defined(fixture.game.find('Front'))
+  front.add(DamageGuard)
+  const start = front.position.z
+
+  expect(strike(fixture)).toEqual([])
+  fixture.step(30)
+
+  expect(healthOf(fixture, 'Front')).toBe(3)
+  expect(front.position.z).toBeCloseTo(start, 3)
 })
 
 /** Strikes with the entity's MeleeAttack from inside the 11th Simulation Step after it is ready. */

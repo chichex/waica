@@ -135,7 +135,7 @@ The single named category a Hitbox belongs to for automatic trigger-overlap disp
 _Avoid_: physics layer, render layer
 
 **Collision Mask**:
-The set of Collision Layers a Hitbox declares interest in for automatic trigger-overlap dispatch. Either mask can make a pair eligible and only matching Hitboxes receive callbacks; `*` means every layer, an empty mask means no outgoing interest, and malformed entries do not match.
+The set of Collision Layers a Hitbox declares interest in for automatic trigger-overlap dispatch. Either mask can make a pair eligible and only matching Hitboxes receive callbacks; `*` means every layer, an empty mask means no outgoing interest, and malformed entries do not match. The attacker's mask also names whom its melee blow hurts.
 _Avoid_: collision matrix, query filter
 
 **Collision Broadphase**:

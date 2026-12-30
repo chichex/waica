@@ -235,6 +235,7 @@ const COMPONENT_MEMBERS = {
   onFrame: true,
   onProjectionChange: true,
   onCollide: true,
+  modifyDamage: true,
   onContact: true,
   onBodyContact: true,
   onInteract: true,
