@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu'
  * What a rendered scene holds: meshes plus the distinct three.js objects they
  * reference, counted by identity. These are JS objects, not GPU uploads:
  * Texture clones that share one Source (game.assets, ADR 0019) count once
- * each here but upload one image.
+ * each, and three uploads the image again for each one it draws.
  */
 export interface SceneCensus {
   meshes: number
@@ -13,7 +13,7 @@ export interface SceneCensus {
   geometries: number
   materials: number
   textures: number
-  /** Distinct `texture.source` objects: one per uploaded image, however many clones share it. */
+  /** Distinct `texture.source` objects: one per decoded image, however many clones share it. */
   textureSources: number
 }
 

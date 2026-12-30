@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { stdioRpc } from './stdio-rpc.mjs'
+import { runAssetPrepareLeg } from './runtime-e2e-asset-prepare.mjs'
 import { runLightingLeg } from './runtime-e2e-lighting.mjs'
 import { runPixelPerfectLeg } from './runtime-e2e-pixel-perfect.mjs'
 import { runPlatformerSlopesLeg } from './runtime-e2e-platformer-slopes.mjs'
@@ -2060,7 +2061,7 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
  */
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-  'Lighting', 'PixelPerfect', 'PlatformerSlopes', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
+  'Lighting', 'PixelPerfect', 'AssetPrepare', 'PlatformerSlopes', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
   'EditorFallback', 'ThirdPartyArchetype', 'WebExport', 'Negative', 'SignalShutdown',
 ])
 
@@ -2081,6 +2082,7 @@ export async function runRuntimeE2e({
   includeBatchParity = true,
   includeLighting = true,
   includePixelPerfect = true,
+  includeAssetPrepare = true,
   includePlatformerSlopes = true,
   includeThirdPerson = true,
   includeThirdPersonCombat = includeThirdPerson,
@@ -2227,6 +2229,13 @@ export async function runRuntimeE2e({
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
         })
       : {}
+    // A sheet readied by game.assets.prepare() first shows with no upload and no compile; WebGL2 only (issue #409).
+    const assetPrepareResult = includeAssetPrepare
+      ? await runAssetPrepareLeg({
+          parent: temporaryParent, chrome, viteBin, engineRoot, playwright, renderLeg,
+          helpers: { materializeRuntimeDependencies },
+        })
+      : {}
     // The platformer demo's ramp, a one-way Tilemap shelf and a steep slope (issue #342, ADR 0059).
     const platformerSlopesResult = includePlatformerSlopes
       ? await runPlatformerSlopesLeg({
@@ -2307,6 +2316,7 @@ export async function runRuntimeE2e({
       ...batchParityResult,
       ...lightingResult,
       ...pixelPerfectResult,
+      ...assetPrepareResult,
       ...platformerSlopesResult,
       ...thirdPersonResult,
       ...shadowResult,

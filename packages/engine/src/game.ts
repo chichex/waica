@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { AssetLoader } from './assets/asset-loader.js'
+import { AssetLoader, type SpriteArt } from './assets/asset-loader.js'
 import { AudioSubsystem } from './audio/audio-subsystem.js'
 import { listenerPosition, screenPanOf } from './audio/spatial.js'
 import type { ResolvedSceneCamera, SceneCameraJson } from './camera.js'
@@ -79,9 +79,9 @@ export class Game {
   /** The audio mixer: channels, master, playback. See ADR 0012, ADR 0013. */
   readonly audio: AudioSubsystem
   /**
-   * The texture cache: keep-all for the Game's life, `preload`, `status`
-   * and the Assets Ready promise `ready()`. Session-scoped by construction
-   * (ADR 0011): `unloadScene()` never touches it. See ADR 0019.
+   * The texture cache: `preload`, `prepare`, `status` and the Assets Ready
+   * promise `ready()`. It keeps every image until `release()` or `dispose()`:
+   * session-scoped (ADR 0011), `unloadScene()` never touches it. See ADR 0019.
    */
   readonly assets: AssetLoader
   /**
@@ -131,8 +131,15 @@ export class Game {
   private canvasSize = { width: 0, height: 0, pixelRatio: 0 }
   /** What `maxPixelRatio` reads: the option, or the last value assigned. */
   private pixelRatioCap: number
-  /** Scene-scoped Sprite Batches (ADR 0024); `render.batch: false` opts a scene out. */
+  /** Scene-scoped Sprite Batches (ADR 0024) but the prepared ones; `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
+  /** What `assets.prepare()` and `assets.release()` reach: all of it is built after `assets`. */
+  private readonly spriteArt: SpriteArt = {
+    ready: () => this.readiness.promise.then(() => true, () => false),
+    prepare: (url, pixelArt) => this.frame.prepare({ texture: url, pixelArt, shape: 'rectangle' }),
+    idleClones: (url) => this.spriteBatches.idleClones(url),
+    releaseIdle: (url) => this.spriteBatches.releaseIdle(url),
+  }
   /** What draws each frame between the last two steps; null without `GameOptions.interpolate`. */
   private readonly interpolation: StepInterpolation | null
   /** Off, lit or through the Post Effects: how each frame is drawn (ADR 0026). */
@@ -214,7 +221,8 @@ export class Game {
       projection: this.sceneProjection,
     }))
     this.audio = new AudioSubsystem({ canvas, backend: options.audio, resolveAsset: this.resolveSessionAsset })
-    this.assets = new AssetLoader({ backend: options.textures, models: options.models, resolveAsset: this.resolveSessionAsset })
+    const { textures: backend, models } = options
+    this.assets = new AssetLoader({ backend, models, resolveAsset: this.resolveSessionAsset, sprites: this.spriteArt })
     this.spriteBatches = createSpriteBatches(this, this.assets)
     this.physics = new PhysicsHost(this, options.physics)
     this.platform = options.platform ?? defaultPlatformBackend()
@@ -342,7 +350,7 @@ export class Game {
     this.solidIndex.clear()
     // Drains transferred by the destruction cascade above are scene-scoped too.
     sceneDrainsOf(this).clear()
-    // After the cascade freed every slot: the batches go with their scene.
+    // After the cascade freed every slot: the batches go with their scene, but the prepared ones.
     this.spriteBatches.unload()
     this.registry = null
     this.renderSort = null
@@ -644,7 +652,7 @@ export class Game {
     for (const entity of [...this.entities]) entity.destroy()
     this.physics.dispose()
     sceneDrainsOf(this).clear()
-    this.spriteBatches.unload()
+    this.spriteBatches.dispose()
     // After the entities: their clones go with the cascade above, the
     // cached bases go here, exactly once (ADR 0019).
     this.assets.dispose()

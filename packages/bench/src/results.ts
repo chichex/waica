@@ -19,7 +19,7 @@ export interface ScenarioCounters {
   materials: number
   /** Texture objects; clones of one base each count. */
   textures: number
-  /** Distinct `texture.source`: the image data that actually uploads to the GPU. */
+  /** Distinct `texture.source`: the decoded images, which three uploads once per clone it draws. */
   textureSources: number
   entitiesSpawned: number
   entitiesDestroyed: number

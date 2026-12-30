@@ -22,6 +22,18 @@ export interface TextureHandle {
   settled: Promise<TextureOutcome>
 }
 
+/** What draws sprites, as `prepare()` and `release()` reach it: `Game` wires its Sprite Batches and its renderer. */
+export interface SpriteArt {
+  /** Resolves to whether the renderer can upload and compile, once it settled; `game.ready()` reports a failed one. */
+  ready(): Promise<boolean>
+  /** Uploads the image and compiles the sprite shader; holds a clone of `url` in use until it settles. */
+  prepare(url: string, pixelArt: boolean): Promise<void>
+  /** How many clones of `url` it holds that no sprite draws. */
+  idleClones(url: string): number
+  /** Disposes those clones and what was compiled for them. */
+  releaseIdle(url: string): void
+}
+
 export interface AssetLoaderOptions {
   /** Replaces the real `THREE.TextureLoader` implementation (ADR 0013); defaults to it. */
   backend?: TextureBackend
@@ -35,11 +47,15 @@ export interface AssetLoaderOptions {
    * unresolvable uri passes through unchanged either way.
    */
   resolveAsset?: (uri: string) => string
+  /** Without it (a loader with no Game) `prepare()` only loads. */
+  sprites?: SpriteArt
 }
 
 interface CacheEntry {
   /** The one texture per URL that owns the image; consumers only ever get clones of it. */
   base: THREE.Texture
+  /** Clones handed out by `texture()` and not disposed yet. */
+  clones: number
   outcome: TextureOutcome | null
   settled: Promise<TextureOutcome>
 }
@@ -49,14 +65,14 @@ type LoadAttempt =
   | { outcome: 'failed'; error: unknown }
 
 /**
- * Not `base.clone()`: `Texture.copy` sets `needsUpdate`, which bumps the
- * shared Source's version — a GPU re-upload of the same image for every
- * clone — and, while the image is still missing, makes the renderer warn
- * on every frame. Sharing the Source and mirroring `version` instead marks
- * the clone uploadable exactly when the base is, and three then keeps one
- * GPU texture per (Source, sampler parameters), reference-counted across
- * clones (WebGLTextures). Colour space is the base's; filters, repeat and
- * offset are the clone's own.
+ * Not `base.clone()`: `Texture.copy` sets `needsUpdate`, which marks the
+ * clone uploadable while the image may still be missing. Sharing the Source
+ * and mirroring `version` instead marks it exactly when the base is. The
+ * clones share the decoded image, not its upload: three keeps one GPU
+ * texture per Texture object, so each clone that is drawn uploads the image
+ * again. What saves uploads is a Sprite Batch, which draws every sprite of
+ * its key through one clone (ADR 0024). Colour space is the base's; filters,
+ * repeat and offset are the clone's own.
  */
 function cloneOf(base: THREE.Texture): THREE.Texture {
   const clone = new THREE.Texture()
@@ -73,17 +89,27 @@ function isModelUrl(url: string): boolean {
 }
 
 /**
- * The engine's asset cache (`game.assets`, ADR 0019): keep-all for the
- * Game's whole life, keyed by the URL as received, one backend load and one
- * base texture per URL. `ready()` is the **Assets Ready** signal — a
- * promise beside the synchronous scene load — and a failed image is
- * recorded, not thrown, so it never breaks a host or a Run Session that
- * awaits it. `unloadScene()` never touches this cache; `dispose()` empties it.
+ * Whether an asked-for uri is a model: by its resolved url, or by the uri as written when the resolver hands back a
+ * url with no extension (a blob: or data: one).
+ */
+function namesModel(uri: string, url: string): boolean {
+  return isModelUrl(uri) || isModelUrl(url)
+}
+
+/**
+ * The engine's asset cache (`game.assets`, ADR 0019), keyed by the URL as
+ * received: one backend load and one base texture per URL, kept until the
+ * game releases an image with `release()` or the Game is disposed.
+ * `ready()` is the **Assets Ready** signal — a promise beside the
+ * synchronous scene load — and a failed image is recorded, not thrown, so it
+ * never breaks a host or a Run Session that awaits it. `unloadScene()` never
+ * touches this cache; `dispose()` empties it.
  */
 export class AssetLoader {
   private readonly backend: TextureBackend
   private readonly models: ModelCache
   private readonly resolveAsset: (uri: string) => string
+  private readonly sprites: SpriteArt | undefined
   private readonly entries = new Map<string, CacheEntry>()
   /** Work other than a texture or a model that counts as an asset (the physics module), until it settles. */
   private readonly tracked = new Set<Promise<void>>()
@@ -95,6 +121,7 @@ export class AssetLoader {
     this.backend = options.backend ?? new ThreeTextureBackend()
     this.models = new ModelCache(options.models ?? new GltfModelBackend())
     this.resolveAsset = options.resolveAsset ?? ((uri) => uri)
+    this.sprites = options.sprites
   }
 
   /** A fresh object on every read: `pending` is current, `loaded` and `failed` only grow until `dispose()`. */
@@ -116,6 +143,13 @@ export class AssetLoader {
   texture(url: string): TextureHandle {
     const entry = this.request(url)
     const texture = cloneOf(entry.base)
+    entry.clones += 1
+    const onDispose = (): void => {
+      // Once per clone, however many times it is disposed.
+      texture.removeEventListener('dispose', onDispose)
+      entry.clones -= 1
+    }
+    texture.addEventListener('dispose', onDispose)
     if (entry.outcome === null) {
       // Chained here, before the consumer chains its own continuation on
       // `settled`, so the clone is uploadable by the time that one runs.
@@ -164,10 +198,34 @@ export class AssetLoader {
     await Promise.all(
       uris.map((uri) => {
         const url = this.resolveAsset(uri)
-        // A resolver may hand back a url with no extension (a blob: or data: one): the uri as written still names the file.
-        return isModelUrl(uri) || isModelUrl(url) ? this.models.preload(url) : this.request(url).settled
+        return namesModel(uri, url) ? this.models.preload(url) : this.request(url).settled
       }),
     )
+  }
+
+  /**
+   * Leaves every image ready to draw, so the frame a batched sprite first
+   * shows it in neither uploads a texture nor compiles a shader: loads it as
+   * `preload()` does, uploads it and compiles the sprite shader. The cost is
+   * paid here, so call it behind a loading screen. `pixelArt` must be the
+   * sprite's own (`true` by default in AnimatedSprite and Tilemap, `false` in
+   * Sprite), or the sprite uploads a copy of its own. An image that fails, or
+   * is released before it is ready, is left as it is. A model is ignored with
+   * a warning.
+   */
+  async prepare(uris: string[], { pixelArt }: { pixelArt: boolean }): Promise<void> {
+    await Promise.all(this.imageUrls(uris, 'prepare').map((url) => this.prepareImage(url, pixelArt)))
+  }
+
+  /**
+   * Frees every image nothing uses, its GPU memory included, and forgets it:
+   * asked for again, it loads again. One that is still in use — a live sprite,
+   * tilemap or emitter, or a `prepare()` in progress — stays, with a warning;
+   * nothing is left pending, so release it again once nothing uses it. A
+   * model is ignored with a warning.
+   */
+  release(uris: string[]): void {
+    for (const url of this.imageUrls(uris, 'release')) this.releaseImage(url)
   }
 
   /**
@@ -204,12 +262,45 @@ export class AssetLoader {
     else this.failedCount += 1
   }
 
+  /** The resolved URLs of the images among `uris`; a model is left out with a warning naming `method`. */
+  private imageUrls(uris: string[], method: 'prepare' | 'release'): string[] {
+    return uris.flatMap((uri) => {
+      const url = this.resolveAsset(uri)
+      if (!namesModel(uri, url)) return [url]
+      console.warn(`[waica] assets: ${method}() takes images only; ignoring the model "${uri}"`)
+      return []
+    })
+  }
+
+  private async prepareImage(url: string, pixelArt: boolean): Promise<void> {
+    const entry = this.request(url)
+    if ((await entry.settled) === 'failed') return
+    if (!this.sprites || !(await this.sprites.ready())) return
+    // Released, or the Game disposed, during either wait.
+    if (this.entries.get(url) !== entry) return
+    await this.sprites.prepare(url, pixelArt)
+  }
+
+  private releaseImage(url: string): void {
+    const entry = this.entries.get(url)
+    if (!entry) return
+    if (entry.clones > (this.sprites?.idleClones(url) ?? 0)) {
+      console.warn(`[waica] assets: "${url}" is still in use, so release() kept it; release it again once nothing uses it`)
+      return
+    }
+    this.sprites?.releaseIdle(url)
+    entry.base.dispose()
+    this.entries.delete(url)
+    // Still loading: its settlement counts nowhere now (`load`).
+    if (entry.outcome === null) this.pendingCount -= 1
+  }
+
   private request(url: string): CacheEntry {
     const existing = this.entries.get(url)
     if (existing) return existing
     const base = new THREE.Texture()
     base.colorSpace = THREE.SRGBColorSpace
-    const entry: CacheEntry = { base, outcome: null, settled: Promise.resolve('failed') }
+    const entry: CacheEntry = { base, clones: 0, outcome: null, settled: Promise.resolve('failed') }
     // Registered and counted before the backend runs, so a backend that
     // throws synchronously still settles this very entry.
     this.entries.set(url, entry)
@@ -220,10 +311,10 @@ export class AssetLoader {
 
   private async load(url: string, entry: CacheEntry): Promise<TextureOutcome> {
     const attempt = await this.attempt(url)
-    // A dispose() in flight already forgot this entry and disposed its base:
-    // nothing to write, warn about or count. Only the settlement is still
-    // owed, so a consumer awaiting it never hangs; it reports what the
-    // backend did.
+    // A release() or dispose() in flight already forgot this entry and
+    // disposed its base: nothing to write, warn about or count. Only the
+    // settlement is still owed, so a consumer awaiting it never hangs; it
+    // reports what the backend did.
     if (this.entries.get(url) !== entry) return attempt.outcome
     if (attempt.outcome === 'loaded') {
       // The image lands on the base's Source, which every clone shares.

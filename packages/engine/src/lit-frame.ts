@@ -8,7 +8,8 @@ import { buildOccluderGrid, type OccluderSource } from './occluder-grid.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
 import { ambientIsFull, ambientMultiplier, occluderRevision } from './scene-lighting.js'
-import type { SpriteBatches } from './sprite-batches.js'
+import type { SpriteBatchKey } from './sprite-batch.js'
+import type { PreparingSpriteBatch, SpriteBatches } from './sprite-batches.js'
 
 /** What a frame is drawn with besides the Game's public state: its renderer and Sprite Batches. */
 export interface FrameSurface {
@@ -72,10 +73,35 @@ export class FrameComposer {
   /** The pixel-perfect frame's pass: the Post Effects' own, over a target without MSAA. */
   private pixelPass: PostPass | null = null
   private readonly size = new THREE.Vector2()
+  /** Settles, never rejecting, once every prepare() so far did. */
+  private prepared: Promise<void> = Promise.resolve()
+  private disposed = false
+  private close: () => void = () => {}
+  /** Resolves on dispose(). */
+  private readonly closed = new Promise<void>((resolve) => {
+    this.close = resolve
+  })
 
   constructor(private readonly surface: FrameSurface) {}
 
+  /**
+   * Leaves the batch of `key` ready to draw (`game.assets.prepare()`): its
+   * texture uploaded and its shader compiled for every target a 2D frame
+   * draws sprites into. One key at a time: three keeps the state of a compile
+   * on the renderer, so a second one started before the first settled breaks
+   * both. The batch counts as in use from this call until it settles.
+   */
+  prepare(key: SpriteBatchKey): Promise<void> {
+    if (this.disposed) return Promise.resolve()
+    const batch = this.surface.spriteBatches.prepare(key)
+    const done = this.prepared.then(() => this.prepareBatch(batch)).finally(() => batch.done())
+    this.prepared = done.catch(() => {})
+    return done
+  }
+
   draw(): void {
+    // Between two frames of a compile (prepare()) three leaves that compile's target bound.
+    this.surface.renderer.setRenderTarget(null)
     // Full Ambient Light: the light-map would be 1 everywhere, so nothing to multiply.
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
@@ -97,11 +123,46 @@ export class FrameComposer {
   }
 
   dispose(): void {
+    this.disposed = true
+    this.close()
     this.lightMap?.dispose()
     this.lightMap = null
     for (const pass of [this.postPass, this.pixelPass]) pass?.dispose()
     this.postPass = null
     this.pixelPass = null
+  }
+
+  private async prepareBatch({ mesh, texture }: PreparingSpriteBatch): Promise<void> {
+    if (this.disposed) return
+    if (texture) this.surface.renderer.initTexture(texture)
+    // The Post Effects' target and, under a fixed resolution, the pixel-perfect one: a scene may turn either on later.
+    const passes = this.surface.resolution ? [this.passFor(false), this.passFor(true)] : [this.passFor(false)]
+    for (const target of [null, ...passes.map((pass) => pass.target)]) await this.compileFor(target, mesh)
+  }
+
+  /** Compiles `mesh` for a frame drawn into `target` (null: the canvas); ends quietly if the Game is disposed meanwhile. */
+  private async compileFor(target: THREE.RenderTarget | null, mesh: THREE.InstancedMesh): Promise<void> {
+    if (this.disposed) return
+    try {
+      // A disposed renderer may never settle its compile.
+      await Promise.race([this.startCompile(target, mesh), this.closed])
+    } catch (error: unknown) {
+      if (!this.disposed) throw error
+    } finally {
+      // three binds the compile's own target again when it settles.
+      this.surface.renderer.setRenderTarget(null)
+    }
+  }
+
+  /** three reads the target and what to compile before `compileAsync` returns, so the canvas is bound again at once. */
+  private startCompile(target: THREE.RenderTarget | null, mesh: THREE.InstancedMesh): Promise<void> {
+    const { renderer, game } = this.surface
+    renderer.setRenderTarget(target)
+    try {
+      return renderer.compileAsync(mesh, game.cameraRig.orthographic, game.scene)
+    } finally {
+      renderer.setRenderTarget(null)
+    }
   }
 
   /** The pass a frame goes through, built on first use: a pixel-perfect one never has MSAA, the Post Effects' has the canvas's. */
