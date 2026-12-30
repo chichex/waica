@@ -355,11 +355,12 @@ export class SpriteBatches {
   /**
    * Frees a batch whose last hold is gone if holds were its only use. One
    * that drew sprites waits for the next ones until its scene goes, a
-   * prepared one until it is released, and any of them for sweep() while a
-   * scene takes the place of another.
+   * prepared one until it is released, and those a scene being replaced lets
+   * go of for sweep(). As in retire(), only those: what the live scene lets
+   * go of goes at once.
    */
   private disposeUnused(batch: SpriteBatch): void {
-    if (this.replacement || batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
+    if (this.replacement?.isUnloading || batch.size > 0 || batch.hasDrawn || batch.isPrepared) return
     const id = spriteBatchKeyId(batch.key)
     // dispose() may have freed it already, and the key may have a new batch since.
     if (this.batches.get(id) !== batch) return

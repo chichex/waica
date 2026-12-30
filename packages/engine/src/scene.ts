@@ -383,8 +383,10 @@ export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPref
 /**
  * Loads a full scene into the game, replacing whatever scene is already
  * live (Game.unloadScene() first) — see ADR 0011. A Game shows one scene
- * at a time. What both scenes show stays on the GPU, and what only the old
- * one showed is freed once the new one has drawn (issue #410).
+ * at a time. What both scenes show stays on the GPU (issue #410). What only
+ * the old one showed is freed once the new one has drawn and run 60 Simulation
+ * Steps, which a paused game does not run, or before that by an unloadScene()
+ * or by a load over a scene that has drawn.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)

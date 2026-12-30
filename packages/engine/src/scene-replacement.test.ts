@@ -204,18 +204,21 @@ it('frees nothing before the new scene has drawn, which it cannot until the rend
   game.dispose()
 })
 
-it('frees at once the material of what the new scene itself destroys, so none piles up', async () => {
+it('frees at once what the new scene itself destroys or stops showing, so nothing piles up while no step runs', async () => {
   const game = await readyGame()
   await enter(game, level('old'))
   play(game, 2)
+  const old = watchDisposals(game, OWN)
   await enter(game, level('new'))
-  play(game, 1)
-  const ground = watchDisposals(game, ['Ground'])
+  game.simulate = false
+  renderFrame(game)
+  const gone = watchDisposals(game, ['Ground', 'Dust'])
 
-  defined(game.find('Ground')).destroy()
-  expect(ground).toEqual(['Ground material'])
-  play(game, REPLACED_SCENE_STEPS)
-  expect(ground).toEqual(['Ground material', 'Ground image'])
+  defined(defined(game.find('Ground')).get(Tilemap)).texture = '/next.png'
+  defined(game.find('Dust')).destroy()
+
+  expect(sorted(gone)).toEqual(allOf(['Ground', 'Dust']))
+  expect(old).toEqual([])
   game.dispose()
 })
 

@@ -193,11 +193,12 @@ export class SpriteRunMesh {
 /**
  * A Sprite Batch's resources for one key (CONTEXT.md, ADR 0024): the shared
  * material, a slot per member, and the pooled run meshes its runs draw
- * through — one per run of the key in a frame, each sized by its own run, so
- * instance memory stays proportional to the sprites drawn. A member is a
- * batched sprite or whatever holds the key's texture to draw it on a mesh of
- * its own. SpriteBatches releases it after its scene (ADR 0011), except a
- * prepared batch or one still held, which then gives back only its run meshes.
+ * through — one per run of the key in a frame, each sized by the longest run
+ * it has drawn, so instance memory follows the sprites drawn by the live scene
+ * and by those it took the place of. A member is a batched sprite or whatever
+ * holds the key's texture to draw it on a mesh of its own. SpriteBatches
+ * releases it after its scene (ADR 0011), except a prepared batch or one still
+ * held, which then gives back only its run meshes.
  */
 export class SpriteBatch {
   readonly material: THREE.MeshBasicNodeMaterial
@@ -249,7 +250,8 @@ export class SpriteBatch {
    * Makes the batch outlive its scene (`game.assets.prepare()`) and returns
    * the mesh to compile its shader with. That mesh is never drawn and never
    * one of the pooled runs: three frees a shader with the last mesh that uses
-   * it, and a pooled run is replaced when it grows and freed with the scene.
+   * it, and a pooled run is replaced when it grows and freed after its scene,
+   * unless the one that replaces it draws with it.
    */
   prepare(): THREE.InstancedMesh {
     this.keeper ??= new SpriteRunMesh(this.geometry, this.material, INITIAL_SPRITE_BATCH_CAPACITY)
