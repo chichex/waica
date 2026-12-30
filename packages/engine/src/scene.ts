@@ -9,6 +9,7 @@ export { prefabChildHierarchy, sceneHierarchy, sceneSpawnOrder } from './scene-h
 export type { SceneHierarchy, SceneHierarchyIssue, SceneHierarchyIssueCode, SceneNestingJson } from './scene-hierarchy.js'
 import type { SceneSimulationJson } from './scene-simulation.js'
 import type { SceneSpace } from './scene-space.js'
+import { spriteBatchesOf } from './sprite-batches.js'
 
 /**
  * Waica's scene format: declarative, git-friendly data, editable by the
@@ -391,12 +392,21 @@ export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPref
 /**
  * Loads a full scene into the game, replacing whatever scene is already
  * live (Game.unloadScene() first) — see ADR 0011. A Game shows one scene
- * at a time.
+ * at a time. What both scenes show stays on the GPU (issue #410). What only
+ * the old one showed is freed once the new one has drawn and run 60 Simulation
+ * Steps, which a paused game does not run, or before that by an unloadScene()
+ * or by a load over a scene that has drawn.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)
   if (game.registry) {
-    game.unloadScene()
+    const batches = spriteBatchesOf(game)
+    batches?.beginReplacement()
+    try {
+      game.unloadScene()
+    } finally {
+      batches?.endUnloading()
+    }
   } else {
     // unloadScene() would otherwise be skipped on a Game's first load
     // (F11), leaving a scene-scoped timer/tween created before it — a boot

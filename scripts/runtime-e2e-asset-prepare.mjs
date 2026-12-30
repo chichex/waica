@@ -11,20 +11,20 @@
 // middle of play, with another sheet on screen, which every frame drawn before it ends
 // must keep showing, and then the new one appears at no cost. Then `release()` must free
 // the texture of a prepared sheet nothing shows, and keep, with a warning, one that is
-// on screen. Last, what shares one upload (issue #428): runtime-e2e-asset-sharing.mjs.
+// on screen. Then, what shares one upload (issue #428): runtime-e2e-asset-sharing.mjs. Last,
+// what a scene that takes the place of another costs (issue #410): runtime-e2e-scene-restart.mjs.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkSharing, installSharers, isGreen, isRed } from './runtime-e2e-asset-sharing.mjs'
+import { checkRestarts, COSTS, installLevels, installPlayer } from './runtime-e2e-scene-restart.mjs'
 
 const VIEWPORT = { width: 320, height: 180 }
 /** Frames drawn before the sheet appears: everything else of the scene is on the GPU by then. */
 const WARM_FRAMES = 3
 /** Longer than any run in the page takes on SwiftShader; one that never settles fails here. */
 const RUN_TIMEOUT_MS = 60_000
-/** What a sheet's first frame costs unless something did it before. */
-const COSTS = ['uploads', 'compiles', 'links']
 
 const SCENES = [
   { name: 'plain', render: {} },
@@ -45,18 +45,30 @@ const PAGE = `<!doctype html>
 // The functions down to `free` run in the page, serialized by Playwright: each reads
 // only its argument and the globals the init scripts and the page's module set.
 
-/** Before the page's own scripts: `__gpuCalls.take()` returns the counted WebGL2 calls since the last take. */
+/** Before the page's own scripts: `__gpuCalls`, whose take() returns the counted WebGL2 calls since the last take and alive() the textures and programs created and not deleted since. */
 function countGpuCalls() {
   const counters = { texImage2D: 'uploads', texSubImage2D: 'uploads', compileShader: 'compiles', linkProgram: 'links', deleteTexture: 'freed' }
+  const lives = { createTexture: ['textures', 1], deleteTexture: ['textures', -1], createProgram: ['programs', 1], deleteProgram: ['programs', -1] }
   const zero = () => ({ uploads: 0, compiles: 0, links: 0, freed: 0 })
   let counts = zero()
+  const alive = { textures: 0, programs: 0 }
   const prototype = globalThis.WebGL2RenderingContext.prototype
-  for (const [method, counter] of Object.entries(counters)) {
+  const onCall = (method, count) => {
     const original = prototype[method]
     prototype[method] = function counted(...args) {
-      counts[counter] += 1
+      count()
       return original.apply(this, args)
     }
+  }
+  for (const [method, counter] of Object.entries(counters)) {
+    onCall(method, () => {
+      counts[counter] += 1
+    })
+  }
+  for (const [method, [kind, change]] of Object.entries(lives)) {
+    onCall(method, () => {
+      alive[kind] += change
+    })
   }
   globalThis.__gpuCalls = {
     take() {
@@ -64,6 +76,7 @@ function countGpuCalls() {
       counts = zero()
       return taken
     },
+    alive: () => ({ ...alive }),
   }
 }
 
@@ -96,13 +109,13 @@ function installStage() {
         resolve()
       })
     }),
-    /** What the canvas shows at the two spots; read right after drawn(), before the page composites. */
-    colors(game) {
+    /** What the canvas shows at `places`, the two spots unless given; read right after drawn(), before the page composites. */
+    colors(game, places = spots.map((x) => ({ x, y: 0 }))) {
       const { width, height } = canvas()
       const context = new globalThis.OffscreenCanvas(width, height).getContext('2d')
       context.drawImage(canvas(), 0, 0)
-      return spots.map((x) => {
-        const at = game.worldToScreen({ x, y: 0, z: 0 })
+      return places.map(({ x, y }) => {
+        const at = game.worldToScreen({ x, y, z: 0 })
         return [...context.getImageData(Math.round(at.x), Math.round(at.y), 1, 1).data]
       })
     },
@@ -285,7 +298,7 @@ async function inFreshPage({ page, url }, run, argument) {
   }
 }
 
-/** Every scene, prepared and only preloaded, then a prepare() in play, then the releases, then what shares an upload. */
+/** Every scene, prepared and only preloaded, then a prepare() in play, then the releases, then what shares an upload, then the scenes that replace another. */
 async function checkInPage(stage) {
   const appearances = {}
   for (const scene of SCENES) {
@@ -298,8 +311,10 @@ async function checkInPage(stage) {
   assertInPlay({ during, ...inPlay })
   const release = await inFreshPage(stage, free, { frames: WARM_FRAMES })
   assertRelease(release)
-  const sharing = await checkSharing((run, argument) => inFreshPage(stage, run, argument), WARM_FRAMES)
-  return { appearances, inPlay: { ...inPlay, framesDuring: during.length }, release, sharing }
+  const inPage = (run, argument) => inFreshPage(stage, run, argument)
+  const sharing = await checkSharing(inPage, WARM_FRAMES)
+  const restarts = await checkRestarts(inPage, SCENES)
+  return { appearances, inPlay: { ...inPlay, framesDuring: during.length }, release, sharing, restarts }
 }
 
 /** The whole asset-prepare leg; `helpers` are runtime-e2e.mjs's own. */
@@ -313,7 +328,7 @@ export async function runAssetPrepareLeg({ parent, chrome, viteBin, engineRoot, 
     const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    for (const script of [countGpuCalls, installStage, installCast, installSharers]) await page.addInitScript(script)
+    for (const script of [countGpuCalls, installStage, installCast, installSharers, installLevels, installPlayer]) await page.addInitScript(script)
     const result = await checkInPage({ page, url: server.resolvedUrls.local[0] })
     assert.deepEqual(pageErrors, [], 'the page must raise no error')
     return { assetPrepare: { durationMs: Date.now() - startedAt, ...result } }

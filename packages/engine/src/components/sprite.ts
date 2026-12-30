@@ -202,7 +202,7 @@ export class Sprite extends Component implements YSortParticipant {
     }
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
-    this.mesh?.material.dispose()
+    if (this.mesh) spriteBatchesOf(this.game)?.retire(this.mesh.material)
     this.mesh = undefined
     this._hold?.release()
     this._hold = undefined
