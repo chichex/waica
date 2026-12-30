@@ -19,6 +19,8 @@ export type { ParticleSpawn } from './particle-pool.js'
 export interface ParticleRenderContext {
   owner: readonly [number, number]
   projection: 'isometric' | null
+  /** Seconds before the last Simulation Step the particles are shown at; absent, that step exactly. */
+  behind?: number
 }
 
 interface ParticleBatchOptions {
@@ -155,6 +157,10 @@ export class ParticleBatch implements SceneDrain {
     return this.active > 0
   }
 
+  syncDrawn(behind: number): void {
+    this.sync({ owner: [0, 0], projection: this.drainProjection, behind })
+  }
+
   advance(dt: number, context: ParticleRenderContext): void {
     this.pool.advance(dt)
     this.sync(context)
@@ -231,19 +237,15 @@ export class ParticleBatch implements SceneDrain {
   private syncSlot({ positions, colors, slot, context }: SyncSlotOptions): void {
     const arrays = this.pool.arrays
     const local = arrays.local[slot] === 1
-    const logicalX = particleValueAt(arrays.x, slot) + (local ? context.owner[0] : 0)
-    const logicalY = particleValueAt(arrays.y, slot) + (local ? context.owner[1] : 0)
-    const center = context.projection === 'isometric'
-      ? projectIsometric(logicalX, logicalY)
-      : { x: logicalX, y: logicalY }
+    // One emitted in the last step has not moved yet: it shows where it came out.
+    const behind = particleValueAt(arrays.age, slot) > 0 ? context.behind ?? 0 : 0
+    const logicalX = particleValueAt(arrays.x, slot) - particleValueAt(arrays.vx, slot) * behind + (local ? context.owner[0] : 0)
+    const logicalY = particleValueAt(arrays.y, slot) - particleValueAt(arrays.vy, slot) * behind + (local ? context.owner[1] : 0)
+    const center = context.projection === 'isometric' ? projectIsometric(logicalX, logicalY) : { x: logicalX, y: logicalY }
     const progress = Math.min(1, Math.max(0,
       particleValueAt(arrays.age, slot) / particleValueAt(arrays.lifetime, slot),
     ))
-    const scale = lerp(
-      particleValueAt(arrays.startScale, slot),
-      particleValueAt(arrays.endScale, slot),
-      progress,
-    )
+    const scale = lerp(particleValueAt(arrays.startScale, slot), particleValueAt(arrays.endScale, slot), progress)
     const halfWidth = particleValueAt(arrays.width, slot) * scale / 2
     const halfHeight = particleValueAt(arrays.height, slot) * scale / 2
     const vertex = slot * 4

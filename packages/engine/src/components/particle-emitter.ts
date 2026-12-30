@@ -185,6 +185,11 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
     return accepted
   }
 
+  /** @internal Shows the particles `behind` seconds before the last Simulation Step, around where the entity is drawn: a frame between two steps. */
+  syncDrawn(behind: number): void {
+    this._batch?.sync({ ...this.renderContext(), behind })
+  }
+
   ySortEntries(): readonly YSortEntry[] {
     return this._batch?.ySortEntries() ?? []
   }

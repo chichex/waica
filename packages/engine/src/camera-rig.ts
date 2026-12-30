@@ -15,6 +15,7 @@ import { snapViewCenter, type FramePixels } from './pixel-frame.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
 import { placePerspectiveCamera, resolvePerspectiveCamera, type PerspectiveSceneCameraJson } from './scene-camera-3d.js'
 import type { SceneSpace } from './scene-space.js'
+import { StepMotion } from './step-motion.js'
 
 /** What following an entity needs from the Game: the scene's entities and its render projection, and the orbit's input and ray (OrbitHost). */
 export interface CameraFollowHost extends OrbitHost {
@@ -27,6 +28,12 @@ export interface CameraFollowHost extends OrbitHost {
 
 const noShake = (): void => {}
 
+/** Whether an entity, or one it hangs from, went elsewhere at once since the camera last stepped. */
+function hasTeleported(entity: Entity): boolean {
+  for (let at: Entity | null = entity; at; at = at.parent) if (at.stepMotion.teleported) return true
+  return false
+}
+
 /**
  * The Game's cameras. The orthographic one is built with the Game and frames
  * every 2D scene; a 3D scene swaps in a perspective one (built on first use).
@@ -35,6 +42,8 @@ const noShake = (): void => {}
  */
 export class CameraRig {
   readonly orthographic = new THREE.OrthographicCamera()
+  /** What the orthographic camera moved in the last Simulation Step, read by a frame drawn between two steps (`GameOptions.interpolate`). */
+  readonly motion = new StepMotion()
   private perspective: THREE.PerspectiveCamera | null = null
   private current: GameCamera = this.orthographic
   /** A host-owned camera drawn through instead of the scene's (the editor's, issue #173). */
@@ -112,9 +121,11 @@ export class CameraRig {
    * perspective camera (the block's, or the defaults), a 2D scene the
    * orthographic one. Returns the orthographic block resolved, for follow
    * and zoom; null when the host keeps control (no block, or a block of the
-   * wrong kind for the space, which `validate_project` reports).
+   * wrong kind for the space, which `validate_project` reports). Its view
+   * cuts to the block's framing: no frame is drawn on the way there.
    */
   adopt(json: SceneCameraJson | undefined, space: SceneSpace): ResolvedSceneCamera | null {
+    this.motion.cut()
     if (space === '3d') {
       this.useBlock(json?.kind === 'perspective' ? json : undefined)
       return null
@@ -127,6 +138,7 @@ export class CameraRig {
 
   /** Back to the orthographic camera, as a Game with no scene has it. */
   reset(): void {
+    this.motion.cut()
     this.current = this.orthographic
     this.orbit = null
   }
@@ -150,9 +162,11 @@ export class CameraRig {
    * snapshot of a loaded scene are framed (issue #181; loadScene calls it once
    * the followed entity has spawned), and the orthographic one centers on
    * `cam`'s target, as a scene load starts it (issue #300: a Save's restore
-   * may have moved the target since).
+   * may have moved the target since). The view cuts there, and also when the
+   * camera follows nothing: no frame is drawn between the two places.
    */
   place(cam: ResolvedSceneCamera | null, host: CameraFollowHost): void {
+    this.motion.cut()
     if (this.orbit && this.perspective && this.current === this.perspective) {
       if (this.orbit.place(this.perspective, host)) this.distance = this.orbit.distanceActual
       return
@@ -231,6 +245,7 @@ export class CameraRig {
   follow(cam: ResolvedSceneCamera, host: CameraFollowHost, dt: number): void {
     const camera = this.orthographic
     const followed = cam.follow ? host.find(cam.follow) : undefined
+    if (followed && hasTeleported(followed)) this.motion.cut()
     const provider = followed?.components.find(
       (c): c is Component & CameraVelocityProvider => isCameraVelocityProvider(c),
     )

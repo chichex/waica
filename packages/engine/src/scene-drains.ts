@@ -5,6 +5,8 @@ import type { YSortBatchParticipant } from './render-sort.js'
 export interface SceneDrain extends YSortBatchParticipant {
   readonly active: number
   advanceDrain(dt: number): boolean
+  /** Shows its items `behind` seconds before its last Simulation Step, for a frame drawn between two steps. */
+  syncDrawn(behind: number): void
   dispose(): void
 }
 
@@ -25,6 +27,10 @@ class SceneDrains {
         this.drains.splice(index, 1)
       }
     }
+  }
+
+  syncDrawn(behind: number): void {
+    for (const drain of this.drains) drain.syncDrawn(behind)
   }
 
   participants(): readonly YSortBatchParticipant[] {

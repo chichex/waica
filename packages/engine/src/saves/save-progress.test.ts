@@ -10,7 +10,9 @@ import { Game } from '../game.js'
 import { loadScene, type SceneJson } from '../scene.js'
 import { resetFakeRendering } from '../test-renderer.js'
 import { MemorySaveBackend } from './save-backend.js'
-import type { SaveFile } from './save-file.js'
+import { drawnAt, play, Runner, tightCamera, type Shot } from '../test-step-interpolation.js'
+import { defined } from '../test-support.js'
+import type { SaveFile, SaveValue } from './save-file.js'
 
 // Issue #300 (ADR 0037): a Save's progress is in place before its scene loads,
 // so a component's onReady sees it, as when the scene is entered during play.
@@ -155,6 +157,47 @@ describe("game.events 'sceneLoaded', which a load waits for", () => {
     loadScene(game, SCENES['hall'] ?? { waicaScene: 3, entities: [] }, { components: { Meter } })
     expect(heard).toEqual([])
   })
+})
+
+/** Keeps where its entity stands on x. */
+class Standpoint extends Component {
+  static override componentName = 'Standpoint'
+  override saveState(): SaveValue {
+    return this.entity.position.x
+  }
+  override restoreState(state: SaveValue): void {
+    this.entity.position.x = Number(state)
+  }
+}
+
+const FIELD: SceneJson = {
+  waicaScene: 3,
+  camera: tightCamera(),
+  entities: [{ name: 'Hero', components: [{ type: 'Runner', props: { dx: 0.6 } }, { type: 'Standpoint' }] }],
+}
+
+it.each([null, 'field'])('draws a Save put back during a step where it stands, with no frame in between (scene: %s, issue #411)', async (scene) => {
+  const show = await play(FIELD, { Standpoint })
+  const { game } = show
+  game.registerSceneCatalog({ scenes: { field: FIELD }, registry: { components: { Runner, Standpoint } } })
+  show.frames(31)
+  const save: SaveFile = { ...game.saves.capture(), scene, entities: [{ path: ['Hero'], components: { Standpoint: 100 } }] }
+  const off = game.onUpdate(() => {
+    off()
+    expect(game.saves.apply(save)).toBe(true)
+  })
+
+  const shots = show.frames(12)
+
+  // It runs 0.6 units per step: about 8 before the load, and on from 100 after it.
+  const isBetween = (x: number): boolean => x > 10 && x < 100
+  const cameraX = (shot: Shot): number => shot.camera.x
+  const heroX = (shot: Shot): number => drawnAt('Hero')(shot).x
+  for (const xOf of [heroX, cameraX]) {
+    expect(shots.map(xOf).filter(isBetween)).toEqual([])
+    expect(xOf(defined(shots.at(-1)))).toBeGreaterThan(100)
+  }
+  game.dispose()
 })
 
 describe('load() never rejects (review of PR #310)', () => {

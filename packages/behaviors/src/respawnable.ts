@@ -38,6 +38,7 @@ export class Respawnable extends Component {
 
   respawn(): void {
     this.entity.position.copy(this.spawn)
+    this.entity.markTeleport()
     this.entity.get(PlatformerMotor)?.halt()
     this.entity.get(CharacterMotor)?.halt()
   }

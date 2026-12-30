@@ -2,6 +2,7 @@ import { Mesh, type BufferGeometry, type MeshBasicMaterial } from 'three/webgpu'
 import { vi } from 'vitest'
 import type { TextureBackend } from '../assets/texture-backend.js'
 import { Game } from '../game.js'
+import type { GameOptions } from '../game-options.js'
 
 export type ParticleMesh = Mesh<BufferGeometry, MeshBasicMaterial>
 
@@ -15,14 +16,14 @@ export function installParticleTestDom(): void {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 }
 
-export function makeParticleGame(textures?: TextureBackend): Game {
+export function makeParticleGame(textures?: TextureBackend, options: Partial<GameOptions> = {}): Game {
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, {
     clientWidth: { value: 640 },
     clientHeight: { value: 360 },
   })
   document.body.append(canvas)
-  return new Game({ canvas, ...(textures ? { textures } : {}) })
+  return new Game({ canvas, ...(textures ? { textures } : {}), ...options })
 }
 
 export function particleMeshes(game: Game): ParticleMesh[] {

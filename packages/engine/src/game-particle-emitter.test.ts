@@ -9,6 +9,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import { ParticleEmitter } from './components/particle-emitter.js'
 import { Sprite } from './components/sprite.js'
 import { SIMULATION_STEP } from './fixed-step.js'
+import { frameMs } from './fixed-step-test-support.js'
 import type { Game } from './game.js'
 import { isYSortBatchParticipant } from './render-sort.js'
 import { loadScene } from './scene.js'
@@ -19,9 +20,18 @@ import {
   particleMesh,
   particleMeshes,
 } from './components/test-particle-emitter.js'
+import { defined, match } from './test-support.js'
 
 function runFrame(game: Game, steps: number): void {
   ;(game as unknown as { runFrame(steps: number): void }).runFrame(steps)
+}
+
+/** Runs `count` frames of a 144 Hz display from its frame `first` on, calling `each` after every one. */
+function runDisplay(game: Game, [first, count]: readonly [first: number, count: number], each: () => void = () => {}): void {
+  for (let frame = first; frame < first + count; frame += 1) {
+    ;(game as unknown as { tick(time: number): void }).tick(frame * frameMs(144))
+    each()
+  }
 }
 
 function renderWithoutSimulation(game: Game): void {
@@ -182,6 +192,89 @@ it('disposes every drain when a new scene replaces the current one (CA-11)', () 
 
   expect(mesh.parent).toBeNull()
   expect(geometry).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
+
+it('draws particles between their last two steps, the local ones around their drawn entity (issue #411)', () => {
+  const game = makeGame(undefined, { interpolate: true })
+  const owner = game.spawn('Rocket')
+  const props = { velocity: [6, 3] as [number, number], lifetime: 10 }
+  owner.add(ParticleEmitter, { ...props, space: 'local' }).emit(1)
+  game.spawn('Dust').add(ParticleEmitter, { ...props, space: 'world' }).emit(1)
+  let steps = 0
+  game.onUpdate(() => {
+    steps += 1
+    owner.position.x += 0.25
+  })
+  runDisplay(game, [0, 10])
+
+  runDisplay(game, [10, 24], () => {
+    // The steps the frame shows: up to the one before the last, and its part of the last one.
+    const shown = steps - 1 + game.stepFraction
+    const [x, y] = [6 * SIMULATION_STEP * shown, 3 * SIMULATION_STEP * shown]
+    const [local, world] = particleMeshes(game).map(particleCenters)
+    expect(local).toEqual([match.closeTo(x + 0.25 * shown, 4), match.closeTo(y, 4)])
+    expect(world).toEqual([match.closeTo(x, 4), match.closeTo(y, 4)])
+  })
+  game.dispose()
+})
+
+it('draws a particle where it came out until it has moved: on its drawn entity if local, on its emission point if not (issue #411)', () => {
+  const game = makeGame(undefined, { interpolate: true })
+  const owner = game.spawn('Rocket')
+  const props = { velocity: [60, 0] as [number, number], lifetime: 10 }
+  const emitters = [owner.add(ParticleEmitter, { ...props, space: 'local' }), game.spawn('Puff').add(ParticleEmitter, { ...props, space: 'world' })]
+  const puff = defined(game.find('Puff'))
+  let isEmitting = false
+  game.onUpdate(() => {
+    owner.position.x += 0.25
+    puff.position.x = owner.position.x
+    if (isEmitting) for (const emitter of emitters) emitter.emit(1)
+    isEmitting = false
+  })
+  // Frame 20 runs a step at 144 Hz, and frame 21 none.
+  runDisplay(game, [0, 20])
+  isEmitting = true
+  runDisplay(game, [20, 2], () => {
+    const [local, world] = particleMeshes(game).map(particleCenters)
+    expect(game.stepFraction).toBeLessThan(0.9)
+    expect(local).toEqual([match.closeTo(owner.position.x - 0.25 * (1 - game.stepFraction), 4), 0])
+    expect(world).toEqual([match.closeTo(owner.position.x, 4), 0])
+  })
+  game.dispose()
+})
+
+it('keeps a drained particle moving evenly from the frame that destroys its entity on (issue #411)', () => {
+  const game = makeGame(undefined, { interpolate: true })
+  const owner = game.spawn('Rocket')
+  owner.add(ParticleEmitter, { velocity: [6, 0], lifetime: 10, destroyMode: 'drain' }).emit(1)
+  const drawn: number[] = []
+  const shoot = (): void => {
+    drawn.push(defined(particleCenters(particleMesh(game))[0]))
+  }
+  runDisplay(game, [0, 10])
+  runDisplay(game, [10, 10], shoot)
+  owner.destroy()
+  runDisplay(game, [20, 10], shoot)
+
+  const perFrame = 6 / 144
+  expect(drawn.slice(1).map((x, index) => x - defined(drawn[index]))).toEqual(drawn.slice(1).map(() => match.closeTo(perFrame, 4)))
+  game.dispose()
+})
+
+it('shows no particle again for a frame without the option, whatever onFrame moved (issue #411)', async () => {
+  const game = makeGame()
+  const owner = game.spawn('Rocket')
+  owner.add(ParticleEmitter, { velocity: [6, 0], lifetime: 10, space: 'local' }).emit(1)
+  await game.ready()
+  runDisplay(game, [0, 21])
+  const exact = particleCenters(particleMesh(game))
+  game.onFrame(() => {
+    owner.position.x = 9
+  })
+  runDisplay(game, [21, 1])
+  expect(owner.position.x).toBe(9)
+  expect(particleCenters(particleMesh(game))).toEqual(exact)
   game.dispose()
 })
 
