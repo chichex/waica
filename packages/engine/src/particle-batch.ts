@@ -28,7 +28,7 @@ interface ParticleBatchOptions {
   seed: number
   layer: number
   blend: ParticleBlend
-  /** Where the particles get their texture: the one the Game's sprites of that image draw. */
+  /** Where the particles get their texture, the one the Game's sprites of that image draw, and leave their material. */
   batches: SpriteBatches | undefined
 }
 
@@ -217,7 +217,7 @@ export class ParticleBatch implements SceneDrain {
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.dropTexture()
-    this.material.dispose()
+    this.batches?.retire(this.material)
   }
 
   /** Takes the texture off the material and gives it back. */

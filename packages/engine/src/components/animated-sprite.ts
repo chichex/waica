@@ -10,7 +10,6 @@ import type { SpriteBatchKey } from '../sprite-batch.js'
 import {
   spriteBatchesOf,
   spriteInstanceOf,
-  type SpriteBatches,
   type SpriteInstance,
   type SpriteTextureHold,
 } from '../sprite-batches.js'
@@ -191,7 +190,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
   private texs: THREE.Texture[] = []
   // Clones whose sheet failed to load: their frames draw flat (CA-4).
   private readonly failedSheets = new Set<THREE.Texture>()
-  /** With batching off, the shared texture of each sheet; empty for a batched sprite. */
+  /** The shared texture of each sheet, held so that it stays uploaded while this sprite lives; its own mesh, with batching off, draws them. */
   private _holds: SpriteTextureHold[] = []
   // The drawn quad, or under Sprite Batches (ADR 0024) the hidden anchor of
   // this sprite's instance, whose frame UV is read from the sheet clone.
@@ -224,13 +223,14 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     const mainTex = texOf(main)
     this.texs = [mainTex, ...this.extraSheets.map(texOf)]
     const batches = spriteBatchesOf(this.game)
+    this._holds = batches ? this.sheets.map((_, index) => batches.hold(this.sheetKey(index))) : []
     if (batches?.enabled) {
       const instance = batches.attach(this.sheetKey(0))
       instance.shownSheet = 0
       instance.uvSource = this.texs[0] ?? instance.uvSource
       this.mesh = instance.anchor
     } else {
-      this.mesh = this.buildMesh(batches, mainTex)
+      this.mesh = this.buildMesh(mainTex)
     }
     this.mesh.position.z = this.layer * 0.01
     setEmissive(this.mesh, this._emissive)
@@ -240,8 +240,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
   }
 
   /** The sprite's own quad over the shared texture of each of its sheets, showing the cell `mainTex` cuts of the first. */
-  private buildMesh(batches: SpriteBatches | undefined, mainTex: THREE.Texture): SpriteMesh {
-    this._holds = batches ? this.sheets.map((_, index) => batches.hold(this.sheetKey(index))) : []
+  private buildMesh(mainTex: THREE.Texture): SpriteMesh {
     const map = this._holds[0]?.texture ?? null
     const material = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
     return new THREE.Mesh(quadGeometry(mainTex), material)
@@ -273,7 +272,7 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     } else {
       this.mesh?.removeFromParent()
       this.mesh?.geometry.dispose()
-      this.mesh?.material.dispose()
+      if (this.mesh) spriteBatchesOf(this.game)?.retire(this.mesh.material)
     }
     this.mesh = undefined
     // Only this sprite's clones: the cached bases are game.assets' own.

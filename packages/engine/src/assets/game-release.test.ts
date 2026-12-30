@@ -13,8 +13,21 @@ import { ParticleEmitter } from '../components/particle-emitter.js'
 import { Sprite } from '../components/sprite.js'
 import { Tilemap } from '../components/tilemap.js'
 import type { Entity } from '../entity.js'
+import type { Game } from '../game.js'
+import { loadScene } from '../scene.js'
+import { REPLACED_SCENE_STEPS } from '../sprite-batches.js'
 import { fakeRendering } from '../test-renderer.js'
-import { basic, drawnMeshes, readyGame, renderFrame, useSpriteBatchTestEnvironment } from '../test-sprite-batches.js'
+import {
+  basic,
+  drawnMeshes,
+  readyGame,
+  REGISTRY,
+  renderFrame,
+  scene,
+  spriteEntity,
+  stepFrame,
+  useSpriteBatchTestEnvironment,
+} from '../test-sprite-batches.js'
 import { defined, match } from '../test-support.js'
 import { FakeTextureBackend } from './test-helpers.js'
 
@@ -110,6 +123,49 @@ it('keeps the texture of an emitter that an onDestroy left past unloadScene(), a
   expect(dispose.mock.instances).toEqual([defined(smoke)])
   game.assets.release([SHEET])
   expect(warn).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
+
+/** Loads a scene with one Sprite per image, over the live one if there is any, and draws it. */
+async function showScene(game: Game, ...urls: string[]): Promise<void> {
+  loadScene(game, scene(urls.map((url) => spriteEntity(url, { texture: url }))), REGISTRY)
+  await game.assets.ready()
+  renderFrame(game)
+}
+
+it('frees in silence an image that only waits for the scene after its own, and keeps one that scene shows (issue #410)', async () => {
+  const game = await readyGame()
+  await showScene(game, SHEET, '/both.png')
+  await showScene(game, '/both.png')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const dispose = vi.spyOn(THREE.Texture.prototype, 'dispose')
+
+  game.assets.release([SHEET])
+  expect(warn).not.toHaveBeenCalled()
+  // The one its sprite drew and the base.
+  expect(dispose).toHaveBeenCalledTimes(2)
+
+  game.assets.release(['/both.png'])
+  expect(warn).toHaveBeenCalledTimes(1)
+  expect(warn).toHaveBeenCalledWith(match.stringContaining('"/both.png" is still in use'))
+
+  // The wait ends with nothing of the released image left to free.
+  for (let step = 0; step < REPLACED_SCENE_STEPS; step += 1) stepFrame(game)
+  expect(dispose).toHaveBeenCalledTimes(2)
+  game.dispose()
+})
+
+it('keeps a prepared image when another scene replaces the one that showed it, until release() (issue #410)', async () => {
+  const game = await readyGame()
+  await game.assets.prepare([SHEET], { pixelArt: false })
+  const dispose = vi.spyOn(defined(fakeRendering.uploads[0]) as THREE.Texture, 'dispose')
+  await showScene(game, SHEET)
+  await showScene(game, '/other.png')
+  for (let step = 0; step < REPLACED_SCENE_STEPS; step += 1) stepFrame(game)
+  expect(dispose).not.toHaveBeenCalled()
+
+  game.assets.release([SHEET])
+  expect(dispose).toHaveBeenCalledTimes(1)
   game.dispose()
 })
 

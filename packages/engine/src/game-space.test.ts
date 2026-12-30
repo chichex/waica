@@ -196,6 +196,52 @@ describe('no 2D ordering in 3d (CA-4)', () => {
 
 })
 
+function isTarget(value: unknown): value is THREE.RenderTarget {
+  return value instanceof THREE.RenderTarget
+}
+
+/** The render target of the frame's first draw, failing the test when it is the canvas. */
+function frameTarget(): THREE.RenderTarget {
+  const target = fakeRendering.draws[0]?.target
+  if (!isTarget(target)) throw new Error('expected the scene in a render target')
+  return target
+}
+
+describe('high dynamic range and exposure in 3d (issue #434)', () => {
+  it('draws an hdr scene into a half-float target with the canvas’s MSAA, then one pass to the canvas', async () => {
+    const { game } = await readyGame()
+    loadScene(game, threeD({ post: { hdr: true } }, PERSPECTIVE), REGISTRY)
+    fakeRendering.draws.length = 0
+    renderFrame(game)
+    expect(fakeRendering.draws).toHaveLength(2)
+    const target = frameTarget()
+    expect(target.texture.type).toBe(THREE.HalfFloatType)
+    expect(target.samples).toBe(4)
+    expect(fakeRendering.draws[1]?.target).toBeNull()
+    const disposed = vi.fn()
+    target.addEventListener('dispose', disposed)
+    game.dispose()
+    expect(disposed).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws an exposure without hdr through the 8-bit target', async () => {
+    const { game } = await readyGame()
+    loadScene(game, threeD({ post: { exposure: 2 } }, PERSPECTIVE), REGISTRY)
+    fakeRendering.draws.length = 0
+    renderFrame(game)
+    expect(frameTarget().texture.type).toBe(THREE.UnsignedByteType)
+  })
+
+  it('draws neutral values straight to the canvas, with no render target', async () => {
+    const { game } = await readyGame()
+    loadScene(game, threeD({ post: { hdr: false, exposure: 1, gamma: 1 } }, PERSPECTIVE), REGISTRY)
+    fakeRendering.draws.length = 0
+    renderFrame(game)
+    expect(fakeRendering.draws.map((draw) => draw.target)).toEqual([null])
+    expect(fakeRendering.renderTargets).toEqual([])
+  })
+})
+
 describe('no 2D ordering in 3d, projection and sort (CA-4)', () => {
   it('applies neither the isometric projection nor y-sort, whatever the render block says', async () => {
     const { game } = await readyGame()

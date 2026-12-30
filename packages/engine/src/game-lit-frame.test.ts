@@ -286,6 +286,11 @@ it('Post Effects (CA-11): switches off at runtime back to the single canvas rend
   expect(frameDraws(game)).toHaveLength(2)
   game.post.vignette = null
   expect(frameDraws(game)).toHaveLength(1)
+  // An exposure takes the same 8-bit way, and its neutral 1 is off (issue #434).
+  game.post.exposure = 2
+  expect(targetOf(frameDraws(game)[0]).texture.type).toBe(THREE.UnsignedByteType)
+  game.post.exposure = 1
+  expect(frameDraws(game)).toHaveLength(1)
   game.dispose()
 })
 

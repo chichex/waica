@@ -95,7 +95,7 @@ export class Game {
   readonly lighting = new GameLighting()
   /** Scene-scoped 3D shadow policy, independent of Ambient Light. */
   readonly shadows = new GameShadows(this)
-  /** The live scene's Post Effects (vignette, color grade); they die with their scene. */
+  /** The live scene's Post Effects (vignette, color grade, exposure, gamma, HDR); they die with their scene. */
   readonly post = new GamePost()
   /** The live scene's Solids by where they stand (ADR 0065); package-internal, read through `nearSolids`. */
   readonly solidIndex = new SolidIndex(this)
@@ -328,6 +328,8 @@ export class Game {
    * Session-scoped state (stats, paramOverrides, subscriptions, the scene
    * catalog) is untouched. See ADR 0011. Public: the seam `loadScene` calls
    * to replace a scene, and how a host leaves the Game with none loaded.
+   * Only in `loadScene` do the images and shaders wait for the next scene
+   * (issue #410): called on its own, this frees them at once.
    */
   unloadScene(): void {
     this.ui.unloadScene()
@@ -353,7 +355,8 @@ export class Game {
     this.solidIndex.clear()
     // Drains transferred by the destruction cascade above are scene-scoped too.
     sceneDrainsOf(this).clear()
-    // After the cascade freed every slot: the batches go with their scene, but the prepared ones and those a survivor still shows.
+    // After the cascade freed every slot: the batches go with their scene, but the prepared ones, those a survivor still shows and,
+    // for a while, those of a scene that another replaces.
     this.spriteBatches.unload()
     this.registry = null
     this.renderSort = null
@@ -792,6 +795,7 @@ export class Game {
     advanceCameraEffects(this.cameraEffects)
     this.finishStep()
     this.interpolation?.stepEnds()
+    this.spriteBatches.stepped()
   }
 
   /** Closes a step (real or the non-simulating stand-in): host callbacks, then the input frame. */
@@ -864,6 +868,7 @@ export class Game {
       if (!this.readiness.isReady) return
       this.shadows.sync(this.renderer)
       this.frame.draw()
+      this.spriteBatches.frameDrawn()
     } finally {
       restoreBase()
     }
