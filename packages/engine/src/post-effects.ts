@@ -1,19 +1,23 @@
 import {
   resolveColorGrade,
+  resolveExposure,
+  resolveGamma,
   resolvePostEffects,
   resolveVignette,
   type ColorGradeEffect,
   type PostEffectsState,
   type VignetteEffect,
 } from './scene-render-options.js'
+import { resolveSceneSpace } from './scene-space.js'
 import type { SceneRenderJson } from './scene.js'
 
 /**
- * `game.post` (issue #78): the live scene's Post Effects — a vignette and a
- * color grade, each off (null) unless its scene declares it or a game turns
- * it on. With either on, the frame renders through a render target and one
- * full-screen pass; with both off, it draws straight to the canvas. Camera
- * Effects (ADR 0020) sit above and are never altered. They die with their scene.
+ * `game.post` (issue #78): the live scene's Post Effects — a vignette, a
+ * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range —
+ * each off unless its scene declares it or a game turns it on. With any on,
+ * the frame renders through a render target and one full-screen pass; with
+ * all off, it draws straight to the canvas. Camera Effects (ADR 0020) sit
+ * above and are never altered. They die with their scene.
  */
 export class GamePost {
   private state: PostEffectsState = resolvePostEffects(undefined)
@@ -47,14 +51,45 @@ export class GamePost {
     this.state = { ...this.state, colorGrade: value ? resolveColorGrade({ ...this.state.colorGrade, ...value }) : null }
   }
 
+  /**
+   * Whether the scene is drawn in high dynamic range with ACES tone mapping.
+   * Its scene decides it at load, and only a 3D one can: a change would
+   * rebuild the target and recompile every material in the middle of play.
+   */
+  get hdr(): boolean {
+    return this.state.hdr
+  }
+
+  /** The multiplier of the frame's light: 1 leaves it unchanged. */
+  get exposure(): number {
+    return this.state.exposure
+  }
+
+  /** Clamped to 0..8, by the scene's own rule: a value that is not finite is the neutral 1. */
+  set exposure(value: number) {
+    this.state = { ...this.state, exposure: resolveExposure(value) }
+  }
+
+  /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
+  get gamma(): number {
+    return this.state.gamma
+  }
+
+  /** Clamped to 0..4, by the scene's own rule: a value that is not finite is the neutral 1. */
+  set gamma(value: number) {
+    this.state = { ...this.state, gamma: resolveGamma(value) }
+  }
+
   /** Whether any Post Effect is on. */
   get active(): boolean {
-    return this.state.vignette !== null || this.state.colorGrade !== null
+    const { vignette, colorGrade, hdr, exposure, gamma } = this.state
+    return vignette !== null || colorGrade !== null || hdr || exposure !== 1 || gamma !== 1
   }
 
   /** Adopts a scene's `render.post`, replacing whatever the previous scene left. Called by Game. */
   loadScene(render: SceneRenderJson | undefined): void {
-    this.state = resolvePostEffects(render?.post)
+    const declared = resolvePostEffects(render?.post)
+    this.state = { ...declared, hdr: declared.hdr && resolveSceneSpace(render) === '3d' }
   }
 
   /** Every effect off again. */

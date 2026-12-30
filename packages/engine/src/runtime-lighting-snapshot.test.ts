@@ -51,7 +51,7 @@ it('RuntimeSnapshot.lighting and .post (CA-12): full ambient, no lights and ever
   loadScene(game, { waicaScene: 3, entities: [] }, { components: { Light } })
   const snapshot = bridge.inspect({ entity_names: ['nobody'] })
   expect(snapshot.lighting).toEqual({ ambient: { color: '#ffffff', intensity: 1 }, lights: [] })
-  expect(snapshot.post).toEqual({ vignette: null, colorGrade: null })
+  expect(snapshot.post).toEqual({ vignette: null, colorGrade: null, hdr: false, exposure: 1, gamma: 1 })
   game.dispose()
 })
 
@@ -62,7 +62,7 @@ it('RuntimeSnapshot.lighting and .post (CA-12): every live light in logical coor
     render: {
       projection: 'isometric',
       lighting: { ambient: { color: '#102030', intensity: 0.2 } },
-      post: { vignette: { intensity: 0.6, radius: 0.3 } },
+      post: { vignette: { intensity: 0.6, radius: 0.3 }, exposure: 2, gamma: 1.5 },
     },
     entities: [
       {
@@ -81,7 +81,14 @@ it('RuntimeSnapshot.lighting and .post (CA-12): every live light in logical coor
       { entity: 'Lamp', id: 'entity-2', x: -1, y: 0, radius: 4, color: '#ffffff', intensity: 1, bands: 0, softness: 0, castShadows: false },
     ],
   })
-  expect(snapshot.post).toEqual({ vignette: { intensity: 0.6, radius: 0.3 }, colorGrade: null })
+  expect(snapshot.post).toEqual({ vignette: { intensity: 0.6, radius: 0.3 }, colorGrade: null, hdr: false, exposure: 2, gamma: 1.5 })
+  game.dispose()
+})
+
+it('RuntimeSnapshot.post (issue #434): reports the hdr of a 3D scene', () => {
+  const { game, bridge } = startedGame()
+  loadScene(game, { waicaScene: 3, render: { space: '3d', post: { hdr: true } }, entities: [] }, { components: {} })
+  expect(bridge.inspect({ entity_names: ['nobody'] }).post).toEqual({ vignette: null, colorGrade: null, hdr: true, exposure: 1, gamma: 1 })
   game.dispose()
 })
 

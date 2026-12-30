@@ -32,6 +32,8 @@ function mount(initial: SceneJson = BARE): SceneJson[] {
   return scenes
 }
 
+const THREE_D: SceneJson = { ...BARE, render: { space: '3d' } }
+
 const checkbox = (name: string): HTMLInputElement => screen.getByRole<HTMLInputElement>('checkbox', { name })
 const field = (name: string): HTMLInputElement => screen.getByLabelText<HTMLInputElement>(name)
 
@@ -71,6 +73,44 @@ it('post effects (CA-13): a vignette turns on with defaults and edits its intens
   fireEvent.change(field('Vignette intensity'), { target: { value: '0.8' } })
   fireEvent.change(field('Vignette radius'), { target: { value: '0.2' } })
   expect(scenes.at(-1)?.render).toEqual({ post: { vignette: { intensity: 0.8, radius: 0.2 } } })
+})
+
+it.each([
+  { space: '2d', scene: BARE, rest: {} },
+  { space: '3d', scene: THREE_D, rest: { space: '3d' } },
+])('post effects (issue #434): exposure and gamma edit render.post in a $space scene, clamped, and 1 removes each', ({ scene, rest }) => {
+  const scenes = mount(scene)
+  expect([field('Exposure').value, field('Gamma').value]).toEqual(['1', '1'])
+
+  fireEvent.change(field('Exposure'), { target: { value: '2.5' } })
+  fireEvent.change(field('Gamma'), { target: { value: '9' } })
+  expect(scenes.at(-1)?.render).toEqual({ ...rest, post: { exposure: 2.5, gamma: 4 } })
+
+  fireEvent.change(field('Exposure'), { target: { value: '1' } })
+  expect(scenes.at(-1)?.render).toEqual({ ...rest, post: { gamma: 4 } })
+  fireEvent.change(field('Gamma'), { target: { value: '1' } })
+  expect(scenes.at(-1)?.render?.post).toBeUndefined()
+})
+
+it('post effects (issue #434): a gamma below 1 can be typed key by key', async () => {
+  const scenes = mount()
+  await userEvent.setup().type(field('Gamma'), '0.5', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+  expect(field('Gamma').value).toBe('0.5')
+  expect(scenes.at(-1)?.render).toEqual({ post: { gamma: 0.5 } })
+})
+
+it('post effects (issue #434): high dynamic range is a switch of 3D scenes only', async () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'High dynamic range' })).toBeNull()
+  cleanup()
+
+  const scenes = mount(THREE_D)
+  const user = userEvent.setup()
+  expect(checkbox('High dynamic range').checked).toBe(false)
+  await user.click(checkbox('High dynamic range'))
+  expect(scenes.at(-1)?.render).toEqual({ space: '3d', post: { hdr: true } })
+  await user.click(checkbox('High dynamic range'))
+  expect(scenes.at(-1)?.render).toEqual({ space: '3d' })
 })
 
 it('post effects (CA-13): a color grade edits tint, contrast and saturation, and the last effect off removes post', async () => {

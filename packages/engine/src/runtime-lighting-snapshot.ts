@@ -89,7 +89,7 @@ export interface RuntimeSnapshotLighting {
   shadows?: ResolvedSceneShadows
 }
 
-/** `game.post` (issue #78 CA-12): each Post Effect, null when off. */
+/** `game.post` (issue #78 CA-12): each Post Effect; off is null, false for `hdr` and 1 for `exposure` and `gamma`. */
 export type RuntimeSnapshotPost = PostEffectsState
 
 const hex = (channel: number): string => Math.round(channel * 255).toString(16).padStart(2, '0')
@@ -191,7 +191,8 @@ export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string):
 }
 
 export function postSnapshot(game: Game): RuntimeSnapshotPost {
-  return { vignette: game.post.vignette, colorGrade: game.post.colorGrade }
+  const { vignette, colorGrade, hdr, exposure, gamma } = game.post
+  return { vignette, colorGrade, hdr, exposure, gamma }
 }
 
 /** What capping the lights needs from a snapshot: its lights and its projection issues. */

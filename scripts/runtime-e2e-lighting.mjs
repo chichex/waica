@@ -21,6 +21,10 @@ const SHADOW_TOLERANCE = 2
  * summed over RGB: a margin, not a tolerance.
  */
 const VIGNETTE_MIN_DARKENING = 30
+/** Per-channel tolerance for a pixel the Post Effects' pass drew against its prediction: the canvas rounds to 8 bits on both sides. */
+export const POST_TOLERANCE = 2
+/** Every Post Effect of a 2D scene at once (issue #434), none of them neutral. */
+const STACKED_POST = { exposure: 2, colorGrade: { contrast: 0.8 }, vignette: { intensity: 0.45, radius: 0.35 }, gamma: 1.5 }
 
 // The dungeon's fixed camera (packages/archetype-isometric/src/dungeon.ts):
 // centred on render (0, -5), 12 units tall, on the demo's 640x360 canvas.
@@ -95,6 +99,25 @@ const blankSamples = (samples) => Object.values(samples).every((pixel) => pixel[
 
 export const brightness = (pixel) => pixel[0] + pixel[1] + pixel[2]
 export const maxChannelDifference = (a, b) => Math.max(...[0, 1, 2].map((channel) => Math.abs(a[channel] - b[channel])))
+
+const unitRange = (value) => Math.min(1, Math.max(0, value))
+const toLinear = (value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+const toSrgb = (value) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055)
+
+/**
+ * The pixel `render.post` makes of the frame's `pixel` at `point`, in the order the engine applies it (issue #434):
+ * exposure on linear light, contrast, vignette, and gamma last.
+ */
+export function predictedPost(pixel, { x, y }, { exposure = 1, colorGrade, vignette, gamma = 1 }) {
+  const distance = Math.hypot(((x + 0.5) / CANVAS.width) * 2 - 1, ((y + 0.5) / CANVAS.height) * 2 - 1) / Math.SQRT2
+  const ramp = unitRange((distance - vignette.radius) / (1 - vignette.radius))
+  const darkening = 1 - vignette.intensity * ramp * ramp * (3 - 2 * ramp)
+  return [0, 1, 2].map((channel) => {
+    const exposed = toSrgb(toLinear(pixel[channel] / 255) * exposure)
+    const graded = (exposed - 0.5) * colorGrade.contrast + 0.5
+    return Math.round(unitRange(graded * darkening) ** (1 / gamma) * 255)
+  })
+}
 
 /** Edits a Project's scene file, returning what restores it. */
 export async function rewriteScene(project, name, edit) {
@@ -183,9 +206,12 @@ const DUNGEON_VARIANTS = {
     scene.render.lighting = { ambient: { intensity: 1 } }
     scene.render.post = { vignette: { ...scene.render.post.vignette, intensity: 0 } }
   },
-  // Review (a): the Post Effect at identity against no Post Effect at all.
+  // Review (a): the Post Effect at identity against no Post Effect at all, with a neutral exposure and gamma in the pass.
   identityPost: (scene) => {
-    scene.render.post = { vignette: { ...scene.render.post.vignette, intensity: 0 } }
+    scene.render.post = { vignette: { ...scene.render.post.vignette, intensity: 0 }, exposure: 1, gamma: 1 }
+  },
+  stackedPost: (scene) => {
+    scene.render.post = STACKED_POST
   },
   noPost: (scene) => {
     delete scene.render.post
@@ -233,7 +259,18 @@ function assertDungeonSnapshot(snapshot) {
     [{ x: 3.5, y: 3.5, radius: 3 }, { x: 3.5, y: 5.5, radius: 3 }],
   )
   assert.ok(snapshot.lighting.ambient.intensity < 0.5, 'the dungeon is dark')
-  assert.deepEqual(snapshot.post, { vignette: { intensity: 0.45, radius: 0.35 }, colorGrade: null })
+  assert.deepEqual(snapshot.post, { vignette: { intensity: 0.45, radius: 0.35 }, colorGrade: null, hdr: false, exposure: 1, gamma: 1 })
+}
+
+/** Issue #434: exposure, color grade, vignette and gamma together draw what the same frame without them predicts, in that order. */
+function assertStackedPost({ noPost, stackedPost }) {
+  const measured = Object.fromEntries(['lit', 'edge'].map((point) => {
+    const predicted = predictedPost(noPost[point], DUNGEON_SAMPLES[point], STACKED_POST)
+    return [point, { from: noPost[point], drawn: stackedPost[point], predicted, difference: maxChannelDifference(stackedPost[point], predicted) }]
+  }))
+  const difference = Math.max(...Object.values(measured).map((point) => point.difference))
+  assert.ok(difference <= POST_TOLERANCE, `stacked Post Effects must match the prediction within ${POST_TOLERANCE}; ${JSON.stringify(measured)}`)
+  return measured
 }
 
 /** Review (c): what the CPU reference predicts for the Ambient Light alone over an unlit pixel. */
@@ -304,7 +341,7 @@ export async function runLightingLeg({ client, root, parent, chrome, viteBin, en
       samples[name] = await inspector.evaluate(samplesInPage, { base64: frame.image, points: DUNGEON_SAMPLES })
     }
     const dungeon = await dungeonAssertions({ frames, samples, inspector, unlitMain: parity.unlit })
-    return { lighting: { ambientOneDifferingPixels: parity.differing, dungeon } }
+    return { lighting: { ambientOneDifferingPixels: parity.differing, dungeon, stackedPost: assertStackedPost(samples) } }
   } finally {
     await inspector.close()
   }

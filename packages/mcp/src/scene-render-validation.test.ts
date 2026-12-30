@@ -58,6 +58,38 @@ it('validate_project accepts in-range lighting and post blocks (CA-2)', async ()
   })).toEqual([])
 })
 
+it('validate_project rejects an out-of-range exposure and gamma, and accepts valid ones (issue #434)', async () => {
+  expect(await renderFindings({ post: { exposure: 9, gamma: -1 } })).toEqual([
+    {
+      severity: 'error',
+      code: 'invalid-scene-render',
+      message: 'render.post.exposure must be a number from 0 to 8; got 9.',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.post.exposure',
+    },
+    {
+      severity: 'error',
+      code: 'invalid-scene-render',
+      message: 'render.post.gamma must be a number from 0 to 4; got -1.',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.post.gamma',
+    },
+  ])
+  expect(await renderFindings({ space: '3d', post: { hdr: true, exposure: 1.5, gamma: 1.2 } })).toEqual([])
+})
+
+it('validate_project rejects render.post.hdr in a 2D scene (issue #434)', async () => {
+  expect(await renderFindings({ post: { hdr: true } })).toEqual([
+    {
+      severity: 'error',
+      code: 'invalid-scene-render',
+      message: 'render.post.hdr is a 3D option and has no meaning in a 2d scene.',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.post.hdr',
+    },
+  ])
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {

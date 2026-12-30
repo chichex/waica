@@ -11,3 +11,5 @@ Drawing every lit scene into a linear render target — three's default, and the
 ## Consequences
 
 Light darkens and brightens sRGB values, not linear ones, so falloff looks slightly different from a physically based multiply. A scene that adds a Post Effect renders into an 8-bit render target that receives the same sRGB values as the canvas, so its translucent edges blend exactly as they do without one.
+
+A 3D scene in high dynamic range (`render.post.hdr`, issue #434) renders into a half-float target that still holds sRGB values, not linear ones: the same encoding goes on past 1, so light above white is kept and the materials, the background and every translucent edge follow the canvas's path. Only the target's type changes. The Post Effects' pass decodes it to linear for exposure and ACES tone mapping and encodes it again before the color grade and the vignette; a later effect that needs linear light, such as a bloom, decodes the target the same way.
