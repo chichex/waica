@@ -131,6 +131,13 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     // Issue #78 CA-10.
     emissive: false,
   },
+  // Issue #440: every archetype registers the 3D emitter, which has none of what only 2D draws.
+  ParticleEmitter3D: {
+    rate: 0, emitting: true, lifetime: 1, space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
+    positionSpread: [0, 0, 0], velocity: [0, 0, 0], velocitySpread: [0, 0, 0], gravity: [0, 0, 0],
+    width: 1, height: 1, startScale: 1, endScale: 1, startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
+    texture: '', blend: 'normal',
+  },
   Sprite: {
     texture: '',
     pixelArt: false,
