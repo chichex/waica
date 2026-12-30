@@ -353,7 +353,7 @@ export class Game {
     this.solidIndex.clear()
     // Drains transferred by the destruction cascade above are scene-scoped too.
     sceneDrainsOf(this).clear()
-    // After the cascade freed every slot: the batches go with their scene, but the prepared ones.
+    // After the cascade freed every slot: the batches go with their scene, but the prepared ones and those a survivor still shows.
     this.spriteBatches.unload()
     this.registry = null
     this.renderSort = null

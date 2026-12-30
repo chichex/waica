@@ -371,27 +371,67 @@ describe('Tilemap textures through game.assets (CA-5)', () => {
     game.dispose()
   })
 
-  it('rebuildMaterial and onDestroy dispose only their own clone, never the cached base', async () => {
+  it('rebuildMaterial and onDestroy give back the texture they showed, never the cached base', async () => {
     const backend = new FakeTextureBackend()
     const game = makeGame(backend)
     const entity = game.spawn('Map')
     const tilemap = entity.add(Tilemap, { ...spaced, texture: '/tiles.png' })
     await game.assets.ready()
-    const firstClone = geometryOf(entity).mesh.material.map
-    expect(firstClone).toBeInstanceOf(THREE.Texture)
+    const nearest = geometryOf(entity).mesh.material.map
+    expect(nearest).toMatchObject({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })
     const dispose = vi.spyOn(THREE.Texture.prototype, 'dispose')
 
     tilemap.pixelArt = false
-    expect(dispose.mock.instances).toEqual([firstClone])
-    const secondClone = geometryOf(entity).mesh.material.map
-    expect(secondClone).not.toBe(firstClone)
-    expect(secondClone?.source).toBe(firstClone?.source)
+    expect(dispose.mock.instances).toEqual([nearest])
+    const linear = geometryOf(entity).mesh.material.map
+    expect(linear).toMatchObject({ magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter })
+    expect(linear?.source).toBe(nearest?.source)
 
     entity.destroy()
-    expect(dispose.mock.instances).toEqual([firstClone, secondClone])
+    expect(dispose.mock.instances).toEqual([nearest, linear])
     expect(game.assets.status).toEqual({ pending: 0, loaded: 1, failed: 0 })
     game.dispose()
   })
+})
+
+it('shares its texture with the other maps of its image and gives it back without taking it from them (issue #428)', async () => {
+  const game = makeGame(new FakeTextureBackend())
+  const art = { texture: '/tiles.png', mapWidth: 1, mapHeight: 1, cells: [0] }
+  const [first, second] = [game.spawn('Map'), game.spawn('Map-2')]
+  const tilemap = first.add(Tilemap, art)
+  second.add(Tilemap, art)
+  await game.assets.ready()
+  const mapOf = (entity: typeof first): THREE.Texture | null => geometryOf(entity).mesh.material.map
+  const shared = defined(mapOf(second))
+  expect(mapOf(first)).toBe(shared)
+  const dispose = vi.spyOn(shared, 'dispose')
+
+  tilemap.pixelArt = false
+  expect(mapOf(first)).not.toBe(shared)
+  expect(mapOf(second)).toBe(shared)
+  tilemap.pixelArt = true
+  tilemap.texture = '/other.png'
+  first.destroy()
+  expect(dispose).not.toHaveBeenCalled()
+
+  second.destroy()
+  expect(dispose).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
+
+it('keeps the very texture it shows when only its color changes: nothing to upload again (issue #428)', async () => {
+  const game = makeGame(new FakeTextureBackend())
+  const entity = game.spawn('Map')
+  const tilemap = entity.add(Tilemap, { texture: '/tiles.png', mapWidth: 1, mapHeight: 1, cells: [0] })
+  await game.assets.ready()
+  const shown = defined(geometryOf(entity).mesh.material.map)
+  const dispose = vi.spyOn(shown, 'dispose')
+
+  tilemap.color = 0x336699
+
+  expect(geometryOf(entity).mesh.material.map).toBe(shown)
+  expect(dispose).not.toHaveBeenCalled()
+  game.dispose()
 })
 
 describe('Tilemap failure rule (CA-4)', () => {
@@ -405,21 +445,21 @@ describe('Tilemap failure rule (CA-4)', () => {
     const entity = game.spawn('Map')
     entity.add(Tilemap, { ...spaced, texture: '/missing.png', color: 0x336699 })
     const { mesh } = geometryOf(entity)
-    const clone = mesh.material.map
-    expect(clone).toBeInstanceOf(THREE.Texture)
-    const cloneDispose = vi.spyOn(defined(clone), 'dispose')
+    const shared = mesh.material.map
+    expect(shared).toBeInstanceOf(THREE.Texture)
+    const dispose = vi.spyOn(defined(shared), 'dispose')
     const versionBefore = mesh.material.version
     expect(mesh.material.color.getHex()).toBe(0xffffff)
 
     await game.assets.ready()
 
     expect(mesh.material.map).toBeNull()
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
+    expect(dispose).toHaveBeenCalledTimes(1)
     expect(mesh.material.color.getHex()).toBe(0x336699)
     expect(mesh.material.version).toBeGreaterThan(versionBefore)
-    // The clone is gone from the component, so destroying it disposes nothing twice.
+    // The texture is gone from the component, so destroying it gives nothing back twice.
     entity.destroy()
-    expect(cloneDispose).toHaveBeenCalledTimes(1)
+    expect(dispose).toHaveBeenCalledTimes(1)
     expect(game.assets.status).toEqual({ pending: 0, loaded: 0, failed: 1 })
     game.dispose()
   })

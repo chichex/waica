@@ -4,7 +4,7 @@ import type { YSortParticipant } from '../render-sort.js'
 import { spritePlacement } from '../sprite-placement.js'
 import { reportRejection } from '../report-rejection.js'
 import type { SpriteBatchKey } from '../sprite-batch.js'
-import { spriteBatchesOf, spriteInstanceOf, type SpriteBatches } from '../sprite-batches.js'
+import { spriteBatchesOf, spriteInstanceOf, type SpriteBatches, type SpriteTextureHold } from '../sprite-batches.js'
 import { setEmissive, TRANSPARENT_TEXEL_ALPHA } from '../render-layers.js'
 
 const clampAnchor = (value: number): number => Math.min(1, Math.max(0, value))
@@ -143,11 +143,13 @@ export class Sprite extends Component implements YSortParticipant {
   // The drawn quad, or under Sprite Batches (ADR 0024) the hidden anchor of
   // this sprite's instance: the same placement either way.
   private mesh?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial | THREE.MeshBasicNodeMaterial>
+  /** The shared texture on this sprite's own mesh; a batched sprite holds none. */
+  private _hold?: SpriteTextureHold
 
   override onReady(): void {
     const batches = spriteBatchesOf(this.game)
     if (batches?.enabled) this.joinBatch(batches)
-    else this.buildMesh()
+    else this.buildMesh(batches)
     if (!this.mesh) return
     this.mesh.position.z = this.layer * 0.01
     setEmissive(this.mesh, this._emissive)
@@ -155,24 +157,20 @@ export class Sprite extends Component implements YSortParticipant {
     this.entity.node.add(this.mesh)
   }
 
-  private buildMesh(): void {
+  private buildMesh(batches: SpriteBatches | undefined): void {
     const material = new THREE.MeshBasicMaterial({ color: this.color, transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
-    if (this.texture) {
-      // Its own clone of the cached base (game.assets, ADR 0019): filters
-      // are per clone, colour space comes with the base, and the image lands
-      // on the Source every clone of this URL shares.
-      const { texture, settled } = this.game.assets.texture(this.texture)
-      if (this.pixelArt) {
-        texture.magFilter = THREE.NearestFilter
-        texture.minFilter = THREE.NearestFilter
-      }
-      material.map = texture
-      material.color.set(0xffffff)
-      reportRejection(settled.then((outcome) => {
-        if (outcome === 'failed') this.dropFailedTexture(texture)
-      }), 'sprite texture settle')
-    }
     this.mesh = new THREE.Mesh(this.createGeometry(), material)
+    if (!this.texture || !batches) return
+    // A mesh of its own over the texture of the image's rectangle batch: a
+    // circle too, whose UVs are its geometry's.
+    const hold = batches.hold({ texture: this.texture, pixelArt: this.pixelArt, shape: 'rectangle' })
+    this._hold = hold
+    material.map = hold.texture
+    material.color.set(0xffffff)
+    if (!hold.settled) return
+    reportRejection(hold.settled.then((outcome) => {
+      if (outcome === 'failed') this.dropFailedTexture(hold)
+    }), 'sprite texture settle')
   }
 
   /**
@@ -204,24 +202,25 @@ export class Sprite extends Component implements YSortParticipant {
     }
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
-    // Only this sprite's clone: the cached base is game.assets' own.
-    this.mesh?.material.map?.dispose()
     this.mesh?.material.dispose()
     this.mesh = undefined
+    this._hold?.release()
+    this._hold = undefined
   }
 
   /**
    * CA-4's failure rule: an image that never arrives leaves the flat
    * `color`, not a white quad over an empty map. Skipped once the sprite
-   * was destroyed or the clone is no longer this material's map.
+   * was destroyed.
    */
-  private dropFailedTexture(texture: THREE.Texture): void {
+  private dropFailedTexture(hold: SpriteTextureHold): void {
     const material = this.mesh?.material
-    if (!material || material.map !== texture) return
+    if (!material || this._hold !== hold) return
+    this._hold = undefined
     material.map = null
-    texture.dispose()
     material.color.setHex(this.color)
     material.needsUpdate = true
+    hold.release()
   }
 
   private syncQuad(): void {

@@ -99,7 +99,9 @@ function createMaterial(key: SpriteBatchKey, textures: SpriteBatchTextures): {
   const { texture, settled } = key.texture
     ? textures.texture(key.texture)
     : { texture: new THREE.Texture(), settled: null }
-  // One clone per key holds the filters, so pixelArt never leaks across keys.
+  // One texture per key holds the filters, so pixelArt never leaks across keys.
+  // Whatever else shows this art draws it too (SpriteBatches.hold), so its
+  // repeat and offset stay as they are.
   if (key.pixelArt) {
     texture.magFilter = THREE.NearestFilter
     texture.minFilter = THREE.NearestFilter
@@ -188,9 +190,10 @@ export class SpriteRunMesh {
  * A Sprite Batch's resources for one key (CONTEXT.md, ADR 0024): the shared
  * material, a slot per member, and the pooled run meshes its runs draw
  * through — one per run of the key in a frame, each sized by its own run, so
- * instance memory stays proportional to the sprites drawn. Released at
- * unload (ADR 0011), except a prepared batch, which then gives back only its
- * run meshes.
+ * instance memory stays proportional to the sprites drawn. A member is a
+ * batched sprite or whatever holds the key's texture to draw it on a mesh of
+ * its own. Released at unload (ADR 0011), except a prepared batch or one still
+ * held, which then gives back only its run meshes.
  */
 export class SpriteBatch {
   readonly material: THREE.MeshBasicNodeMaterial
@@ -229,6 +232,11 @@ export class SpriteBatch {
   /** Whether `prepare()` made this batch outlive its scene. */
   get isPrepared(): boolean {
     return this.keeper !== null
+  }
+
+  /** Whether sprites of the key were drawn in this scene: the next ones find the batch still here. */
+  get hasDrawn(): boolean {
+    return this.runs.length > 0
   }
 
   /**
@@ -299,7 +307,7 @@ export class SpriteBatch {
     this.runs.length = 0
   }
 
-  /** Releases every GPU-side object this batch created; its texture clone included. */
+  /** Releases every GPU-side object this batch created; the key's texture included. */
   dispose(): void {
     this.disposeRuns()
     this.keeper?.dispose()

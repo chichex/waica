@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { AdditiveBlending, LinearFilter, NearestFilter } from 'three'
+import { AdditiveBlending, LinearFilter, LinearMipmapLinearFilter, NearestFilter } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -7,7 +7,10 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import { FakeTextureBackend, flush } from '../assets/test-helpers.js'
+import { basic, type AnyMesh } from '../test-sprite-batches.js'
+import { defined } from '../test-support.js'
 import { ParticleEmitter } from './particle-emitter.js'
+import { Sprite } from './sprite.js'
 import {
   installParticleTestDom,
   makeParticleGame,
@@ -99,14 +102,14 @@ it('reactively replaces filtering and blending without clearing particles (CA-10
   expect(material.map).toBeNull()
   emitter.texture = '/first.png'
   const first = material.map
-  if (!first) throw new Error('expected first texture clone')
-  expect(first.minFilter).toBe(LinearFilter)
+  if (!first) throw new Error('expected the first texture')
+  expect(first.minFilter).toBe(LinearMipmapLinearFilter)
   expect(first.magFilter).toBe(LinearFilter)
   const disposeFirst = vi.spyOn(first, 'dispose')
 
   emitter.pixelArt = true
   const nearest = material.map
-  if (!nearest) throw new Error('expected nearest texture clone')
+  if (!nearest) throw new Error('expected the nearest-filtered texture')
   expect(nearest).not.toBe(first)
   expect(disposeFirst).toHaveBeenCalledTimes(1)
   expect(nearest.minFilter).toBe(NearestFilter)
@@ -115,6 +118,33 @@ it('reactively replaces filtering and blending without clearing particles (CA-10
   expect(material.blending).toBe(AdditiveBlending)
   expect(mesh.material).toBe(material)
   expect(emitter.active).toBe(2)
+  game.dispose()
+})
+
+it('shows the very texture of a default Sprite with that image, and gives it back without taking it from others (issue #428)', () => {
+  const game = makeParticleGame(new FakeTextureBackend())
+  const [first, second] = [game.spawn('First'), game.spawn('Second')]
+  const emitter = first.add(ParticleEmitter, { texture: '/smoke.png' })
+  second.add(ParticleEmitter, { texture: '/smoke.png' })
+  const [changing, steady] = particleMeshes(game).map((mesh) => mesh.material)
+  const shared = defined(defined(steady).map)
+  expect(defined(changing).map).toBe(shared)
+  const dispose = vi.spyOn(shared, 'dispose')
+
+  emitter.pixelArt = true
+  expect(defined(changing).map).not.toBe(shared)
+  expect(defined(steady).map).toBe(shared)
+  emitter.pixelArt = false
+  emitter.texture = '/other.png'
+  first.destroy()
+  expect(dispose).not.toHaveBeenCalled()
+
+  const hero = game.spawn('Hero')
+  hero.add(Sprite, { texture: '/smoke.png' })
+  expect(basic((hero.node.children[0] as AnyMesh).material).map).toBe(shared)
+  hero.destroy()
+  second.destroy()
+  expect(dispose).toHaveBeenCalledTimes(1)
   game.dispose()
 })
 
@@ -137,7 +167,7 @@ it('ignores replaced settlements and falls back after a current texture failure 
 
   emitter.texture = '/broken.png'
   const broken = material.map
-  if (!broken) throw new Error('expected failed texture clone before settlement')
+  if (!broken) throw new Error('expected the failing texture before settlement')
   const disposeBroken = vi.spyOn(broken, 'dispose')
   await flush()
   expect(material.map).toBeNull()
@@ -153,7 +183,7 @@ it('does not let a late texture settlement resurrect a destroyed emitter (CA-10)
   entity.add(ParticleEmitter, { texture: '/held.png' })
   const material = (particleMeshes(game)[0] as ParticleMesh).material
   const texture = material.map
-  if (!texture) throw new Error('expected held texture clone')
+  if (!texture) throw new Error('expected the held texture')
   const disposeTexture = vi.spyOn(texture, 'dispose')
 
   entity.destroy()

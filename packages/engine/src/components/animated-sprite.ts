@@ -2,16 +2,25 @@ import * as THREE from 'three/webgpu'
 import { Component, type ComponentSpace } from '../component.js'
 import { ClipPlayer, type ClipDef } from '../animation/clip-player.js'
 import type { ClipTarget } from '../animation/clip-target.js'
-import { locateFrame, sheetCell, type SheetCell, type SheetDef } from '../animation/sheet.js'
+import { frameScale, locateFrame, sheetCell, type SheetCell, type SheetDef } from '../animation/sheet.js'
 import type { YSortParticipant } from '../render-sort.js'
 import { spritePlacement } from '../sprite-placement.js'
 import { reportRejection } from '../report-rejection.js'
 import type { SpriteBatchKey } from '../sprite-batch.js'
-import { spriteBatchesOf, spriteInstanceOf } from '../sprite-batches.js'
+import {
+  spriteBatchesOf,
+  spriteInstanceOf,
+  type SpriteBatches,
+  type SpriteInstance,
+  type SpriteTextureHold,
+} from '../sprite-batches.js'
 import { setEmissive, TRANSPARENT_TEXEL_ALPHA } from '../render-layers.js'
+import { quadGeometry, writeQuadUvs } from '../tall-tile-drawables.js'
 
 /** Where a frame on a failed sheet draws: the flat (white) untextured quad. */
 const UNTEXTURED: SpriteBatchKey = { texture: null, pixelArt: false, shape: 'rectangle' }
+
+type SpriteMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial | THREE.MeshBasicNodeMaterial>
 
 const clampAnchor = (value: number): number => Math.min(1, Math.max(0, value))
 
@@ -19,11 +28,12 @@ const clampAnchor = (value: number): number => Math.min(1, Math.max(0, value))
  * Sprite animated from one or more spritesheets. The main sheet is the
  * top-level texture/cols/rows (or explicit cells); extraSheets append after
  * it, and clip frames index the sheets consecutively (sheet 0 owns 0..n0-1,
- * sheet 1 the next n1, …). Each instance owns its own clones of the cached
- * sheets (game.assets, ADR 0019) to animate UVs independently. On sheets
- * with explicit cells the frames vary in pixel size, so the quad rescales
- * per frame, anchored bottom-center — width/height size the sheet's largest
- * frame and smaller ones keep their feet planted.
+ * sheet 1 the next n1, …). Every sprite of a sheet draws the one texture its
+ * Sprite Batch has (ADR 0024); the frame is each sprite's own, cut by its
+ * instance or, with batching off, by its quad's UVs. On sheets with explicit
+ * cells the frames vary in pixel size, so the quad rescales per frame,
+ * anchored bottom-center — width/height size the sheet's largest frame and
+ * smaller ones keep their feet planted.
  */
 export class AnimatedSprite extends Component implements YSortParticipant, ClipTarget {
   static override componentName = 'AnimatedSprite'
@@ -176,12 +186,16 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
 
   private readonly player = new ClipPlayer()
   private sheets: SheetDef[] = []
+  // One clone per sheet, never drawn nor uploaded: its repeat and offset are
+  // the cell this sprite shows of that sheet.
   private texs: THREE.Texture[] = []
-  // Clones whose sheet failed to load: applyFrame never installs them (CA-4).
+  // Clones whose sheet failed to load: their frames draw flat (CA-4).
   private readonly failedSheets = new Set<THREE.Texture>()
+  /** With batching off, the shared texture of each sheet; empty for a batched sprite. */
+  private _holds: SpriteTextureHold[] = []
   // The drawn quad, or under Sprite Batches (ADR 0024) the hidden anchor of
   // this sprite's instance, whose frame UV is read from the sheet clone.
-  private mesh?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial | THREE.MeshBasicNodeMaterial>
+  private mesh?: SpriteMesh
   private frame = 0
   // Current frame's quad scale relative to the sheet's largest cell: always
   // 1 on grid sheets, per-frame on cell sheets (frames vary in pixel size).
@@ -202,15 +216,13 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     }
     if (this.cells.length) main.cells = this.cells
     this.sheets = [main, ...this.extraSheets]
-    this.texs = this.sheets.map((sheet) => {
+    const texOf = (sheet: SheetDef): THREE.Texture => {
       const tex = this.sheetTexture(sheet.texture)
-      if (this.pixelArt) {
-        tex.magFilter = THREE.NearestFilter
-        tex.minFilter = THREE.NearestFilter
-      }
       tex.repeat.set(1 / Math.max(1, sheet.cols), 1 / Math.max(1, sheet.rows))
       return tex
-    })
+    }
+    const mainTex = texOf(main)
+    this.texs = [mainTex, ...this.extraSheets.map(texOf)]
     const batches = spriteBatchesOf(this.game)
     if (batches?.enabled) {
       const instance = batches.attach(this.sheetKey(0))
@@ -218,14 +230,21 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
       instance.uvSource = this.texs[0] ?? instance.uvSource
       this.mesh = instance.anchor
     } else {
-      const material = new THREE.MeshBasicMaterial({ map: this.texs[0], transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
-      this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
+      this.mesh = this.buildMesh(batches, mainTex)
     }
     this.mesh.position.z = this.layer * 0.01
     setEmissive(this.mesh, this._emissive)
     this.syncQuad()
     this.entity.node.add(this.mesh)
     if (this.initialClip) this.play(this.initialClip)
+  }
+
+  /** The sprite's own quad over the shared texture of each of its sheets, showing the cell `mainTex` cuts of the first. */
+  private buildMesh(batches: SpriteBatches | undefined, mainTex: THREE.Texture): SpriteMesh {
+    this._holds = batches ? this.sheets.map((_, index) => batches.hold(this.sheetKey(index))) : []
+    const map = this._holds[0]?.texture ?? null
+    const material = new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: TRANSPARENT_TEXEL_ALPHA })
+    return new THREE.Mesh(quadGeometry(mainTex), material)
   }
 
   /**
@@ -261,17 +280,20 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     for (const tex of this.texs) tex.dispose()
     this.texs = []
     this.failedSheets.clear()
+    for (const hold of this._holds) hold.release()
+    this._holds = []
   }
 
   /**
-   * The sheet's own clone of the cached base. Non-uniform slicing needs
-   * the image's pixel size, so the current frame is re-applied once the
-   * sheet settles — on a cache hit too, whose settlement is already
-   * resolved — unless this sprite was destroyed meanwhile. A sheet that
-   * fails is remembered so the quad shows its flat material on that
-   * sheet's frames instead of sampling an image that never arrived (CA-4).
-   * An empty url (a sheet not authored yet) owns a bare texture and never
-   * touches game.assets, so it counts nowhere and warns about nothing.
+   * This sprite's clone of the sheet's cached base, which carries the cell
+   * it shows and is never drawn itself. Non-uniform slicing needs the
+   * image's pixel size, so the current frame is re-applied once the sheet
+   * settles — on a cache hit too, whose settlement is already resolved —
+   * unless this sprite was destroyed meanwhile. A sheet that fails is
+   * remembered so the quad shows its flat material on that sheet's frames
+   * instead of sampling an image that never arrived (CA-4). An empty url
+   * (a sheet not authored yet) owns a bare texture and never touches
+   * game.assets, so it counts nowhere and warns about nothing.
    */
   private sheetTexture(url: string): THREE.Texture {
     if (!url) return new THREE.Texture()
@@ -318,52 +340,53 @@ export class AnimatedSprite extends Component implements YSortParticipant, ClipT
     const sheet = this.sheets[located.sheet]
     const tex = this.texs[located.sheet]
     if (!sheet || !tex) return
+    this.cutFrame(sheet, located.frame, tex)
     const instance = spriteInstanceOf(this.mesh)
-    if (instance) {
-      const failed = this.failedSheets.has(tex)
-      if (instance.shownSheet !== located.sheet || instance.shownSheetFailed !== failed) {
-        instance.moveTo(failed ? UNTEXTURED : this.sheetKey(located.sheet))
-        instance.shownSheet = located.sheet
-        instance.shownSheetFailed = failed
-      }
-      instance.uvSource = tex
-    } else if (this.mesh) {
-      const map = this.failedSheets.has(tex) ? null : tex
-      if (this.mesh.material.map !== map) {
-        this.mesh.material.map = map
-        this.mesh.material.needsUpdate = true
-      }
+    if (instance) this.showOnInstance(instance, located.sheet, tex)
+    else if (this.mesh) this.showOnMesh(this.mesh, located.sheet, tex)
+  }
+
+  /** The cell `tex` cuts, through the batch of its sheet; the untextured one once that sheet failed. */
+  private showOnInstance(instance: SpriteInstance, index: number, tex: THREE.Texture): void {
+    const failed = this.failedSheets.has(tex)
+    if (instance.shownSheet !== index || instance.shownSheetFailed !== failed) {
+      instance.moveTo(failed ? UNTEXTURED : this.sheetKey(index))
+      instance.shownSheet = index
+      instance.shownSheetFailed = failed
     }
-    const cells = sheet.cells
-    if (cells?.length) {
-      const cell = sheetCell(0, 0, sheet.cols, sheet.rows, located.frame, sheet)
-      const maxW = Math.max(...cells.map((c) => c.width))
-      const maxH = Math.max(...cells.map((c) => c.height))
-      this.frameScaleX = maxW > 0 ? cell.width / maxW : 1
-      this.frameScaleY = maxH > 0 ? cell.height / maxH : 1
-      this.syncQuad()
-      const image = tex.image as { width?: number; height?: number } | undefined
-      if (image?.width && image?.height) {
-        tex.repeat.set(cell.width / image.width, cell.height / image.height)
-        tex.offset.set(cell.x / image.width, 1 - (cell.y + cell.height) / image.height)
-      }
-      return
+    instance.uvSource = tex
+  }
+
+  /** The cell `tex` cuts, through the quad's own UVs over the sheet's shared texture; none once that sheet failed. */
+  private showOnMesh({ geometry, material }: SpriteMesh, index: number, tex: THREE.Texture): void {
+    const map = this.failedSheets.has(tex) ? null : (this._holds[index]?.texture ?? null)
+    if (material.map !== map) {
+      material.map = map
+      material.needsUpdate = true
     }
-    if (this.frameScaleX !== 1 || this.frameScaleY !== 1) {
-      this.frameScaleX = 1
-      this.frameScaleY = 1
+    writeQuadUvs(geometry, tex)
+  }
+
+  /** Sets `tex`'s repeat and offset to the sheet's `frame`, and the quad's scale to that cell's size. */
+  private cutFrame(sheet: SheetDef, frame: number, tex: THREE.Texture): void {
+    const scale = frameScale(sheet, frame)
+    if (this.frameScaleX !== scale.x || this.frameScaleY !== scale.y) {
+      this.frameScaleX = scale.x
+      this.frameScaleY = scale.y
       this.syncQuad()
     }
     const image = tex.image as { width?: number; height?: number } | undefined
     if (image?.width && image?.height) {
-      const cell = sheetCell(image.width, image.height, sheet.cols, sheet.rows, located.frame, sheet)
+      const cell = sheetCell(image.width, image.height, sheet.cols, sheet.rows, frame, sheet)
       tex.repeat.set(cell.width / image.width, cell.height / image.height)
       tex.offset.set(cell.x / image.width, 1 - (cell.y + cell.height) / image.height)
       return
     }
-    // Image not loaded yet: uniform-grid math needs no pixel size.
+    // Image not loaded yet: explicit cells wait for its pixel size, which
+    // uniform-grid math does not need.
+    if (sheet.cells?.length) return
     const cols = Math.max(1, sheet.cols)
     const rows = Math.max(1, sheet.rows)
-    tex.offset.set((located.frame % cols) / cols, 1 - (Math.floor(located.frame / cols) + 1) / rows)
+    tex.offset.set((frame % cols) / cols, 1 - (Math.floor(frame / cols) + 1) / rows)
   }
 }

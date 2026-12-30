@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu'
 import { reportRejection } from './report-rejection.js'
-import type { AssetLoader } from './assets/asset-loader.js'
 import type { ParticleBlend, ParticleOverflow } from './components/particle-emitter.js'
 import {
   ParticlePool,
@@ -13,6 +12,7 @@ import { refreshParticleSortBounds } from './particle-sort-bounds.js'
 import { TRANSPARENT_TEXEL_ALPHA } from './render-layers.js'
 import type { YSortEntry } from './render-sort.js'
 import type { SceneDrain } from './scene-drains.js'
+import type { SpriteBatches, SpriteTextureHold } from './sprite-batches.js'
 
 export type { ParticleSpawn } from './particle-pool.js'
 
@@ -28,7 +28,8 @@ interface ParticleBatchOptions {
   seed: number
   layer: number
   blend: ParticleBlend
-  assets: AssetLoader
+  /** Where the particles get their texture: the one the Game's sprites of that image draw. */
+  batches: SpriteBatches | undefined
 }
 
 interface SyncSlotOptions {
@@ -73,15 +74,16 @@ export class ParticleBatch implements SceneDrain {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
 
   private readonly pool: ParticlePool
-  private readonly assets: AssetLoader
+  private readonly batches: SpriteBatches | undefined
   private _layer: number
-  private textureRevision = 0
+  /** The shared texture on the material; none without a texture or once it failed. */
+  private hold: SpriteTextureHold | undefined
   private drainProjection: 'isometric' | null = null
   private disposed = false
 
-  constructor({ capacity, seed, layer, blend, assets }: ParticleBatchOptions) {
+  constructor({ capacity, seed, layer, blend, batches }: ParticleBatchOptions) {
     this.pool = new ParticlePool(capacity, seed)
-    this.assets = assets
+    this.batches = batches
     this._layer = Number.isFinite(layer) ? layer : 0
     this.material = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -117,21 +119,17 @@ export class ParticleBatch implements SceneDrain {
   }
 
   setTexture(uri: string, pixelArt: boolean): void {
-    this.textureRevision += 1
-    const revision = this.textureRevision
-    this.material.map?.dispose()
-    this.material.map = null
-    if (!uri || this.disposed) {
-      this.material.needsUpdate = true
-      return
-    }
-    const { texture, settled } = this.assets.texture(uri)
-    const filter = pixelArt ? THREE.NearestFilter : THREE.LinearFilter
-    texture.minFilter = filter
-    texture.magFilter = filter
-    this.material.map = texture
-    this.material.needsUpdate = true
-    reportRejection(settled.then((outcome) => this.settleTexture(outcome, revision, texture)), 'particle texture settle')
+    this.dropTexture()
+    if (!uri || this.disposed) return
+    const hold = this.batches?.hold({ texture: uri, pixelArt, shape: 'rectangle' })
+    if (!hold) return
+    this.hold = hold
+    this.material.map = hold.texture
+    if (!hold.settled) return
+    // A failed image leaves the flat particles, unless another took its place meanwhile.
+    reportRejection(hold.settled.then((outcome) => {
+      if (outcome === 'failed' && this.hold === hold) this.dropTexture()
+    }), 'particle texture settle')
   }
 
   resize(capacity: number): void {
@@ -215,23 +213,19 @@ export class ParticleBatch implements SceneDrain {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    this.textureRevision += 1
     this.pool.clear()
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
-    this.material.map?.dispose()
-    this.material.map = null
+    this.dropTexture()
     this.material.dispose()
   }
 
-  private settleTexture(outcome: 'loaded' | 'failed', revision: number, texture: THREE.Texture): void {
-    if (
-      outcome !== 'failed' || this.disposed || revision !== this.textureRevision
-      || this.material.map !== texture
-    ) return
+  /** Takes the texture off the material and gives it back. */
+  private dropTexture(): void {
     this.material.map = null
-    texture.dispose()
     this.material.needsUpdate = true
+    this.hold?.release()
+    this.hold = undefined
   }
 
   private syncSlot({ positions, colors, slot, context }: SyncSlotOptions): void {

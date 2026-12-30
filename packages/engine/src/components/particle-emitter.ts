@@ -6,6 +6,7 @@ import {
 } from '../particle-batch.js'
 import type { YSortBatchParticipant, YSortEntry } from '../render-sort.js'
 import { sceneDrainsOf } from '../scene-drains.js'
+import { spriteBatchesOf } from '../sprite-batches.js'
 import { setEmissive } from '../render-layers.js'
 
 export type ParticleVector = [number, number]
@@ -155,7 +156,7 @@ export class ParticleEmitter extends Component implements YSortBatchParticipant 
       seed: this.seed,
       layer: this.layer,
       blend: this.blend,
-      assets: this.game.assets,
+      batches: spriteBatchesOf(this.game),
     })
     this._batch.setTexture(this.texture, this.pixelArt)
     setEmissive(this._batch.mesh, this._emissive)

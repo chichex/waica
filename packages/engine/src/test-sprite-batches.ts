@@ -8,6 +8,8 @@ import { AnimatedSprite } from './components/animated-sprite.js'
 import { Sprite } from './components/sprite.js'
 import { Game } from './game.js'
 import type { SceneEntityJson, SceneJson, SceneRegistry } from './scene.js'
+import type { SpriteBatchTextures } from './sprite-batch.js'
+import { createSpriteBatches } from './sprite-batches.js'
 import { StateMachine } from './state/state-machine.js'
 import { fakeRendering, resetFakeRendering } from './test-renderer.js'
 import { defined } from './test-support.js'
@@ -52,6 +54,13 @@ export function makeGame(textures = new FakeTextureBackend()): Game {
 export async function readyGame(textures = new FakeTextureBackend()): Promise<Game> {
   const game = makeGame(textures)
   await game.ready()
+  return game
+}
+
+/** A stand-in Game that only draws, with batching off: its components get the textures of `assets` through Sprite Batches, as in a real one. */
+export function unbatchedGame(assets: SpriteBatchTextures): Game {
+  const game = { assets } as unknown as Game
+  createSpriteBatches(game, assets).enabled = false
   return game
 }
 
@@ -181,13 +190,21 @@ function modelView(game: Game, mesh: THREE.Object3D): number[] {
   return Array.from(new Float32Array(matrix.elements))
 }
 
+/** The part of its texture a quad's (or a circle's) UVs show, as the repeat (x, y) and offset (x, y) that would cut it. */
+export function shownCell(geometry: THREE.BufferGeometry): [number, number, number, number] {
+  const uvs = geometry.getAttribute('uv')
+  const corners = Array.from({ length: uvs.count }, (_, index) => [uvs.getX(index), uvs.getY(index)] as const)
+  const [left, right] = [Math.min(...corners.map(([u]) => u)), Math.max(...corners.map(([u]) => u))]
+  const [bottom, top] = [Math.min(...corners.map(([, v]) => v)), Math.max(...corners.map(([, v]) => v))]
+  return [right - left, top - bottom, left, bottom]
+}
+
 /** What the per-sprite mesh draws, in the same Float32 terms as an instance. */
 export function meshRecord(game: Game, mesh: BasicMesh): Omit<InstanceRecord, 'map'> {
-  const map = mesh.material.map
   return {
     matrix: modelView(game, mesh),
     color: mesh.material.color.toArray().map(Math.fround),
-    uv: map ? [map.repeat.x, map.repeat.y, map.offset.x, map.offset.y].map(Math.fround) : [1, 1, 0, 0],
+    uv: shownCell(mesh.geometry),
   }
 }
 

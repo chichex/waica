@@ -11,11 +11,12 @@
 // middle of play, with another sheet on screen, which every frame drawn before it ends
 // must keep showing, and then the new one appears at no cost. Then `release()` must free
 // the texture of a prepared sheet nothing shows, and keep, with a warning, one that is
-// on screen.
+// on screen. Last, what shares one upload (issue #428): runtime-e2e-asset-sharing.mjs.
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { checkSharing, installSharers, isGreen, isRed } from './runtime-e2e-asset-sharing.mjs'
 
 const VIEWPORT = { width: 320, height: 180 }
 /** Frames drawn before the sheet appears: everything else of the scene is on the GPU by then. */
@@ -42,7 +43,7 @@ const PAGE = `<!doctype html>
 `
 
 // The functions down to `free` run in the page, serialized by Playwright: each reads
-// only its argument and the globals the two init scripts and the page's module set.
+// only its argument and the globals the init scripts and the page's module set.
 
 /** Before the page's own scripts: `__gpuCalls.take()` returns the counted WebGL2 calls since the last take. */
 function countGpuCalls() {
@@ -74,12 +75,16 @@ function installStage() {
     /** The world x of the two places a sheet shows at, which colors() reads. */
     spots,
     open: (resolution) => new globalThis.__waica.Game({ canvas: canvas(), resolution }),
-    /** The url of a new 4×2 sheet, wholly red or of `color`. */
-    async sheet(color = '#ff0000') {
+    /** The url of a new 256×128 sheet, wholly red or in one column per color of `colors`. */
+    async sheet(...colors) {
       const image = new globalThis.OffscreenCanvas(256, 128)
       const context = image.getContext('2d')
-      context.fillStyle = color
-      context.fillRect(0, 0, image.width, image.height)
+      const columns = colors.length > 0 ? colors : ['#ff0000']
+      const width = image.width / columns.length
+      for (const [index, color] of columns.entries()) {
+        context.fillStyle = color
+        context.fillRect(index * width, 0, width, image.height)
+      }
       return globalThis.URL.createObjectURL(await image.convertToBlob())
     },
     /** Resolves once the next frame was drawn: the hook runs before the draw, a promise's continuation after the whole frame. */
@@ -212,16 +217,6 @@ async function free({ frames }) {
   return { ...result, colors: stage.colors(game) }
 }
 
-/** The sheet's red, dimmed or not by the scene's light; the background and the untextured sprite are blue. */
-function isRed([r, g, b]) {
-  return r > 60 && r > 2 * g && r > 2 * b
-}
-
-/** The green of the sheet on screen while another is prepared. */
-function isGreen([r, g, b]) {
-  return g > 60 && g > 2 * r && g > 2 * b
-}
-
 /** One scene: the prepared sheet's first frame costs nothing, and the control shows every counter would have seen it. */
 export function assertAppearance(name, { prepared, preloaded }) {
   const detail = JSON.stringify({ prepared, preloaded })
@@ -290,7 +285,7 @@ async function inFreshPage({ page, url }, run, argument) {
   }
 }
 
-/** Every scene, prepared and only preloaded, then a prepare() in play, then the releases. */
+/** Every scene, prepared and only preloaded, then a prepare() in play, then the releases, then what shares an upload. */
 async function checkInPage(stage) {
   const appearances = {}
   for (const scene of SCENES) {
@@ -303,7 +298,8 @@ async function checkInPage(stage) {
   assertInPlay({ during, ...inPlay })
   const release = await inFreshPage(stage, free, { frames: WARM_FRAMES })
   assertRelease(release)
-  return { appearances, inPlay: { ...inPlay, framesDuring: during.length }, release }
+  const sharing = await checkSharing((run, argument) => inFreshPage(stage, run, argument), WARM_FRAMES)
+  return { appearances, inPlay: { ...inPlay, framesDuring: during.length }, release, sharing }
 }
 
 /** The whole asset-prepare leg; `helpers` are runtime-e2e.mjs's own. */
@@ -317,7 +313,7 @@ export async function runAssetPrepareLeg({ parent, chrome, viteBin, engineRoot, 
     const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    for (const script of [countGpuCalls, installStage, installCast]) await page.addInitScript(script)
+    for (const script of [countGpuCalls, installStage, installCast, installSharers]) await page.addInitScript(script)
     const result = await checkInPage({ page, url: server.resolvedUrls.local[0] })
     assert.deepEqual(pageErrors, [], 'the page must raise no error')
     return { assetPrepare: { durationMs: Date.now() - startedAt, ...result } }

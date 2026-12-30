@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type * as THREE from 'three/webgpu'
+import * as THREE from 'three/webgpu'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -10,6 +10,8 @@ import { flush } from './assets/test-helpers.js'
 import { Sprite } from './components/sprite.js'
 import type { Game } from './game.js'
 import { loadScene } from './scene.js'
+import type { SpriteBatchKey } from './sprite-batch.js'
+import { spriteBatchesOf, type SpriteBatches } from './sprite-batches.js'
 import { fakeRendering } from './test-renderer.js'
 import { defined } from './test-support.js'
 import {
@@ -172,6 +174,115 @@ for (const end of ['release', 'dispose'] as const) {
     for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1)
   })
 }
+
+/** The key spawnSprites draws with. */
+const HERO: SpriteBatchKey = { texture: '/hero.png', pixelArt: false, shape: 'rectangle' }
+
+function batchesOf(game: Game): SpriteBatches {
+  return defined(spriteBatchesOf(game), 'the Sprite Batches of the Game')
+}
+
+it('lends every hold of a key the texture its batched sprites draw, and another one for the other pixelArt (issue #428)', async () => {
+  const game = await readyGame()
+  const batches = batchesOf(game)
+  const holds = [batches.hold(HERO), batches.hold(HERO)]
+  const pixelArt = batches.hold({ ...HERO, pixelArt: true })
+  spawnSprites(game, 1, 'A')
+  await flush()
+  renderFrame(game)
+
+  const drawn = basic(onlyRun(game).material).map
+  expect(drawn).toBeInstanceOf(THREE.Texture)
+  for (const hold of holds) expect(hold.texture).toBe(drawn)
+  expect(drawn).toMatchObject({ magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter })
+  expect(pixelArt.texture).not.toBe(drawn)
+  expect(pixelArt.texture).toMatchObject({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter })
+  game.dispose()
+})
+
+it('frees a texture that only holds used with the last of them, each release counted once (issue #428)', async () => {
+  const game = await readyGame()
+  const batches = batchesOf(game)
+  const [first, second] = [batches.hold(HERO), batches.hold(HERO)]
+  const dispose = vi.spyOn(defined(first.texture), 'dispose')
+
+  first.release()
+  first.release()
+  expect(dispose).not.toHaveBeenCalled()
+
+  second.release()
+  second.release()
+  expect(dispose).toHaveBeenCalledTimes(1)
+  expect(batches.hold(HERO).texture).not.toBe(first.texture)
+  game.dispose()
+  expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+it.each(['prepared', 'drawn'] as const)('keeps the texture of a %s batch past its last hold, until it is released (issue #428)', async (use) => {
+  const game = await readyGame()
+  if (use === 'prepared') await prepareHero(game)
+  else {
+    spawnSprites(game, 1, 'A')
+    await flush()
+    renderFrame(game)
+    defined(game.entities[0]).destroy()
+  }
+  const hold = batchesOf(game).hold(HERO)
+  const dispose = vi.spyOn(defined(hold.texture), 'dispose')
+
+  hold.release()
+  expect(dispose).not.toHaveBeenCalled()
+
+  game.assets.release(['/hero.png'])
+  expect(dispose).toHaveBeenCalledTimes(1)
+  game.dispose()
+})
+
+it('keeps a texture still held at unloadScene() for the next scene too, and frees it with its last hold (issue #428)', async () => {
+  const game = await readyGame()
+  const batches = batchesOf(game)
+  const survivor = batches.hold(HERO)
+  spawnSprites(game, 1, 'A')
+  await flush()
+  renderFrame(game)
+  const run = vi.spyOn(onlyRun(game), 'dispose')
+  const dispose = vi.spyOn(defined(survivor.texture), 'dispose')
+
+  game.unloadScene()
+  // The sprites' run mesh goes with their scene, the texture does not.
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(dispose).not.toHaveBeenCalled()
+
+  const next = batches.hold(HERO)
+  expect(next.texture).toBe(survivor.texture)
+  next.release()
+  expect(dispose).not.toHaveBeenCalled()
+  survivor.release()
+  expect(dispose).toHaveBeenCalledTimes(1)
+  game.dispose()
+  expect(dispose).toHaveBeenCalledTimes(1)
+})
+
+it('frees a held texture once at dispose(), and its late release leaves the next batch of the key alone (issue #428)', async () => {
+  const game = await readyGame()
+  const batches = batchesOf(game)
+  const old = batches.hold(HERO)
+  const disposeOld = vi.spyOn(defined(old.texture), 'dispose')
+  batches.dispose()
+  expect(disposeOld).toHaveBeenCalledTimes(1)
+  const next = batches.hold(HERO)
+  const disposeNext = vi.spyOn(defined(next.texture), 'dispose')
+
+  old.release()
+
+  expect(disposeOld).toHaveBeenCalledTimes(1)
+  expect(disposeNext).not.toHaveBeenCalled()
+  expect(batches.hold(HERO).texture).toBe(next.texture)
+  game.dispose()
+  expect(disposeNext).toHaveBeenCalledTimes(1)
+  next.release()
+  expect(disposeNext).toHaveBeenCalledTimes(1)
+})
 
 it('sizes each run by its own length when one key draws as many interleaved runs (review: O(N) instance memory)', async () => {
   const game = await readyGame()
