@@ -299,7 +299,7 @@ export class Tilemap extends Component implements SolidSource, YSortBatchPartici
     this.frame = undefined
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
-    this.mesh?.material.dispose()
+    if (this.mesh) spriteBatchesOf(this.game)?.retire(this.mesh.material)
     this._hold?.release()
     this._hold = undefined
     this.replaceSolids([])
