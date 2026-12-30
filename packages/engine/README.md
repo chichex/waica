@@ -961,9 +961,17 @@ game.time.now  // seconds of Game Time since the Game started
 `game.time.scale` is how fast the whole simulation runs against the wall clock: 1 by default, 0.25 for a quarter of the speed, 2 for double. It changes how many Simulation Steps each frame runs and never how long a step is, so the results are the same ones, sooner or later (ADR 0014):
 
 ```ts
+import type { TimerHandle } from '@waica/engine'
+
+let normalSpeed = 1 // the game's own speed: 2 while its "speed x2" setting is on
+let slowdown: TimerHandle | undefined
+
 // A heavy hit: slow motion for one second of real time.
-game.time.scale = 0.25
-game.time.after(1 * 0.25, () => { game.time.scale = 1 })
+function heavyHit(): void {
+  slowdown?.cancel() // a second hit starts its own second, and the first one's timer does not cut it short
+  game.time.scale = 0.25
+  slowdown = game.time.after(1 * 0.25, () => { game.time.scale = normalSpeed })
+}
 ```
 
 - **Timers count Game Time**, so `after(s)` takes `s / scale` seconds of real time: multiply the real seconds you want by the scale, as above. They still run at the start of a step, and a step takes 17 ms divided by the scale: at 0.05 the next one, and so the shortest timer, can be a third of a second away.
@@ -973,7 +981,7 @@ game.time.after(1 * 0.25, () => { game.time.scale = 1 })
 - **It goes back to 1** when a scene loads, the first one and a restart included, and on `unloadScene()`, so a game whose timer died with its scene is not left slow. A "speed x2" setting sets it again in each scene: on [`'sceneLoaded'`](#gamesaves-save-and-load) for scenes loaded by name, or right after the call for a direct `loadScene()`, which emits nothing.
 - **When it applies.** From the next frame on: the steps a frame already had due still run.
 - **Above 1 the cap still holds.** A frame runs at most 6 steps and drops the rest, so a 60 Hz display reaches x6 at most and a 30 Hz one x3.
-- **Below 1 there are frames with no step**, so movement looks stepped unless a 2D game [draws between two steps](#drawing-between-two-steps-2d) with `interpolate: true`.
+- **Below 1 there are frames with no step**, so movement looks stepped unless a 2D game [draws between two steps](#drawing-between-two-steps-2d) with `interpolate: true`. A [3D scene](#3d-scenes) always draws the last step, and looking around with the mouse advances once per step too: the Orbit Camera turns by all the movement since the last step at once, about 15 times a second at 0.25. No movement is lost.
 
 ## game.cameraEffects: shake, fade and flash
 
