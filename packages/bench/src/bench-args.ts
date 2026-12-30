@@ -1,8 +1,12 @@
+import { resolve } from 'node:path'
+
 export type BackendSelection = 'webgl2' | 'webgpu' | 'both'
 
 export interface BenchArgs {
   /** Browser capability selection for testing; absent preserves automatic choice. */
   backend?: BackendSelection
+  /** Save a screenshot of the indoor room in this folder, instead of measuring the sweep. */
+  capture?: string
   /** Compare counters with the committed baselines and fail on any difference. */
   check: boolean
   /** Render on the host's GPU (ANGLE on Vulkan) instead of SwiftShader. */
@@ -13,7 +17,7 @@ export interface BenchArgs {
   updateBaseline: boolean
 }
 
-const FLAGS: Record<string, Exclude<keyof BenchArgs, 'backend'>> = {
+const FLAGS: Record<string, Exclude<keyof BenchArgs, 'backend' | 'capture'>> = {
   '--check': 'check',
   '--gpu': 'gpu',
   '--local': 'local',
@@ -29,6 +33,25 @@ function backendFlag(flag: string): BackendSelection | undefined {
   return backend
 }
 
+/** The folder of `--capture=<folder>`; undefined for any other flag. */
+function captureFlag(flag: string): string | undefined {
+  if (flag !== '--capture' && !flag.startsWith('--capture=')) return undefined
+  const folder = flag.slice('--capture='.length)
+  if (!folder) throw new Error('bench: --capture needs a folder, as in --capture=captures')
+  return folder
+}
+
+function assertCompatibleFlags(args: BenchArgs): void {
+  if (args.updateBaseline && args.check) {
+    // Rewriting first and comparing after would always match.
+    throw new Error('bench: --update-baseline and --check cannot be combined')
+  }
+  if (args.capture !== undefined && (args.check || args.updateBaseline || args.gpu)) {
+    // A capture compares and records nothing, and --gpu turns off the GPU compositing a screenshot needs.
+    throw new Error('bench: --capture cannot be combined with --check, --update-baseline or --gpu')
+  }
+}
+
 export function parseBenchArgs(argv: readonly string[]): BenchArgs {
   const args: BenchArgs = { check: false, gpu: false, local: false, updateBaseline: false, backend: undefined }
   for (const flag of argv) {
@@ -38,21 +61,29 @@ export function parseBenchArgs(argv: readonly string[]): BenchArgs {
       args.backend = backend
       continue
     }
+    const capture = captureFlag(flag)
+    if (capture !== undefined) {
+      args.capture = capture
+      continue
+    }
     const key = Object.hasOwn(FLAGS, flag) ? FLAGS[flag] : undefined
     if (!key) throw new Error(`bench: unknown flag: ${flag}`)
     args[key] = true
   }
-  if (args.updateBaseline && args.check) {
-    // Rewriting first and comparing after would always match.
-    throw new Error('bench: --update-baseline and --check cannot be combined')
-  }
+  assertCompatibleFlags(args)
   return args
 }
 
-/** `bench:remote` flags: the same as `bench`, minus --local, which the remote run ignores. */
+/** Where a capture is saved: a relative folder starts where pnpm was called (INIT_CWD), not in packages/bench, where it runs this. */
+export function captureDirectory(folder: string, env: Readonly<Record<string, string | undefined>>, cwd: string): string {
+  return resolve(env.INIT_CWD ?? cwd, folder)
+}
+
+/** `bench:remote` flags: the same as `bench`, minus --local, which the remote run ignores, and --capture, whose image would stay on the host. */
 export function parseRemoteArgs(argv: readonly string[]): BenchArgs {
   const args = parseBenchArgs(argv)
   if (args.local) throw new Error('bench:remote: --local has no effect on the remote host')
+  if (args.capture !== undefined) throw new Error('bench:remote: --capture saves its image on the machine that runs it; use `pnpm bench` there')
   return args
 }
 

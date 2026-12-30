@@ -28,7 +28,7 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 |---|---|---|
 | Install | `pnpm install` | CI uses `pnpm install --frozen-lockfile`. |
 | Typecheck | `pnpm typecheck` | `tsc --noEmit` in every workspace project. A few seconds. |
-| Lint | `pnpm lint` | ESLint over `packages/*/src`, `examples/*/src` and `scripts/`. Exit 0 means no errors and no new warnings against `packages/lint/lint-baseline.json`. About 20 s. |
+| Lint | `pnpm lint` | ESLint over `packages/*/src`, `packages/bench/indoor-room/src`, `examples/*/src` and `scripts/`. Exit 0 means no errors and no new warnings against `packages/lint/lint-baseline.json`. About 20 s. |
 | Unit and component tests | `pnpm test <path>` | Vitest, deterministic and network-free. With no path it is the full suite, which CI runs. |
 | Build | `pnpm build` | Cleans and builds the libraries, the editor, the examples, the MCP server and the CLI. Vite's >500 kB chunk warnings are informational. |
 | Published-package shape | `pnpm test:dist` | Builds, then checks source/dist parity, the packed packages, plain Node imports, the packed CLI over stdio and a packed browser Run Session. Needs system Chrome. |
@@ -36,8 +36,8 @@ Every command runs from the repository root. A fresh clone or Git worktree needs
 | Desktop export smoke | `pnpm test:desktop` | Exports two Projects with `waica export desktop` and drives the packaged app through Electron. `--cross` exports all three platforms, `--steam` adds the Steamworks leg. Needs the network for the Electron zips. |
 | Editor | `pnpm editor` | Vite dev server; ready when its printed URL answers HTTP 200. |
 | Examples | `pnpm dev`, `pnpm dev:topdown`, `pnpm dev:isometric`, `pnpm dev:third-person` | Platformer, top-down, isometric and third-person. Vite dev servers. |
-| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them (both backends have baselines, and their counters are equal), `--gpu` renders on the host GPU. Not part of CI. |
-| Benchmark on the Linux host | `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote` | Same flags. Runs at the current commit, which must be pushed. |
+| Benchmark | `pnpm bench` | Linux only (`--local` overrides the macOS refusal). `--backend=webgl2\|webgpu\|both`, `--check` compares counters with `packages/bench/baselines/`, `--update-baseline` rewrites them (both backends have baselines, and their counters are equal; `indoor-room-1` has only WebGL2's until #432 closes its stage), `--gpu` renders on the host GPU. `--capture=<folder>` measures nothing and saves a screenshot of the indoor room per backend ([README](../../packages/bench/README.md#capture-the-indoor-room)). Not part of CI. |
+| Benchmark on the Linux host | `WAICA_BENCH_HOST=chichex-linux pnpm bench:remote` | Same flags, except `--local` and `--capture`. Runs at the current commit, which must be pushed. |
 | WebGPU Release Gate | `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json pnpm test:e2e --gpu --webgpu-shadows` and `pnpm bench --backend=both --gpu --check` | On `chichex-linux`, in a fresh worktree of the release's merge commit, before the tag (ADR 0053): the e2e on its AMD GPU, the benchmark on its NVIDIA. Both must pass. A person runs it; the publish skill has the steps. |
 | Release | push a `vX.Y.Z` tag | See [.claude/skills/publish/SKILL.md](../../.claude/skills/publish/SKILL.md). Never from a laptop: `pnpm release` refuses on purpose. A person does this. |
 

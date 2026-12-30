@@ -11,10 +11,13 @@
   "scripts": {
     "bench": "node src/run-bench.ts",
     "bench:remote": "node src/run-remote.ts",
+    "room-art": "node src/generate-room-art.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@types/three": "^0.187.0",
+    "@waica/archetype-third-person": "workspace:*",
+    "@waica/behaviors": "workspace:*",
     "@waica/engine": "workspace:*",
     "three": "^0.187.0"
   },
