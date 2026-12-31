@@ -68,9 +68,11 @@ export interface RootMotionSource {
   readonly model: THREE.Object3D
   /** The file's clips. */
   readonly animations: readonly THREE.AnimationClip[]
-  /** The Animator's per-clip overrides. */
+  /** The Animator's per-clip overrides and authored bone selection. */
   readonly clips: Readonly<Record<string, AnimatorClipOverride>>
-  readonly warn: (key: string, message: string) => void
+  readonly rootBone: unknown
+  readonly layers?: Readonly<Record<string, unknown>>
+  readonly warn: Warn
 }
 
 /** What building root motion gives the Animator: the clips to play and each root-motion clip's root track. */
@@ -79,7 +81,9 @@ export interface RootMotionBuild {
   readonly animations: readonly THREE.AnimationClip[]
   /** The root track of each root-motion clip, by clip name; empty when none has root motion. */
   readonly tracks: ReadonlyMap<string, RootTrack>
-  /** The bone root motion reads; null when no clip has root motion. */
+  /** What layers played before named bones and rest-pose anchoring, without travel. */
+  readonly layerAnimations: readonly THREE.AnimationClip[]
+  /** The effective bone, even when no clip moves it. */
   readonly bone: THREE.Bone | null
 }
 
@@ -102,6 +106,32 @@ export function rootBoneOf(root: THREE.Object3D): THREE.Bone | null {
   return bone
 }
 
+/** The original name GLTFLoader keeps alongside its unique track binding name. */
+export function rootBoneName(bone: THREE.Bone): string {
+  const name: unknown = bone.userData.name
+  return typeof name === 'string' ? name : bone.name
+}
+
+type Warn = (key: string, message: string) => void
+
+function isBone(node: THREE.Object3D): node is THREE.Bone {
+  return node instanceof THREE.Bone
+}
+
+function selectedBone({ model, rootBone: selection, warn }: RootMotionSource, automatic: THREE.Bone | null): THREE.Bone | null {
+  if (selection === undefined || selection === '') return automatic
+  if (typeof selection !== 'string') {
+    warn('root:bone-type', 'Animator.rootBone must be a string; root motion is disabled')
+    return null
+  }
+  let found: THREE.Bone | null = null
+  model.traverse((node) => {
+    if (!found && isBone(node) && rootBoneName(node) === selection) found = node
+  })
+  if (!found) warn(`root:bone:${selection}`, `Animator.rootBone "${selection}" is not a joint of the Model; root motion is disabled`)
+  return found
+}
+
 /** The track that moves `bone`, if the clip has one. */
 function positionTrackOf(clip: THREE.AnimationClip, bone: THREE.Bone): THREE.KeyframeTrack | undefined {
   return clip.tracks.find((track) => {
@@ -111,20 +141,17 @@ function positionTrackOf(clip: THREE.AnimationClip, bone: THREE.Bone): THREE.Key
 }
 
 /**
- * A copy of a position track whose x and z hold at its first key, every
- * other value as it was: the root keeps its height (a hop, a crouch) and
- * stays put on the plane, where the entity carries the travel instead. A glTF
- * cubic spline keeps an in-tangent, the value and an out-tangent per key
- * (GLTFLoader's layout); their planar tangents go to 0.
+ * Holds x and z at rest for the base or at the first key for a layer, keeping
+ * height animated. A glTF cubic spline keeps an in-tangent, the value and an
+ * out-tangent per key (GLTFLoader's layout); its planar tangents go to 0.
  */
-function heldOnPlane(track: THREE.KeyframeTrack): THREE.KeyframeTrack {
+function heldOnPlane(track: THREE.KeyframeTrack, rest?: Readonly<PlanarTravel>): THREE.KeyframeTrack {
   const held = track.clone()
   const size = held.getValueSize()
   const cubic = size === 9
   const at = cubic ? 3 : 0
   const { values } = held
-  const x = values[at] ?? 0
-  const z = values[at + 2] ?? 0
+  const { x, z } = rest ?? { x: values[at] ?? 0, z: values[at + 2] ?? 0 }
   for (let base = 0; base < values.length; base += size) {
     values[base + at] = x
     values[base + at + 2] = z
@@ -141,7 +168,7 @@ function withTrack(clip: THREE.AnimationClip, track: THREE.KeyframeTrack, held: 
 }
 
 /** Whether `clips[name]` asks for root motion; a value other than true or false warns once and counts as false. */
-function wantsRootMotion(name: string, override: AnimatorClipOverride | undefined, warn: (key: string, message: string) => void): boolean {
+function wantsRootMotion(name: string, override: AnimatorClipOverride | undefined, warn: Warn): boolean {
   const value: unknown = override?.rootMotion
   if (value === undefined || value === false) return false
   if (value === true) return true
@@ -149,32 +176,32 @@ function wantsRootMotion(name: string, override: AnimatorClipOverride | undefine
   return false
 }
 
-/**
- * Root motion for one build of an Animator (issue #207, ADR 0046): each clip
- * whose override sets `rootMotion: true` plays a copy that holds its root
- * bone still on x and z, and gets the root track the Animator reads its
- * travel from. A file without a skeleton, or a clip that does not move its
- * root bone, plays in place and warns once.
- */
-export function buildRootMotion({ model, animations, clips, warn }: RootMotionSource): RootMotionBuild {
-  const wanted = animations.filter((clip) => wantsRootMotion(clip.name, clips[clip.name], warn))
-  const bone = wanted.length > 0 ? rootBoneOf(model) : null
-  if (!bone) {
-    for (const clip of wanted) warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but the file has no skeleton; it plays in place`)
-    return { animations, tracks: new Map(), bone: null }
-  }
+/** Prepares base clips and blends over the rest pose, keeping the original tracks for travel. */
+export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
+  const { model, animations, clips, rootBone, layers, warn } = source
+  const automatic = rootBoneOf(model)
+  const bone = selectedBone(source, automatic)
+  const wanted = new Set(animations.filter((clip) => wantsRootMotion(clip.name, clips[clip.name], warn)))
   const tracks = new Map<string, RootTrack>()
   const played = animations.map((clip) => {
-    if (!wanted.includes(clip)) return clip
+    if (!wanted.has(clip)) return clip
+    if (!bone) {
+      if (rootBone === undefined || rootBone === '') warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but the file has no skeleton; it plays in place`)
+      return clip
+    }
     const track = positionTrackOf(clip, bone)
     if (!track) {
-      warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but never moves the root bone "${bone.name}"; it plays in place`)
+      warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but never moves the root bone "${rootBoneName(bone)}"; it plays in place`)
       return clip
     }
     tracks.set(clip.name, new RootTrack(track, clip.duration))
-    return withTrack(clip, track, heldOnPlane(track))
+    return withTrack(clip, track, heldOnPlane(track, bone.position))
   })
-  return { animations: played, tracks, bone: tracks.size > 0 ? bone : null }
+  const layerAnimations = automatic && Object.keys(layers ?? {}).length > 0 ? animations.map((clip) => {
+    const track = wanted.has(clip) ? positionTrackOf(clip, automatic) : undefined
+    return track ? withTrack(clip, track, heldOnPlane(track)) : clip
+  }) : animations
+  return { animations: played, layerAnimations, tracks, bone }
 }
 
 const SCRATCH = new THREE.Vector3()
@@ -196,13 +223,18 @@ export function travelOfEntity(bone: THREE.Bone, entity: THREE.Object3D, travel:
   return { x: vector.x, z: vector.z }
 }
 
+/** A body-backed entity waits for the pre-physics pass before turning its root travel. */
+function rootMotionUsesBody(entity: Entity): boolean {
+  return entity.has(RigidBody) || entity.has(Collider)
+}
+
 /**
  * Moves the entity by a step's root travel (ADR 0046): a kinematic body
  * through the character controller (`RigidBody.displace`, so walls, steps
  * and slopes apply), an entity with no body directly. Any other body (a
  * dynamic one, a fixed Collider) stays where its body puts it and warns once.
  */
-export function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: (key: string, message: string) => void): void {
+function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: Warn): void {
   if (travel.x === 0 && travel.z === 0) return
   const rigid = entity.get(RigidBody)
   if (rigid?.type === 'kinematic') {
@@ -212,5 +244,50 @@ export function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>,
     entity.position.z += travel.z
   } else {
     warn('root:body', 'root motion moves a kinematic RigidBody or an entity without a Collider; this one stays where its body puts it')
+  }
+}
+
+/** The effective joint and the last step's travel, in bone space until applied to the entity. */
+export class AnimatorTravel {
+  private bone: THREE.Bone | null = null
+  private travel: Readonly<PlanarTravel> = NO_TRAVEL
+  private bodyPending = false
+  canTravel = false
+
+  constructor(private readonly warn: Warn) {}
+
+  follow(build: RootMotionBuild | null): void {
+    this.bone = build?.bone ?? null
+    this.canTravel = (build?.tracks.size ?? 0) > 0
+    this.travel = NO_TRAVEL
+    this.bodyPending = false
+  }
+
+  sample(entity: Entity, local: Readonly<PlanarTravel>): void {
+    this.travel = local
+    this.bodyPending = false
+    if (local.x === 0 && local.z === 0) return
+    this.bodyPending = rootMotionUsesBody(entity)
+    // Keep direct movement visible to later components that may clamp the position.
+    if (!this.bodyPending) this.apply(entity)
+  }
+
+  applyBody(entity: Entity): void {
+    if (!this.bodyPending) return
+    this.bodyPending = false
+    this.apply(entity)
+  }
+
+  inspect(): { rootBone: string | null; rootMotion: PlanarTravel } {
+    return {
+      rootBone: this.bone ? rootBoneName(this.bone) : null,
+      rootMotion: { ...(this.bodyPending ? NO_TRAVEL : this.travel) },
+    }
+  }
+
+  private apply(entity: Entity): void {
+    if (!this.bone) return
+    this.travel = travelOfEntity(this.bone, entity.node, this.travel)
+    moveByRootMotion(entity, this.travel, this.warn)
   }
 }

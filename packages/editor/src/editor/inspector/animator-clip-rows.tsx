@@ -8,7 +8,7 @@
 import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
-import { useAnimatorGlbClips } from '../glb-clips'
+import { useAnimatorGlbClips, useModelBones } from '../glb-clips'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
 import { SuggestedInput } from '../SuggestedInput'
@@ -106,6 +106,25 @@ interface ClipOverrideProps {
   inheritedFade: number
   onChange: (override: StoredOverride) => void
   onRemove: () => void
+}
+
+/** `Animator.rootBone`: automatic or an authored joint name of the sibling Model. */
+export function AnimatorRootBoneRow({ name, value, onChange }: ClipRowProps) {
+  const archetype = useArchetype()
+  const { entity, texture } = useContext(RefTargetsContext)
+  const bones = useModelBones(entity?.components ?? [], archetype.art, texture.urlFor)
+  const bone = typeof value === 'string' ? value : ''
+  const unavailable = bone !== '' && !bones?.includes(bone)
+  return (
+    <label className="ed-row">
+      {name}
+      <select className={missingOptionClass(unavailable)} value={bone} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Automatic</option>
+        {unavailable && <option value={bone}>{bone} — unavailable</option>}
+        {bones?.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>
+  )
 }
 
 /** A stored override or layer without `key`: an emptied fade inherits the Animator's again, an unchecked root motion plays in place, a layer's "(none)" clip leaves it silent. */

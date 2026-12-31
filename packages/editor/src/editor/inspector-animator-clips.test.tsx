@@ -155,6 +155,19 @@ describe('a glb written while the Inspector shows it (PR #175 findings 1 and 6)'
   })
 })
 
+it('offers only the Model GLB joint names and writes just Animator.rootBone', async () => {
+  const fs = await rigProject()
+  const moves = 'src/art/moves.gltf'
+  await fs.writeText(moves, JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Foreign' }], skins: [{ joints: [0] }] }))
+  const { props } = inspectHero(hero(RIG_PATH, { animationFiles: [moves], clips: { walk: { rootMotion: true } } }), new GlbClipCache(fs))
+  const select = screen.getByRole('combobox', { name: 'Root motion bone' })
+  await vi.waitFor(() => expect(optionsOf(select)).toEqual(['Automatic', 'root', 'leg.L', 'leg.R']))
+
+  await userEvent.setup().selectOptions(select, 'leg.L')
+
+  expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'rootBone', 'leg.L']])
+})
+
 const overrides = (): HTMLElement => screen.getByRole('group', { name: 'Clip overrides' })
 
 describe('the clip overrides row (issue #173 CA-6)', () => {

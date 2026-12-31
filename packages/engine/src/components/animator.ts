@@ -13,7 +13,7 @@ import { type AnimatorLayer, AnimatorLayers } from './animator-layers.js'
 export type { AnimatorLayer } from './animator-layers.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
-import { buildRootMotion, moveByRootMotion, NO_TRAVEL, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
+import { AnimatorTravel, buildRootMotion, NO_TRAVEL } from './animator-root-motion.js'
 import { type AnimatorClipOverride, ClipSource, configured } from './animator-sources.js'
 export type { AnimatorClipOverride } from './animator-sources.js'
 import type { AnimatorState } from './animator-state.js'
@@ -50,15 +50,18 @@ export class Animator extends Component implements ClipTarget {
     initialClip: { label: 'Initial clip' },
     fade: { label: 'Fade (s)', min: 0, max: 1, step: 0.05 },
     animationFiles: { label: 'Animation files', kind: 'models' },
+    rootBone: { label: 'Root motion bone' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel', 'layerMix', 'skeleton',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
   initialClip = ''
   /** Crossfade between clips, in seconds; 0 cuts. */
   fade = 0.15
+  /** The joint carrying base clips' root travel, by its original glTF name. Empty uses the top of the first skeleton. Read at build time. */
+  rootBone = ''
   /**
    * Per-clip overrides by glTF clip name (authored in JSON, like
    * AnimatedSprite.clips). `loop`, `speed` and `rootMotion` are read when the
@@ -123,10 +126,7 @@ export class Animator extends Component implements ClipTarget {
   private names: readonly string[] = []
   /** True while a build is expected (the glb, or a changed list's files, are loading): a mixer there already holds its pose. False once built, or once no Model can provide the clips. */
   private pending = false
-  /** The bone root motion reads, when a clip of the build has root motion (issue #207). */
-  private rootBone: THREE.Bone | null = null
-  /** The root travel of the last Simulation Step, as asked of the entity. */
-  private travel: Readonly<PlanarTravel> = NO_TRAVEL
+  private readonly rootTravel = new AnimatorTravel((key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   /** The clips on part of the body, over the mix. */
   private readonly layerMix = new AnimatorLayers({
     authored: () => this.layers,
@@ -250,7 +250,13 @@ export class Animator extends Component implements ClipTarget {
     if (this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
-    this.moveByRoot()
+    const local = !this.pending && this.rootTravel.canTravel ? this.mix.travel() : NO_TRAVEL
+    this.rootTravel.sample(this.entity, local)
+  }
+
+  /** @internal Applies body-backed travel once, after all components have turned for this step. */
+  applyBodyRootMotion(): void {
+    this.rootTravel.applyBody(this.entity)
   }
 
   /**
@@ -301,20 +307,9 @@ export class Animator extends Component implements ClipTarget {
       poseHash: this.skeleton.root ? poseHash(this.skeleton.root) : '',
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
-      rootMotion: { ...this.travel },
+      ...this.rootTravel.inspect(),
       ...this.layerMix.inspect(),
     }
-  }
-
-  /**
-   * Moves the entity by the root travel of the step just played (issue #207,
-   * ADR 0046). Only a Simulation Step moves it: an edit-mode preview plays
-   * root-motion clips in place.
-   */
-  private moveByRoot(): void {
-    const bone = this.pending ? null : this.rootBone
-    this.travel = bone && this.mixer ? travelOfEntity(bone, this.entity.node, this.mix.travel()) : NO_TRAVEL
-    moveByRootMotion(this.entity, this.travel, (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   }
 
   /** One step of the parameters, then of the fades, then of the mixer. */
@@ -452,8 +447,7 @@ export class Animator extends Component implements ClipTarget {
     this.built = null
     this.names = []
     this.skeleton.follow(null)
-    this.rootBone = null
-    this.travel = NO_TRAVEL
+    this.rootTravel.follow(null)
   }
 
   private build(handle: ModelHandle, src: string, files: readonly AnimationFile[]): void {
@@ -465,14 +459,14 @@ export class Animator extends Component implements ClipTarget {
       const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
       this.warnOnce(`file:${url}`, `[waica] "${this.entity.name}": animation file "${url}" ${why}`, 'error')
     })
-    const motion = buildRootMotion({ model: handle.root, animations, clips: this.clips, warn })
+    const motion = buildRootMotion({ model: handle.root, animations, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
     this.mixer = mixer
     this.skeleton.follow(handle.root)
-    this.rootBone = motion.bone
+    this.rootTravel.follow(motion)
     for (const clip of motion.animations) {
       this.sources.set(clip.name, new ClipSource(clip.name, configured(mixer.clipAction(clip), this.clips[clip.name]), motion.tracks.get(clip.name)))
     }
-    this.layerMix.build({ model: handle.root, animations: motion.animations, clips: this.clips, mixer, editing: this.game.editing })
+    this.layerMix.build({ model: handle.root, animations: motion.layerAnimations, clips: this.clips, mixer, editing: this.game.editing })
     const authored = this.authoredBlends()
     const blends = buildBlendSources({
       blends: authored,

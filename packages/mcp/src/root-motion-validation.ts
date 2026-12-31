@@ -1,13 +1,16 @@
-import { gltfClipNames, gltfNodeName } from '@waica/engine'
+import { gltfClipNames, gltfJoints, gltfNodeName, gltfSceneNodeIndices } from '@waica/engine'
 import { objectRecord } from './component-metadata.js'
+import { bindingNames, isIndex, listOf } from './glb-document.js'
 import { add, type ValidationContext } from './validation-context.js'
+
+export { isIndex, listOf } from './glb-document.js'
 
 /**
  * What root motion reads of a model file (issue #207, ADR 0046), found from
  * its glTF document alone, never from its binary data.
  */
 export interface ModelRootMotion {
-  /** The root bone's name as three keeps it; null when the file has no skeleton. */
+  /** The effective root bone's name for diagnostics; null when the file has no skeleton. */
   readonly rootBone: string | null
   /** The clips with a position track on the root bone, by name. */
   readonly rootTracks: ReadonlySet<string>
@@ -15,26 +18,11 @@ export interface ModelRootMotion {
 
 const NO_SKELETON: ModelRootMotion = { rootBone: null, rootTracks: new Set() }
 
-/** Whether a glTF value is an index into one of the document's lists. */
-export const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
-/** An unchecked value as a list, empty when it is not one. */
-export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
-
-/**
- * The first node of the default scene, depth first in file order (the order
- * three's loader builds and traverses it), that draws a mesh with a skin;
- * undefined when none does.
- */
-function firstSkinnedNode(scene: Record<string, unknown>, nodes: readonly Record<string, unknown>[]): number | undefined {
-  const pending = listOf(scene.nodes).filter(isIndex).reverse()
-  const seen = new Set<number>()
-  for (let index = pending.pop(); index !== undefined; index = pending.pop()) {
-    if (seen.has(index)) continue
-    seen.add(index)
+/** The first node in the loaded scene that draws a mesh with a skin, in traversal order. */
+function firstSkinnedNode(document: Record<string, unknown>, nodes: readonly Record<string, unknown>[]): number | undefined {
+  for (const index of gltfSceneNodeIndices(document)) {
     const node = nodes[index]
-    if (!node) continue
-    if (isIndex(node.mesh) && isIndex(node.skin)) return index
-    pending.push(...listOf(node.children).filter(isIndex).reverse())
+    if (isIndex(node?.mesh) && isIndex(node?.skin)) return index
   }
   return undefined
 }
@@ -53,8 +41,8 @@ function parentsOf(nodes: readonly Record<string, unknown>[]): Map<number, numbe
  * loaded file: the first joint of the first skinned mesh's skin, then up its
  * parents while they are joints too. Undefined for a file without one.
  */
-function rootBoneIndex(document: Record<string, unknown>, scene: Record<string, unknown>, nodes: readonly Record<string, unknown>[]): number | undefined {
-  const skinned = firstSkinnedNode(scene, nodes)
+function rootBoneIndex(document: Record<string, unknown>, nodes: readonly Record<string, unknown>[]): number | undefined {
+  const skinned = firstSkinnedNode(document, nodes)
   if (skinned === undefined) return undefined
   const skins = listOf(document.skins).map(objectRecord)
   const skin = skins[Number(nodes[skinned]?.skin)]
@@ -93,7 +81,7 @@ export function gltfRootMotion(document: Record<string, unknown>): ModelRootMoti
   const scene = listOf(document.scenes)[isIndex(document.scene) ? document.scene : 0]
   if (scene === undefined) return null
   const nodes = listOf(document.nodes).map(objectRecord)
-  const root = rootBoneIndex(document, objectRecord(scene), nodes)
+  const root = rootBoneIndex(document, nodes)
   if (root === undefined) return NO_SKELETON
   const names = gltfClipNames(document)
   const rootTracks = new Set(listOf(document.animations).flatMap((animation, index) => (movesNode(animation, root) ? [names[index] ?? ''] : [])))
@@ -101,14 +89,60 @@ export function gltfRootMotion(document: Record<string, unknown>): ModelRootMoti
   return { rootBone: typeof name === 'string' && name ? gltfNodeName(name) : `node ${root}`, rootTracks }
 }
 
-/** The root motion facts of every readable model file with a default scene, by the keys `projectModelDocuments` reads them under. */
-export function projectModelRootMotion(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, ModelRootMotion> {
-  const facts = new Map<string, ModelRootMotion>()
-  for (const [key, document] of documents) {
-    const model = gltfRootMotion(document)
-    if (model) facts.set(key, model)
+/** The loaded scene of a readable model, including the data needed to resolve an explicit name. */
+export interface ProjectModelRoot {
+  readonly automatic: ModelRootMotion | null
+  readonly document: Record<string, unknown>
+  readonly bindings: ReadonlyMap<number, string>
+  readonly joints: ReadonlyMap<string, number>
+  readonly parents: ReadonlyMap<number, number>
+}
+
+/** The root motion facts of every readable model file, by the keys `projectModelDocuments` reads them under. */
+export function projectModelRootMotion(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, ProjectModelRoot> {
+  return new Map([...documents].map(([key, document]) => {
+    const joints = new Map<string, number>()
+    const all = gltfJoints(document)
+    for (const id of gltfSceneNodeIndices(document)) {
+      const name = all.get(id)
+      if (name && !joints.has(name)) joints.set(name, id)
+    }
+    const parents = parentsOf(listOf(document.nodes).map(objectRecord))
+    return [key, { automatic: gltfRootMotion(document), document, bindings: bindingNames(document), joints, parents }]
+  }))
+}
+
+/** An explicit selection: raw name for the user, binding name for external position tracks. */
+export interface NamedRootMotion extends ModelRootMotion {
+  readonly binding: string | undefined
+  /** The mapped hips that could give this joint a position track (the joint itself, or hips below it). */
+  readonly mappedHips: ReadonlySet<string>
+}
+
+export function namedRootMotion(model: ProjectModelRoot | undefined, selection: unknown): NamedRootMotion | undefined {
+  if (!model || typeof selection !== 'string' || selection === '') return undefined
+  const root = model.joints.get(selection)
+  if (root === undefined) return undefined
+  const { document, bindings } = model
+  const names = gltfClipNames(document)
+  const rootTracks = new Set(listOf(document.animations).flatMap((animation, index) => (movesNode(animation, root) ? [names[index] ?? ''] : [])))
+  return { rootBone: selection, binding: bindings.get(root), mappedHips: mappedHipsOf(model, root), rootTracks }
+}
+
+/** A conversion emits a position track on the mapped hips and their top joint. */
+function mappedHipsOf({ document, bindings, parents }: ProjectModelRoot, root: number): ReadonlySet<string> {
+  const joints = gltfJoints(document)
+  const binding = bindings.get(root)
+  const mappedHips = new Set(binding ? [binding] : [])
+  if (joints.has(parents.get(root) ?? -1)) return mappedHips
+  const below = new Set([root])
+  for (const id of gltfSceneNodeIndices(document)) {
+    if (!joints.has(id) || !below.has(parents.get(id) ?? -1)) continue
+    below.add(id)
+    const name = bindings.get(id)
+    if (name) mappedHips.add(name)
   }
-  return facts
+  return mappedHips
 }
 
 /** Where an Animator's root motion is checked: the file findings cite, its carrier (a prefab ref or a scene entity's name) and the context they join. */
@@ -135,6 +169,21 @@ export function validateRootMotionValues(props: Record<string, unknown>, { file,
   for (const [name, value] of rootMotionEntries(props)) {
     if (typeof value === 'boolean') continue
     add(context, 'error', 'invalid-root-motion', `Animator on "${ref}": clips.${name}.rootMotion must be true or false; got ${JSON.stringify(value)}, so the clip plays in place. Write true to move the entity by the clip, or remove it.`, file, `${ref}:Animator.clips.${name}.rootMotion`)
+  }
+}
+
+/** The selection's type is checked even if there is no Model to read. */
+export function validateRootBoneValue(value: unknown, { file, ref, context }: RootMotionScope): void {
+  if (value === undefined || typeof value === 'string') return
+  add(context, 'error', 'invalid-root-motion', `Animator on "${ref}": rootBone must be a string; got ${JSON.stringify(value)}. Use a joint name or an empty string for Automatic.`, file, `${ref}:Animator.rootBone`)
+}
+
+/** An explicit selection must be a joint in the loaded scene of the readable Model. */
+export function validateRootBoneName(value: unknown, src: string, { file, ref, context }: RootMotionScope): void {
+  if (typeof value !== 'string' || value === '') return
+  const model = context.modelRootMotion.get(src)
+  if (model && !model.joints.has(value)) {
+    add(context, 'error', 'invalid-root-motion', `Animator on "${ref}": rootBone "${value}" is not a joint in the loaded scene of Model "${src}". Choose a joint in that scene or use Automatic.`, file, `${ref}:Animator.rootBone`)
   }
 }
 

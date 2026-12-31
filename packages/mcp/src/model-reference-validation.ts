@@ -70,6 +70,7 @@ export async function projectArtRefs(
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
   const documents = await projectModelDocuments(projectPath, modelFiles, archetype)
+  const modelRootMotion = projectModelRootMotion(documents)
   return {
     artFiles: files,
     soundRefs: await projectSoundRefs(projectPath, art, files),
@@ -79,8 +80,8 @@ export async function projectArtRefs(
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
     modelBones: projectModelBones(documents),
-    modelRootMotion: projectModelRootMotion(documents),
-    modelTracks: projectModelTracks(documents),
+    modelRootMotion,
+    modelTracks: projectModelTracks(modelRootMotion),
   }
 }
 

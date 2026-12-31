@@ -2,9 +2,9 @@
 // play from (issue #441), read in the editor (issue #173 CA-4): once per
 // project path through ProjectFS, kept for the session, and read again after
 // the editor writes that path. What the Animator rows, the state list and the
-// state modal offer and check. The same read says whether a file has a skeleton,
-// for the brush that paints the copies of a Model (issue #489).
-import { glbClipNames, parseGlbDocument, parseGltfDocument, type SceneComponentJson } from '@waica/engine'
+// state modal offer and check. The same cache provides joints for the root-motion
+// picker and detects skins for the brush that paints Model copies (issue #489).
+import { gltfClipNames, gltfSceneJointNames, parseGlbDocument, parseGltfDocument, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ProjectFS } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
@@ -22,18 +22,31 @@ export function projectModelPath(src: unknown): string | null {
   return src
 }
 
-/** What a file says: its clip names (null when it is missing or not a glb), and whether it declares a skeleton. */
+/** A file's GLB clip names, skin flag and named joints in its loaded glTF scene. */
 interface ModelFacts {
   readonly names: readonly string[] | null
   readonly skinned: boolean
+  readonly bones: readonly string[] | null
 }
 
-const NO_FACTS: ModelFacts = { names: null, skinned: false }
+const NO_FACTS: ModelFacts = { names: null, skinned: false, bones: null }
 
-/** Whether a `.glb` or a `.gltf` declares a skin; false for bytes that are neither. */
-function declaresSkin(bytes: Uint8Array): boolean {
-  const skins = (parseGlbDocument(bytes) ?? parseGltfDocument(new TextDecoder().decode(bytes)))?.skins
-  return Array.isArray(skins) && skins.length > 0
+function readModelFacts(bytes: Uint8Array | null): ModelFacts {
+  if (!bytes) return NO_FACTS
+  const glb = parseGlbDocument(bytes)
+  const document = glb ?? parseGltfDocument(new TextDecoder().decode(bytes))
+  if (!document) return NO_FACTS
+  return {
+    names: glb && gltfClipNames(glb),
+    skinned: Array.isArray(document.skins) && document.skins.length > 0,
+    bones: gltfSceneJointNames(document),
+  }
+}
+
+/** Reads only a URL already resolved from a declared waica: catalogue model. */
+async function catalogueBytes(url: string): Promise<Uint8Array | null> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+  return response.ok ? new Uint8Array(await response.arrayBuffer()) : null
 }
 
 /** A path's read: in flight, or done with what the file says. */
@@ -70,8 +83,22 @@ export class GlbClipCache {
     return this.facts(path).skinned
   }
 
+  /** The original joint names of the loaded scene; null while unread or unreadable. */
+  bones(path: string): readonly string[] | null {
+    return this.facts(path).bones
+  }
+
   /** Starts reading `path` unless it is read or being read. */
   load(path: string): void {
+    this.loadFrom(path, () => this.fs.readFile(path))
+  }
+
+  /** The resolved URL is also the cache identity: a new catalogue can resolve the same URI differently. */
+  loadCatalogue(url: string): void {
+    this.loadFrom(`waica:${url}`, () => catalogueBytes(url))
+  }
+
+  private loadFrom(path: string, read: () => Promise<Uint8Array | null>): void {
     if (this.reads.has(path)) return
     const reading: ClipRead = { state: 'reading' }
     this.reads.set(path, reading)
@@ -83,11 +110,11 @@ export class GlbClipCache {
       this.notify()
     }
     reportRejection(
-      this.fs.readFile(path).then(
-        (bytes) => settle(bytes ? { names: glbClipNames(bytes), skinned: declaresSkin(bytes) } : NO_FACTS),
+      read().then(
+        (bytes) => settle(readModelFacts(bytes)),
         () => settle(NO_FACTS),
       ),
-      `read the clips of ${path}`,
+      `read model metadata for ${path}`,
     )
   }
 
@@ -204,6 +231,21 @@ export function useModelSkinned(components: readonly SceneComponentJson[], cache
   const path = projectModelPath(modelSrcOf(components))
   useGlbReads(cache, [path])
   return cache !== null && path !== null && cache.skinned(path)
+}
+
+/** The bones the inspector can offer: only from the sibling Model, never from animationFiles. */
+export function useModelBones(components: readonly SceneComponentJson[], art: readonly ArchetypeArt[], resolveAsset: (uri: string) => string): readonly string[] | null {
+  const cache = useContext(GlbClipsContext)
+  const src = modelSrcOf(components)
+  const path = projectModelPath(src)
+  const declared = typeof src === 'string' && src.startsWith('waica:') && art.some((entry) => entry.uri === src && entry.kind === 'model')
+  const url = declared ? resolveAsset(src) : null
+  useGlbReads(cache, [path])
+  useEffect(() => {
+    if (url && url !== src) cache?.loadCatalogue(url)
+  }, [cache, src, url])
+  const key = url ? `waica:${url}` : path
+  return key && cache ? cache.bones(key) : null
 }
 
 /**

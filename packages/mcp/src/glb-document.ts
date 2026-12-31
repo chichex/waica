@@ -5,6 +5,11 @@ import { objectRecord } from './component-metadata.js'
 /** glTF in its two forms (matches MODEL_RE in the editor's use-project-art.ts). */
 export const MODEL_FILE_RE = /\.(glb|gltf)$/i
 
+/** Whether a glTF value is an index into one of the document's lists. */
+export const isIndex = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+/** An unchecked glTF value as a list, empty when it is not one. */
+export const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+
 /**
  * A `.glb`'s JSON chunk read in place — the 20 bytes of headers, then only
  * the chunk the headers announce, never the binary chunk that makes up most
@@ -55,12 +60,81 @@ export async function readGlbHead(file: string): Promise<Uint8Array | null> {
 /** The names of a tree's nodes in tree order, each once, as three keeps them. */
 export function nodeNames(roots: readonly GltfNode[]): string[] {
   const names = new Set<string>()
-  const walk = (node: GltfNode): void => {
+  const stack = [...roots].reverse()
+  for (let node = stack.pop(); node; node = stack.pop()) {
     if (node.name) names.add(gltfNodeName(node.name))
-    node.children.forEach(walk)
+    for (let i = node.children.length - 1; i >= 0; i -= 1) {
+      const child = node.children[i]
+      if (child) stack.push(child)
+    }
   }
-  roots.forEach(walk)
   return [...names]
+}
+
+/** GLTFLoader's unique name allocator, shared by scenes, nodes and their attachments. */
+function nameAllocator(): (name: unknown) => string {
+  const counts = new Map<string, number>()
+  return (name) => {
+    if (typeof name !== 'string' || !name) return ''
+    const sanitized = gltfNodeName(name)
+    const count = counts.get(sanitized) ?? 0
+    counts.set(sanitized, count + 1)
+    return count === 0 ? sanitized : `${sanitized}_${count}`
+  }
+}
+
+interface BindingWalk {
+  readonly nodes: readonly unknown[]
+  readonly skins: readonly Record<string, unknown>[]
+  readonly seen: Set<number>
+  readonly shallow: (node: number) => void
+}
+
+/** Loads nodes depth first, reserving skin joint names after the children of each skinned node. */
+function visitBindingNodes(roots: unknown, { nodes, skins, seen, shallow }: BindingWalk): void {
+  const stack: (number | { skin: number })[] = listOf(roots).filter(isIndex).reverse()
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (typeof next !== 'number') {
+      for (const joint of listOf(skins[next.skin]?.joints).filter(isIndex)) shallow(joint)
+      continue
+    }
+    if (seen.has(next) || nodes[next] === undefined) continue
+    seen.add(next)
+    shallow(next)
+    const { children, skin } = objectRecord(nodes[next])
+    if (isIndex(skin)) stack.push({ skin })
+    for (const child of listOf(children).filter(isIndex).reverse()) stack.push(child)
+  }
+}
+
+/** Reserves node names in GLTFLoader order: all scenes first, then animation-only targets. */
+export function bindingNames(document: Record<string, unknown>): ReadonlyMap<number, string> {
+  const nodes = listOf(document.nodes)
+  const skins = listOf(document.skins).map(objectRecord)
+  const cameras = listOf(document.cameras).map(objectRecord)
+  const names = new Map<number, string>()
+  const seenCameras = new Set<number>()
+  const seen = new Set<number>()
+  const reserve = nameAllocator()
+  const shallow = (id: number): void => {
+    if (names.has(id) || nodes[id] === undefined) return
+    const { name, camera } = objectRecord(nodes[id])
+    names.set(id, reserve(name))
+    if (isIndex(camera) && !seenCameras.has(camera)) {
+      seenCameras.add(camera)
+      reserve(cameras[camera]?.name)
+    }
+  }
+  const walk = { nodes, skins, seen, shallow }
+  for (const scene of listOf(document.scenes).map(objectRecord)) {
+    reserve(scene.name)
+    visitBindingNodes(scene.nodes, walk)
+  }
+  for (const animation of listOf(document.animations).map(objectRecord)) {
+    const targets = listOf(animation.channels).map((channel) => objectRecord(objectRecord(channel).target).node)
+    visitBindingNodes(targets, walk)
+  }
+  return names
 }
 
 /** The document's skins as their joint counts. */
