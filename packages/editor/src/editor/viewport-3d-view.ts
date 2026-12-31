@@ -8,6 +8,7 @@ import { EditorCamera } from './editor-camera'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
 import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
+import { createCopiesPainter } from './viewport-copies-paint'
 import type { ViewportLive } from './viewport-live'
 import { loadCameraPose, saveCameraPose, type CameraPose } from './workspace'
 
@@ -81,14 +82,17 @@ export type EditView3d = ReturnType<typeof createEditView3d>
  * The overlays and the gizmo an edited 3D scene draws, built when the live
  * scene first is 3D: a 2D scene (and a 2D prefab stage) pays nothing for them.
  * A 3D Prefab Stage (issue #297) has no gizmo, since a prefab's pose belongs to
- * each instance, and has its key light and first framing instead.
+ * each instance, and has its key light and first framing instead. The gizmo is
+ * let go while the copies brush is armed, which takes the left button (issue #489).
  */
 function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
   const { live } = host
   let overlays: Overlays3d | null = null
   let gizmo: Gizmo3d | null = null
   let stage: StageAids3d | null = null
+  const copies = createCopiesPainter({ game, editor }, live)
   return {
+    copies,
     sync(active: boolean): void {
       if (active) {
         overlays ??= createOverlays3d(game)
@@ -96,7 +100,8 @@ function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
         else gizmo ??= createGizmo3d(game, editor, live)
       }
       overlays?.update(live.current, active)
-      gizmo?.sync(active)
+      const painting = copies.sync(active)
+      gizmo?.sync(active && !painting)
       stage?.sync(active)
     },
     targets: (): PickTarget[] => overlays?.targets() ?? [],
@@ -128,6 +133,8 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
     isActive,
     /** True while the gizmo holds or hovers a handle: a press there drags it. */
     grabbing: aids.grabbing,
+    /** The brush that paints and erases the copies of the selected Model (issue #489). */
+    copies: aids.copies,
     /** What a click at a client point hits through the editor camera: a Model, an icon (unless `withIcons` is false), the ground, or nothing (CA-13, CA-14). */
     pick: (clientX: number, clientY: number, withIcons = true): RaycastPick<PickedTarget> | null => {
       const at = isActive() ? editor.fractionAt(clientX, clientY) : null

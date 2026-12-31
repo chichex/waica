@@ -2,12 +2,13 @@
 // play from (issue #441), read in the editor (issue #173 CA-4): once per
 // project path through ProjectFS, kept for the session, and read again after
 // the editor writes that path. What the Animator rows, the state list and the
-// state modal offer and check.
-import { glbClipNames, type SceneComponentJson } from '@waica/engine'
+// state modal offer and check. The same read says whether a file has a skeleton,
+// for the brush that paints the copies of a Model (issue #489).
+import { glbClipNames, parseGlbDocument, parseGltfDocument, type SceneComponentJson } from '@waica/engine'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ProjectFS } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
-import { clipFilesOf, knownClips } from './inspector/component-meta'
+import { clipFilesOf, knownClips, modelSrcOf } from './inspector/component-meta'
 
 /**
  * The project file a Model's `src` or an animation file names
@@ -21,14 +22,28 @@ export function projectModelPath(src: unknown): string | null {
   return src
 }
 
-/** A path's read: in flight, or done with its clip names (null when the file is missing or not a glb). */
-type ClipRead = { readonly state: 'reading' } | { readonly state: 'read'; readonly names: readonly string[] | null }
+/** What a file says: its clip names (null when it is missing or not a glb), and whether it declares a skeleton. */
+interface ModelFacts {
+  readonly names: readonly string[] | null
+  readonly skinned: boolean
+}
 
-/** The glb clip names of project files by path, each read once until the path is written again (issue #173 inference 4). */
+const NO_FACTS: ModelFacts = { names: null, skinned: false }
+
+/** Whether a `.glb` or a `.gltf` declares a skin; false for bytes that are neither. */
+function declaresSkin(bytes: Uint8Array): boolean {
+  const skins = (parseGlbDocument(bytes) ?? parseGltfDocument(new TextDecoder().decode(bytes)))?.skins
+  return Array.isArray(skins) && skins.length > 0
+}
+
+/** A path's read: in flight, or done with what the file says. */
+type ClipRead = { readonly state: 'reading' } | { readonly state: 'read'; readonly facts: ModelFacts }
+
+/** The glb clip names of project files by path, and which have a skeleton, each read once until the path is written again (issue #173 inference 4). */
 export class GlbClipCache {
   private readonly reads = new Map<string, ClipRead>()
-  /** The names a path's last settled read gave, shown while it is read again so the UI does not flicker. */
-  private readonly previous = new Map<string, readonly string[] | null>()
+  /** What a path's last settled read gave, shown while it is read again so the UI does not flicker. */
+  private readonly previous = new Map<string, ModelFacts>()
   private readonly listeners = new Set<() => void>()
   private changes = 0
 
@@ -47,9 +62,12 @@ export class GlbClipCache {
 
   /** The clip names read for `path` (the previous read's while it is read again); null while unread, or unreadable. */
   peek(path: string): readonly string[] | null {
-    const read = this.reads.get(path)
-    if (read?.state === 'read') return read.names
-    return this.previous.get(path) ?? null
+    return this.facts(path).names
+  }
+
+  /** Whether the file read for `path` declares a skeleton; false while unread, or unreadable. */
+  skinned(path: string): boolean {
+    return this.facts(path).skinned
   }
 
   /** Starts reading `path` unless it is read or being read. */
@@ -57,17 +75,17 @@ export class GlbClipCache {
     if (this.reads.has(path)) return
     const reading: ClipRead = { state: 'reading' }
     this.reads.set(path, reading)
-    const settle = (names: readonly string[] | null): void => {
+    const settle = (facts: ModelFacts): void => {
       // A write while reading dropped this read: its bytes may be stale.
       if (this.reads.get(path) !== reading) return
-      this.reads.set(path, { state: 'read', names })
+      this.reads.set(path, { state: 'read', facts })
       this.previous.delete(path)
       this.notify()
     }
     reportRejection(
       this.fs.readFile(path).then(
-        (bytes) => settle(bytes && glbClipNames(bytes)),
-        () => settle(null),
+        (bytes) => settle(bytes ? { names: glbClipNames(bytes), skinned: declaresSkin(bytes) } : NO_FACTS),
+        () => settle(NO_FACTS),
       ),
       `read the clips of ${path}`,
     )
@@ -77,9 +95,14 @@ export class GlbClipCache {
   invalidate(path: string): void {
     const read = this.reads.get(path)
     if (!read) return
-    if (read.state === 'read') this.previous.set(path, read.names)
+    if (read.state === 'read') this.previous.set(path, read.facts)
     this.reads.delete(path)
     this.notify()
+  }
+
+  private facts(path: string): ModelFacts {
+    const read = this.reads.get(path)
+    return read?.state === 'read' ? read.facts : (this.previous.get(path) ?? NO_FACTS)
   }
 
   private notify(): void {
@@ -144,6 +167,18 @@ export const GlbClipsContext = createContext<GlbClipCache | null>(null)
 
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 
+/** The Editor's cache once it was asked to read `paths` (null for a file that is not the project's), rendering again whenever it changes. */
+function useGlbReads(paths: readonly (string | null)[]): GlbClipCache | null {
+  const cache = useContext(GlbClipsContext)
+  // A render to a string (no effects ever run) has read nothing.
+  useSyncExternalStore(cache?.subscribe ?? NO_SUBSCRIPTION, () => cache?.revision ?? 0, () => 0)
+  // After every render, so also after a write invalidated a path; load() skips a read in flight or done.
+  useEffect(() => {
+    for (const path of paths) if (cache && path) cache.load(path)
+  })
+  return cache
+}
+
 /** The clips an Animator can play from its files, as far as the editor read them. */
 export interface AnimatorGlbClips {
   /** Its Model's clips, then its animation files', each name once; null while one of the files is unknown. */
@@ -158,17 +193,18 @@ export interface AnimatorGlbClips {
  * file, is still being read, is missing or holds bytes that are not a glb.
  */
 export function useAnimatorGlbClips(components: readonly SceneComponentJson[]): AnimatorGlbClips {
-  const cache = useContext(GlbClipsContext)
-  // Renders again whenever the cache changed; a render to a string (no effects ever run) has read nothing.
-  useSyncExternalStore(cache?.subscribe ?? NO_SUBSCRIPTION, () => cache?.revision ?? 0, () => 0)
   const paths = clipFilesOf(components).map(projectModelPath)
-  // After every render, so also after a write invalidated a path; load() skips a read in flight or done.
-  useEffect(() => {
-    for (const path of paths) if (cache && path) cache.load(path)
-  })
+  const cache = useGlbReads(paths)
   const files = paths.map((path) => (cache && path ? cache.peek(path) : null))
   const read = [...new Set(files.flatMap((names) => names ?? []))]
   return { known: files.includes(null) ? null : read, read }
+}
+
+/** Whether the file that the entity's Model draws has a skeleton: false while it is being read, and for one that is not the project's. */
+export function useModelSkinned(components: readonly SceneComponentJson[]): boolean {
+  const path = projectModelPath(modelSrcOf(components))
+  const cache = useGlbReads([path])
+  return cache !== null && path !== null && cache.skinned(path)
 }
 
 /**

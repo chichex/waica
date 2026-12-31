@@ -3,8 +3,10 @@ import { resolveSceneSpace, type SceneJson } from '@waica/engine'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import { refBase } from './Explorer'
+import type { CopiesBrush } from './model-copies-brush'
 import { setPrefabProp } from './prefab-commands'
 import { dropPrefab } from './scene-entity-commands'
+import { useModelCopies } from './use-model-copies'
 import { Viewport, type ViewportHandle } from './Viewport'
 
 type ViewportProps = ComponentProps<typeof Viewport>
@@ -17,6 +19,15 @@ export interface StageProps {
 
 /** The ref the mounted stage fills with its imperative handle. */
 type ViewportRef = RefObject<ViewportHandle | null>
+
+/** The copies brush as the stage takes it: none while the Model it is armed on refuses it, as the inspector says (issue #489). */
+function useStageCopiesBrush(core: EditorCore, scene: SceneJson): CopiesBrush | null {
+  const [brush] = core.stage.copiesBrush
+  const [prefabLib] = core.library.prefabLib
+  const entity = brush.mode === 'off' ? undefined : ops.findEntity(scene, brush.entity)
+  const { refusal } = useModelCopies(entity ? ops.resolveComponents(entity, prefabLib) : [])
+  return refusal === null ? brush : null
+}
 
 /** The open scene on the stage: edited in place, or played. */
 export function SceneViewport({
@@ -33,6 +44,7 @@ export function SceneViewport({
   const [sceneLibrary] = core.stage.sceneLibrary
   const [visibility] = core.stage.visibility
   const [tilemapBrush] = core.stage.tilemapBrush
+  const copiesBrush = useStageCopiesBrush(core, scene.scene)
   return (
     <Viewport
       ref={viewportRef}
@@ -45,6 +57,7 @@ export function SceneViewport({
       showCamera
       componentVisibility={visibility}
       tilemapBrush={tilemapBrush}
+      copiesBrush={copiesBrush}
       {...projectSettingsProps(core)}
       {...sceneSelectHandlers(core, scene.path)}
       {...sceneMoveHandlers(core, scene.scene)}
@@ -99,7 +112,7 @@ function sceneMoveHandlers(core: EditorCore, scene: SceneJson) {
   } satisfies Partial<ViewportProps>
 }
 
-/** Box, polygon and tilemap edits made directly on the stage. */
+/** Box, polygon, tilemap and copies edits made directly on the stage. */
 function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   const [prefabLib] = core.library.prefabLib
   /** The scene with `props` set on one entity's component, in their order. */
@@ -112,6 +125,7 @@ function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   }
   return {
     onTilemapStroke: (name, cells) => core.commit(withProps(name, 'Tilemap', { cells })),
+    onCopiesStroke: (name, copies) => core.commit(withProps(name, 'Model', { copies })),
     // The viewport already holds the live values: non-structural commit.
     // Anchored resize moves the center too, so the offset lands in the
     // same undo step as the size.

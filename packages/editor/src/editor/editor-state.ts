@@ -2,6 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react'
 import type { PrefabJson, SceneJson } from '@waica/engine'
 import type { ProjectFS } from '../fs/project-fs'
 import type { AnimTarget } from './Inspector'
+import { DEFAULT_COPIES_BRUSH, type CopiesBrush } from './model-copies-brush'
 import type { StateTarget } from './StateMachinePanel'
 import type { TilemapBrushSelection } from './tilemap-brush'
 import { useProjectArt, type ProjectArt } from './use-project-art'
@@ -38,7 +39,7 @@ export interface EditorModals {
   exporting: State<boolean>
 }
 
-/** How the stage renders: what shows, and the brush a tilemap paints with. */
+/** How the stage renders: what shows, and the brushes that paint a tilemap and the copies of a Model. */
 export interface StageOptions {
   /** Structural-edit counter: bumping it rebuilds the stage. */
   epoch: State<number>
@@ -46,6 +47,8 @@ export interface StageOptions {
   sceneLibrary: State<Record<string, SceneJson>>
   visibility: State<ViewportComponentVisibility>
   tilemapBrush: State<TilemapBrushSelection | null>
+  /** Its options hold for the session, whichever Model it is armed on (issue #489). */
+  copiesBrush: State<CopiesBrush>
 }
 
 /** Every piece of state the editor owns, grouped by the domain that owns it. */
@@ -121,6 +124,7 @@ function useStageOptions(): StageOptions {
     sceneLibrary: useState<Record<string, SceneJson>>({}),
     visibility: useState<ViewportComponentVisibility>({ appearance: true, collision: true }),
     tilemapBrush: useState<TilemapBrushSelection | null>(null),
+    copiesBrush: useState<CopiesBrush>(DEFAULT_COPIES_BRUSH),
   }
 }
 

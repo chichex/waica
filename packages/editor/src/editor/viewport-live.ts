@@ -1,6 +1,7 @@
 import type { CollisionPoint, Game, GameResolution, InputBindings, SceneJson, SceneRegistry, StatValue, TransformJson } from '@waica/engine'
 import type { GridSettings } from '../project/editor-settings'
 import type { GizmoSettings } from './editor-view-settings'
+import type { CopiesBrush } from './model-copies-brush'
 import type { TilemapBrushSelection } from './tilemap-brush'
 import type { BlendPreviewRefusal, BlendPreviewTarget } from './viewport-blend-preview'
 
@@ -48,6 +49,8 @@ export interface ViewportLive {
   grid: GridSettings
   componentVisibility: ViewportComponentVisibility
   tilemapBrush?: TilemapBrushSelection | null
+  /** The brush that paints the copies of a Model in a 3D scene (issue #489); absent or null when there is none. */
+  copiesBrush?: CopiesBrush | null
   /** The project's name: its 3D scenes remember the editor camera's pose under it (issue #173 CA-12). */
   project?: string
   /** Draws the 3D helpers (camera frustum, lights, colliders) in edit mode; the icons do not follow it (issue #173 CA-17). */
