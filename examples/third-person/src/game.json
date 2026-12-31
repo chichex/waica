@@ -6,5 +6,6 @@
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }

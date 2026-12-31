@@ -26,6 +26,9 @@ const MORE = '/more.glb'
 /** The rig's files with one that turns the left leg, `wave`, and the right one, `kick`. */
 const files = { [MOVES]: clipsGlb([turning('wave', ['leg.L']), turning('kick', ['leg.R'])]) }
 
+/** Starts with the left leg turned 60° and lowers it. */
+const LOWER: TestClip = { name: 'lower', seconds: 1, tracks: [{ node: 'leg.L', path: 'rotation', from: TURNED, to: UPRIGHT }] }
+
 /** How far each bone is turned about x: root, left leg, right leg. */
 const turnsOf = (entity: Entity): number[] => bonesOf(entity).map((bone) => bone.quaternion.x)
 
@@ -91,9 +94,6 @@ describe('a finished one-shot while the files of a changed list load (issue #449
 })
 
 describe('the pose while the files of a changed list load (issue #449)', () => {
-  /** Starts with the left leg turned 60° and lowers it. */
-  const LOWER: TestClip = { name: 'lower', seconds: 1, tracks: [{ node: 'leg.L', path: 'rotation', from: TURNED, to: UPRIGHT }] }
-
   it('holds exactly, then goes straight to the new clip’s with no frame at rest', async () => {
     const held = heldFiles({ [MOVES]: clipsGlb([LOWER]) })
     const { game, entity, animator } = await animatedRig({ initialClip: 'walk' }, held)
@@ -148,4 +148,72 @@ describe('the entity while the files of a changed list load (issue #449)', () =>
     step(game, 15)
     expect(entity.position.z).toBeCloseTo(1, 5)
   })
+})
+
+describe('the clip while the files of a changed list load (issue #449)', () => {
+  it('is none, so a script that plays another only when it is not the current one gets it', async () => {
+    const { game, animator } = await animatedRig({ initialClip: 'idle' }, { files })
+    step(game, 5)
+    animator.animationFiles = [MOVES]
+    step(game, 1)
+    expect(animator.inspectState()).toMatchObject({ current: null, loaded: false })
+    animator.play('walk')
+    if (animator.current !== 'idle') animator.play('idle')
+    await game.assets.ready()
+
+    expect(animator.current).toBe('idle')
+  })
+
+  it('goes on once they load when the last one asked for is nowhere', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { game, animator } = await animatedRig({ initialClip: 'walk' }, { files })
+    step(game, 5)
+    animator.animationFiles = [MOVES]
+    animator.play('swim')
+    await game.assets.ready()
+
+    expect(animator.inspectState()).toMatchObject({ current: 'walk', playing: true })
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('no clip "swim"'))
+  })
+})
+
+describe('an edit-mode stage while the files of a changed list load (issue #449)', () => {
+  /** The rig previewing `walk` in edit mode as its list changes, with its pose before the preview. */
+  async function changedInPreview() {
+    const held = heldFiles({ [MOVES]: clipsGlb([LOWER]) })
+    const rig = await animatedRig({}, held)
+    rig.game.simulate = false
+    const rest = turnsOf(rig.entity)
+    rig.animator.play('walk')
+    for (let frame = 0; frame < 12; frame += 1) rig.animator.previewStep(1 / 60)
+    rig.animator.animationFiles = [MOVES]
+    rig.animator.previewStep(0)
+    return { ...rig, rest, settle: () => held.settle(rig.game, MOVES).then(flush) }
+  }
+
+  it('shows the rest once they load, as a freshly built one does', async () => {
+    const { entity, animator, rest, settle } = await changedInPreview()
+    animator.play('lower')
+    await settle()
+
+    expect(animator.current).toBe('lower')
+    expect(turnsOf(entity)).toEqual(rest)
+  })
+
+  it('forgets a preview that ends meanwhile', async () => {
+    const { animator, settle } = await changedInPreview()
+    animator.setParam('speed', 2)
+    animator.previewReset()
+    await settle()
+
+    expect(animator.inspectState()).toMatchObject({ loaded: true, current: null, params: {} })
+  })
+})
+
+it('expects no clips once its entity is destroyed (issue #449)', async () => {
+  const { game, entity, animator } = await animatedRig({ animationFiles: [MOVES] }, { files })
+  entity.destroy()
+  step(game, 1)
+
+  expect(animator.clipsPending).toBe(false)
 })

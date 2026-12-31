@@ -83,7 +83,7 @@ export class Animator extends Component implements ClipTarget {
     animationFiles: { label: 'Animation files', kind: 'models' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -115,7 +115,7 @@ export class Animator extends Component implements ClipTarget {
    */
   animationFiles: (string | MappedAnimationFile)[] = []
 
-  /** The clip playing now; undefined before the first play. */
+  /** The clip playing now; undefined before the first play, and while clips are pending. */
   current: string | undefined
 
   private mixer: THREE.AnimationMixer | null = null
@@ -129,6 +129,8 @@ export class Animator extends Component implements ClipTarget {
   private built: ReadonlyMap<string, string> | null = null
   /** The clip the next build plays: the last one asked for while it is pending. */
   private requested: string | undefined
+  /** The clip that played when the pending build was asked for: it goes on when that build has no clip of the name requested. */
+  private replaced: string | undefined
   private root: THREE.Object3D | null = null
   private readonly warned = new Set<string>()
   private attached = false
@@ -151,7 +153,7 @@ export class Animator extends Component implements ClipTarget {
 
   get clipFinished(): boolean {
     // A held clip, even a finished one, is not the one a build will play.
-    return !this.pending && (this.mix.target?.finished ?? false)
+    return (this.mix.target?.finished ?? false) && !this.clipsPending
   }
 
   get clipsPending(): boolean {
@@ -164,7 +166,7 @@ export class Animator extends Component implements ClipTarget {
    * loop starts over at 0. 0 while nothing plays or the clips are pending.
    */
   get clipProgress(): number {
-    return this.pending ? 0 : (this.mix.target?.progress ?? 0)
+    return this.clipsPending ? 0 : (this.mix.target?.progress ?? 0)
   }
 
   override onReady(): void {
@@ -239,28 +241,34 @@ export class Animator extends Component implements ClipTarget {
    * Ends an edit-mode preview (issue #205) as a freshly built stage starts:
    * no parameter written, every clip stopped (three puts the rig back in the
    * pose its file was built in) and `initialClip`, if any, asked for again
-   * from its start. In Play, or while clips are pending, it does nothing.
+   * from its start; while clips are pending, what the preview asked for is
+   * forgotten and their build starts so. In Play, or before the model loads, it
+   * does nothing.
    */
   previewReset(): void {
-    if (this.game.simulate || this.game.space !== '3d' || !this.mixer || this.pending) return
+    if (this.game.simulate || this.game.space !== '3d' || !this.mixer) return
     this.params.clear()
     this.mix.clear()
     this.current = undefined
-    if (this.initialClip) this.play(this.initialClip)
+    this.requested = undefined
+    this.replaced = undefined
+    if (this.initialClip && !this.pending) this.play(this.initialClip)
   }
 
   override onDestroy(): void {
     this.release()
     this.pending = false
+    this.attached = false
   }
 
   override inspectState(): AnimatorState {
     const target = this.mix.target
+    const pending = this.clipsPending
     return {
-      loaded: this.mixer !== null && !this.pending,
+      loaded: this.mixer !== null && !pending,
       current: this.current ?? null,
       time: target?.time ?? 0,
-      playing: !this.pending && (target?.playing ?? false),
+      playing: !pending && (target?.playing ?? false),
       poseHash: this.root ? poseHash(this.root) : '',
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
@@ -383,7 +391,10 @@ export class Animator extends Component implements ClipTarget {
 
   /** Leaves the next build pending, with the clip playing now as its request unless a `play` made one since. */
   private expectBuild(): void {
+    this.replaced = this.current ?? this.replaced
     this.requested ??= this.current
+    // As before any play: a script that asks for a clip only when it is not the current one asks again.
+    this.current = undefined
     this.attached = false
     this.pending = true
   }
@@ -442,10 +453,14 @@ export class Animator extends Component implements ClipTarget {
     this.names = [...this.sources.keys()]
     this.pending = false
     const first = this.requested ?? this.initialClip
+    const { replaced } = this
     this.requested = undefined
+    this.replaced = undefined
     if (first) this.play(first)
-    // The pose goes from the held one to the new clip's, with no frame of the rest in between.
-    if (held) this.advance(0)
+    if (this.current === undefined && replaced !== undefined && this.sources.has(replaced)) this.play(replaced)
+    // The pose goes from the held one to the new clip's, with no frame of the rest in between. In edit mode a stage
+    // shows the rest until a preview steps it, as a freshly built one does.
+    if (held && this.game.simulate) this.advance(0)
   }
 
   private configure(action: THREE.AnimationAction, name: string): THREE.AnimationAction {

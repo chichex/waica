@@ -25,11 +25,19 @@ function hidesInBulk(type: string, key: string, paramKind: string | undefined): 
   return (ANIMATION_KEYS.has(key) || key === 'texture') && paramKind !== 'texture'
 }
 
+/** Whether two items of a list param are the same: a value, or an object with the same fields, as a `{ file, boneMap }` of `animationFiles`. */
+function listItemsEqual(left: unknown, right: unknown): boolean {
+  if (typeof left !== 'object' || typeof right !== 'object' || !left || !right) return Object.is(left, right)
+  const fields = new Map<string, unknown>(Object.entries(right))
+  const own = Object.entries(left)
+  return own.length === fields.size && own.every(([key, value]) => fields.has(key) && Object.is(value, fields.get(key)))
+}
+
 function paramValuesEqual(left: unknown, right: unknown): boolean {
   if (!Array.isArray(left) || !Array.isArray(right)) return Object.is(left, right)
   return (
     left.length === right.length &&
-    left.every((value, index) => Object.is(value, right[index]))
+    left.every((value, index) => listItemsEqual(value, right[index]))
   )
 }
 
