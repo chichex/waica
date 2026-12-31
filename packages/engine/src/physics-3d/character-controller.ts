@@ -20,6 +20,9 @@ interface Footing {
   solid: RapierCollider
 }
 
+/** A solid whose top is under a body's centre, and how far the body is above it; negative when sunk into it. */
+type Ground = Pick<Footing, 'gap' | 'solid'>
+
 /** Where a move leaves a body, and what holds it up there. */
 interface Landing {
   moved: Translation
@@ -195,17 +198,18 @@ export class CharacterMotion {
    * inside a wall (ADR 0069), or null when it is in none: out of it by the
    * first way that leaves it in no wall, or nowhere, neither falling nor
    * snapping, when no way does. The walls are read from where the snap lifted
-   * it out of its ground, unless what the snap climbs is itself a wall.
+   * it out of its ground, unless what the snap climbs is itself a wall. A
+   * sensor is never pushed, so it stays where it was put.
    */
   private freed(record: Character, landing: Landing, snaps: boolean): Landing | null {
-    const lift = Math.max(0, landing.moved.y)
-    const climbs = lift > SKIN && landing.footing !== null && this.isLowWall(record, landing.footing.solid)
-    const lifted = climbs ? 0 : lift
+    if (record.sensor) return null
+    const lifted = this.climbsWall(record, landing) ? 0 : Math.max(0, landing.moved.y)
     const overlap = this.overlap.read(record, { x: 0, y: lifted, z: 0 })
     if (overlap.walls.length === 0) return null
     const left = new Set(overlap.walls.map(({ solid }) => solid.handle))
     // From its resting height at least: closer to the floor, the controller's casts hit it.
-    const y = Math.max(lifted, REST_GAP - this.gapUnder(record, left))
+    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle))
+    const y = Math.max(lifted, ...grounds.map(({ gap }) => REST_GAP - gap))
     for (const { x, z } of this.overlap.waysOut(overlap, SKIN)) {
       const moved = this.swept(record, { x, y, z }, left)
       if (this.overlap.read(record, moved).walls.length === 0) return this.landed(record, moved, snaps)
@@ -214,27 +218,32 @@ export class CharacterMotion {
   }
 
   /**
-   * Whether a solid the body is sunk into is a wall lower than its head, and
-   * not its ground: it gets out of it sideways, and its feet stand on
-   * something else. A floor laid in tiles has nothing else under the feet of
-   * a body sunk into it beside a joint.
+   * Whether the snap lifts the body onto a low wall instead of its ground: a
+   * solid it gets out of sideways, whose top is more than a step above the
+   * lowest ground under its centre. A floor laid in tiles has no lower ground
+   * under a body sunk into it beside a joint.
    */
-  private isLowWall(record: Character, solid: RapierCollider): boolean {
-    return this.overlap.isWall(record, solid) && Math.abs(this.gapUnder(record, new Set([solid.handle]))) < PROBE_LIFT
+  private climbsWall(record: Character, { moved, footing }: Landing): boolean {
+    if (footing === null || moved.y <= SKIN) return false
+    const climb = moved.y - REST_GAP + Math.max(...this.groundsUnder(record).map(({ gap }) => gap))
+    return climb > record.rigid.stepHeight + SKIN && this.overlap.isWall(record, footing.solid)
   }
 
   /**
-   * How far above what is under its centre the body is where it is now,
-   * negative when sunk into it, by a ray that skips the solids of those
-   * handles: Infinity when nothing is within `FOOTING_REACH`.
+   * What is under the centre of the body where it is now, no farther below its
+   * feet than `FOOTING_REACH`: the top of each solid a ray down from the centre
+   * enters. A solid the centre is inside of is not under it.
    */
-  private gapUnder({ shape }: Character, skipped: ReadonlySet<number>): number {
+  private groundsUnder({ shape }: Character): Ground[] {
     const below = reachAlong(this.R, shape, DOWN)
     const ray = new this.R.Ray(shape.translation(), DOWN)
-    const counts = ({ handle }: RapierCollider): boolean => !skipped.has(handle)
-    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
-    const ground = this.world.castRay(ray, below + FOOTING_REACH, true, flags, undefined, shape, undefined, counts)
-    return ground ? ground.timeOfImpact - below : Infinity
+    const grounds: Ground[] = []
+    const collect = ({ collider, timeOfImpact }: { collider: RapierCollider; timeOfImpact: number }): boolean => {
+      if (timeOfImpact > 0) grounds.push({ solid: collider, gap: timeOfImpact - below })
+      return true
+    }
+    this.world.intersectionsWithRay(ray, below + FOOTING_REACH, true, collect, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, shape)
+    return grounds
   }
 
   /**
@@ -244,12 +253,14 @@ export class CharacterMotion {
    * box it reads overlap where there is a hair of gap and pushes it a quarter
    * of its height into the floor (issue #336). `left` are the handles of the
    * walls it is getting out of, which do not stop it: the controller takes a
-   * move along one it is inside of for a move into it now and then.
+   * move along one it is inside of for a move into it now and then. That way
+   * out may be refused, so it pushes no dynamic body.
    */
   private swept(record: Character, desired: Translation, left?: ReadonlySet<number>): Translation {
     if (Math.hypot(desired.x, desired.y, desired.z) <= NO_MOVE) return { x: 0, y: 0, z: 0 }
     const controller = this.tuned(record.rigid)
     const stops = left && (({ handle }: RapierCollider): boolean => !left.has(handle))
+    controller.setApplyImpulsesToDynamicBodies(left === undefined)
     controller.computeColliderMovement(record.shape, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, stops)
     const { x, y, z } = controller.computedMovement()
     return { x, y, z }
@@ -350,7 +361,6 @@ export class CharacterMotion {
   private created(): RapierCharacterController {
     const controller = this.world.createCharacterController(SKIN)
     controller.setUp({ x: 0, y: 1, z: 0 })
-    controller.setApplyImpulsesToDynamicBodies(true)
     // The engine snaps each body to its ground itself (`rested`).
     controller.disableSnapToGround()
     return controller

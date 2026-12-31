@@ -30,7 +30,8 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 A 3D kinematic body that starts partly inside a wall (a spawn, a teleport, a save) gets out of it by itself while it stands still, by the shortest level way (issue #459, ADR 0069). Before, it stayed in until it walked out. There is nothing to turn on, and a body that overlaps nothing moves as before. If a scene starts a body inside something solid:
 
 - **What pushes it out** is what stops its walk and does not move: solid colliders without a `RigidBody`, whatever their `layer` and the body's `collidesWith`.
-- **With no way out** (buried, or squeezed between two walls) the body stays exactly where it is, without falling, until it walks.
+- **With no way out** (buried, squeezed between two walls, or with a crate in the way) the body stays exactly where it is, without falling, until it walks.
+- **A body whose own `Collider` is a sensor** stays where it was put, as before.
 - **`linearVelocity` does not show the way out**, so it starts no walk clip.
 
 ## Migrating to 0.35.0: clips made for another skeleton

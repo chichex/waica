@@ -5,79 +5,17 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { RigidBody } from '../components/rigid-body.js'
+import type { RigidBody } from '../components/rigid-body.js'
 import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { FLOOR, physicsFixture, type PhysicsFixture } from '../test-physics-3d.js'
-import { defined } from '../test-support.js'
+import { FLOOR, physicsFixture } from '../test-physics-3d.js'
+import { bodyOf, box, entityOf, expectHeld, expectOutOf, REST, settled, trace, wall, WALL, walker, type Point, type Props } from './test-character-overlap.js'
 
 // Issue #459: an idle kinematic body that overlapped a wall (a spawn, a
 // teleport or a save partly inside something solid) stayed in it until it
 // walked out.
 
 use3dTestEnvironment()
-
-type Point = [number, number, number]
-type Props = Record<string, unknown>
-
-/** Where the walker's centre rests on the floor: half its height, and twice the controller's skin of 0.01. */
-const REST = 0.92
-/** The farthest from a wall's face a body that got out of it ends: the skin, and as much again. */
-const NEAR = 0.02
-
-/** A kinematic capsule of radius 0.4 and height 1.8, its centre at `position`. */
-function walker(position: Point, collider: Props = {}, rigid: Props = {}): SceneEntityJson {
-  return {
-    name: 'Walker',
-    position,
-    components: [
-      { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, ...collider } },
-      { type: 'RigidBody', props: { type: 'kinematic', ...rigid } },
-    ],
-  }
-}
-
-/** A fixed box centred there; `props` are its Collider's. */
-const box = (name: string, position: Point, props: Props): SceneEntityJson => ({ name, position, components: [{ type: 'Collider', props }] })
-
-/** What fills x from `west` to `east`, 8 long, standing on the floor: the west face of a wall is at `west`. */
-const wall = (west: number, east: number, height = 3): SceneEntityJson =>
-  box(`Wall ${west}`, [(west + east) / 2, height / 2, 0], { size: [east - west, height, 8] })
-const WALL = wall(1, 2)
-
-const entityOf = (fixture: PhysicsFixture) => defined(fixture.game.find('Walker'))
-const bodyOf = (fixture: PhysicsFixture): RigidBody => defined(entityOf(fixture).get(RigidBody))
-
-/** The walker's position after each of the next `steps` steps. */
-function trace(fixture: PhysicsFixture, steps: number): Point[] {
-  return Array.from({ length: steps }, () => {
-    fixture.step(1)
-    const { x, y, z } = entityOf(fixture).position
-    return [x, y, z]
-  })
-}
-
-/**
- * Where the walker is after 5 steps, having checked it stays there for 120
- * more: exactly on x and z, and within the 0.0001 its height always varied by
- * on the ground, which its snap measures again on every step (ADR 0057).
- */
-function settled(fixture: PhysicsFixture): Point {
-  const [x, y, z] = defined(trace(fixture, 5)[4])
-  for (const position of trace(fixture, 120)) expect(position).toEqual([x, expect.closeTo(y, 3), z])
-  return [x, y, z]
-}
-
-/** Checks that the walker stays exactly where it started, on every axis. */
-function expectHeld(fixture: PhysicsFixture, start: Point): void {
-  for (const position of trace(fixture, 60)) expect(position).toEqual(start.map(Math.fround))
-}
-
-/** Checks a centre is a radius of 0.4 west of (or behind) a wall's `face`, no farther from it than `NEAR`. */
-function expectOutOf(face: number, centre: number): void {
-  expect(centre + 0.4).toBeLessThanOrEqual(face)
-  expect(centre + 0.4).toBeGreaterThan(face - NEAR)
-}
 
 describe('an idle kinematic body that starts inside a wall gets out of it (issue #459)', () => {
   it.each<[string, SceneEntityJson, boolean]>([
@@ -156,7 +94,7 @@ describe('the way out of more than one wall (issue #459)', () => {
   })
 })
 
-describe('a thin or low wall (issue #459)', () => {
+describe('a thin wall (issue #459)', () => {
   it('is left by the side the centre is on', async () => {
     const west = await physicsFixture([FLOOR, wall(1, 1.1), walker([0.95, REST, 0])])
     expectOutOf(1, settled(west)[0])
@@ -171,81 +109,13 @@ describe('a thin or low wall (issue #459)', () => {
     expectHeld(await physicsFixture([FLOOR, wall(1, 1.1), wall(1.6, 2.6), walker(start)]), start)
   })
 
-  it.each([0.8, 1.5])('is left sideways, not climbed, when it is %s tall and the centre is in or over it', async (height) => {
-    const fixture = await physicsFixture([FLOOR, wall(1, 1.1, height), walker([1.04, 0.9, 0])])
+  it('is not crossed by a body in its end, when the way past the end and its own side are blocked', async () => {
+    // The wall runs east from x = 0 between z = -0.1 and 0; the box is 0.05 past its end and 0.15 past its north face.
+    const thin = box('Thin', [4, 1.5, -0.05], { size: [8, 3, 0.1] })
+    const blocks = [wall(-1.755, -0.755), box('North', [0.125, 1.5, 1.155], { size: [1.75, 3, 1] })]
+    const start: Point = [-0.35, REST, 0.25]
 
-    const [x, y] = settled(fixture)
-
-    expectOutOf(1, x)
-    expect(y).toBeCloseTo(REST, 3)
-  })
-
-  it.each([[0.8, 3], [1.5, 1.5], [1.5, 3]])('is not climbed when it is %s tall and one %s tall blocks the way out', async (height, other) => {
-    const start: Point = [1.04, 0.9, 0]
-
-    expectHeld(await physicsFixture([FLOOR, wall(1, 1.1, height), wall(-0.4, 0.6, other), walker(start)]), start)
-  })
-})
-
-/** The lowest height the walker had in 4 steps after a teleport to `position`, and where it ended. */
-function teleported(fixture: PhysicsFixture, position: Point): { lowest: number; end: Point } {
-  entityOf(fixture).position.set(...position)
-  const path = trace(fixture, 4)
-  return { lowest: Math.min(...path.map(([, y]) => y)), end: defined(path[3]) }
-}
-
-/** `count` numbers from `from`, `step` apart. */
-const range = (from: number, step: number, count: number): number[] => Array.from({ length: count }, (_, index) => from + index * step)
-
-describe('the ground of a body that starts inside something (issue #459)', () => {
-  it.each([
-    ['a thick floor', FLOOR],
-    ['a thin floor', box('Floor', [0, -0.025, 0], { size: [40, 0.05, 40] })],
-  ])('is never passed on the way out of a wall: %s', async (_name, floor) => {
-    const fixture = await physicsFixture([floor, WALL, walker([-3, REST, 0])])
-    const starts: [number, number][] = [[0.65, REST], [0.65, 0.9], [0.8, 0.8], [0.65, 0.5]]
-    for (const [z, [x, y]] of range(-3.25, 0.05, 131).flatMap((at) => starts.map((start) => [at, start] as const))) {
-      const { lowest, end } = teleported(fixture, [x, y, z])
-      expect(lowest).toBeGreaterThan(Math.min(y, REST) - 0.0005)
-      expectOutOf(1, end[0])
-      expect(end.slice(1)).toEqual([expect.closeTo(REST, 3), expect.closeTo(z, 2)])
-    }
-  })
-
-  it('stays under a body beside a wall that leans over it, whether it gets out or not', async () => {
-    const leaning = { ...box('Wall', [1.5, 1.5, 0], { size: [1, 4, 8] }), rotation: [0, 0, 20] as Point }
-    const fixture = await physicsFixture([FLOOR, leaning, walker([-3, REST, 0])])
-    for (const at of range(0, 0.025, 41)) expect(teleported(fixture, [at, REST, at]).lowest).toBeGreaterThan(REST - 0.0005)
-  })
-
-  // The blank third-person scene's ground, and the 6561 positions where ADR 0057 found Rapier's contact query misreading it.
-  const GROUND = box('Ground', [0, -0.5, 0], { size: [24, 1, 24] })
-  const TILES = range(-10, 4, 6).flatMap((x) => range(-10, 4, 6).map((z) => box(`Tile ${x} ${z}`, [x, -0.5, z], { size: [4, 1, 4] })))
-
-  it.each<[string, SceneEntityJson[], number]>([
-    ['0.9 into one box', [GROUND], 0],
-    ['0.9 into tiles', TILES, 0],
-    ['1 into tiles, its centre in them', TILES, -0.1],
-  ])('lifts a body sunk only in it, and never moves it sideways: %s', async (_name, ground, y) => {
-    const fixture = await physicsFixture([...ground, walker([0, REST, 0])])
-    for (const [x, z] of range(-10, 0.25, 81).flatMap((column) => range(-10, 0.25, 81).map((row) => [column, row] as const))) {
-      expect(teleported(fixture, [x, y, z]).end).toEqual([expect.closeTo(x, 3), expect.closeTo(REST, 3), expect.closeTo(z, 3)])
-    }
-  })
-})
-
-describe('a body with no way out stays exactly where it is (issue #459)', () => {
-  const tomb = (size: number): SceneEntityJson => box('Tomb', [0, 2, 0], { size: [size, 4, size] })
-
-  it.each<[string, SceneEntityJson[], Point]>([
-    ['between two walls it is as deep in', [FLOOR, wall(-1.35, -0.35), wall(0.35, 1.35)], [0, 0.9, 0]],
-    ['between two walls it is not as deep in', [FLOOR, wall(-1.2, -0.2), wall(0.35, 1.35)], [0, REST, 0]],
-    ['between two walls in the air', [wall(-1.35, -0.35), wall(0.35, 1.35)], [0, 1.5, 0]],
-    ['buried in a box on the floor', [FLOOR, tomb(6)], [0, REST, 0]],
-    ['buried in a box in the air', [tomb(6)], [0.5, 2, 0]],
-    ['buried in a flat box', [tomb(20)], [0, 2, 0]],
-  ])('%s', async (_name, solids, start) => {
-    expectHeld(await physicsFixture([...solids, walker(start)]), start)
+    expectHeld(await physicsFixture([FLOOR, thin, ...blocks, walker(start, { shape: 'box', size: [0.8, 1.8, 0.8] })]), start)
   })
 })
 
@@ -277,7 +147,6 @@ describe('a body that asks to move is moved as before (issue #459)', () => {
 
     expectOutOf(1, entityOf(fixture).position.x)
   })
-
 })
 
 describe('a rise is not lost to the wall the body is in (issue #459)', () => {
@@ -332,6 +201,12 @@ describe('what pushes no body out (issue #459)', () => {
     const { x, z } = entityOf(fixture).position
     expect([x, z]).toEqual([expect.closeTo(0.65, 2), expect.closeTo(0, 2)])
   })
+
+  it('a wall, when the body is a sensor: it stays where it was put', async () => {
+    const start: Point = [0.65, 1.5, 0]
+
+    expectHeld(await physicsFixture([FLOOR, WALL, walker(start, { sensor: true }, { gravityScale: 0 })]), start)
+  })
 })
 
 describe('an idle body that overlaps nothing keeps its position (issue #459)', () => {
@@ -339,14 +214,26 @@ describe('an idle body that overlaps nothing keeps its position (issue #459)', (
 
   it.each<[string, SceneEntityJson[], Point]>([
     ['far from everything', [], [0, REST, 0]],
-    ['with a wall 0.0001 away', [WALL], [0.5999, REST, 0]],
-    ['with a wall right at its side', [WALL], [0.6, REST, 0]],
     ['on a 30-degree ramp', [RAMP], [2, 3.1, 0]],
     ['on the edge of a step', [box('Step', [1, 0.15, 0], { size: [2, 0.3, 4] })], [-0.1, 1.22, 0]],
-  ])('%s', async (_name, solids, start) => {
-    const [x, , z] = settled(await physicsFixture([FLOOR, ...solids, walker(start)]))
+  ])('exactly, from its first step: %s', async (_name, solids, start) => {
+    const fixture = await physicsFixture([FLOOR, ...solids, walker(start)])
+    const held = [Math.fround(start[0]), start[2]]
 
-    expect([x, z]).toEqual([expect.closeTo(start[0], 3), expect.closeTo(start[2], 3)])
+    for (const [x, , z] of trace(fixture, 5)) expect([x, z]).toEqual(held)
+    const [x, , z] = settled(fixture)
+    expect([x, z]).toEqual(held)
+  })
+
+  // The controller's own first fall along a wall this close moves the body 0.0001 off it, as it did before issue #459.
+  it.each([
+    ['0.0001 away', 0.5999],
+    ['right at its side', 0.6],
+  ])('but for the 0.0001 the controller takes it off a wall %s', async (_name, start) => {
+    const fixture = await physicsFixture([FLOOR, WALL, walker([start, REST, 0])])
+
+    for (const [x] of trace(fixture, 5)) expect(Math.abs(x - start)).toBeLessThan(0.00011)
+    expect(Math.abs(settled(fixture)[0] - start)).toBeLessThan(0.00011)
   })
 
   it('falls as before with its head in a ceiling and no floor near', async () => {

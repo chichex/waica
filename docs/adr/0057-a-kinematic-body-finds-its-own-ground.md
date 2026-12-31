@@ -1,6 +1,6 @@
 # A kinematic body finds its own ground
 
-> Amended by [ADR 0069](./0069-an-idle-kinematic-body-gets-out-of-a-wall.md): an idle body that overlaps a wall now gets out of it by itself, and the snap no longer lifts it onto a wall lower than its head. Everything else here stands.
+> Amended by [ADR 0069](./0069-an-idle-kinematic-body-gets-out-of-a-wall.md): an idle body that overlaps a wall now gets out of it by itself, and the snap no longer lifts it onto a low wall it can get out of sideways, when that wall is taller than a step. Everything else here stands.
 
 ADR 0028 moves every kinematic body through Rapier's `KinematicCharacterController`, which "snaps to the ground". Issue #336 found a capsule sinking into the floor while it walked diagonally. Two parts of that controller misread a large box under a capsule, and the engine now does their job itself.
 

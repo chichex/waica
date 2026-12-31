@@ -43,8 +43,6 @@ export interface Overlap extends Posed {
 const TOUCH = 1e-3
 /** The least a surface's normal leans from the vertical for it to have a side to get out by. */
 const LEAST_LEAN = 1e-3
-/** How little a direction may go against a wall's way out and still go along the wall, not into it. */
-const ALONG = 1e-3
 /** Farther than any collider reaches from its centre: how far a ray from inside one may go to leave it. */
 const FAR = 1e4
 const STILL: Readonly<Point> = { x: 0, y: 0, z: 0 }
@@ -96,29 +94,40 @@ export class CharacterOverlap {
   /**
    * The moves that may take the body out of every wall with `gap` to spare, in
    * the order to try them: out by the nearest side of each wall, then along
-   * the deepest one, the shorter way first, which is how it leaves two walls
-   * in a row whose nearest sides face each other. None when it is buried.
-   * None crosses a wall the body is in; the caller checks the rest of the way.
+   * the deepest one, which is how it leaves two walls in a row whose nearest
+   * sides face each other. None when it is buried. None crosses a wall the
+   * body is in; the caller checks the rest of the way.
    */
   waysOut(overlap: Overlap, gap: number): LevelMove[] {
-    const ways = overlap.walls.flatMap(({ way }) => (way ? [way] : []))
-    if (ways.length < overlap.walls.length) return []
+    if (overlap.walls.some(({ way }) => way === null)) return []
     const walls = [...overlap.walls].sort((a, b) => b.depth - a.depth)
     const { x, z } = walls[0]?.way ?? { x: 0, z: 0 }
-    const sides = [{ x: -z, z: x }, { x: z, z: -x }]
-      .filter((side) => ways.every((way) => side.x * way.x + side.z * way.z > -ALONG))
-      .map((side) => ({ side, far: gap + Math.max(...walls.map(({ solid }) => this.leaving(overlap, solid, side))) }))
-      .sort((a, b) => a.far - b.far)
-      .map(({ side, far }) => ({ x: side.x * far, z: side.z * far }))
-    return [this.outOfEach({ ...overlap, walls }, gap), ...sides].filter((move) => Number.isFinite(move.x) && Number.isFinite(move.z))
+    const sides = [{ x: -z, z: x }, { x: z, z: -x }].map((side) => this.outAlong(overlap, side, gap))
+    return [this.outOfEach({ ...overlap, walls }, gap), ...sides].filter((way) => way !== null)
   }
 
-  /** Out by the nearest side of each wall, one after another: each adds only what the ones before it left to go. */
-  private outOfEach({ shape, at, walls }: Overlap, gap: number): LevelMove {
+  /**
+   * Out of every wall straight along `side`, or null when that is not how it
+   * gets out of each: a wall it leaves sooner the other way is one it would
+   * cross.
+   */
+  private outAlong(overlap: Overlap, side: LevelMove, gap: number): LevelMove | null {
+    let far = 0
+    for (const { solid } of overlap.walls) {
+      const left = this.leaving(overlap, solid, side)
+      if (left === Infinity || left > this.leaving(overlap, solid, { x: -side.x, z: -side.z })) return null
+      far = Math.max(far, left)
+    }
+    return { x: side.x * (far + gap), z: side.z * (far + gap) }
+  }
+
+  /** Out by the nearest side of each wall, one after another: each adds only what the ones before it left to go. Null when one has no way out. */
+  private outOfEach({ shape, at, walls }: Overlap, gap: number): LevelMove | null {
     const out = { x: 0, z: 0 }
     for (const { solid, way } of walls) {
       if (way === null) continue
       const left = this.leaving({ shape, at: { x: at.x + out.x, y: at.y, z: at.z + out.z } }, solid, way)
+      if (left === Infinity) return null
       if (left === 0) continue
       out.x += way.x * (left + gap)
       out.z += way.z * (left + gap)
