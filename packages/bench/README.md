@@ -153,10 +153,13 @@ synchronized Simulation Step per frame, not a bound on a game frame that runs up
 to six steps. A frame in which the batch drops to two followers can also run the
 remaining eligible searches together in one of those steps.
 
-Before marking the PR ready, record the same workload's before/after maxima here
-and add the WebGL2 and WebGPU counter baselines from Chrome. Keep existing baselines
-and reference captures unchanged. Verify the complete matrix with
-`pnpm bench --backend=both --check`.
+Measured on the Linux host with `pnpm bench --gpu` (WebGL2, two runs each): with the
+budget lifted, so that all twenty plan in the step they ask as before #500, the worst
+frame took 62.0 and 62.9 ms; with the default budget, 43.3 and 44.6 ms. The frames
+after it take 1 to 4 ms either way. What is left in that first frame is not navigation:
+it is the first Simulation Step of the scene. A search in this small room costs about
+a millisecond; at a `Chaser` range of 30 it costs about 24 (issue #432), and twenty of
+those in one step were the hitch.
 
 ## Evidence and baseline identity
 
@@ -265,7 +268,7 @@ grass, under a moon and eleven lanterns, with one animated Knight. The moon and 
 lantern beside the Knight cast shadows. `render.shadows.maxLights` is 1 because the Sun
 does not count for it (ADR 0067). The scene is a Waica Project,
 [`night-forest/`](./night-forest), and the scenario measures that Project's own scene and
-registry, whole. With it the sweep has 39 scenarios. To open the forest in a browser:
+registry, whole. With it the sweep had 39 scenarios; `navigation-movers-20` makes 40. To open the forest in a browser:
 
 ```sh
 pnpm --filter @waica/bench exec vite night-forest

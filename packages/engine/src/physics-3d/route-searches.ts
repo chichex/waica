@@ -43,9 +43,21 @@ export class RouteSearches {
     this.intents.clear()
   }
 
-  /** Register only for this Simulation Step; waiting age belongs to the Route, not the physics world. */
+  /**
+   * Register only for this Simulation Step; waiting age belongs to the Route, not the physics world.
+   * A mover stepped outside a step's updates, as from a `game.time` timer, has no batch to share a
+   * budget with: it plans at once, as it did before there was a budget.
+   */
   request(entity: Entity, prepare: Prepare): void {
-    if (this.collecting) this.intents.set(entity, prepare)
+    if (this.collecting) {
+      this.intents.set(entity, prepare)
+      return
+    }
+    const world = entity.game.physics.world
+    if (!world || !entity.alive || !world.recordOf(entity)) return
+    this.lastLevel = world.navigationLevel()
+    let search = prepare(this.lastLevel)
+    while (search) search = search.run()
   }
 
   resolve(world: PhysicsWorld, entities: readonly Entity[]): void {

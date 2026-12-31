@@ -41,3 +41,19 @@ it('drops outstanding intents on unload and never dispatches them in the next sc
   step(1)
   expect(run).not.toHaveBeenCalled()
 })
+
+it('plans at once for a mover that asks outside a Simulation Step, both searches of its chain', async () => {
+  const { game } = await physicsFixture([FLOOR, crate('Mover', 4)])
+  const level = worldOf(game).navigationLevel()
+  const searched: string[] = []
+  game.physics.routes.request(defined(game.find('Mover')), (revision) => ({
+    since: 1,
+    run: () => {
+      expect(revision).toBe(level)
+      searched.push('first')
+      return { since: 1, run: () => { searched.push('second'); return undefined } }
+    },
+  }))
+  expect(searched).toEqual(['first', 'second'])
+  expect(game.physics.routes.level).toBe(level)
+})

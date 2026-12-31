@@ -61,6 +61,13 @@ the same budget as component updates. The next update can use the result. For ex
 with the default budget the last of twenty simultaneous requests can be searched on
 step 20 and use its detour on step 21.
 
+A mover stepped from somewhere else, as from a `game.time` timer, asks outside the
+updates of a step: it has no batch to share a budget with, so it plans at once.
+
+**Changed in 0.38.0:** a mover used to plan inside its own update and walk its Route
+in that same step. Now it walks it from the next step on, one sixtieth of a second
+later, also when it is alone.
+
 An unreachable goal is retried after `GameOptions.navigation3d.retrySteps` Simulation
 Steps (a positive safe integer, default 60), or sooner if the goal moves more than one
 unit or the world's effective fixed collision geometry changes. For example, removing

@@ -294,3 +294,16 @@ it('spreads Patrol endpoints in a batch and admits early retries under the same 
   fixture.step(3)
   expect(log.searches.slice(6).map(({ step }) => step)).toEqual([13, 14, 15])
 })
+
+it('plans at once for a Chaser that a game timer steps, outside the updates of a Simulation Step', async () => {
+  const { game, step } = await scheduledArena([chase('Timed', [0.25, -2]), prey([0.25, 4]), box('Wall', [0, 0], [6, 2, 0.2])])
+  const mover = defined(game.find('Timed'))
+  defined(mover.get(Driver)).active = false
+  game.time.every(1 / 60, () => defined(mover.get(Chaser)).step(1 / 60))
+  const log = recordSearches()
+  step(90)
+  expect(log.searches.length).toBeGreaterThan(0)
+  expect(defined(log.searches[0]).name).toBe('Timed')
+  // It went around the wall, not into it: it left the wall's line sideways.
+  expect(Math.abs(mover.position.x - 0.25)).toBeGreaterThan(1)
+})
