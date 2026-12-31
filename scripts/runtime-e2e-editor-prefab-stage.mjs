@@ -275,7 +275,8 @@ async function skeletonStage({ page, inspector, helpers, label }) {
   const before = await readText(page, SKELETON_PREFAB_PATH)
   const skeleton = await openStage(page, 'skeleton')
   assert.deepEqual(skeleton.entities, ['skeleton', 'Sword', 'Blade', 'Guard'], 'the stage shows the prefab with the children it holds')
-  const rows = await page.locator('button.ed-x-item.is-prefab-child').allTextContents()
+  // The four torches of the scene list their flame too, above the swords.
+  const rows = (await page.locator('button.ed-x-item.is-prefab-child').allTextContents()).filter((row) => row !== '◇Flame')
   assert.deepEqual(rows.slice(0, 3), ['🦴Swordhandslot.r', '◇Blade', '◇Guard'], `the Explorer must list the children under the open prefab; ${JSON.stringify(rows)}`)
   const group = await page.evaluate(skeletonGroupInPage)
   assert.deepEqual(group.hangs, [true, true, true], 'the Sword must hang from the skeleton, and the Blade and the Guard from the Sword')
