@@ -31,6 +31,8 @@ export type FindingCode =
   | 'blend-clip-override-ignored'
   | 'invalid-blend'
   | 'invalid-clip-fade'
+  | 'invalid-layer'
+  | 'missing-layer-bone'
   | 'invalid-root-motion'
   | 'root-motion-without-skeleton'
   | 'root-motion-without-root-track'

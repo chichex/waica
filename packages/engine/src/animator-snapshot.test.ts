@@ -108,6 +108,30 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
   })
 })
 
+describe('Animator layers in the Runtime Snapshot (issue #460)', () => {
+  it('shows what each layer plays and its weight, half way in, half way out and once its one-shot ended', async () => {
+    const layers = { left: { bones: ['leg.L'] }, right: { bones: ['leg.R'], clip: 'walk' } }
+    const game = await rigGame([rigEntity('Walker', { initialClip: 'idle', fade: 0.2, clips: { jump: { loop: false } }, layers })])
+    const bridge = runtimeBridgeOf(game)
+    await game.assets.ready()
+    const animator = defined(defined(game.find('Walker')).get(Animator))
+    const layersAfter = (frames: number): unknown => {
+      bridge.control({ operation: 'step', frames })
+      return projectedAnimator(bridge.inspect()).layers
+    }
+    const right = { current: 'walk', weights: { walk: 1 } }
+    animator.playLayer('left', 'jump')
+
+    expect(layersAfter(6)).toEqual({ left: { current: 'jump', weights: { jump: match.closeTo(0.5, 9) } }, right })
+    animator.stopLayer('left')
+    expect(layersAfter(3)).toEqual({ left: { current: null, weights: { jump: match.closeTo(0.375, 9) } }, right })
+    animator.playLayer('left', 'jump')
+    // The jump is 0.5 s long, and 0.2 s more fade it out.
+    expect(layersAfter(50)).toEqual({ left: { current: null, weights: {} }, right })
+    expect(projectedAnimator(bridge.inspect())).toMatchObject({ current: 'idle', weights: { idle: 1 } })
+  })
+})
+
 describe('Animator weights while a fade runs and before the model settles (issue #205 CA-8)', () => {
   it('keeps the clips that fade out in weights, scaled by their share', async () => {
     const game = await rigGame([rigEntity('Walker', { blends: { Halves: HALVES } })])
