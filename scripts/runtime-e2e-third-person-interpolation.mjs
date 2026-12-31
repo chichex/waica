@@ -35,8 +35,8 @@ const OPTION = '\n    interpolate: true,\n'
 /** Where the Game comes within the probe's reach. */
 const ANCHOR = '  game.registerSceneCatalog({ scenes, registry })\n'
 
-/** Edits the Project's main.ts, returning what restores it. */
-async function rewriteMain(project) {
+/** Edits the Project's main.ts so that a page of its own reaches the Game, returning what restores it. */
+export async function exposeGame(project) {
   const file = path.join(project, 'src/main.ts')
   const original = await readFile(file, 'utf8')
   for (const line of [OPTION, ANCHOR]) assert.ok(original.includes(line), `the Project's main.ts must have ${JSON.stringify(line)}`)
@@ -45,7 +45,7 @@ async function rewriteMain(project) {
 }
 
 /** Nobody to fight, and no shadow maps, which only make the software renderer slower. */
-const quietYard = (scene) => {
+export const quietYard = (scene) => {
   withoutSkeletons(scene)
   scene.render = { ...scene.render, shadows: { ...scene.render?.shadows, quality: 'off' } }
 }
@@ -193,7 +193,7 @@ async function walkInBrowser({ playwright, chrome, renderLeg, url }) {
 export async function exerciseInterpolation({ project, viteBin, chrome, playwright, renderLeg }) {
   const restores = [await rewriteScene(project, SCENE, quietYard)]
   try {
-    restores.push(await rewriteMain(project))
+    restores.push(await exposeGame(project))
     const server = await serveProject(project, viteBin)
     try {
       return await walkInBrowser({ playwright, chrome, renderLeg, url: server.resolvedUrls.local[0] })

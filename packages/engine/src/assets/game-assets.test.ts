@@ -8,7 +8,9 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import * as THREE from 'three'
 import * as engine from '../index.js'
 import { Game, type SceneJson, type SceneRegistry } from '../index.js'
+import { Model } from '../components/model.js'
 import { Sprite } from '../components/sprite.js'
+import { scene3d } from '../test-game-3d.js'
 import { FakeTextureBackend } from './test-helpers.js'
 
 class ResizeObserverStub {
@@ -141,6 +143,42 @@ describe('keep-all across scenes, disposed with the Game (CA-6)', () => {
     game.unloadScene()
     expect(game.assets.status).toEqual({ pending: 0, loaded: 4, failed: 0 })
     game.dispose()
+  })
+})
+
+describe('a model that does not load is named by its file (issue #477)', () => {
+  const FILE = 'src/art/rock.glb'
+  const REQUIRES_KTX2 = JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: ['KHR_texture_basisu'], extensionsRequired: ['KHR_texture_basisu'] })
+  const PROBLEM = 'requires a glTF extension the engine does not support: "KHR_texture_basisu"'
+
+  /** What the console warned of the assets once `use` asked a Game, whose files all require KTX2, for one. */
+  async function warned(url: string, use: (game: Game, registry: SceneRegistry) => unknown): Promise<string[]> {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(REQUIRES_KTX2, { status: 200 })))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = makeGame()
+    const registry: SceneRegistry = { components: { Model }, resolveAsset: (uri) => (uri === FILE ? url : uri) }
+    game.registerSceneCatalog({ scenes: {}, registry })
+    await use(game, registry)
+    await game.assets.ready()
+    game.dispose()
+    return warn.mock.calls.map((call) => call.map(String).join(' '))
+  }
+
+  const inScene = (game: Game, registry: SceneRegistry): void =>
+    engine.loadScene(game, scene3d([{ name: 'Rock', components: [{ type: 'Model', props: { src: FILE } }] }]), registry)
+  const preloaded = (game: Game): Promise<void> => game.assets.preload([FILE])
+
+  it.each([
+    ['a Model, over a blob: url', 'blob:http://localhost/0b5e', inScene],
+    ['preload(), over a blob: url', 'blob:http://localhost/7c1d', preloaded],
+    ['a Model, over a data: url', 'data:model/gltf-binary;base64,Z2xURg==', inScene],
+  ] as const)('by %s', async (_name, url, use) => {
+    expect(await warned(url, use)).toEqual([`[waica] assets: failed to load "${FILE}" Error: "${FILE}" ${PROBLEM}`])
+  })
+
+  it('without the content of a data: url that came from no file', async () => {
+    const said = await warned('unused', (game) => game.assets.model('data:model/gltf+json;base64,e30='))
+    expect(said).toEqual([`[waica] assets: failed to load "data:model/gltf+json;base64" Error: "data:model/gltf+json;base64" ${PROBLEM}`])
   })
 })
 

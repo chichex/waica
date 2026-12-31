@@ -7,7 +7,8 @@
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
 // the file the editor saves, then opens the Knight's and the torch's prefabs on
-// their 3D Prefab Stage (issue #297). Its pixels are compared on every Render
+// their 3D Prefab Stage (issue #297), and a glb compressed with Draco in a
+// project of its own (issue #477). Its pixels are compared on every Render
 // Backend leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull
 // request CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
@@ -15,6 +16,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runCompressedModelFlow } from './runtime-e2e-editor-compressed.mjs'
 import { aimAtKnight, knightClickReport } from './runtime-e2e-editor-knight-click.mjs'
 import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
@@ -291,6 +293,16 @@ async function canvasShot(page) {
   return (await page.locator('.ed-viewport canvas').screenshot()).toString('base64')
 }
 
+/** A compressed glb opened in a page of its own, so the leg's own project stays open in the other. */
+async function compressedModel(browser, url) {
+  const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
+  try {
+    return await runCompressedModelFlow({ page, url, files: await projectFiles(), scenePath: SCENE_PATH, openProject })
+  } finally {
+    await page.close()
+  }
+}
+
 /** New pixel coverage is independent from the always-required legacy editor checks. */
 async function editorShadowResult({ includeShadows = true, ...context }) {
   if (!includeShadows) return {}
@@ -323,12 +335,13 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
     const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label })
+    const compressed = await compressedModel(browser, editor.url)
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
     assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
-    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, differingAfterOrbit: differing }, ...(await shadowFlow()) }
+    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, compressed, differingAfterOrbit: differing }, ...(await shadowFlow()) }
   } finally {
     // Each resource closes on its own, so one failing close leaves no other open.
     const closers = [inspector && (() => inspector.close()), browser && (() => browser.close()), editor && (() => editor.close())]

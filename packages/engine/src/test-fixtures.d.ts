@@ -13,6 +13,17 @@ declare module '*.ts?raw' {
   export default source
 }
 
+// Test-only: a script of three's read as text with `?raw`, and its wasm as a
+// base64 data URI, for the decoders of a compressed glTF.
+declare module '*.js?raw' {
+  const source: string
+  export default source
+}
+declare module '*.wasm?url&inline' {
+  const dataUri: string
+  export default dataUri
+}
+
 // Test-only: a checked-in glTF fixture read as its JSON text with `?raw`.
 declare module '*.gltf?raw' {
   const json: string

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { clone as cloneWithSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { retargetClips, type RetargetedClips } from '../animation/retarget-clip.js'
+import { assetName } from './asset-names.js'
 import type { LoadedModel, ModelBackend } from './model-backend.js'
 import { isMesh, readModelGeometry, type ModelGeometry } from './model-geometry.js'
 
@@ -188,7 +189,7 @@ export class ModelCache {
       entry.base = attempt.model
       this.loadedCount += 1
     } else {
-      console.warn(`[waica] assets: failed to load "${url}"`, attempt.error)
+      console.warn(`[waica] assets: failed to load "${assetName(url)}"`, attempt.error)
       this.failedCount += 1
     }
     entry.outcome = attempt.outcome

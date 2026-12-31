@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { AssetLoader, type SpriteArt } from './assets/asset-loader.js'
+import { rememberAssetUri } from './assets/asset-names.js'
 import { AudioSubsystem } from './audio/audio-subsystem.js'
 import { listenerPosition, screenPanOf } from './audio/spatial.js'
 import type { ResolvedSceneCamera, SceneCameraJson } from './camera.js'
@@ -190,7 +191,7 @@ export class Game {
    * untouched, which is exactly what a { scope: 'session' } music bed needs
    * across a scene swap, and the catalog outlives every scene.
    */
-  private readonly resolveSessionAsset = (uri: string): string => this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri
+  private readonly resolveSessionAsset = (uri: string): string => rememberAssetUri(this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri, uri)
   /** The live scene's name (its catalog key), or null with no scene loaded. */
   private liveSceneName: string | null = null
   /** True for the whole extent of a runFrame() call, incl. its tail. */

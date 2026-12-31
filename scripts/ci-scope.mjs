@@ -48,7 +48,7 @@ const RULES = Object.freeze([
   [/^templates\/archetype\//, { ...CHECKS, e2e: ['editor'] }],
   // Generators a person runs by hand.
   [/^scripts\/(generate-[\w-]+|trim-character-glb|sync-scene)\.mjs$/, CHECKS],
-  [/^scripts\/runtime-e2e-desktop(-saves)?\.mjs$/, { ...CHECKS, desktop: true }],
+  [/^scripts\/runtime-e2e-desktop(-saves|-compressed)?\.mjs$/, { ...CHECKS, desktop: true }],
   // test:dist runs the browser e2e too; the desktop smoke imports none of it.
   [/^scripts\/(runtime-e2e|test-runtime-e2e)[\w-]*\.mjs$/, { ...EVERYTHING, desktop: false }],
 ])
