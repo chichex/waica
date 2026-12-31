@@ -124,6 +124,26 @@ the game, so every run draws the same picture from the first camera, and prints 
 }
 ```
 
+## Depth of field (issue #507)
+
+Pending the close of this stage of #432. Measure `indoor-room-1` on an integrated GPU,
+at an effective 1920×1080, using two runs from the same commit:
+
+```sh
+pnpm bench --backend=both --gpu --shadow-lights=1
+```
+
+Run it first unchanged. For the second run, add only `game.post.depthOfField = {}`
+for `indoor-room-1` in [`src/page/harness.ts`](src/page/harness.ts), after
+`prepareScenarioGame` and before the first `game.start()` in `runScenario`. Compare
+only the initial, unlimited-shadow measurement window, not the later light-limit
+probe. For each backend, record the GPU and effective resolution, median and p95 in ms
+for the same frames, and the differences (on minus off). Confirm both backends use the
+integrated GPU, not a discrete GPU or SwiftShader. Do not update the counter baselines.
+The comparison measures the net cost of enabling the effect, including any loss of MSAA
+where the backend cannot resolve multisampled depth. If it is expensive, report the
+measured cost and recommend suitable hardware or selective use, such as cut-scenes.
+
 ## Shadow workloads
 
 The historical 17 workloads remain, plus sixteen paired shadow cases: 50/200 casters,

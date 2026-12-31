@@ -20,6 +20,7 @@ import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { exerciseCompressed } from './runtime-e2e-third-person-compressed.mjs'
+import { assertDepthOfField } from './runtime-e2e-third-person-depth-of-field.mjs'
 import { assertFog } from './runtime-e2e-third-person-fog.mjs'
 import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
@@ -295,6 +296,7 @@ async function assertPixels(context) {
     occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
     fog: await assertFog(context, { capture, projector, shadowOff }),
     sky: await assertSky(context),
+    depthOfField: await assertDepthOfField(context, capture),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, { capture, frame: FRAME }) } : {}),
   }
 }

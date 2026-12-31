@@ -98,6 +98,20 @@ it('RuntimeSnapshot.post (issues #434, #442, #451): reports the hdr of a 3D scen
   game.dispose()
 })
 
+it('RuntimeSnapshot.post reports the configured focus and radius, including zero, and omits depth of field when off', () => {
+  const { game, bridge } = startedGame()
+  loadScene(game, { waicaScene: 3, render: { space: '3d', post: { depthOfField: {} } }, entities: [] }, { components: {} })
+  const effect = () => bridge.inspect().post.depthOfField
+  expect(effect()).toEqual({ focusDistance: null, maxRadius: 6 })
+  game.post.depthOfField = { focusDistance: 8, maxRadius: 10 }
+  expect(effect()).toEqual({ focusDistance: 8, maxRadius: 10 })
+  game.post.depthOfField = { focusDistance: null, maxRadius: 0 }
+  expect(effect()).toEqual({ focusDistance: null, maxRadius: 0 })
+  game.post.depthOfField = null
+  expect(bridge.inspect().post).not.toHaveProperty('depthOfField')
+  game.dispose()
+})
+
 it('RuntimeSnapshot.lighting (review): each light names its entity by the snapshot id, which is unique where names repeat', () => {
   const { game, bridge } = startedGame()
   loadScene(game, {

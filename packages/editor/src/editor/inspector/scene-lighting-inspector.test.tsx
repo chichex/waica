@@ -192,6 +192,31 @@ it('post effects (issue #434): high dynamic range is a switch of 3D scenes only'
   expect(scenes.at(-1)?.render).toEqual({ space: '3d' })
 })
 
+it('depth of field is 3D only and edits focus and radius without replacing other effects', async () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'Depth of field' })).toBeNull()
+  cleanup()
+
+  const exposure = 2
+  const scenes = mount({ ...BARE, render: { space: '3d', post: { exposure } } })
+  const user = userEvent.setup()
+  await user.click(checkbox('Depth of field'))
+  expect(postOf(scenes)).toEqual({ depthOfField: {}, exposure })
+  expect(checkbox('Follow camera aim').checked).toBe(true)
+  expect(field('Maximum blur radius').value).toBe('6')
+  expect(screen.getByText(/viewport camera’s aim is the preview reference/)).toBeTruthy()
+  await user.click(checkbox('Follow camera aim'))
+  fireEvent.change(field('Focus distance'), { target: { value: '4' } })
+  fireEvent.change(field('Maximum blur radius'), { target: { value: '20' } })
+  expect(postOf(scenes)).toEqual({ depthOfField: { focusDistance: 4, maxRadius: 12 }, exposure })
+  await user.click(checkbox('Follow camera aim'))
+  fireEvent.change(field('Maximum blur radius'), { target: { value: '0' } })
+  expect(postOf(scenes)).toEqual({ depthOfField: { maxRadius: 0 }, exposure })
+  expect(screen.getByText(/A radius of 0 shows no blur/)).toBeTruthy()
+  await user.click(checkbox('Depth of field'))
+  expect(postOf(scenes)).toEqual({ exposure })
+})
+
 const BLOOM_FIELDS = ['Bloom intensity', 'Bloom radius', 'Bloom threshold']
 /** The Post Effects the last edit left in the scene. */
 const postOf = (scenes: SceneJson[]): ScenePostJson | undefined => scenes.at(-1)?.render?.post
