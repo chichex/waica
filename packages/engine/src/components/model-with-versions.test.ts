@@ -130,7 +130,7 @@ describe('a lighter version that is not there (issue #487)', () => {
   it('waits for the Model’s own file, so nothing else is under its root before it', async () => {
     const { from, game, model, models } = await stage({ ...FULL, lighter: [MID] }, { before: (files) => files.hold('/assets/full.glb') })
     await vi.waitFor(() => expect(game.assets.status.pending).toBe(1))
-    expect(from(40)).toEqual([])
+    expect([from(40), model.drawnVersion]).toEqual([[], 'none'])
     expect(defined(model.root).children).toEqual([defined(model.handle).root])
 
     models.release('/assets/full.glb')
@@ -144,6 +144,22 @@ describe('a lighter version that is not there (issue #487)', () => {
 
     expect([5, 20, 40].map(from)).toEqual([['full'], ['mid'], ['mid']])
     expect(warn.mock.calls).toEqual([['[waica] "Tree": the lighter version "/assets/puppet.glb" of its Model is not drawn: it has a skeleton. The version before it is drawn instead']])
+  })
+})
+
+describe('a Model whose own file is not drawn (issue #487)', () => {
+  const copies = '0 0 0 0 0 0 1 1 1;0 0 -40 0 0 0 1 1 1'
+  const gone = { src: 'waica:gone.glb' }
+
+  it.each([
+    ['a file that failed', gone, 'none'],
+    ['the copies of a file that failed', { ...gone, copies }, { versions: [0, 0], none: 2 }],
+    ['the copies of a file with a skeleton', { src: 'waica:puppet.glb', copies }, { versions: [0, 0], none: 2 }],
+  ])('says that no version draws it: %s', async (_, own, drawnVersion) => {
+    warnings()
+    const { from, model } = await loadedStage({ ...own, lighter: [MID] }, { before: (files) => files.failUrl('/assets/gone.glb') })
+    expect(from(5)).toEqual([])
+    expect(model.drawnVersion).toEqual(drawnVersion)
   })
 })
 

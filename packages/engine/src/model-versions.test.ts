@@ -44,12 +44,13 @@ describe('the version of a distance (issue #487)', () => {
 })
 
 describe('the version drawn while files are missing (issue #487)', () => {
-  it('is the nearest one before it that is there, and the Model’s own at last', () => {
+  it('is the nearest one before it that is there, the Model’s own at last, and none without that one', () => {
     const only = (...there: number[]) => (version: number): boolean => there.includes(version)
-    expect(readyVersion(3, only(1, 2, 3))).toBe(3)
-    expect(readyVersion(3, only(1))).toBe(1)
-    expect(readyVersion(2, only(3))).toBe(0)
-    expect(readyVersion(null, only(1, 2, 3))).toBeNull()
+    expect(readyVersion(3, only(0, 1, 2, 3))).toBe(3)
+    expect(readyVersion(3, only(0, 1))).toBe(1)
+    expect(readyVersion(2, only(0, 3))).toBe(0)
+    expect(readyVersion(2, only())).toBeNull()
+    expect(readyVersion(null, only(0, 1, 2, 3))).toBeNull()
   })
 })
 
@@ -62,8 +63,8 @@ describe('reading Model.lighter (issue #487)', () => {
     expect(readLighterVersions([])).toEqual({ versions: [], problem: null })
   })
 
-  it('gives a field that is left out the value of a new version in the inspector', () => {
-    expect(readLighterVersions([{ src: 'far.glb' }, {}])).toEqual({ versions: [{ src: 'far.glb', from: 30 }], problem: null })
+  it('gives a distance that is left out the one of a new version in the inspector', () => {
+    expect(readLighterVersions([{ src: 'far.glb' }])).toEqual({ versions: [{ src: 'far.glb', from: 30 }], problem: null })
   })
 
   it.each([
@@ -72,6 +73,10 @@ describe('reading Model.lighter (issue #487)', () => {
     [{ src: 'far.glb', from: 30 }, 'it must be a list of versions; got object'],
     [['far.glb'], 'version 1 of 1 is "far.glb" and not a { src, from }'],
     [[{ src: 'a.glb', from: 1 }, null], 'version 2 of 2 is null and not a { src, from }'],
+    [[['far.glb', 30]], 'version 1 of 1 is a list and not a { src, from }'],
+    [[{ source: 'far.glb', from: 30 }], 'version 1 of 1 has a field "source", which is neither src nor from'],
+    [[{ src: 'far.glb', distance: 60 }], 'version 1 of 1 has a field "distance", which is neither src nor from'],
+    [[{ from: 30 }], 'version 1 of 1 has no src that names a file'],
     [[{ src: 7, from: 1 }], 'version 1 of 1 has no src that names a file'],
     [[{ src: 'a.glb', from: -1 }], 'version 1 of 1 has -1 where a distance of 0 or more goes'],
     [[{ src: 'a.glb', from: '30' }], 'version 1 of 1 has "30" where a distance of 0 or more goes'],

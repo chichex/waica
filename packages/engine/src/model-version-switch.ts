@@ -1,5 +1,6 @@
 // Draws one version of a Model that has no copies, by its distance from the camera (issue #487, ADR 0082).
 import * as THREE from 'three/webgpu'
+import { isMesh } from './assets/model-geometry.js'
 import { readyVersion, versionAt, type VersionLimits, type VersionPlace } from './model-versions.js'
 
 /** What holds the lighter versions. No ray goes into it, so a click and the editor find a Model by its own file, whichever is drawn. */
@@ -10,7 +11,7 @@ class LighterVersions extends THREE.Group {
   }
 }
 
-/** The versions of a Model under its root: one is visible, or none when it is too far. */
+/** The versions of a Model under its root: one is visible, or none when it is too far or its own file is not there. */
 export class VersionSwitch {
   private readonly group = new LighterVersions()
   private readonly lighter = new Map<number, THREE.Object3D>()
@@ -31,9 +32,14 @@ export class VersionSwitch {
   choose(eye: THREE.Vector3, limits: VersionLimits): number | 'none' {
     const distance = this.root.getWorldPosition(new THREE.Vector3()).distanceTo(eye)
     this.current = versionAt(distance, limits, this.current)
-    const drawn = readyVersion(this.current, (version) => this.lighter.has(version))
+    const drawn = readyVersion(this.current, (version) => (version === 0 ? this.hasOwn() : this.lighter.has(version)))
     this.own.visible = drawn === 0
     for (const [version, model] of this.lighter) model.visible = version === drawn
     return drawn ?? 'none'
+  }
+
+  /** The root of a file is empty until it arrives, and for good if it fails. */
+  private hasOwn(): boolean {
+    return isMesh(this.own) || this.own.children.length > 0
   }
 }

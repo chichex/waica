@@ -37,10 +37,13 @@ export interface DrawDistanceRead {
 
 const isDistance = (value: unknown): value is number => isFiniteNumber(value) && value >= 0
 
-/** An entry of the list with the fields it leaves out, or what is wrong with it. */
+/** An entry of the list, with the distance of a new one if it leaves it out, or what is wrong with it. */
 function versionOf(entry: unknown): LighterVersion | string {
+  if (Array.isArray(entry)) return 'is a list and not a { src, from }'
   if (!isRecord(entry)) return `is ${shown(entry)} and not a { src, from }`
-  const { src, from }: Record<string, unknown> = { ...NEW_VERSION, ...entry }
+  const stray = Object.keys(entry).find((field) => !Object.hasOwn(NEW_VERSION, field))
+  if (stray !== undefined) return `has a field ${shown(stray)}, which is neither src nor from`
+  const { src, from = NEW_VERSION.from } = entry
   if (typeof src !== 'string') return 'has no src that names a file'
   return isDistance(from) ? { src, from } : `has ${shown(from)} where a distance of 0 or more goes`
 }
@@ -89,19 +92,18 @@ export function versionAt(distance: number, { starts, end }: VersionLimits, curr
   return starts.filter((from, index) => isPassed(from, index + 1)).length
 }
 
-/** The version drawn in place of `place`: itself, or the nearest one before it whose file is there. The Model's own is never waited for. */
+/** The version drawn in place of `place`: itself, or the nearest one before it that has something to draw; null when not even the Model's own has. */
 export function readyVersion(place: VersionPlace, isReady: (version: number) => boolean): VersionPlace {
-  if (place === null) return null
-  let version = place
-  while (version > 0 && !isReady(version)) version -= 1
-  return version
+  let version = place ?? -1
+  while (version >= 0 && !isReady(version)) version -= 1
+  return version < 0 ? null : version
 }
 
-/** How many of a Model's copies each version draws, the Model's own first, and how many are too far to be drawn. */
+/** How many of a Model's copies each version draws, the Model's own first, and how many none does: they are too far, or the Model's own file is not there or has a skeleton. */
 export interface DrawnCopies {
   readonly versions: readonly number[]
   readonly none: number
 }
 
-/** What a Model draws at its distance from the camera: the place of a version, 0 being its own file or shape, or `none`; with copies, how many of them draw each. */
+/** What a Model draws at its distance from the camera: the place of a version, 0 being its own file or shape, or `none`, also while its own file is not there; with copies, how many of them draw each. */
 export type DrawnVersion = number | 'none' | DrawnCopies

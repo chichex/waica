@@ -57,11 +57,14 @@ describe('validate_project on the lighter versions of a Model (issue #487)', () 
   it('reports what it cannot read, in a scene and in the override of an instance', async () => {
     expect(await findingsOf([
       entity('Text', { src: TREE, lighter: 'far.glb' }), entity('Back', { src: TREE, lighter: [...LIGHT, { src: TREE, from: -1 }] }),
+      entity('Typo', { src: TREE, lighter: [{ source: 'src/art/far.gltf', from: 30 }] }), entity('Pair', { src: TREE, lighter: [['src/art/far.gltf', 30]] }),
       entity('Never', { src: TREE, drawDistance: -5 }), entity('Word', { src: TREE, drawDistance: '40' }),
       { name: 'Null', prefab: 'objects/tree', overrides: { Model: { lighter: null, drawDistance: null } } },
     ])).toEqual([
       invalid('Text', 'draws no lighter version: it must be a list of versions; got "far.glb"'),
       invalid('Back', 'draws no lighter version: version 2 of 2 has -1 where a distance of 0 or more goes'),
+      invalid('Typo', 'draws no lighter version: version 1 of 1 has a field "source", which is neither src nor from'),
+      invalid('Pair', 'draws no lighter version: version 1 of 1 is a list and not a { src, from }'),
       invalid('Never', 'has no draw distance: it must be a distance of 0 or more; got -5'),
       invalid('Word', 'has no draw distance: it must be a distance of 0 or more; got "40"'),
       invalid('Null', 'draws no lighter version: it must be a list of versions; got null'),
