@@ -7,7 +7,9 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import {
   Game,
+  loadScene,
   ParticleEmitter,
+  ParticleEmitter3D,
   RUNTIME_BRIDGE_SYMBOL,
   type RuntimeBridge,
   type RuntimeBridgeActivation,
@@ -84,6 +86,29 @@ describe('RuntimeSnapshot ParticleEmitter state (issue #73, CA-14)', () => {
     emitter.emit(1)
     entity.destroy()
     expect(defined(registered[0]).inspect().entities).toEqual([])
+    game.dispose()
+  })
+})
+
+describe('RuntimeSnapshot ParticleEmitter3D state (issue #440)', () => {
+  it('projects the same three fields as the 2D emitter', () => {
+    const { registered } = installActivation()
+    const game = makeGame()
+    loadScene(
+      game,
+      {
+        waicaScene: 3,
+        render: { space: '3d' },
+        entities: [{ name: 'Torch', components: [{ type: 'ParticleEmitter3D', props: { capacity: 3, emitting: false } }] }],
+      },
+      { components: { ParticleEmitter3D } },
+    )
+    defined(defined(game.find('Torch')).get(ParticleEmitter3D)).emit(2)
+    game.start()
+
+    expect(defined(registered[0]).inspect({ component_types: ['ParticleEmitter3D'] }).entities[0]?.components).toMatchObject([
+      { type: 'ParticleEmitter3D', state: { active: 2, capacity: 3, emitting: false } },
+    ])
     game.dispose()
   })
 })

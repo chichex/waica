@@ -10,6 +10,7 @@ import type { Component } from './component.js'
 import { Entity } from './entity.js'
 import { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { Emitter } from './events.js'
+import { faceParticles } from './components/particle-emitter-3d.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
 import {
@@ -94,7 +95,7 @@ export class Game {
   readonly lighting = new GameLighting()
   /** Scene-scoped 3D shadow policy, independent of Ambient Light. */
   readonly shadows = new GameShadows(this)
-  /** The live scene's Post Effects (vignette, color grade, exposure, gamma, HDR); they die with their scene. */
+  /** The live scene's Post Effects (vignette, color grade, exposure, gamma, HDR, bloom); they die with their scene. */
   readonly post = new GamePost()
   /** The live scene's Solids by where they stand (ADR 0065); package-internal, read through `nearSolids`. */
   readonly solidIndex = new SolidIndex(this)
@@ -874,6 +875,7 @@ export class Game {
       // Before ready() the frame simulated, but three cannot draw yet.
       if (!this.readiness.isReady) return
       this.shadows.sync(this.renderer)
+      faceParticles(this)
       this.frame.draw()
       this.spriteBatches.frameDrawn()
     } finally {

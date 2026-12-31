@@ -9,7 +9,7 @@ export type { AmbientLightInput, EnvironmentLightInput } from '../scene-lighting
 export { GamePost } from '../post-effects.js'
 export { lightFalloff, lightMapValue, lightVisibility } from '../light-field.js'
 export type { LightField, OccluderGrid, Rgb } from '../light-field.js'
-export { sceneRenderIssues } from '../scene-render-options.js'
+export { BLOOM_DEFAULTS, sceneRenderIssues } from '../scene-render-options.js'
 export {
   assertShadowMapCapacity, normalizeShadowBoolean, normalizeShadowOverride,
   resolveLightShadow, resolveSceneShadows, sceneShadowIssues, shadowComponentIssues,
@@ -19,5 +19,5 @@ export type {
   LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows, ShadowLightKind, ShadowOverrideName,
 } from '../scene-shadows.js'
 export type {
-  AmbientLight, ColorGradeEffect, EnvironmentLight, PostEffectsState, SceneRenderIssue, VignetteEffect,
+  AmbientLight, BloomEffect, ColorGradeEffect, EnvironmentLight, PostEffectsState, SceneRenderIssue, VignetteEffect,
 } from '../scene-render-options.js'

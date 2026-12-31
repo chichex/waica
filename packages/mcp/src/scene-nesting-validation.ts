@@ -1,5 +1,6 @@
-import { boneMatches, gltfNodeName, gltfSceneNodes, prefabChildHierarchy, sceneHierarchy, type GltfNode, type SceneComponentJson, type SceneHierarchy, type SceneHierarchyIssue, type SceneSpace } from '@waica/engine'
+import { boneMatches, gltfSceneNodes, prefabChildHierarchy, sceneHierarchy, type GltfNode, type SceneComponentJson, type SceneHierarchy, type SceneHierarchyIssue, type SceneSpace } from '@waica/engine'
 import { modelSrcOf } from './animator-validation.js'
+import { nodeNames } from './glb-document.js'
 import { add, type FindingSeverity, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /**
@@ -62,17 +63,6 @@ interface NestingRun extends NestingScope {
 }
 
 const nameOf = (node: GltfNode): string => node.name
-
-/** The names of a tree's nodes in tree order, each once, as three keeps them. */
-function nodeNames(roots: readonly GltfNode[]): string[] {
-  const names = new Set<string>()
-  const walk = (node: GltfNode): void => {
-    if (node.name) names.add(gltfNodeName(node.name))
-    node.children.forEach(walk)
-  }
-  roots.forEach(walk)
-  return [...names]
-}
 
 /** The names of the nodes each node hangs under, the root's first. */
 function namesAbove(roots: readonly GltfNode[]): Map<GltfNode, readonly string[]> {

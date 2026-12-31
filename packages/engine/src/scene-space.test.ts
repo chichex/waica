@@ -5,6 +5,7 @@ import { Hitbox } from './components/hitbox.js'
 import { Light } from './components/light.js'
 import { Model } from './components/model.js'
 import { ParticleEmitter } from './components/particle-emitter.js'
+import { ParticleEmitter3D } from './components/particle-emitter-3d.js'
 import { PointLight } from './components/point-light.js'
 import { Solid } from './components/solid.js'
 import { Sprite } from './components/sprite.js'
@@ -22,7 +23,7 @@ import {
 } from './scene-space.js'
 
 const TWO_D_CLASSES = [Sprite, AnimatedSprite, Tilemap, Solid, DynamicBody, Hitbox, Light, ParticleEmitter]
-const THREE_D_CLASSES = [Model, Sun, PointLight]
+const THREE_D_CLASSES = [Model, Sun, PointLight, ParticleEmitter3D]
 
 describe('resolveSceneSpace (CA-1)', () => {
   it('is 2d unless the render block says 3d', () => {
@@ -104,6 +105,23 @@ it('render.lighting.environment is a 3d option (issue #447): rejected in a 2d sc
   expect(sceneSpaceIssues({ space: '3d', lighting: { environment: {} } }, { kind: 'perspective' })).toEqual([])
 })
 
+describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
+  it('is one issue in a 2d scene, beside the one of an hdr declared there', () => {
+    const issue = { field: 'render.post.bloom', message: 'render.post.bloom is a 3D option and has no meaning in a 2d scene.' }
+    expect(sceneSpaceIssues({ post: { bloom: {} } }, undefined)).toEqual([issue])
+    const both = sceneSpaceIssues({ post: { hdr: true, bloom: {} } }, undefined)
+    expect(both.map(({ field }) => field)).toEqual(['render.post.hdr', 'render.post.bloom'])
+  })
+
+  it('is one issue in a 3d scene without hdr: true, and legal with it', () => {
+    const message = 'render.post.bloom needs render.post.hdr: true; without it there is no light above white to spread.'
+    for (const post of [{ bloom: {} }, { hdr: false, bloom: { intensity: 1 } }]) {
+      expect(sceneSpaceIssues({ space: '3d', post }, { kind: 'perspective' })).toEqual([{ field: 'render.post.bloom', message }])
+    }
+    expect(sceneSpaceIssues({ space: '3d', post: { hdr: true, bloom: {} } }, { kind: 'perspective' })).toEqual([])
+  })
+})
+
 describe('render.pixelPerfect is a 2d option (ADR 0040)', () => {
   const fields = (render: unknown, camera?: unknown): string[] => sceneSpaceIssues(render, camera).map((issue) => issue.field)
 
@@ -142,6 +160,7 @@ describe('component space marker (CA-1)', () => {
       ['Model', '3d'],
       ['Sun', '3d'],
       ['PointLight', '3d'],
+      ['ParticleEmitter3D', '3d'],
     ])
   })
 

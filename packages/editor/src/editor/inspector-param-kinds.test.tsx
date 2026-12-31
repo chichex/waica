@@ -57,6 +57,19 @@ it('edits vector2, metadata color and image-only texture controls on an inline c
   expect(props.onProp).toHaveBeenLastCalledWith('Smoke', 'ParticleEmitter', 'texture', '')
 })
 
+it('writes the three values of a vector when one axis of a 3D emitter is edited (issue #440)', () => {
+  const torch: SceneEntityJson = {
+    name: 'Torch',
+    components: [{ type: 'ParticleEmitter3D', props: { velocity: [1, 2, 3] } }],
+  }
+  const props = renderInspector({ kind: 'entity', sceneName: 'main', entity: torch })
+
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Velocity z' }), { target: { value: '-4' } })
+  expect(props.onProp).toHaveBeenLastCalledWith('Torch', 'ParticleEmitter3D', 'velocity', [1, 2, -4])
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Gravity y' }), { target: { value: '-9' } })
+  expect(props.onProp).toHaveBeenLastCalledWith('Torch', 'ParticleEmitter3D', 'gravity', [0, -9, 0])
+})
+
 it('writes specialized values through a prefab card (CA-12)', () => {
   const prefab: PrefabJson = {
     waicaPrefab: 1,

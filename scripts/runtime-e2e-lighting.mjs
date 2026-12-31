@@ -259,7 +259,7 @@ function assertDungeonSnapshot(snapshot) {
     [{ x: 3.5, y: 3.5, radius: 3 }, { x: 3.5, y: 5.5, radius: 3 }],
   )
   assert.ok(snapshot.lighting.ambient.intensity < 0.5, 'the dungeon is dark')
-  assert.deepEqual(snapshot.post, { vignette: { intensity: 0.45, radius: 0.35 }, colorGrade: null, hdr: false, exposure: 1, gamma: 1 })
+  assert.deepEqual(snapshot.post, { vignette: { intensity: 0.45, radius: 0.35 }, colorGrade: null, hdr: false, bloom: null, exposure: 1, gamma: 1 })
 }
 
 /** Issue #434: exposure, color grade, vignette and gamma together draw what the same frame without them predicts, in that order. */

@@ -1,18 +1,19 @@
-// The clip names of the glb files a project's Models draw, read in the editor
-// (issue #173 CA-4): once per project path through ProjectFS, kept for the
-// session, and read again after the editor writes that path. What the
-// Animator rows, the state list and the state modal offer and check.
+// The clip names of the glb files a project's Models draw and its Animators
+// play from (issue #441), read in the editor (issue #173 CA-4): once per
+// project path through ProjectFS, kept for the session, and read again after
+// the editor writes that path. What the Animator rows, the state list and the
+// state modal offer and check.
 import { glbClipNames, type SceneComponentJson } from '@waica/engine'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ProjectFS } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
-import { knownClips, modelSrcOf } from './inspector/component-meta'
+import { clipFilesOf, knownClips } from './inspector/component-meta'
 
 /**
- * The project file a Model's `src` names (`src/art/hero.glb`), or null for
- * anything the editor does not read from the project: no src, a uri with a
- * scheme (`https:`, `blob:`, `data:`, an archetype's own `waica:` model) or
- * an absolute url path.
+ * The project file a Model's `src` or an animation file names
+ * (`src/art/hero.glb`), or null for anything the editor does not read from the
+ * project: no src, a uri with a scheme (`https:`, `blob:`, `data:`, an
+ * archetype's own `waica:` model) or an absolute url path.
  */
 export function projectModelPath(src: unknown): string | null {
   if (typeof src !== 'string' || src === '') return null
@@ -28,11 +29,15 @@ export class GlbClipCache {
   private readonly reads = new Map<string, ClipRead>()
   /** The names a path's last settled read gave, shown while it is read again so the UI does not flicker. */
   private readonly previous = new Map<string, readonly string[] | null>()
-  /** Bumped by every invalidation, so a hook rereads a path whose visible clips did not change. */
-  private readonly versions = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
+  private changes = 0
 
   constructor(private readonly fs: Pick<ProjectFS, 'readFile'>) {}
+
+  /** How many times a read settled or a path was invalidated: what a hook watches to look at its paths again. */
+  get revision(): number {
+    return this.changes
+  }
 
   /** For useSyncExternalStore: `listener` runs whenever a read settles or a path is invalidated. */
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -45,11 +50,6 @@ export class GlbClipCache {
     const read = this.reads.get(path)
     if (read?.state === 'read') return read.names
     return this.previous.get(path) ?? null
-  }
-
-  /** How many times `path` was invalidated. */
-  version(path: string): number {
-    return this.versions.get(path) ?? 0
   }
 
   /** Starts reading `path` unless it is read or being read. */
@@ -79,11 +79,11 @@ export class GlbClipCache {
     if (!read) return
     if (read.state === 'read') this.previous.set(path, read.names)
     this.reads.delete(path)
-    this.versions.set(path, this.version(path) + 1)
     this.notify()
   }
 
   private notify(): void {
+    this.changes += 1
     for (const listener of this.listeners) listener()
   }
 }
@@ -144,37 +144,38 @@ export const GlbClipsContext = createContext<GlbClipCache | null>(null)
 
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 
+/** The clips an Animator can play from its files, as far as the editor read them. */
+export interface AnimatorGlbClips {
+  /** Its Model's clips, then its animation files', each name once; null while one of the files is unknown. */
+  readonly known: readonly string[] | null
+  /** The clips of the files that were read, in the same order, whether or not every one was. */
+  readonly read: readonly string[]
+}
+
 /**
- * The clip names of the glb a Model's `src` names, read through the Editor's
- * cache: null while they are unknown (no project file, still reading, a
- * missing file or bytes that are not a glb).
+ * The clip names of the glbs an entity's Animator plays from (issue #441),
+ * read through the Editor's cache. A file is unknown when it is no project
+ * file, is still being read, is missing or holds bytes that are not a glb.
  */
-export function useGlbClips(src: unknown): readonly string[] | null {
+export function useAnimatorGlbClips(components: readonly SceneComponentJson[]): AnimatorGlbClips {
   const cache = useContext(GlbClipsContext)
-  const path = projectModelPath(src)
-  const clips = useSyncExternalStore(
-    cache?.subscribe ?? NO_SUBSCRIPTION,
-    () => (cache && path ? cache.peek(path) : null),
-    // Rendered to a string (no effects ever run), nothing has been read.
-    () => null,
-  )
-  const version = useSyncExternalStore(
-    cache?.subscribe ?? NO_SUBSCRIPTION,
-    () => (cache && path ? cache.version(path) : 0),
-    () => 0,
-  )
-  // Read on first sight and again after a write invalidated the path, even when what it showed did not change; load() skips a read in flight or done.
+  // Renders again whenever the cache changed; a render to a string (no effects ever run) has read nothing.
+  useSyncExternalStore(cache?.subscribe ?? NO_SUBSCRIPTION, () => cache?.revision ?? 0, () => 0)
+  const paths = clipFilesOf(components).map(projectModelPath)
+  // After every render, so also after a write invalidated a path; load() skips a read in flight or done.
   useEffect(() => {
-    if (cache && path) cache.load(path)
-  }, [cache, path, version])
-  return clips
+    for (const path of paths) if (cache && path) cache.load(path)
+  })
+  const files = paths.map((path) => (cache && path ? cache.peek(path) : null))
+  const read = [...new Set(files.flatMap((names) => names ?? []))]
+  return { known: files.includes(null) ? null : read, read }
 }
 
 /**
  * The clip names an entity's or prefab's states can be checked against
- * (issue #173 CA-7): its Model's glb clips when it names a file (null while
- * unknown), else its sprite's.
+ * (issue #173 CA-7): its Model's and its animation files' glb clips when it
+ * names a file (null while unknown), else its sprite's.
  */
 export function useKnownClips(appearance: SceneComponentJson | null, components: readonly SceneComponentJson[]): readonly string[] | null {
-  return knownClips(appearance, components, useGlbClips(modelSrcOf(components)))
+  return knownClips(appearance, components, useAnimatorGlbClips(components).known)
 }

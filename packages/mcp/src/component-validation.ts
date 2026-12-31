@@ -5,7 +5,7 @@ import {
   type SceneComponentJson,
 } from '@waica/engine'
 import { classDefaults, objectRecord } from './component-metadata.js'
-import { checkModelParam } from './model-reference-validation.js'
+import { checkModelParam, modelsNamed } from './model-reference-validation.js'
 import { resolveParamReference } from './param-reference-resolution.js'
 import { checkTextureParams } from './texture-reference-validation.js'
 import { add, type ComponentMetadata, type ValidationContext } from './validation-context.js'
@@ -100,7 +100,7 @@ export function validateParamReferences(
     for (const [param, spec] of Object.entries(metadata.params)) {
       if (only && !only.has(param)) continue
       const value = Object.hasOwn(props, param) ? props[param] : metadata.defaults[param]
-      if (spec.kind === 'model') checkModelParam({ componentType: component.type, param, value, file }, context)
+      for (const model of modelsNamed(spec.kind, value)) checkModelParam({ componentType: component.type, param, value: model, file }, context)
       if (!spec.ref || spec.options !== undefined) continue
       if (typeof value !== 'string' || value === '') continue
       if (spec.ref === 'ui') context.anchoredPieces.add(value)

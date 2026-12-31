@@ -304,7 +304,7 @@ function scopeOverriddenReferences(
     const changedRefParams = new Set(
       Object.keys(patch).filter((param) => {
         const spec = Object.hasOwn(params, param) ? params[param] : undefined
-        if (spec?.kind === 'model' || holdsTexture(type, param, spec)) return true
+        if (spec?.kind === 'model' || spec?.kind === 'models' || holdsTexture(type, param, spec)) return true
         return spec?.ref !== undefined && spec.options === undefined
       }),
     )

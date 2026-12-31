@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
-import { ModelCache, type ModelHandle } from './model-cache.js'
+import { ModelCache, type ClipsHandle, type ModelHandle } from './model-cache.js'
 import { ThreeTextureBackend, type TextureBackend } from './texture-backend.js'
 import { reportRejection } from '../report-rejection.js'
 
@@ -173,6 +173,14 @@ export class AssetLoader {
    */
   model(url: string): ModelHandle {
     return this.models.handle(url)
+  }
+
+  /**
+   * The clips alone of a glTF, for an Animator's animation files: `url` comes
+   * resolved and loads once, as for `model()`, but no scene is cloned.
+   */
+  clips(url: string): ClipsHandle {
+    return this.models.clips(url)
   }
 
   /**

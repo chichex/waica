@@ -46,6 +46,7 @@ function renderStateModal(
       machine={machine}
       state={state}
       clips={options.clips ?? ['idle', 'jump', 'run']}
+      readClips={[]}
       inputActions={['jump', 'left']}
       stateFiles={options.stateFiles ?? []}
       onCreateFile={spies.onCreateFile}

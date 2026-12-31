@@ -6,11 +6,13 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import * as THREE from 'three/webgpu'
+import { flush } from '../assets/test-helpers.js'
 import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
+import { clipsGlb, turning } from '../test-glb.js'
 import { md5 } from '../test-md5.js'
 import { FLOOR } from '../test-physics-3d.js'
-import { bonesOf, rigEntity, rigGame, step } from '../test-rig.js'
+import { bonesOf, heldFiles, RIG_URL, rigBytes, rigEntity, rigGame, step } from '../test-rig.js'
 import { defined } from '../test-support.js'
 import type { Game } from '../game.js'
 import { Animator } from './animator.js'
@@ -123,6 +125,42 @@ describe('the mixing is deterministic (issue #205 CA-9)', () => {
 
     expect(first).toEqual(second)
     expect(poseDigest(defined(games[0]))).not.toBe(BIND_DIGEST)
+  })
+})
+
+const MOVES_URL = '/moves.glb'
+
+/** The Animator's pose hash after each of 40 frames from Assets Ready, with the rig and its animation file arriving in the given order. */
+async function hashesArriving(order: readonly string[], components: SceneEntityJson['components']): Promise<string[]> {
+  const { files, settle } = heldFiles({ [RIG_URL]: rigBytes(), [MOVES_URL]: clipsGlb([turning('wave', ['leg.L'])]) })
+  const game = await rigGame([{ name: 'Walker', components }], { files })
+  for (const url of order) await settle(game, url)
+  await game.assets.ready()
+  const animator = defined(defined(game.find('Walker')).get(Animator))
+  const hashes: string[] = []
+  for (let frame = 0; frame < 40; frame += 1) {
+    step(game, 1)
+    // Settle reactions run between two frames, as between real ones.
+    await flush()
+    hashes.push(animator.inspectState().poseHash)
+  }
+  return hashes
+}
+
+describe('an animation file keeps it deterministic (issue #441)', () => {
+  const model = { type: 'Model', props: { src: RIG_URL } }
+  const animator = { type: 'Animator', props: { animationFiles: [MOVES_URL], initialClip: 'wave' } }
+
+  it.each([
+    ['the Model listed first', [model, animator]],
+    ['the Animator listed first', [animator, model]],
+  ])('gives the same pose at every step whichever file settles first, with %s', async (_case, components) => {
+    const modelFirst = await hashesArriving([RIG_URL, MOVES_URL], components)
+    const movesFirst = await hashesArriving([MOVES_URL, RIG_URL], components)
+
+    expect(movesFirst).toEqual(modelFirst)
+    // The clip ran: nearly every frame has a pose of its own.
+    expect(new Set(modelFirst).size).toBeGreaterThan(30)
   })
 })
 

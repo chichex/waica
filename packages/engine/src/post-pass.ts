@@ -16,6 +16,7 @@ import {
   workingToColorSpace,
 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
+import { FrameBloom } from './frame-bloom.js'
 import { FrameQuad } from './frame-quad.js'
 import type { PostEffectsState } from './scene-render-options.js'
 import { hexChannels } from './scene-lighting.js'
@@ -56,29 +57,38 @@ function createUniforms(): PostUniforms {
   }
 }
 
+/** What light a pass's frame keeps: high dynamic range or not, and the halo to add to it, if any. */
+interface FrameLight {
+  hdr: boolean
+  bloom?: FrameBloom
+}
+
 /**
  * The exposure, on linear light: `frame` holds sRGB values, so it is decoded,
- * multiplied and encoded again. In high dynamic range ACES then rolls the
- * light above white off; without it a neutral exposure skips the round trip,
- * whose rounding could move a pixel.
+ * multiplied and encoded again. In high dynamic range the bloom is added
+ * first, and ACES then rolls the light above white off; without `hdr` a neutral
+ * exposure skips the round trip, whose rounding could move a pixel.
  */
-function exposed(frame: THREE.Node<'vec4'>, u: PostUniforms, hdr: boolean): THREE.Node<'vec3'> {
+function exposed(frame: THREE.Node<'vec4'>, u: PostUniforms, { hdr, bloom }: FrameLight): THREE.Node<'vec3'> {
   const linear = colorSpaceToWorking(frame, THREE.SRGBColorSpace)
-  if (hdr) return workingToColorSpace(toneMapping(THREE.ACESFilmicToneMapping, u.exposure, linear), THREE.SRGBColorSpace).rgb
+  if (hdr) {
+    const light = bloom ? linear.add(bloom) : linear
+    return workingToColorSpace(toneMapping(THREE.ACESFilmicToneMapping, u.exposure, light), THREE.SRGBColorSpace).rgb
+  }
   return mix(frame.rgb, workingToColorSpace(linear.mul(u.exposure), THREE.SRGBColorSpace).rgb, u.exposureOn)
 }
 
 /**
  * The single full-screen pass of the Post Effects (issue #78 CA-11): it reads
- * the frame from the target, already in the canvas's sRGB values, exposes it,
- * grades it — tint, then saturation around Rec. 709 luma, then contrast
- * around mid grey —, darkens it towards the corners and applies the gamma
- * last. Its output is the canvas's sRGB value.
+ * the frame from the target, already in the canvas's sRGB values, adds the
+ * bloom, if any, exposes it, grades it — tint, then saturation around
+ * Rec. 709 luma, then contrast around mid grey —, darkens it towards the
+ * corners and applies the gamma last. Its output is the canvas's sRGB value.
  */
-function createPostMaterial(scene: THREE.Texture, u: PostUniforms, hdr: boolean): THREE.MeshBasicNodeMaterial {
+function createPostMaterial(scene: THREE.Texture, u: PostUniforms, light: FrameLight): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial()
   // Already the canvas's sRGB values (drawLikeCanvas): graded as they would show.
-  const display = exposed(texture(scene, uv()), u, hdr)
+  const display = exposed(texture(scene, uv()), u, light)
   const tinted = display.mul(u.tint)
   const luma = dot(tinted, vec3(0.2126, 0.7152, 0.0722))
   const saturated = mix(vec3(luma, luma, luma), tinted, u.saturation)
@@ -98,24 +108,28 @@ function createPostMaterial(scene: THREE.Texture, u: PostUniforms, hdr: boolean)
 
 /**
  * The Post Effects' render target and pass: the frame is drawn into `target`
- * exactly as onto the canvas — 8-bit, sRGB-encoded, blending on sRGB values
- * (ADR 0025's canvas path) — at the light-map resolution with nearest upscale
- * (E2), then `draw` writes it to the canvas through the effects. A half-float
- * linear target drew nothing on CI's headless Linux WebGPU (PR #150), and it
- * changed every translucent edge. A pixel-perfect frame (ADR 0040) uses
+ * exactly as onto the canvas — 8-bit but for `hdr`, sRGB-encoded, blending on
+ * sRGB values (ADR 0025's canvas path) — at the light-map resolution with
+ * nearest upscale (E2), then `draw` writes it to the canvas through the
+ * effects. A half-float linear target drew nothing on CI's headless Linux
+ * WebGPU (PR #150), and it changed every translucent edge. A pixel-perfect frame (ADR 0040) uses
  * the same pass with `samples: 0`: it is the low-resolution frame itself, so
  * a sprite's edge covers a frame pixel or does not, never half of one.
  *
  * `hdr` (issue #434) keeps the same sRGB encoding in a half-float target, so
  * light above white is stored as values above 1 and every edge still blends as
- * on the canvas. A later effect that reads `target` decodes it to linear. That
- * target draws on headless Linux WebGPU both on SwiftShader and on a real GPU
- * (AMD RADV), checked in Chrome 157 with three 0.187.
+ * on the canvas. An effect that reads `target`, such as the bloom, decodes it
+ * to linear. That target draws on headless Linux WebGPU both on SwiftShader
+ * and on a real GPU (AMD RADV), checked in Chrome 157 with three 0.187.
+ *
+ * The bloom (issue #442) has a quad of its own, built the first time a frame
+ * has one: a frame without it keeps its shader and its passes.
  */
 export class PostPass {
   readonly target: THREE.RenderTarget
   private readonly uniforms = createUniforms()
   private readonly quad: FrameQuad
+  private bloom: { halo: FrameBloom; quad: FrameQuad } | null = null
 
   /**
    * `samples` is the target's MSAA. The Post Effects take the canvas's own (4 with `antialias`, else 0): geometry edges
@@ -131,7 +145,7 @@ export class PostPass {
         samples,
       }),
     )
-    this.quad = new FrameQuad(createPostMaterial(this.target.texture, this.uniforms, hdr))
+    this.quad = new FrameQuad(createPostMaterial(this.target.texture, this.uniforms, { hdr }))
   }
 
   /** Sizes the target for this frame. */
@@ -144,7 +158,20 @@ export class PostPass {
     this.setBrightness(effects)
     this.setVignette(effects.vignette)
     this.setColorGrade(effects.colorGrade)
-    this.quad.render(renderer)
+    this.quadFor(effects.bloom).render(renderer)
+  }
+
+  /** The quad that draws this frame. Only a frame in high dynamic range ever has a bloom (`GamePost`). */
+  private quadFor(effect: PostEffectsState['bloom']): FrameQuad {
+    if (!effect) return this.quad
+    this.bloom ??= this.createBloom()
+    this.bloom.halo.adopt(effect)
+    return this.bloom.quad
+  }
+
+  private createBloom(): { halo: FrameBloom; quad: FrameQuad } {
+    const halo = new FrameBloom(this.target)
+    return { halo, quad: new FrameQuad(createPostMaterial(this.target.texture, this.uniforms, { hdr: true, bloom: halo })) }
   }
 
   private setBrightness({ exposure, gamma }: PostEffectsState): void {
@@ -176,5 +203,8 @@ export class PostPass {
   dispose(): void {
     this.target.dispose()
     this.quad.dispose()
+    this.bloom?.quad.dispose()
+    this.bloom?.halo.dispose()
+    this.bloom = null
   }
 }

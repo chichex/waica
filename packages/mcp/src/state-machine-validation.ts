@@ -118,11 +118,11 @@ const STATE_BEHAVIOR_TYPES = new Set(['StateMachine', 'AnimatedSprite'])
 
 /**
  * The override keys of a Clip Target's 3D siblings that change which clips a
- * machine's states resolve against (the glb, which of its clips loop, and the
- * blends that join them); `Model.color` or `Animator.fade` keep the prefab's
+ * machine's states resolve against (the glb and the animation files, which of
+ * their clips loop, and the blends that join them); `Model.color` or `Animator.fade` keep the prefab's
  * state findings as they are (review of PR #168).
  */
-const STATE_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['clips', 'blends'] }
+const STATE_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['clips', 'blends', 'animationFiles'] }
 
 /**
  * Whether an entity's inline components or overrides change the state
@@ -144,7 +144,7 @@ export function validateStateMachines(
   ref: string | undefined,
   context: ValidationContext,
 ): void {
-  // The clips of the entity's Clip Target: its AnimatedSprite's, or its Animator's from the glb its Model names (issue #166 CA-9).
+  // The clips of the entity's Clip Target: its AnimatedSprite's, or its Animator's from the glb its Model names and its animation files (issue #166 CA-9, issue #441).
   const sprite = siblingClipLoops(components)
   const animator = sprite ? undefined : animatorPlayable(components, context)
   const clipLoops = sprite ?? animator?.loops

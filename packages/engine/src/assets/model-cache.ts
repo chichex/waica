@@ -5,15 +5,21 @@ import type { LoadedModel, ModelBackend } from './model-backend.js'
 export type ModelOutcome = 'loaded' | 'failed'
 
 /**
- * What a consumer gets from `game.assets.model(url)`: a root that is empty
- * until the glTF settles and then holds the consumer's own clone of it, the
- * file's animation clips (empty until then, and for a failed load), and when
- * the file settled. The cached glTF itself is never handed out.
+ * What a consumer gets from `game.assets.clips(url)`: the file's animation
+ * clips (empty until it settles, and for a failed load) and when it settled.
  */
-export interface ModelHandle {
-  readonly root: THREE.Group
+export interface ClipsHandle {
   readonly animations: readonly THREE.AnimationClip[]
   readonly settled: Promise<ModelOutcome>
+}
+
+/**
+ * What a consumer gets from `game.assets.model(url)`: the file's clips, and a
+ * root that is empty until the glTF settles and then holds the consumer's own
+ * clone of it. The cached glTF itself is never handed out.
+ */
+export interface ModelHandle extends ClipsHandle {
+  readonly root: THREE.Group
 }
 
 interface ModelEntry {
@@ -89,6 +95,17 @@ export class ModelCache {
       return outcome
     })
     return { root, animations, settled }
+  }
+
+  /** The entry of a consumer that only plays the file's clips: the same one load per url, and no clone of its scene. */
+  clips(url: string): ClipsHandle {
+    const entry = this.request(url)
+    const animations: THREE.AnimationClip[] = []
+    const settled = entry.settled.then((outcome) => {
+      if (this.entries.get(url) === entry) animations.push(...(entry.base?.animations ?? []))
+      return outcome
+    })
+    return { animations, settled }
   }
 
   /** Requests `url` ahead of time; resolves with its outcome. */

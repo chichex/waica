@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
-import type { SceneJson } from '@waica/engine'
+import type { SceneJson, ScenePostJson } from '@waica/engine'
 import { setRenderProp } from '../../scene/ops'
 import { HERO_ART, JUMP_SOUND } from '../inspector-test-support'
 import { RefTargetsContext, referenceContextFor } from './ref-targets-context'
@@ -177,6 +177,52 @@ it('post effects (issue #434): high dynamic range is a switch of 3D scenes only'
   expect(scenes.at(-1)?.render).toEqual({ space: '3d', post: { hdr: true } })
   await user.click(checkbox('High dynamic range'))
   expect(scenes.at(-1)?.render).toEqual({ space: '3d' })
+})
+
+const BLOOM_FIELDS = ['Bloom intensity', 'Bloom radius', 'Bloom threshold']
+/** The Post Effects the last edit left in the scene. */
+const postOf = (scenes: SceneJson[]): ScenePostJson | undefined => scenes.at(-1)?.render?.post
+const bloomValues = (): (string | undefined)[] => BLOOM_FIELDS.map((name) => screen.queryByLabelText<HTMLInputElement>(name)?.value)
+
+it('post effects (issue #442): bloom is a switch of 3D scenes only, which needs high dynamic range', () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'Bloom' })).toBeNull()
+  cleanup()
+
+  mount(THREE_D)
+  expect(checkbox('Bloom').disabled).toBe(true)
+  cleanup()
+
+  // Written by hand: validate_project rejects it, and the engine draws no bloom.
+  mount({ ...BARE, render: { space: '3d', post: { bloom: { intensity: 2 } } } })
+  expect(checkbox('Bloom').disabled).toBe(true)
+  expect(bloomValues()).toEqual([undefined, undefined, undefined])
+})
+
+it('post effects (issue #442): bloom turns on with the engine defaults, edits each field, and goes with high dynamic range', async () => {
+  const scenes = mount({ ...BARE, render: { space: '3d', post: { hdr: true, exposure: 2 } } })
+  const user = userEvent.setup()
+  await user.click(checkbox('Bloom'))
+  expect(postOf(scenes)).toEqual({ hdr: true, exposure: 2, bloom: { intensity: 0.5, radius: 0.5, threshold: 1 } })
+
+  fireEvent.change(field('Bloom intensity'), { target: { value: '9' } })
+  fireEvent.change(field('Bloom radius'), { target: { value: '0.8' } })
+  fireEvent.change(field('Bloom threshold'), { target: { value: '30' } })
+  expect(postOf(scenes)?.bloom).toEqual({ intensity: 4, radius: 0.8, threshold: 30 })
+  fireEvent.change(field('Bloom threshold'), { target: { value: '-1' } })
+  expect(postOf(scenes)?.bloom).toEqual({ intensity: 4, radius: 0.8, threshold: 0 })
+
+  const edits = scenes.length
+  await user.click(checkbox('High dynamic range'))
+  expect(scenes).toHaveLength(edits + 1)
+  expect(postOf(scenes)).toEqual({ exposure: 2 })
+})
+
+it('post effects (issue #442): a partial bloom shows the engine defaults it takes, and off removes it alone', async () => {
+  const scenes = mount({ ...BARE, render: { space: '3d', post: { hdr: true, bloom: {} } } })
+  expect(bloomValues()).toEqual(['0.5', '0.5', '1'])
+  await userEvent.setup().click(checkbox('Bloom'))
+  expect(postOf(scenes)).toEqual({ hdr: true })
 })
 
 it('post effects (CA-13): a color grade edits tint, contrast and saturation, and the last effect off removes post', async () => {

@@ -194,8 +194,8 @@ export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string):
 }
 
 export function postSnapshot(game: Game): RuntimeSnapshotPost {
-  const { vignette, colorGrade, hdr, exposure, gamma } = game.post
-  return { vignette, colorGrade, hdr, exposure, gamma }
+  const { vignette, colorGrade, hdr, bloom, exposure, gamma } = game.post
+  return { vignette, colorGrade, hdr, bloom, exposure, gamma }
 }
 
 /** What capping the lights needs from a snapshot: its lights and its projection issues. */

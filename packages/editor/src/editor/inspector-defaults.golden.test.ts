@@ -19,6 +19,8 @@ import { componentDefaults, componentKeys } from './Inspector'
  * Issue #203 adds shadow flags and nullable scene-inherited light overrides.
  * Issue #204 adds the SpotLight. Issue #201 adds Door and Collectible's
  * `heal` row. Issue #315 adds MovingPlatform. Issue #342 adds the Tilemap.
+ * Issue #440 adds ParticleEmitter3D.
+ * Issue #441 adds the Animator's `animationFiles` row.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -47,6 +49,30 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     blend: 'normal',
     layer: 0,
     emissive: false,
+  },
+  ParticleEmitter3D: {
+    rate: 0,
+    emitting: true,
+    lifetime: 1,
+    positionSpread: [0, 0, 0],
+    velocity: [0, 0, 0],
+    velocitySpread: [0, 0, 0],
+    gravity: [0, 0, 0],
+    space: 'world',
+    seed: 1,
+    capacity: 256,
+    overflow: 'recycle-oldest',
+    destroyMode: 'clear',
+    width: 1,
+    height: 1,
+    startScale: 1,
+    endScale: 1,
+    startColor: 0xffffff,
+    endColor: 0xffffff,
+    startAlpha: 1,
+    endAlpha: 0,
+    texture: '',
+    blend: 'normal',
   },
   Light: {
     radius: 4,
@@ -135,7 +161,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     attackAction: 'attack',
   },
   // Issue #166 CA-11: the Animator's params reach the inspector through the generic rows.
-  Animator: { initialClip: '', fade: 0.15 },
+  Animator: { initialClip: '', fade: 0.15, animationFiles: [] },
   Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
   // Issue #290 declares `texture` so validate_project checks it; the appearance section still draws it as its picker.
   AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
@@ -193,7 +219,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
 describe('Inspector component rows (golden, behavior preservation)', () => {
   const archetype = resolveArchetype('platformer')
 
-  it('lists exactly the 33 platformer registry components in the golden', () => {
+  it('lists exactly the 34 platformer registry components in the golden', () => {
     expect(Object.keys(archetype.registry.components).sort()).toEqual(
       Object.keys(GOLDEN).sort(),
     )

@@ -1,17 +1,17 @@
 // The Animator's Blends section (issue 205 CA-19): one card per blend with its
 // name, parameter, smoothing and points, each point a clip of the glb its
-// Model draws (typed by hand while the editor cannot read it) and a
-// threshold, and the card's preview slider (CA-21). Every edit writes the
-// whole `blends` object once, its points in threshold order, so it is one
-// commit; a threshold being typed is written in place, and the points go in
-// threshold order once it is confirmed (Enter or leaving the field), so the
-// row never moves under the keyboard. A stored clip the glb lacks stays as it
-// is, marked missing.
+// Model draws or of its animation files (typed by hand while the editor
+// cannot read one of them) and a threshold, and the card's preview slider
+// (CA-21). Every edit writes the whole `blends` object once, its points in
+// threshold order, so it is one commit; a threshold being typed is written in
+// place, and the points go in threshold order once it is confirmed (Enter or
+// leaving the field), so the row never moves under the keyboard. A stored clip
+// the glbs lack stays as it is, marked missing.
 import { DEFAULT_BLEND_SMOOTHING } from '@waica/engine'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
-import { useInspectedAnimator } from './animator-clip-rows'
+import { TypedClipInput, useInspectedAnimator } from './animator-clip-rows'
 import {
   blendRenamePatches,
   blendsOf,
@@ -47,10 +47,10 @@ function typedNumber(text: string): number | undefined {
 
 /** `Animator.blends`, the "Blends" section: a card per blend and the button that adds one. */
 export function AnimatorBlendsRow({ name, value, onChange, onPatchProps }: BlendsRowProps) {
-  const { glbClips, components } = useInspectedAnimator()
+  const { glbClips, readClips, components } = useInspectedAnimator()
   const blends = blendsOf(value)
   const names = Object.keys(blends)
-  const taken = [...names, ...(glbClips ?? [])]
+  const taken = [...names, ...readClips]
   return (
     <div className="ed-param-block ed-blends" role="group" aria-label="Blends">
       <div className="ed-row">
@@ -86,7 +86,7 @@ interface BlendCardProps {
   blend: StoredBlend
   /** The glb's clips the points may name; null while unknown. */
   clips: readonly string[] | null
-  /** Names a rename may not take: the other blends' and the glb's clips. */
+  /** Names a rename may not take: the other blends' and every clip that was read. */
   taken: readonly string[]
   onChange: (blend: StoredBlend) => void
   onRename: (to: string) => void
@@ -227,13 +227,14 @@ function BlendPointRow({ label, point, clips, onChange, onTypeAt, onConfirmAt, o
   )
 }
 
-/** A point's clip: a select over the glb's clips (a stored one it lacks marked missing), or free text while they are unknown. */
+/** A point's clip: a select over the glbs' clips (a stored one they lack marked missing), or a typed name while they are unknown. */
 function BlendPointClip({ clip, clips, missing, onChange }: { clip: string; clips: readonly string[] | null; missing: boolean; onChange: (clip: string) => void }) {
+  const id = useId()
   if (!clips) {
     return (
-      <label>
+      <label htmlFor={id}>
         clip
-        <input type="text" value={clip} onChange={(e) => onChange(e.target.value)} />
+        <TypedClipInput id={id} value={clip} onChange={(e) => onChange(e.target.value)} />
       </label>
     )
   }
