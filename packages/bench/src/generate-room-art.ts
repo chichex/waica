@@ -7,21 +7,18 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { glb, type GlbPart, type GltfMaterial } from './glb-writer.ts'
 
 const ART_DIRECTORY = new URL('../indoor-room/src/art/', import.meta.url)
 
-/** glTF metallic-roughness factors; the colors are linear, as glTF stores them. */
-const MATERIALS = {
-  oak: { baseColorFactor: [0.3, 0.15, 0.06, 1], metallicFactor: 0, roughnessFactor: 0.7 },
-  iron: { baseColorFactor: [0.4, 0.38, 0.36, 1], metallicFactor: 1, roughnessFactor: 0.45 },
-  brass: { baseColorFactor: [0.8, 0.5, 0.2, 1], metallicFactor: 1, roughnessFactor: 0.3 },
+const OAK: GltfMaterial = {
+  name: 'oak', pbrMetallicRoughness: { baseColorFactor: [0.3, 0.15, 0.06, 1], metallicFactor: 0, roughnessFactor: 0.7 },
 }
-
-/** The parts of a prop that share a material: one mesh primitive, so one draw call. */
-interface PropPart {
-  material: keyof typeof MATERIALS
-  geometries: THREE.BufferGeometry[]
+const IRON: GltfMaterial = {
+  name: 'iron', pbrMetallicRoughness: { baseColorFactor: [0.4, 0.38, 0.36, 1], metallicFactor: 1, roughnessFactor: 0.45 },
+}
+const BRASS: GltfMaterial = {
+  name: 'brass', pbrMetallicRoughness: { baseColorFactor: [0.8, 0.5, 0.2, 1], metallicFactor: 1, roughnessFactor: 0.3 },
 }
 
 type Vec3 = [number, number, number]
@@ -64,12 +61,12 @@ function hoop(y: number): THREE.BufferGeometry {
     .translate(0, y, 0)
 }
 
-function barrel(): PropPart[] {
+function barrel(): GlbPart[] {
   const lidHeight = BARREL_HEIGHT - 0.06
   const lid = new THREE.CircleGeometry(barrelRadius(lidHeight), 36).rotateX(-Math.PI / 2).translate(0, lidHeight, 0)
   return [
-    { material: 'oak', geometries: [...Array.from({ length: BARREL_STAVES }, (_, index) => stave(index)), lid] },
-    { material: 'iron', geometries: [0.12, 0.36, 0.74, 0.98].map(hoop) },
+    { material: OAK, geometries: [...Array.from({ length: BARREL_STAVES }, (_, index) => stave(index)), lid] },
+    { material: IRON, geometries: [0.12, 0.36, 0.74, 0.98].map(hoop) },
   ]
 }
 
@@ -86,10 +83,10 @@ function turnedLeg(x: number, z: number): THREE.BufferGeometry {
 }
 
 /** A 2.6 × 1.1 table, 0.88 high: five planks on two battens, four turned legs and an H of rails. */
-function table(): PropPart[] {
+function table(): GlbPart[] {
   const ends = [-1.05, 1.05]
   return [{
-    material: 'oak',
+    material: OAK,
     geometries: [
       ...[-0.44, -0.22, 0, 0.22, 0.44].map((z) => box([2.6, 0.06, 0.212], [0, 0.85, z])),
       ...ends.map((x) => box([0.14, 0.06, 1], [x, 0.79, 0])),
@@ -114,96 +111,22 @@ function urnHandle(turn: number): THREE.BufferGeometry {
     .rotateY(turn)
 }
 
-function urn(): PropPart[] {
+function urn(): GlbPart[] {
   const outline = new THREE.SplineCurve(URN_OUTLINE.map(([radius, y]) => new THREE.Vector2(radius, y)))
   const body = new THREE.LatheGeometry(outline.getPoints(40), 48)
-  return [{ material: 'brass', geometries: [body, urnHandle(0), urnHandle(Math.PI)] }]
+  return [{ material: BRASS, geometries: [body, urnHandle(0), urnHandle(Math.PI)] }]
 }
 
-const FLOAT = 5126
-const UNSIGNED_SHORT = 5123
-
-/** One glb chunk: its length and type, then its bytes padded to 4 with `padding`. */
-function chunk(type: 'JSON' | 'BIN\0', bytes: Buffer, padding: number): Buffer {
-  const body = Buffer.concat([bytes, Buffer.alloc(-bytes.length & 3, padding)])
-  const header = Buffer.alloc(8)
-  header.writeUInt32LE(body.length, 0)
-  header.write(type, 4, 'latin1')
-  return Buffer.concat([header, body])
-}
-
-function glbFile(document: object, binary: Buffer): Buffer {
-  const chunks = Buffer.concat([chunk('JSON', Buffer.from(JSON.stringify(document)), 0x20), chunk('BIN\0', binary, 0)])
-  const header = Buffer.alloc(12)
-  header.write('glTF', 0, 'latin1')
-  header.writeUInt32LE(2, 4)
-  header.writeUInt32LE(header.length + chunks.length, 8)
-  return Buffer.concat([header, chunks])
-}
-
-/** The accessors of a glb as they are added, each over a buffer view of its own. */
-class GlbBuffer {
-  readonly accessors: object[] = []
-  readonly bufferViews: object[] = []
-  private readonly pieces: Buffer[] = []
-  private length = 0
-
-  /** Appends `values` and returns the index of the accessor that `description` completes. */
-  add(values: Float32Array | Uint16Array, description: object): number {
-    const bytes = Buffer.from(values.buffer, values.byteOffset, values.byteLength)
-    const padding = Buffer.alloc(-bytes.length & 3)
-    this.bufferViews.push({ buffer: 0, byteOffset: this.length, byteLength: bytes.length })
-    this.pieces.push(bytes, padding)
-    this.length += bytes.length + padding.length
-    return this.accessors.push({ bufferView: this.bufferViews.length - 1, ...description }) - 1
-  }
-
-  bytes(): Buffer {
-    return Buffer.concat(this.pieces)
-  }
-}
-
-/** The mesh primitive of one part; `material` is its index in the glb. */
-function primitive(part: PropPart, material: number, buffer: GlbBuffer): object {
-  const geometry = mergeGeometries(part.geometries)
-  const index = geometry.getIndex()
-  if (!index) throw new Error(`room-art: the ${part.material} part has no index`)
-  const position = geometry.getAttribute('position')
-  const bounds = new THREE.Box3().setFromArray(position.array)
-  const vertices = { componentType: FLOAT, count: position.count, type: 'VEC3' }
-  return {
-    attributes: {
-      POSITION: buffer.add(new Float32Array(position.array), { ...vertices, min: bounds.min.toArray(), max: bounds.max.toArray() }),
-      NORMAL: buffer.add(new Float32Array(geometry.getAttribute('normal').array), vertices),
-    },
-    indices: buffer.add(new Uint16Array(index.array), { componentType: UNSIGNED_SHORT, count: index.count, type: 'SCALAR' }),
-    material,
-  }
-}
-
-function glb(name: string, parts: PropPart[]): Buffer {
-  const buffer = new GlbBuffer()
-  const primitives = parts.map((part, material) => primitive(part, material, buffer))
-  const binary = buffer.bytes()
-  return glbFile({
-    asset: { version: '2.0', generator: 'waica packages/bench/src/generate-room-art.ts' },
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ name, mesh: 0 }],
-    meshes: [{ name, primitives }],
-    materials: parts.map(({ material }) => ({ name: material, pbrMetallicRoughness: MATERIALS[material] })),
-    accessors: buffer.accessors,
-    bufferViews: buffer.bufferViews,
-    buffers: [{ byteLength: binary.length }],
-  }, binary)
+function propGlb(name: string, parts: GlbPart[]): Buffer {
+  return Buffer.from(glb({ name, parts, generator: 'waica packages/bench/src/generate-room-art.ts' }))
 }
 
 /** Every file of indoor-room/src/art/, by name. */
 export function roomArt(): Map<string, Buffer> {
   return new Map([
-    ['barrel.glb', glb('barrel', barrel())],
-    ['table.glb', glb('table', table())],
-    ['urn.glb', glb('urn', urn())],
+    ['barrel.glb', propGlb('barrel', barrel())],
+    ['table.glb', propGlb('table', table())],
+    ['urn.glb', propGlb('urn', urn())],
   ])
 }
 

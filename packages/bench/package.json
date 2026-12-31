@@ -12,6 +12,7 @@
     "bench": "node src/run-bench.ts",
     "bench:remote": "node src/run-remote.ts",
     "room-art": "node src/generate-room-art.ts",
+    "forest-art": "node src/generate-forest.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

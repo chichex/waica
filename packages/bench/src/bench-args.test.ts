@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { benchHostRefusal, captureDirectory, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
+import { benchHostRefusal, captureDirectory, captureFile, chromeLaunchArgs, parseBenchArgs, parseRemoteArgs } from './bench-args.ts'
+import { CAPTURE_SCENARIOS } from './sweep.ts'
 
 describe('parseBenchArgs', () => {
   it('defaults to a plain run', () => {
@@ -65,6 +66,13 @@ describe('--capture (issue #435)', () => {
     expect(captureDirectory('before', { INIT_CWD: '/work/waica' }, '/work/waica/packages/bench')).toBe('/work/waica/before')
     expect(captureDirectory('before', {}, '/work/waica')).toBe('/work/waica/before')
     expect(captureDirectory('/tmp/before', { INIT_CWD: '/work/waica' }, '/work/waica')).toBe('/tmp/before')
+  })
+
+  it('saves one file per scene, named after it and the backend (issue #475)', () => {
+    expect(CAPTURE_SCENARIOS.map((scenario) => captureFile('/tmp/before', scenario, 'webgl2'))).toEqual([
+      '/tmp/before/indoor-room-webgl2.png',
+      '/tmp/before/night-forest-webgl2.png',
+    ])
   })
 })
 

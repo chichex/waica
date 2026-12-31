@@ -1,0 +1,8 @@
+{
+  "name": "@waica/night-forest",
+  "version": "0.0.0",
+  "description": "The outdoor reference scene of the benchmark, as a Waica Project; never published",
+  "private": true,
+  "license": "MIT",
+  "type": "module"
+}
