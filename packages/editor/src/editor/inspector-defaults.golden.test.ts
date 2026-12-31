@@ -166,7 +166,8 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     attackAction: 'attack',
   },
   // Issue #166 CA-11: the Animator's params reach the inspector through the generic rows.
-  Animator: { initialClip: '', fade: 0.15, animationFiles: [] },
+  // Issue #499 adds `rootBone`, drawn by its own selector of the Model's bones.
+  Animator: { initialClip: '', fade: 0.15, animationFiles: [], rootBone: '' },
   Sprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
   // Issue #290 declares `texture` so validate_project checks it; the appearance section still draws it as its picker.
   AnimatedSprite: { offsetX: 0, offsetY: 0, anchorX: 0.5, anchorY: 0.5, layer: 0, emissive: false, texture: '' },
