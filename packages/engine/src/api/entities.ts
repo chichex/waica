@@ -12,6 +12,7 @@ export type {
   ComponentClass,
   ComponentSpace,
   ContactNormal,
+  ListItemSpec,
   ParamSpec,
   SolidContact,
 } from '../component.js'

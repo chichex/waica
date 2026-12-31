@@ -72,6 +72,37 @@ describe('the docs of a Collider with the shape of a glb (issue #466)', () => {
   })
 })
 
+describe('the docs of a Collider of several shapes (issue #472)', () => {
+  it('record the decision and its limits in ADR 0072, which ADR 0028 names, and what ADR 0070 changes in ADR 0069', async () => {
+    const adr = await text('docs/adr/0072-a-collider-has-several-shapes.md')
+
+    for (const topic of [/`shapes`/, /`rotation`/, /by their volume/, /once per step/, /walks with its Collider's own shape alone/, /Navigation Grid measures the walker by it/, /never sheared/, /counts twice/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0028-3d-scenes-simulate-with-rapier.md')).toContain('0072-a-collider-has-several-shapes.md')
+    expect(await text('docs/adr/0069-an-idle-kinematic-body-gets-out-of-a-wall.md')).toMatch(/Amended by \[ADR 0070\]/)
+  })
+
+  it('name `shapes` and what a walker does with them, in the README, its 0.36.0 note and the glossary', async () => {
+    const readme = await text('packages/engine/README.md')
+    const note = readme.slice(readme.indexOf('## Migrating to 0.36.0: several collision shapes'), readme.indexOf('## Migrating to 0.36.0: cylinders'))
+
+    for (const section of [note, await bulletOf('Collider')]) {
+      for (const said of [/`shapes`/, /`rotation`/, /kinematic body walks with the Collider's own shape alone/, /shapes\[1\]/]) expect(section, String(said)).toMatch(said)
+    }
+    expect(note).toMatch(/Navigation Grid measures the walker by it/)
+    expect(await bulletOf('Navigation')).toMatch(/measured by its Collider's own shape alone/)
+    expect(await text('CONTEXT.md')).toMatch(/\*\*Collider\*\*:\n[^\n]*`shapes`[^\n]*one body/)
+  })
+
+  it('say in both READMEs when the snapshot lists a Collider with `noBody`', async () => {
+    for (const section of [await bulletOf('Runtime Snapshot'), await text('packages/mcp/README.md')]) {
+      expect(section).toMatch(/`noBody`, only when.{0,80}`mesh` or a `hull`/)
+      expect(section).toMatch(/refused for its params/)
+    }
+  })
+})
+
 /** One bullet of the README's 3D scenes section, by its bold lead. */
 async function bulletOf(name: string): Promise<string> {
   const readme = await text('packages/engine/README.md')

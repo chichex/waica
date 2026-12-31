@@ -9,6 +9,7 @@ vi.mock(
 )
 
 import type { Game, SceneEntityJson } from '@waica/engine'
+import { table } from '../../engine/src/physics-3d/test-compound-collider.js'
 import { boxFile, boxMesh, modelled, modelledFixture, ShapedModels, solidOf } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture } from '../../engine/src/test-physics-3d.js'
@@ -155,6 +156,52 @@ describe('navigationAgentOf and feetOf on the shapes that are not a box (issue #
 
     expect(navigationAgentOf(hull)).toBeNull()
     expect(feetOf(hull)).toEqual({ x: 0, y: 4, z: 0 })
+  })
+})
+
+describe('navigationAgentOf and feetOf on a mirrored body and on one of several shapes (issue #472)', () => {
+  it.each(['mesh', 'hull'] as const)('put the feet of a %s with a negative scale.y where the engine puts its bottom', async (shape) => {
+    // Two tall from y = 0.5 up in its file, so upside down it hangs from under its entity.
+    const models = new ShapedModels({ '/body.glb': () => [boxMesh([1, 2, 1], [0, 1.5, 0])] })
+    const body = { ...modelled('Body', '/body.glb', { shape, position: [0, 9, 0], offset: [0, 0.25, 0] }), scale: [1, -2, 1] as [number, number, number] }
+    const { game } = await modelledFixture([body], { models })
+    const bottom = defined(game.query.ray({ x: 0.2, y: 0, z: 0.1 }, { x: 0, y: 1, z: 0 }, 20) ?? undefined).distance
+
+    expect(bottom).toBeCloseTo(9 - 2 * (2.5 + 0.25), 4)
+    expect(feetOf(defined(game.find('Body'))).y).toBeCloseTo(bottom, 4)
+  })
+
+  it('read the Collider’s own shape alone, as the body walks with it alone', async () => {
+    const shapes = [{ size: [1, 1, 3], offset: [2, 0, 0] }, { size: [0.4, 0.4, 0.4], offset: [0, -1.2, 0] }]
+    const walker = (name: string, extra = {}): SceneEntityJson => ({
+      name,
+      position: [0, 2, 0],
+      components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, ...extra } }, { type: 'RigidBody', props: { type: 'kinematic' } }],
+    })
+    const { game } = await physicsFixture([walker('Alone'), walker('Laden', { shapes })])
+    const [alone, laden] = [defined(game.find('Alone')), defined(game.find('Laden'))]
+
+    expect(navigationAgentOf(laden)).toEqual(AGENT)
+    expect(navigationAgentOf(alone)).toEqual(AGENT)
+    expect(feetOf(laden)).toEqual(feetOf(alone))
+  })
+})
+
+describe('buildNavigationGrid3d over a table that is one entity (issue #472)', () => {
+  it('goes under its top, whose underside clears the body, and around its legs', async () => {
+    // Its legs, 0.2 wide, stand 1.9 from its centre on x and z.
+    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]))
+
+    expect(under.groundOf(at(under, 0.1, 2.6))).toBeCloseTo(0, 3)
+    // Straight ahead, cell by cell.
+    expect(findPath(under, at(under, 0.1, 0.1), at(under, 0.1, 4.9))).toHaveLength(9)
+    for (const [x, z] of [[-1.9, 0.6], [1.9, 0.6], [-1.9, 4.4], [1.9, 4.4]] as const) expect(under.isWalkable(at(under, x, z))).toBe(false)
+  })
+
+  it('does not go under a lower one', async () => {
+    const low = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 1.4 })]))
+
+    expect(low.supports(at(low, 0.1, 2.6), 0)).toBe(false)
   })
 })
 

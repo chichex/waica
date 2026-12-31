@@ -22,7 +22,7 @@ export type CastVolume3d = { shape: 'box'; center: Point3d; size: Point3d; yaw?:
 /** A volume `game.query.area` tests colliders against; a box may turn by `yaw` degrees about +y. */
 export type QueryVolume3d = CastVolume3d & { colliders?: QueryColliders3d }
 
-/** One collider a ray reaches: whose it is, how far, where and which way its surface faces. */
+/** One body a ray reaches: whose it is, how far, where and which way its surface faces. */
 export interface WorldRayHit {
   record: BodyRecord
   distance: number
@@ -55,7 +55,8 @@ function accepting(world: PhysicsWorld, accepts: (record: BodyRecord) => boolean
 }
 
 /**
- * Every collider along a ray whose record `accepts`, nearest first.
+ * Every body along a ray whose record `accepts`, nearest first, each where the
+ * ray meets the nearest of its shapes.
  * `direction` is a unit vector, so the distance is in world units; an origin
  * inside a collider hits it at distance 0.
  */
@@ -90,7 +91,8 @@ export function worldRayHits(
     undefined,
     accepting(world, accepts),
   )
-  return hits.sort((a, b) => a.distance - b.distance)
+  const reached = new Set<BodyRecord>()
+  return hits.sort((a, b) => a.distance - b.distance).filter(({ record }) => !reached.has(record) && reached.add(record))
 }
 
 /**
@@ -114,16 +116,16 @@ export function worldShapeCast(
   return { record, distance: hit.time_of_impact, point: { x: point.x, y: point.y, z: point.z }, normal: { x: normal.x, y: normal.y, z: normal.z } }
 }
 
-/** Every record whose collider `accepts` and that intersects the volume. */
+/** Every record that `accepts` with a shape that intersects the volume, once each. */
 export function recordsInVolume(world: PhysicsWorld, volume: QueryVolume3d, accepts: (record: BodyRecord) => boolean): BodyRecord[] {
-  const found: BodyRecord[] = []
+  const found = new Set<BodyRecord>()
   world.raw.intersectionsWithShape(
     volume.center,
     rotationOf(volume),
     shapeOf(world.R, volume),
     (collider) => {
       const record = world.recordOfCollider(collider.handle)
-      if (record) found.push(record)
+      if (record) found.add(record)
       return true
     },
     undefined,
@@ -132,17 +134,17 @@ export function recordsInVolume(world: PhysicsWorld, volume: QueryVolume3d, acce
     undefined,
     accepting(world, accepts),
   )
-  return found
+  return [...found]
 }
 
-/** Every record whose collider `accepts` and that contains the point. */
+/** Every record that `accepts` with a shape that contains the point, once each. */
 export function recordsAtPoint(world: PhysicsWorld, at: Point3d, accepts: (record: BodyRecord) => boolean): BodyRecord[] {
-  const found: BodyRecord[] = []
+  const found = new Set<BodyRecord>()
   world.raw.intersectionsWithPoint(
     at,
     (collider) => {
       const record = world.recordOfCollider(collider.handle)
-      if (record) found.push(record)
+      if (record) found.add(record)
       return true
     },
     undefined,
@@ -151,5 +153,5 @@ export function recordsAtPoint(world: PhysicsWorld, at: Point3d, accepts: (recor
     undefined,
     accepting(world, accepts),
   )
-  return found
+  return [...found]
 }

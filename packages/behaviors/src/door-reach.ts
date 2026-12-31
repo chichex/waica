@@ -1,5 +1,5 @@
-import { Collider, Solid, type CollisionBody, type Entity, type QueryVolume3d, type Vec3Json } from '@waica/engine'
-import { colliderCentre, modelColliderBounds } from './collider-centre.js'
+import { Collider, colliderShapes, Solid, THREE, type CollisionBody, type Entity, type PlacedColliderShape, type QueryVolume3d } from '@waica/engine'
+import { localColliderCentre, modelColliderBounds, turnedPoint } from './collider-centre.js'
 
 /**
  * How far apart contact leaves a character and a solid Collider in 3D: the
@@ -35,38 +35,64 @@ export function reachArea2d(entity: Entity, reach: number): CollisionBody | null
   }
 }
 
-/** The size of the box around an entity's Collider along its own axes, at the entity's scale; null while the Model it takes its shape from has none. */
-function colliderExtents(entity: Entity, collider: Collider): Vec3Json | null {
-  const [sx, sy, sz] = [Math.abs(entity.scale.x), Math.abs(entity.scale.y), Math.abs(entity.scale.z)]
-  const diameter = 2 * collider.radius
-  switch (collider.shape) {
+/** A box in an entity's axes: by its centre and its size, not its corners, so a single shape keeps its exact sizes. */
+interface Extents {
+  readonly centre: THREE.Vector3
+  readonly size: THREE.Vector3
+}
+
+/** The size of a shape along its own axes: round at any scale, as the engine builds it. */
+function sizeOf(shape: PlacedColliderShape): THREE.Vector3 {
+  switch (shape.shape) {
     case 'box':
-      return [Math.abs(collider.size[0] * sx), Math.abs(collider.size[1] * sy), Math.abs(collider.size[2] * sz)]
+      return new THREE.Vector3(...shape.size)
     case 'sphere':
-      return [diameter * sx, diameter * sy, diameter * sz]
+      return new THREE.Vector3().setScalar(2 * shape.radius)
     case 'capsule':
-      return [diameter * sx, collider.height * sy, diameter * sz]
-    case 'cylinder': {
-      // Round at any scale, as the engine builds it.
-      const wide = diameter * Math.max(sx, sz)
-      return [wide, collider.height * sy, wide]
-    }
-    case 'mesh':
-    case 'hull': {
-      const bounds = modelColliderBounds(entity)
-      if (!bounds) return null
-      const { min, max } = bounds
-      return [(max.x - min.x) * sx, (max.y - min.y) * sy, (max.z - min.z) * sz]
-    }
+    case 'cylinder':
+      return new THREE.Vector3(2 * shape.radius, shape.height, 2 * shape.radius)
   }
+}
+
+/** The box around a shape, turned as it is. */
+function extentsOf(shape: PlacedColliderShape): Extents {
+  const turn = new THREE.Matrix4().makeRotationFromQuaternion(shape.rotation)
+  const box = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), sizeOf(shape)).applyMatrix4(turn)
+  return { centre: new THREE.Vector3(...shape.offset), size: box.getSize(new THREE.Vector3()) }
+}
+
+const boxOf = ({ centre, size }: Extents): THREE.Box3 => new THREE.Box3().setFromCenterAndSize(centre, size)
+
+/** The box around two others. */
+function around(a: Extents, b: Extents): Extents {
+  const box = boxOf(a).union(boxOf(b))
+  return { centre: box.getCenter(new THREE.Vector3()), size: box.getSize(new THREE.Vector3()) }
+}
+
+/** The box around the shape that an entity's Collider takes from its Model; null while that has none. */
+function modelExtents(entity: Entity): Extents | null {
+  const bounds = modelColliderBounds(entity)
+  if (!bounds) return null
+  const { x, y, z } = localColliderCentre(entity)
+  const scale = new THREE.Vector3(Math.abs(entity.scale.x), Math.abs(entity.scale.y), Math.abs(entity.scale.z))
+  return { centre: new THREE.Vector3(x, y, z), size: bounds.getSize(new THREE.Vector3()).multiply(scale) }
+}
+
+/** The box around every shape of an entity's Collider, in the entity's axes at its scale; null while the Model it takes its own from has none, and when its `offset` is no place. */
+function colliderExtents(entity: Entity, collider: Collider): Extents | null {
+  const { own, extras } = colliderShapes(collider)
+  const extents = own ? extentsOf(own) : modelExtents(entity)
+  return extents && extras.map(extentsOf).reduce(around, extents)
 }
 
 /**
  * Where a player touches a door in a 3D scene: the box around the door's
  * solid Collider — scaled by the entity, turned by its yaw — grown by
  * `reach` on every side. It reads every collider, solid ones included, since
- * a character is one. Any other shape counts as the box around it. Null
- * without a solid Collider, and while the Model it takes its shape from loads.
+ * a character is one. Any other shape counts as the box around it, and
+ * several as the box around them all (ADR 0072). Null without a solid
+ * Collider, while the Model it takes its shape from loads, and with an
+ * `offset` that is not three numbers, which the engine builds no body from.
  */
 export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null {
   const collider = entity.get(Collider)
@@ -74,12 +100,12 @@ export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null
   const yaw = entity.node.rotation.y
   const extents = colliderExtents(entity, collider)
   if (!extents) return null
-  const [x, y, z] = extents
+  const { centre, size } = extents
   const grow = 2 * (reach + CONTACT_GAP_3D)
   return {
     shape: 'box',
-    center: colliderCentre(entity, yaw),
-    size: { x: x + grow, y: y + grow, z: z + grow },
+    center: turnedPoint(entity, centre, yaw),
+    size: { x: size.x + grow, y: size.y + grow, z: size.z + grow },
     yaw: (yaw * 180) / Math.PI,
     colliders: 'all',
   }

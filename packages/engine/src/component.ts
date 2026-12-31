@@ -9,12 +9,22 @@ export interface ParamSpec {
   min?: number
   max?: number
   step?: number
-  /** Specialized editor control for values that are otherwise plain JSON; `vector2-list` is a list of `[x, y]` points, `models` a list of what a `model` holds, each alone or as a `{ file, boneMap }` (see Animator.animationFiles). */
-  kind?: 'string-list' | 'vector2' | 'vector2-list' | 'vector3' | 'color' | 'texture' | 'model' | 'models'
+  /** Specialized editor control for values that are otherwise plain JSON; `vector2-list` is a list of `[x, y]` points, `models` a list of what a `model` holds, each alone or as a `{ file, boneMap }` (see Animator.animationFiles), `list` one of objects that `item` describes (see Collider.shapes). */
+  kind?: 'string-list' | 'vector2' | 'vector2-list' | 'vector3' | 'color' | 'texture' | 'model' | 'models' | 'list'
+  /** What each object of a `list` holds. */
+  item?: ListItemSpec
   /** Allowed values for a string param; rendered as a dropdown. Takes precedence over ref. */
   options?: string[]
   /** Project value this string param names; rendered and validated as a typed reference. */
   ref?: 'prefab' | 'stat' | 'action' | 'clip' | 'sound' | 'ui'
+}
+
+/** What the objects of a `kind: 'list'` param hold. */
+export interface ListItemSpec {
+  /** A param for each field. */
+  params: Record<string, ParamSpec>
+  /** A new item, whose fields also stand for the ones an item leaves out. */
+  value: Readonly<Record<string, unknown>>
 }
 
 /**

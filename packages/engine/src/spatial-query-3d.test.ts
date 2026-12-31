@@ -13,6 +13,7 @@ import { loadScene } from './scene.js'
 import type { SceneEntityJson } from './scene.js'
 import type { EntityWith } from './spatial-query.js'
 import { ready3dGame, registryOf, use3dTestEnvironment } from './test-game-3d.js'
+import { table } from './physics-3d/test-compound-collider.js'
 import { modelledFixture, solidOf } from './physics-3d/test-model-collider.js'
 import { FLOOR, physicsFixture } from './test-physics-3d.js'
 import { defined } from './test-support.js'
@@ -154,6 +155,34 @@ describe('game.query.ray and point on the shapes that are not a box (issue #466)
     )
 
     expect(found).toEqual([[], ['hull'], ['cylinder']])
+  })
+})
+
+describe('game.query.ray, area and point on an entity of several shapes (issue #472)', () => {
+  const names = (entities: Entity[]): string[] => entities.map(({ name }) => name)
+
+  it('a ray meets it once, at the nearest of its shapes, and finds one that is only an extra', async () => {
+    const { game } = await physicsFixture([FLOOR, table('Table')])
+    const asked: string[] = []
+
+    // Down through the top and the leg under it.
+    const hit = game.query.ray({ x: 0.9, y: 6, z: 0.9 }, DOWN, 10, { where: (entity) => asked.push(entity.name) > 0 && entity.name !== 'Table' })
+    expect(hit?.entity.name).toBe('Floor')
+    expect(asked).toEqual(['Table', 'Floor'])
+    expect(game.query.ray({ x: 0.9, y: 6, z: 0.9 }, DOWN, 10)?.distance).toBeCloseTo(6 - 1.1, 4)
+    // Along the floor, under the top: two legs, the near one first.
+    const leg = game.query.ray({ x: -5, y: 0.4, z: 0.9 }, { x: 1, y: 0, z: 0 }, 10)
+    expect([leg?.entity.name, leg?.distance]).toEqual(['Table', expect.closeTo(4, 4)])
+  })
+
+  it('an area and a point have it once, by any of its shapes', async () => {
+    const { game } = await physicsFixture([table('Table', { sensor: true, shapes: [{ size: [2, 0.2, 2], offset: [0, 1, 0] }, { shape: 'sphere', radius: 0.5, offset: [5, 1, 0] }] })])
+
+    expect(names(game.query.area({ shape: 'sphere', center: { x: 0, y: 1, z: 0 }, radius: 9 }))).toEqual(['Table'])
+    expect(names(game.query.area({ shape: 'sphere', center: { x: 5, y: 1, z: 0 }, radius: 0.1 }))).toEqual(['Table'])
+    expect(names(game.query.point({ x: 0, y: 1, z: 0 }))).toEqual(['Table'])
+    expect(names(game.query.point({ x: 5.2, y: 1, z: 0 }))).toEqual(['Table'])
+    expect(game.query.point({ x: 3, y: 1, z: 0 })).toEqual([])
   })
 })
 

@@ -15,6 +15,8 @@ export interface ModelGeometry {
   readonly indices: Uint32Array
   /** The box around the vertices; empty when there are none. */
   readonly bounds: THREE.Box3
+  /** Why there are no triangles, to follow "the file", such as `failed to load`; null when there are. */
+  readonly problem: string | null
 }
 
 export type SceneMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>
@@ -55,29 +57,30 @@ function addMesh(mesh: SceneMesh, { vertices, indices }: Triangles): void {
   }
 }
 
-const noTriangles = (): ModelGeometry => ({ vertices: new Float32Array(), indices: new Uint32Array(), bounds: new THREE.Box3() })
+const noTriangles = (problem: string): ModelGeometry => ({ vertices: new Float32Array(), indices: new Uint32Array(), bounds: new THREE.Box3(), problem })
 
 /**
  * Reads the triangles of a parsed glTF, or none for a file that failed to
  * load (`null`) or draws none. A damaged file, with a triangle that names a
  * vertex it lacks, a skin that names a bone it lacks or a vertex that is not
- * three finite numbers, counts as having none: Rapier would not refuse it, it
- * would break. What the file draws as GPU instances is left out: its one mesh
+ * three finite numbers, counts as having none, and `problem` says why: Rapier
+ * would not refuse it, it would break. What the file draws as GPU instances is left out: its one mesh
  * is drawn at each instance and never where its node is. `scene` is the file
  * as it was parsed, never a consumer's clone, which an Animator may have posed.
  */
 export function readModelGeometry(scene: THREE.Object3D | null): ModelGeometry {
-  if (!scene) return noTriangles()
+  if (!scene) return noTriangles('failed to load')
   const found: Triangles = { vertices: [], indices: [] }
   scene.updateMatrixWorld(true)
   try {
     scene.traverse((object) => {
       if (isMesh(object) && !(object instanceof THREE.InstancedMesh)) addMesh(object, found)
     })
-  } catch {
-    return noTriangles()
+  } catch (error: unknown) {
+    return noTriangles(`is damaged: ${error instanceof Error ? error.message : String(error)}`)
   }
   const vertices = new Float32Array(found.vertices)
-  if (found.indices.length === 0 || !vertices.every(Number.isFinite)) return noTriangles()
-  return { vertices, indices: new Uint32Array(found.indices), bounds: new THREE.Box3().setFromArray(vertices) }
+  if (found.indices.length === 0) return noTriangles('has no triangles')
+  if (!vertices.every(Number.isFinite)) return noTriangles('is damaged: a vertex is not three finite numbers')
+  return { vertices, indices: new Uint32Array(found.indices), bounds: new THREE.Box3().setFromArray(vertices), problem: null }
 }

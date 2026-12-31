@@ -11,6 +11,7 @@ import { loadScene } from './scene.js'
 import { ready3dGame, registryOf, runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
 import { crate, FLOOR, physicsFixture } from './test-physics-3d.js'
 import { loadRapier } from './physics-3d/rapier-module.js'
+import { table } from './physics-3d/test-compound-collider.js'
 import { modelled, modelledFixture, ShapedModels, solidOf } from './physics-3d/test-model-collider.js'
 import { defined } from './test-support.js'
 
@@ -71,6 +72,20 @@ describe('Runtime Snapshot physics section: cylinders, meshes and hulls (issue #
   })
 })
 
+describe('Runtime Snapshot physics section: a body of several shapes (issue #472)', () => {
+  it('lists its extra shapes in order, as they were built, and adds nothing to one of a single shape', async () => {
+    const drum = solidOf('cylinder', { name: 'Drum', position: [9, 0, 0], size: [1, 1, 1], shapes: [{ shape: 'sphere' }, {}] })
+    const { game, snapshot } = await physicsFixture([FLOOR, table('Table'), drum])
+    defined(game.find('Table')?.get(Collider)).shapes = []
+
+    expect(snapshot().physics?.bodies).toEqual([
+      { entity: 'Floor', id: 'entity-1', type: 'fixed', ...still },
+      { entity: 'Table', id: 'entity-2', type: 'fixed', ...still, shapes: ['box', 'box', 'box', 'box'] },
+      { entity: 'Drum', id: 'entity-3', type: 'fixed', ...still, shape: 'cylinder', shapes: ['sphere', 'box'] },
+    ])
+  })
+})
+
 describe('Runtime Snapshot physics section: a Collider with no body (issue #466)', () => {
   it('says why a Collider that takes its Model’s shape has no body, and creates none', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -92,7 +107,7 @@ describe('Runtime Snapshot physics section: a Collider with no body (issue #466)
     expect(snapshot().physics?.bodies).toEqual([
       { entity: 'Slow', id: 'entity-1', type: 'fixed', ...still, shape: 'mesh', noBody: 'the file of its Model is still loading' },
       { entity: 'Floor', id: 'entity-2', type: 'fixed', ...still },
-      { entity: 'Missing', id: 'entity-3', type: 'dynamic', ...still, shape: 'hull', noBody: 'the file of its Model failed to load, is damaged or has no triangles' },
+      { entity: 'Missing', id: 'entity-3', type: 'dynamic', ...still, shape: 'hull', noBody: 'the file of its Model failed to load' },
       { entity: 'Bare', id: 'entity-4', type: 'fixed', ...still, shape: 'hull', noBody: 'a hull needs a Model with a glb (src) on the same entity' },
     ])
     expect(game.physics.world?.raw.bodies.len()).toBe(1)

@@ -12,6 +12,7 @@ import type { SceneComponentJson, SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { FLOOR, physicsFixture, worldOf } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
+import { table } from './test-compound-collider.js'
 import { modelledFixture, solidOf } from './test-model-collider.js'
 
 use3dTestEnvironment()
@@ -235,6 +236,58 @@ describe.each(['cylinder', 'mesh', 'hull'] as const)('a %s sensor (issue #466)',
     fixture.step(1)
 
     expect(Hears.log).toEqual(shape === 'mesh' ? [] : ['Zone<-Crate'])
+  })
+})
+
+describe('sensors and bodies of several shapes (issue #472)', () => {
+  const heard = async (entities: SceneEntityJson[]) => {
+    Hears.log = []
+    const fixture = await physicsFixture(entities, { components: { Hears }, simulation: FLOATING })
+    return (steps: number): string[] => {
+      Hears.log = []
+      fixture.step(steps)
+      return Hears.log
+    }
+  }
+  const moving = (name: string, position: [number, number, number]) => table(name, { position, extra: [{ type: 'RigidBody' }] })
+
+  it('hears a body that only an extra shape of the sensor touches', async () => {
+    const sensor = zone('Zone', { props: { size: [1, 1, 1], shapes: [{ shape: 'sphere', radius: 0.5, offset: [5, 0, 0] }] } })
+
+    expect((await heard([sensor, body('Crate', { at: [5.5, 1, 0] })]))(2)).toEqual(['Zone<-Crate', 'Zone<-Crate'])
+    expect((await heard([sensor, body('Crate', { at: [2.5, 1, 0] })]))(2)).toEqual([])
+  })
+
+  it('hears a body that touches it only with an extra shape', async () => {
+    // The zone is 0.4 tall, under the top of the table.
+    const steps = await heard([zone('Zone', { at: [0, 0.2, 0], props: { size: [4, 0.4, 4] } }), moving('Table', [2.5, 0, 0])])
+
+    expect(steps(2)).toEqual(['Zone<-Table', 'Zone<-Table'])
+  })
+
+  it('hears once per step, however many shapes of the two overlap, both ways', async () => {
+    const parts = { shapes: [{ size: [4, 2, 1] }, { shape: 'sphere', radius: 1 }] }
+    const steps = await heard([
+      zone('Zone', { props: { ...parts, layer: 'zone', collidesWith: ['default'] } }),
+      { ...moving('Table', [0, 1, 0]), components: [...(table('Table', { collidesWith: ['zone'] }).components ?? []), { type: 'RigidBody' }, HEARS] },
+    ])
+
+    expect(steps(1)).toEqual(['Zone<-Table', 'Table<-Zone'])
+    expect(steps(3)).toHaveLength(6)
+  })
+
+  it('tells both of two sensors once each', async () => {
+    const sensor = (name: string) => zone(name, { props: { shapes: [{ size: [1, 3, 1] }, { size: [3, 1, 1] }] } })
+
+    expect((await heard([sensor('A'), sensor('B')]))(1)).toEqual(['A<-B', 'B<-A'])
+  })
+
+  it('says no more when another shape joins an overlap that goes on', async () => {
+    const pusher = { ...moving('Table', [2.95, 0, 0]), components: [...(table('Table').components ?? []), { type: 'RigidBody', props: { velocity: [-3, 0, 0] } }] }
+    // The legs at the near side are in it from the start; those at the far side, 1.8 away, 36 steps later.
+    const steps = await heard([zone('Zone', { at: [0, 0.2, 0], props: { size: [4, 0.4, 4] } }), pusher])
+
+    for (let step = 0; step < 60; step += 1) expect(steps(1)).toEqual(['Zone<-Table'])
   })
 })
 

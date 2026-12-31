@@ -2,7 +2,7 @@ import type { RigidBody } from '../components/rigid-body.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
 import { CharacterOverlap, isMesh, reachAlong, type Character } from './character-overlap.js'
-import type { RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
+import type { RapierBody, RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Translation {
   x: number
@@ -64,6 +64,9 @@ const DEGREES = Math.PI / 180
 
 const isCharacter = (record: BodyRecord): record is Character => record.rigid !== null
 
+/** The body a collider is on, which its own rays and casts leave out whole: its extra shapes hold up and stop nothing of it (ADR 0072). */
+const bodyOf = (shape: RapierCollider): RapierBody | undefined => shape.parent() ?? undefined
+
 /** What holds a body up, `gap` above a surface whose normal leans `normalY` toward up: nothing when the surface does not face up. */
 function footingOn({ gap, normalY, solid }: Omit<Footing, 'ground'> & { normalY: number }, rigid: RigidBody): Footing | null {
   if (normalY < FACING_UP) return null
@@ -104,7 +107,8 @@ const profileOf = (rigid: RigidBody): Profile => `${rigid.stepHeight}/${rigid.ma
  * The engine also finds each body's ground and snaps it there (ADR 0057):
  * Rapier's own snap, and its depenetration of a body that asks for no move,
  * misread a large box under a capsule and sank it (issue #336). A body that
- * asks for no walk and is inside a wall gets out of it here too (ADR 0069).
+ * asks for no walk and is inside a wall gets out of it here too (ADR 0069). A
+ * body of several shapes does all of this with its Collider's own (ADR 0072).
  */
 export class CharacterMotion {
   private controller: RapierCharacterController | null = null
@@ -244,7 +248,7 @@ export class CharacterMotion {
       if (timeOfImpact > 0) grounds.push({ solid: collider, gap: timeOfImpact - below })
       return true
     }
-    this.world.intersectionsWithRay(ray, below + FOOTING_REACH, true, collect, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, shape)
+    this.world.intersectionsWithRay(ray, below + FOOTING_REACH, true, collect, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, bodyOf(shape))
     return grounds
   }
 
@@ -314,11 +318,12 @@ export class CharacterMotion {
     // From inside its own collider, a ray down leaves it at its bottom.
     const below = reachAlong(this.R, shape, DOWN)
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
-    const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, shape)
+    const body = bodyOf(shape)
+    const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, undefined, body)
     if (down === null) return null
     if (down.timeOfImpact > 0) return footingOn({ gap: down.timeOfImpact - below, normalY: down.normal.y, solid: down.collider }, rigid)
     // The centre is inside the ground. A ray leaving a solid has the normal of the face it leaves by, turned inward.
-    const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, shape)
+    const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, undefined, body)
     return up && footingOn({ gap: -(below + up.timeOfImpact), normalY: -up.normal.y, solid: up.collider }, rigid)
   }
 
@@ -331,7 +336,7 @@ export class CharacterMotion {
    */
   private castDown(shape: RapierCollider, from: Translation, reach: number) {
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
-    return this.world.castShape(from, shape.rotation(), DOWN, shape.shape, 0, reach, true, flags, undefined, shape)
+    return this.world.castShape(from, shape.rotation(), DOWN, shape.shape, 0, reach, true, flags, undefined, undefined, bodyOf(shape))
   }
 
   /** The entity is where the body put it, unless game code moved it since: then the body goes there (a teleport). */

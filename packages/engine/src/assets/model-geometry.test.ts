@@ -69,8 +69,10 @@ describe('the triangles of a file', () => {
     const lines = new THREE.LineSegments(new THREE.BoxGeometry(9, 9, 9), new THREE.LineBasicMaterial())
     const loose = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.MeshStandardMaterial())
 
-    expect(sizesOf(await geometryOf(lines, loose))).toEqual({ triangles: 12, vertices: 36, bounds: false })
-    expect(sizesOf(await geometryOf(lines))).toEqual(EMPTY)
+    const [read, none] = [await geometryOf(lines, loose), await geometryOf(lines)]
+    expect(sizesOf(read)).toEqual({ triangles: 12, vertices: 36, bounds: false })
+    expect(sizesOf(none)).toEqual(EMPTY)
+    expect([read.problem, none.problem]).toEqual([null, 'has no triangles'])
   })
 
   it('leave out what is drawn as GPU instances, which is not drawn where its node is', async () => {
@@ -109,16 +111,21 @@ describe('when a file has triangles', () => {
 
     await loader.preload(['/missing.glb'])
 
-    expect(sizesOf(defined(loader.modelGeometry('/missing.glb')))).toEqual(EMPTY)
+    const geometry = defined(loader.modelGeometry('/missing.glb'))
+    expect(sizesOf(geometry)).toEqual(EMPTY)
+    expect(geometry.problem).toBe('failed to load')
   })
 })
 
-describe('a damaged file has none', () => {
+describe('a damaged file has none, and says why', () => {
   it('with a triangle that names a vertex it lacks, whatever its other meshes hold', async () => {
     const broken = boxMesh([1, 1, 1])
+    broken.name = 'Crate'
     defined(broken.geometry.index).setX(4, 24)
 
-    expect(sizesOf(await geometryOf(broken, boxMesh([1, 1, 1])))).toEqual(EMPTY)
+    const geometry = await geometryOf(broken, boxMesh([1, 1, 1]))
+    expect(sizesOf(geometry)).toEqual(EMPTY)
+    expect(geometry.problem).toBe('is damaged: a triangle of "Crate" names vertex 24 of 24')
   })
 
   it('with a negative index, which a file of signed indices may hold', async () => {
@@ -132,7 +139,9 @@ describe('a damaged file has none', () => {
     const broken = boxMesh([1, 1, 1])
     broken.geometry.getAttribute('position').setY(3, value)
 
-    expect(sizesOf(await geometryOf(broken))).toEqual(EMPTY)
+    const geometry = await geometryOf(broken)
+    expect(sizesOf(geometry)).toEqual(EMPTY)
+    expect(geometry.problem).toBe('is damaged: a vertex is not three finite numbers')
   })
 })
 

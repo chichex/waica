@@ -1,5 +1,6 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
+import { EXTRA_SHAPE_ITEM, type ExtraColliderShape } from './collider-shapes.js'
 
 export type ColliderShape = 'box' | 'sphere' | 'capsule' | 'cylinder' | 'mesh' | 'hull'
 
@@ -31,6 +32,13 @@ export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
  * the file arrives: a scene awaits `game.assets.ready()` before its first
  * step, or a character falls through the level it still loads. A `mesh` is a
  * surface with no inside: what is all within it touches nothing.
+ *
+ * `shapes` adds shapes to the same body (ADR 0072), so a table is one entity:
+ * its top is the Collider's own shape and each leg an extra one, with its
+ * sizes, its `offset` and its `rotation`. They share everything else with the
+ * Collider, and one bad shape leaves the entity with no body. A kinematic body
+ * walks with its own shape alone: the extra ones go with it, solid or sensor
+ * to everything else, and never stop its walk.
  */
 export class Collider extends Component {
   static override componentName = 'Collider'
@@ -41,6 +49,7 @@ export class Collider extends Component {
     radius: { label: 'Radius', min: 0.01, step: 0.05 },
     height: { label: 'Height', min: 0.01, step: 0.05 },
     offset: { label: 'Offset', kind: 'vector3' },
+    shapes: { label: 'Extra Shapes', kind: 'list', item: EXTRA_SHAPE_ITEM },
     sensor: { label: 'Sensor' },
     layer: { label: 'Collision Layer' },
     collidesWith: { label: 'Collision Mask', kind: 'string-list' },
@@ -57,6 +66,8 @@ export class Collider extends Component {
   height = 1.8
   /** Where the shape sits in the entity's local frame. */
   offset: Vec3Json = [0, 0, 0]
+  /** More shapes of the same body, each a box, a sphere, a capsule or a cylinder with a place of its own. */
+  shapes: ExtraColliderShape[] = []
   /** A trigger: detects overlaps, never pushes or is pushed. */
   sensor = false
   /** One exact, case-sensitive `^[a-z][a-z0-9-]*$` membership name. */

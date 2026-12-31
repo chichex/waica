@@ -1,5 +1,6 @@
 import type { ModelGeometry } from '../assets/model-geometry.js'
 import type { Collider, ColliderShape } from '../components/collider.js'
+import { colliderShapes, extraShapesProblem, isVec3, sizesProblem, type PlacedColliderShape } from '../components/collider-shapes.js'
 import { RIGID_BODY_TYPES, RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { modelShapeDesc, type PlacedShape } from './model-shape.js'
@@ -7,6 +8,9 @@ import type { RapierBody, RapierBodyDesc, RapierCollider, RapierColliderDesc, Ra
 
 /** Rapier's three body types, as the Runtime Snapshot names them. */
 export type BodyKind = 'fixed' | 'dynamic' | 'kinematic'
+
+/** A thing per shape of a body: its Collider's own shape first, then the extra ones (ADR 0072). */
+type PerShape<T> = readonly [own: T, ...extras: T[]]
 
 /** What a body is built from: the entity and the Collider and RigidBody components it has. */
 export interface BodyParts {
@@ -23,14 +27,17 @@ export interface BodyRecord {
   readonly collider: Collider
   readonly rigid: RigidBody | null
   readonly kind: BodyKind
-  /** Whether the Rapier collider was built as a sensor; frozen here because `Collider.sensor` is a plain field a script may flip later. */
+  /** Whether its Rapier colliders were built as sensors; frozen here because `Collider.sensor` is a plain field a script may flip later. */
   readonly sensor: boolean
-  /** The `Collider.shape` it was built with; frozen for the same reason. */
-  readonly form: ColliderShape
+  /** The `shape` of the Collider it was built with, then those of its extra shapes; frozen for the same reason. */
+  readonly forms: PerShape<ColliderShape>
   /** What Rapier built it from, to build it again just as it was (`copyBody`). */
-  readonly descs: { readonly body: RapierBodyDesc; readonly collider: RapierColliderDesc }
+  readonly descs: { readonly body: RapierBodyDesc; readonly colliders: PerShape<RapierColliderDesc> }
   readonly body: RapierBody
+  /** The Collider's own shape, the only one a kinematic body walks with (ADR 0072). */
   readonly shape: RapierCollider
+  /** Every shape of the body, that one first. */
+  readonly shapes: PerShape<RapierCollider>
   /** Whether a kinematic body stands on something after the last step; written by the character controller. */
   grounded: boolean
   /**
@@ -48,45 +55,13 @@ export interface BodyRecord {
   displacement: { x: number; z: number }
 }
 
-/** The dimensions a collider needs are positive finite numbers (Rapier does not defend itself against anything else). */
-function positive(...values: number[]): boolean {
-  return values.every((value) => Number.isFinite(value) && value > 0)
-}
-
-const isVec3 = (value: unknown): value is [number, number, number] =>
-  Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
-
-const isSize = (value: unknown): boolean => isVec3(value) && positive(...value)
-
-function shapeProblem(collider: Collider): string | null {
-  switch (collider.shape) {
-    case 'box':
-      return isSize(collider.size) ? null : 'a box needs a size of three positive numbers'
-    case 'sphere':
-      return positive(collider.radius) ? null : 'a sphere needs a positive radius'
-    case 'capsule':
-    case 'cylinder':
-      return positive(collider.radius, collider.height) ? null : `a ${collider.shape} needs a positive radius and height`
-    case 'mesh':
-    case 'hull':
-      // No size of its own: `modelShapeSource` says what is wrong with its Model.
-      return null
-    default:
-      return `unknown shape "${String(collider.shape)}"`
-  }
-}
-
 const isUnitInterval = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 
-/** Why this collider cannot become a Rapier shape, or null when it can. */
+/** Why this Collider cannot become a body's shapes, or null when it can: one bad extra shape is enough (ADR 0072). */
 export function colliderProblem(collider: Collider): string | null {
   if (!isVec3(collider.offset)) return 'the offset needs three finite numbers'
   if (!isUnitInterval(collider.friction) || !isUnitInterval(collider.restitution)) return 'friction and restitution need numbers from 0 to 1'
-  const problem = shapeProblem(collider)
-  if (problem !== null) return problem
-  // A shorter capsule would silently become a sphere of diameter 2 * radius, taller than the height declared.
-  if (collider.shape === 'capsule' && collider.height < 2 * collider.radius) return 'a capsule needs a height of at least twice its radius'
-  return null
+  return sizesProblem(collider) ?? extraShapesProblem(collider)
 }
 
 const MIN_MASS = RigidBody.params.mass.min
@@ -103,56 +78,86 @@ export function rigidBodyProblem(rigid: RigidBody): string | null {
   return null
 }
 
-/**
- * The Rapier shape of a collider with sizes of its own at the entity's current
- * scale (inference 9, issue #159): a box's size and a capsule's or cylinder's
- * height scale per axis, a sphere's radius by the largest axis, a capsule's or
- * cylinder's radius by the larger of x and z. A capsule's `height` is end to
- * end, so its straight part is the rest.
- */
-function sizedDesc(R: RapierModule, collider: Collider, scale: { x: number; y: number; z: number }): RapierColliderDesc {
-  const [sx, sy, sz] = [Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)]
-  const { shape } = collider
-  switch (shape) {
-    case 'mesh':
-    case 'hull':
-      throw new TypeError(`a ${shape} is built from its Model`)
+/** The Rapier shape of one with sizes of its own. A capsule's `height` is end to end, so its straight part is the rest. */
+function sizedDesc(R: RapierModule, sized: PlacedColliderShape): RapierColliderDesc {
+  switch (sized.shape) {
     case 'cylinder':
-      return R.ColliderDesc.cylinder((collider.height * sy) / 2, collider.radius * Math.max(sx, sz))
+      return R.ColliderDesc.cylinder(sized.height / 2, sized.radius)
     case 'sphere':
-      return R.ColliderDesc.ball(collider.radius * Math.max(sx, sy, sz))
-    case 'capsule': {
-      const radius = collider.radius * Math.max(sx, sz)
-      return R.ColliderDesc.capsule(Math.max(0, (collider.height * sy) / 2 - radius), radius)
-    }
+      return R.ColliderDesc.ball(sized.radius)
+    case 'capsule':
+      return R.ColliderDesc.capsule(Math.max(0, sized.height / 2 - sized.radius), sized.radius)
     case 'box': {
-      const [x, y, z] = collider.size
-      return R.ColliderDesc.cuboid((x * sx) / 2, (y * sy) / 2, (z * sz) / 2)
+      const [x, y, z] = sized.size
+      return R.ColliderDesc.cuboid(x / 2, y / 2, z / 2)
     }
   }
 }
 
-/** The Rapier shape of a body's collider: from the triangles of its Model, or from its own sizes, centred on its offset. */
-function placedShape(R: RapierModule, { entity, collider, geometry }: BodyParts): PlacedShape {
+/** The Rapier shape of a Collider's own: from the triangles of its Model, or from its sizes, centred on its offset. */
+function ownShape(R: RapierModule, { entity, collider, geometry }: BodyParts, sized: PlacedColliderShape | null): PlacedShape {
   const { shape } = collider
   if (geometry && (shape === 'mesh' || shape === 'hull')) return modelShapeDesc(R, { shape, geometry }, entity.scale)
-  return { desc: sizedDesc(R, collider, entity.scale), centre: { x: 0, y: 0, z: 0 } }
+  if (!sized) throw new TypeError(`a ${shape} is built from its Model`)
+  return { desc: sizedDesc(R, sized), centre: { x: 0, y: 0, z: 0 } }
+}
+
+/** What Rapier builds each shape of a body from. The Collider's own has all the mass until `shareMass`. */
+function colliderDescs(R: RapierModule, parts: BodyParts, { own, extras }: ReturnType<typeof colliderShapes>): PerShape<RapierColliderDesc> {
+  const { entity, collider, rigid } = parts
+  const { desc, centre } = ownShape(R, parts, own)
+  const [ox, oy, oz] = collider.offset
+  const { x, y, z } = entity.scale
+  desc.setTranslation(ox * x + centre.x, oy * y + centre.y, oz * z + centre.z)
+  if (rigid) desc.setMass(rigid.mass)
+  const others = extras.map((extra) => sizedDesc(R, extra).setTranslation(...extra.offset).setRotation(extra.rotation).setMass(0))
+  const shared = (each: RapierColliderDesc): RapierColliderDesc =>
+    each
+      .setSensor(collider.sensor)
+      .setFriction(collider.friction)
+      .setRestitution(collider.restitution)
+      .setActiveCollisionTypes(activeCollisionTypes(R, collider.sensor))
+  return [shared(desc), ...others.map(shared)]
+}
+
+const collidersOf = (world: RapierWorld, body: RapierBody, [own, ...extras]: PerShape<RapierColliderDesc>): PerShape<RapierCollider> => [
+  world.createCollider(own, body),
+  ...extras.map((desc) => world.createCollider(desc, body)),
+]
+
+/**
+ * Puts its colliders on a body, or takes the body away with the error when
+ * Rapier cannot make a shape. Rapier does make a hull of points that all lie on
+ * a plane, with no volume to give it an inertia: that one is an error too.
+ */
+function collidersOn(world: RapierWorld, body: RapierBody, { descs, isHull }: { descs: PerShape<RapierColliderDesc>; isHull: boolean }): PerShape<RapierCollider> {
+  try {
+    const shapes = collidersOf(world, body, descs)
+    if (isHull && !(shapes[0].volume() > 0)) throw new RangeError('its hull has no volume')
+    return shapes
+  } catch (error: unknown) {
+    world.removeRigidBody(body)
+    // Points with no hull fail only here, with an error about Rapier's own classes.
+    if (isHull && !(error instanceof RangeError)) throw new RangeError('the vertices have no convex hull', { cause: error })
+    throw error
+  }
 }
 
 /**
- * Puts a collider on a body, or takes the body away with the error when Rapier
- * cannot make its shape. Rapier does make a hull of points that all lie on a
- * plane, with no volume to give it an inertia: that one is an error too.
+ * Splits the mass of a body among its shapes by their volume, as in a thing of
+ * one material (ADR 0072), and keeps each share in its desc for `copyBody`. The
+ * body has them at once, for an impulse before the first step. With no volume
+ * to go by, as at a scale of 0, the Collider's own shape keeps it all.
  */
-function colliderOn(world: RapierWorld, body: RapierBody, { desc, isHull }: { desc: RapierColliderDesc; isHull: boolean }): RapierCollider {
-  try {
-    const collider = world.createCollider(desc, body)
-    if (isHull && !(collider.volume() > 0)) throw new RangeError('a hull needs some volume')
-    return collider
-  } catch (error: unknown) {
-    world.removeRigidBody(body)
-    throw error
-  }
+function shareMass(mass: number, body: RapierBody, { descs, shapes }: { descs: PerShape<RapierColliderDesc>; shapes: PerShape<RapierCollider> }): void {
+  const total = shapes.reduce((sum, shape) => sum + shape.volume(), 0)
+  if (shapes.length === 1 || !(total > 0 && Number.isFinite(total))) return
+  shapes.forEach((shape, at) => {
+    const share = (mass * shape.volume()) / total
+    shape.setMass(share)
+    descs[at]?.setMass(share)
+  })
+  body.recomputeMassPropertiesFromColliders()
 }
 
 export function bodyKind(rigid: RigidBody | null): BodyKind {
@@ -194,37 +199,31 @@ function activeCollisionTypes(R: RapierModule, sensor: boolean): number {
 }
 
 /**
- * Builds the entity's body and collider from its components and puts them in
- * the world. Static bodies are created once and never follow the entity; a
- * dynamic body is Rapier's from here on. The caller has checked the parts
- * with `colliderProblem` and `rigidBodyProblem`. Throws, leaving nothing in
- * the world, for a Model whose triangles Rapier cannot make a shape of.
+ * Builds the entity's body and its colliders, one per shape, from its
+ * components and puts them in the world. Static bodies are created once and
+ * never follow the entity; a dynamic body is Rapier's from here on. The caller
+ * has checked the parts with `colliderProblem` and `rigidBodyProblem`. Throws,
+ * leaving nothing in the world, for a Model whose triangles Rapier cannot make
+ * a shape of.
  */
 export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts): BodyRecord {
   const { entity, collider, rigid } = parts
-  const scale = entity.scale
-  const { desc, centre } = placedShape(R, parts)
-  const descs = { body: bodyDesc(R, entity, rigid), collider: desc }
+  const placed = colliderShapes(collider)
+  const descs = { body: bodyDesc(R, entity, rigid), colliders: colliderDescs(R, parts, placed) }
   const body = world.createRigidBody(descs.body)
-  const [ox, oy, oz] = collider.offset
-  desc
-    .setTranslation(ox * scale.x + centre.x, oy * scale.y + centre.y, oz * scale.z + centre.z)
-    .setSensor(collider.sensor)
-    .setFriction(collider.friction)
-    .setRestitution(collider.restitution)
-    .setActiveCollisionTypes(activeCollisionTypes(R, collider.sensor))
-  if (rigid) desc.setMass(rigid.mass)
-  const shape = colliderOn(world, body, { desc, isHull: collider.shape === 'hull' })
+  const shapes = collidersOn(world, body, { descs: descs.colliders, isHull: collider.shape === 'hull' })
+  if (rigid) shareMass(rigid.mass, body, { descs: descs.colliders, shapes })
   return {
     entity,
     collider,
     rigid,
     kind: bodyKind(rigid),
     sensor: collider.sensor,
-    form: collider.shape,
+    forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],
     descs,
     body,
-    shape,
+    shape: shapes[0],
+    shapes,
     grounded: false,
     footing: null,
     vy: 0,
@@ -240,9 +239,9 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
  */
 export function copyBody(world: RapierWorld, record: BodyRecord): BodyRecord {
   const body = world.createRigidBody(record.descs.body)
-  const shape = world.createCollider(record.descs.collider, body)
+  const shapes = collidersOf(world, body, record.descs.colliders)
   if (record.kind === 'dynamic') body.setLinvel(record.body.linvel(), true)
-  return { ...record, body, shape }
+  return { ...record, body, shape: shapes[0], shapes }
 }
 
 /** A body's linear velocity: Rapier's for a dynamic one, the measured movement of a kinematic one, none for a fixed one. */
