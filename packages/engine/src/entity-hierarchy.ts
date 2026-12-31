@@ -67,7 +67,7 @@ const NO_CHILDREN: readonly Entity[] = []
 const NO_ATTACHED: ReadonlySet<Entity> = new Set()
 
 const scratch = {
-  matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose(), scale: new THREE.Vector3(), framed: new THREE.Vector3(),
+  matrix: new THREE.Matrix4(), other: new THREE.Matrix4(), target: pose(), bone: pose(), scale: new THREE.Vector3(), framed: pose(),
 }
 
 export function parentOf(entity: Entity): Entity | null {
@@ -124,7 +124,7 @@ const keptNames = new WeakMap<THREE.Object3D, string>()
  * glTF scene's group and an object a script adds hold the nodes but are not
  * bones, so a path walks the tree `validate_project` reads.
  */
-function keptGltfName(node: THREE.Object3D): string {
+export function keptGltfName(node: THREE.Object3D): string {
   const known = keptNames.get(node)
   if (known !== undefined) return known
   const name: unknown = node.userData.name
@@ -200,16 +200,19 @@ function absorbWrites(child: Entity, link: Link): void {
 }
 
 /**
- * Where an entity stands in the frame it hangs in: its own position for a
- * root. Unlike `localOf` it only reads, so measuring what a child moves never
- * changes where the engine places it. The result may be scratch.
+ * Where an entity stands in the frame it hangs in, and how it is turned
+ * there: its own pose for a root. Unlike `localOf` it only reads, so
+ * measuring what a child moves never changes where the engine places it. The
+ * result may be scratch.
  */
-export function framedPosition(entity: Entity): THREE.Vector3 {
-  const link = links.get(entity)
-  if (!link) return entity.position
+export function framedPose(entity: Entity): Readonly<Pose> {
   const world = worldPose(entity)
-  if (samePose(world, link.written)) return link.local.position
-  return scratch.framed.setFromMatrixPosition(localMatrixAt(link, world))
+  const link = links.get(entity)
+  if (!link) return world
+  if (samePose(world, link.written)) return link.local
+  const { framed } = scratch
+  localMatrixAt(link, world).decompose(framed.position, framed.quaternion, framed.scale)
+  return framed
 }
 
 /** A child's local transform, any world write to it taken in first; null for a root. */
@@ -290,12 +293,16 @@ function register(child: Entity, link: Link): void {
   else attached.set(child.game, new Set([child]))
 }
 
-/** The bone `options` names; a value that is no node name (scene JSON is external data) warns and hangs the child from the parent itself. */
-function boneOption(child: Entity, parent: Entity, bone: unknown): string | null {
-  if (bone === undefined || bone === '') return null
+/** The bone `options` names, none without a parent; a value that is no node name (scene JSON is external data) warns and hangs the child from the parent itself. */
+function boneOption(child: Entity, parent: Entity | null, bone: unknown): string | null {
+  if (!parent || bone === undefined || bone === '') return null
   if (typeof bone === 'string') return bone
   console.warn(`[waica] "${child.name}" names the bone ${JSON.stringify(bone)}, which is not a node name; it hangs from "${parent.name}" itself`)
   return null
+}
+
+function hangsFrom(child: Entity, parent: Entity | null, bone: string | null): boolean {
+  return parentOf(child) === parent && boneOf(child) === bone
 }
 
 /**
@@ -310,11 +317,11 @@ export function attachEntity(child: Entity, parent: Entity | null, options: Enti
     console.warn(`[waica] cannot attach "${child.name}" to "${parent?.name ?? '(none)'}": ${problem}`)
     return false
   }
-  // Its motion is measured in the frame it hangs in: another parent's is another one. It went nowhere, so a camera that follows it goes on.
-  if (parentOf(child) !== parent) child.stepMotion.cut()
+  const bone = boneOption(child, parent, options.bone)
+  // Its motion is measured in the frame it hangs in: another parent's or bone's is another one. It went nowhere, so a camera that follows it goes on.
+  if (!hangsFrom(child, parent, bone)) child.stepMotion.cut()
   releaseEntity(child)
   if (!parent) return true
-  const bone = boneOption(child, parent, options.bone)
   const frame: ChildFrame = { matrix: new THREE.Matrix4(), swapsAxes: false }
   const link: Link = { parent, bone, boneQuery: boneQueryOf(bone), boneNode: null, keepOnBone: false, local: pose(), written: pose(), frame }
   readParentFrame(link)

@@ -60,6 +60,11 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
     if (!this.game.simulate) this._batch?.clear()
   }
 
+  /** @internal */
+  override syncDrawn(behind: number): void {
+    this._batch?.syncDrawn(behind)
+  }
+
   /** @internal Turns the particles to the camera of the frame about to be drawn. */
   face(camera: GameCamera): void {
     this._batch?.face(camera, this.entity.position)
@@ -75,8 +80,7 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
 
   protected override drain(batch: ParticleBatch3D): void {
     batch.detach(this.entity.position)
-    // A 3D scene draws its last Simulation Step exactly, so whether they moved in it does not matter.
-    sceneDrainsOf(this.game).add(batch, true)
+    sceneDrainsOf(this.game).add(batch, this.movedInLastStep)
   }
 }
 

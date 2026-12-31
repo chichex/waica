@@ -130,6 +130,18 @@ describe('Animator layers in the Runtime Snapshot (issue #460)', () => {
     expect(layersAfter(50)).toEqual({ left: { current: null, weights: {} }, right })
     expect(projectedAnimator(bridge.inspect())).toMatchObject({ current: 'idle', weights: { idle: 1 } })
   })
+
+  it('adds its mode and its weight to an additive one, and nothing to the others (issue #465)', async () => {
+    const layers = { hit: { mode: 'additive', clip: 'walk' }, right: { bones: ['leg.R'], clip: 'walk' } }
+    const game = await rigGame([rigEntity('Walker', { initialClip: 'idle', layers })])
+    const bridge = runtimeBridgeOf(game)
+    await game.assets.ready()
+    defined(defined(game.find('Walker')).get(Animator)).setLayerWeight('hit', 0)
+    bridge.control({ operation: 'step', frames: 1 })
+
+    const walking = { current: 'walk', weights: { walk: 1 } }
+    expect(projectedAnimator(bridge.inspect()).layers).toEqual({ hit: { ...walking, mode: 'additive', weight: 0 }, right: walking })
+  })
 })
 
 describe('Animator weights while a fade runs and before the model settles (issue #205 CA-8)', () => {

@@ -5,14 +5,15 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { Component } from './component.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import type { SceneJson } from './scene.js'
 import {
-  atStepEnd,
   drawnAt,
+  MOMENTS,
   near,
+  Once,
+  once,
   play,
   Runner,
   STEP_PER_FRAME,
@@ -32,17 +33,6 @@ useStepInterpolationEnvironment()
 
 const FAR = 100
 
-/** Runs `work` once, in the component updates of the next step: before the camera moves. */
-class Once extends Component {
-  static override componentName = 'Once'
-  work: (() => void) | null = null
-  override onUpdate(): void {
-    const { work } = this
-    this.work = null
-    work?.()
-  }
-}
-
 const RUN: SceneJson = {
   waicaScene: 3,
   camera: tightCamera(),
@@ -51,10 +41,6 @@ const RUN: SceneJson = {
     { name: 'Lamp', parent: 'Hero', position: [1, 0] },
     { name: 'Rock', position: [0, 3] },
   ],
-}
-
-const once = (game: Game, work: () => void): void => {
-  defined(defined(game.find('Hero')).get(Once)).work = work
 }
 
 const cameraOf = (shot: Shot): Point => shot.camera
@@ -73,12 +59,6 @@ function jump(entity: Entity, says: boolean): void {
   entity.position.x = FAR
   if (says) entity.markTeleport()
 }
-
-const MOMENTS = [
-  { moment: 'in a component’s update', when: once },
-  { moment: 'in the host’s update, after the camera moved', when: atStepEnd },
-  { moment: 'between frames', when: (_game: Game, work: () => void) => work() },
-]
 
 it.each(MOMENTS)('draws a teleport and the camera that follows it at the new place at once, $moment', async ({ when }) => {
   const show = await play(RUN, { Once })

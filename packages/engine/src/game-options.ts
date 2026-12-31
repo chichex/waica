@@ -39,10 +39,11 @@ export interface GameOptions {
    */
   maxPixelRatio?: number
   /**
-   * Whether a 2D scene draws its entities, its particles and its camera between their last two Simulation Steps, so
-   * movement looks even on a display faster than 60 Hz and in slow motion; `false` by default. It draws up to one step
-   * behind: 17 ms, or that divided by `game.time.scale`. Only the picture changes: every position the game reads is
-   * still the last step's. An entity that goes to another place at once says so with `entity.markTeleport()`.
+   * Whether a scene draws its entities, its particles and its camera between their last two Simulation Steps, so
+   * movement looks even on a display faster than 60 Hz and in slow motion; `false` by default. In a 2D scene it moves
+   * their position, and in a 3D one their rotation too; the pose of a skeleton stays on the last step. It draws up to
+   * one step behind: 17 ms, or that divided by `game.time.scale`. Only the picture changes: every place the game reads
+   * is still the last step's. An entity that goes to another place at once says so with `entity.markTeleport()`.
    */
   interpolate?: boolean
   /** Control overrides (action → key, `Gamepad:`, `Mouse:` and `Touch:` codes) on top of the defaults. */

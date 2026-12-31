@@ -6,7 +6,8 @@
 // decoded pixels where the frame draws (the sky, the lit ground, a torch's
 // warm pool, depth order and a 3D particle), then plays the demo: the physics
 // and the Animator, the camera-relative walk, the camera pulled in by a wall, a
-// fight with a roll through a strike, and a respawn at a checkpoint.
+// fight with a roll through a strike, and a respawn at a checkpoint. After the
+// camera it walks the demo drawn between two steps, in a page of its own.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -15,6 +16,7 @@ import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewrit
 import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
@@ -290,7 +292,8 @@ async function assertPixels(context) {
 
 /**
  * The demo booted and walked: the shipped frame and its pose hash, the
- * simulation, the pixels, the camera collision and a clip on part of the body. The only part that reads
+ * simulation, the pixels, the camera collision, a clip on part of the body
+ * and the frames drawn between two steps (issue #464). The only part that reads
  * the scene and decodes pixels, so the only one that opens the PNG inspector.
  */
 async function lookAround(context) {
@@ -311,7 +314,8 @@ async function lookAround(context) {
     const pixels = await assertPixels(looking)
     const camera = await exerciseCameraCollision(looking)
     const layers = await exerciseLayers(looking)
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers }
+    const interpolation = await exerciseInterpolation(looking)
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation }
   } finally {
     await inspector.close()
   }
@@ -331,12 +335,12 @@ function assertKnownParts(parts) {
 }
 
 /** The third-person leg, whole or only some of its `parts`; `helpers` are runtime-e2e.mjs's own. */
-export async function runThirdPersonLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, includeShadows = true, parts = Object.keys(PARTS) }) {
+export async function runThirdPersonLeg({ client, root, parent, chrome, viteBin, engineRoot, playwright, label, helpers, renderLeg, includeShadows = true, parts = Object.keys(PARTS) }) {
   assertKnownParts(parts)
   const validation = parts.includes('look') ? { validation: await assertValidates({ helpers, client, parent }) } : {}
   const project = await helpers.makeDemoProject({ client, root, parent, viteBin, engineRoot, archetype: 'third-person', name: 'waica-third-person' })
   const keep = (name, image) => helpers.keepScreenshot(`${label}-third-person-${name}.png`, image)
-  const context = { helpers, client, project, chrome, playwright, keep, includeShadows }
+  const context = { helpers, client, project, chrome, playwright, keep, includeShadows, viteBin, renderLeg }
   const thirdPerson = { ...validation }
   for (const part of parts) Object.assign(thirdPerson, await PARTS[part](context))
   return { thirdPerson }
