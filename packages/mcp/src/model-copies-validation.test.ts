@@ -14,10 +14,14 @@ afterEach(async () => cleanup(...roots.splice(0)))
 const GOOD = '0 0 0 0 0 0 1 1 1;4 0 -2 0 90 0 2 2 2'
 const SCENE = 'src/scenes/main.scene.json'
 
-/** What is said of the copies of a 3D scene with these entities, in a project with a glb that has a skeleton, a glTF that has none and a prefab of each. */
-async function findingsOf(entities: unknown[]): Promise<ValidationFinding[]> {
-  const prefab = (props: Record<string, unknown>): string => JSON.stringify({ waicaPrefab: 1, type: 'object', components: [{ type: 'Model', props }] })
+const prefab = (props: Record<string, unknown>, children: unknown[] = []): string => JSON.stringify({ waicaPrefab: 1, type: 'object', components: [{ type: 'Model', props }], children })
+/** A skinned file whose bone has no name, which glTF allows. */
+const NAMELESS = JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0, skin: 0 }, {}], meshes: [{ primitives: [] }], skins: [{ joints: [1] }] })
+
+/** What is said of the copies of a 3D scene with these entities, in a project with a glb that has a skeleton, a glTF that has none, a prefab of the second and these files. */
+async function findingsOf(entities: unknown[], files: Record<string, string> = {}): Promise<ValidationFinding[]> {
   const project = await makeProject({
+    ...files,
     'src/art/rig.glb': new Uint8Array(await readFile(new URL('../../engine/fixtures/rig.glb', import.meta.url))),
     'src/art/tree.gltf': JSON.stringify({ asset: { version: '2.0' } }),
     'src/objects/tree.object.json': prefab({ src: 'src/art/tree.gltf', copies: GOOD }),
@@ -28,6 +32,14 @@ async function findingsOf(entities: unknown[]): Promise<ValidationFinding[]> {
 }
 
 const model = (name: string, props: Record<string, unknown>) => ({ name, components: [{ type: 'Model', props }] })
+
+const skinned = (ref: string, src: string, file = SCENE) => ({
+  severity: 'error',
+  code: 'skinned-model-copies',
+  message: `Model "${ref}" has copies of "${src}", which has a skeleton: copies are not animated, so none is drawn. Use a file without one, or a Model for each.`,
+  file,
+  ref,
+})
 
 describe('validate_project on the copies of a Model (issue #482)', () => {
   it('finds nothing in copies that the engine draws, of a file, of a shape and of a prefab', async () => {
@@ -53,15 +65,35 @@ describe('validate_project on the copies of a Model (issue #482)', () => {
     ])
   })
 
-  it('reports copies of a file with a skeleton, and not that file without them', async () => {
-    const findings = await findingsOf([model('Crowd', { src: 'src/art/rig.glb', copies: GOOD }), model('Hero', { src: 'src/art/rig.glb' }), model('Plain', { src: 'src/art/rig.glb', copies: '' })])
+})
 
-    expect(findings).toEqual([{
-      severity: 'error',
-      code: 'skinned-model-copies',
-      message: 'Model "Crowd" has copies of "src/art/rig.glb", which has a skeleton: copies are not animated, so none is drawn. Use a file without one, or a Model for each.',
-      file: SCENE,
-      ref: 'Crowd',
-    }])
+describe('validate_project on copies of a file with a skeleton (issue #482)', () => {
+  const RIG = 'src/art/rig.glb'
+
+  it('reports them, with named bones or without, and not that file without copies', async () => {
+    const findings = await findingsOf(
+      [model('Crowd', { src: RIG, copies: GOOD }), model('Hero', { src: RIG }), model('Plain', { src: RIG, copies: '' }), model('Nameless', { src: 'src/art/nameless.gltf', copies: GOOD })],
+      { 'src/art/nameless.gltf': NAMELESS },
+    )
+
+    expect(findings).toEqual([skinned('Crowd', RIG), skinned('Nameless', 'src/art/nameless.gltf')])
+  })
+
+  it('reports them when the file and the copies come from the prefab and the instance, each its half, a child included', async () => {
+    const findings = await findingsOf([
+      { name: 'Copied', prefab: 'objects/hero', overrides: { Model: { copies: GOOD } } },
+      { name: 'Swapped', prefab: 'objects/tree', overrides: { Model: { src: RIG } } },
+      { name: 'Stand', prefab: 'objects/stand', childOverrides: { Rider: { Model: { copies: GOOD } } } },
+      { name: 'Undone', prefab: 'objects/tree', overrides: { Model: { src: RIG, copies: '' } } },
+      { name: 'Shaded', prefab: 'objects/hero', overrides: { Model: { castShadows: false } } },
+    ], { 'src/objects/hero.object.json': prefab({ src: RIG }), 'src/objects/stand.object.json': prefab({ shape: 'box' }, [model('Rider', { src: RIG })]) })
+
+    expect(findings).toEqual([skinned('Copied', RIG), skinned('Swapped', RIG), skinned('Stand › Rider', RIG)])
+  })
+
+  it('reports a prefab that has both once, at its own file and not at each instance', async () => {
+    const findings = await findingsOf([{ name: 'First', prefab: 'objects/crowd' }, { name: 'Second', prefab: 'objects/crowd' }], { 'src/objects/crowd.object.json': prefab({ src: RIG, copies: GOOD }) })
+
+    expect(findings).toEqual([skinned('objects/crowd', RIG, 'src/objects/crowd.object.json')])
   })
 })

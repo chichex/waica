@@ -18,6 +18,7 @@ import {
   validateParamReferences,
 } from './component-validation.js'
 import { entityWiringFindings } from './behavior-wiring-validation.js'
+import { checkOverriddenCopies } from './model-copies-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
@@ -175,11 +176,12 @@ function validateSceneEntity(
   }
 }
 
-/** What a 3D scene asks of an entity's composition: its physics bodies, its Animator's Model and, when it changes them, its Animator's clips. */
+/** What a 3D scene asks of an entity's composition: its physics bodies, its Animator's Model and, when it changes them, its Model's copies and its Animator's clips. */
 function validateEntity3dComposition(composition: EntityComposition, { file, context }: SceneScope): void {
   const { ref, inline, overrides } = composition
   context.findings.push(...physicsCompositionFindings(effectiveComponents(composition), file, ref))
   context.findings.push(...animatorCompositionFindings(effectiveComponents(composition), file, ref))
+  checkOverriddenCopies(composition, { file, ref }, context)
   // The prefab already checked its Animator's clips; only an entity that changes them is checked again.
   if (changesAnimatorClips(inline, overrides)) {
     validateAnimatorClips(composition.effective(), { file, ref, context, changed: animatorPropsChanged(inline, overrides) })

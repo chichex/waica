@@ -397,8 +397,8 @@ export class Animator extends Component implements ClipTarget {
    * Takes the sibling Model's handle and builds the mixer when it and the
    * animation files settle. A Model later in the component order is not there
    * at onReady, so the first onUpdate tries once more (`final`); a primitive
-   * Model warns at once, a missing one once it is certain, and either way
-   * exactly once. The files are asked for before the Model is looked up, so
+   * Model warns at once, a missing one or one that draws copies (issue #482)
+   * once it is certain, and either way exactly once. The files are asked for before the Model is looked up, so
    * Assets Ready waits for them whatever the component order.
    */
   private attach(final = false): void {
@@ -409,7 +409,8 @@ export class Animator extends Component implements ClipTarget {
       if ((model && !model.src) || final) {
         this.attached = true
         this.pending = false
-        this.warnOnce('model', `[waica] "${this.entity.name}": Animator needs a Model with a src beside it; nothing plays`)
+        const why = model?.src ? 'the copies of a Model are not animated' : 'Animator needs a Model with a src beside it'
+        this.warnOnce(`model:${why}`, `[waica] "${this.entity.name}": ${why}; nothing plays`)
       }
       return
     }

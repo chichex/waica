@@ -46,7 +46,11 @@ class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Materia
   /** A copy is not an entity: neither the Pointer nor a click in the editor finds one. */
   override raycast(): void {}
 
-  /** Keeps the copies that `camera` sees, in the order of the list. The buffer goes to the GPU again only when they are others than before. */
+  /**
+   * Keeps the copies that `camera` sees, in the order of the list. The buffer goes to the GPU again only when they are
+   * others than before: three compares its version in every render, each shadow map being one, so it needs no
+   * `DynamicDrawUsage`, which would send it in all of them.
+   */
   show(camera: THREE.Camera, copies: readonly PlacedCopy[]): void {
     const seen = frustumOf(camera, this.matrixWorld)
     let count = 0

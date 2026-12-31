@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
-import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS } from './runtime-e2e-shadows-fixtures.mjs'
+import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
@@ -187,7 +187,7 @@ export async function copiesMatchModels(context) {
   const { on: [copies], off: [off] } = await capturePair(context, { scene: copiesScene(true), points, variant: 'copies' })
   const [models] = await captureShadow(context, { scene: copiesScene(false), points, variant: 'copies-one-by-one' })
   const countOf = (name) => copies.snapshot.entities.find((entity) => entity.name === name).components[0].state.copyCount
-  assert.deepEqual([countOf('Trees'), countOf('Crates')], [{ total: 3, drawn: 2 }, { total: 3, drawn: 2 }], 'the camera must leave out the copy it does not see')
+  assert.deepEqual([countOf('Trees'), countOf('Crates')], Array(2).fill({ total: 3 + UNSEEN_COPIES, drawn: 2 }), 'the camera must leave out the copies it does not see')
   const offscreen = assertReceiverPair(copies, off, 'offscreen')
   const lampDarkening = off.samples.lamp.brightness - copies.samples.lamp.brightness
   assert.ok(lampDarkening >= 6, `the PointLight must draw the shadow of a copy too; ${JSON.stringify({ lampDarkening, on: copies.samples, off: off.samples })}`)

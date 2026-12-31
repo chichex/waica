@@ -22,8 +22,8 @@ Each `Model` was at least one draw call for each of its materials, and only spri
 ## Accepted risks
 
 - **No mirrored copies.** A negative scale turns the triangles inside out, and three turns them back for an object, not for an instance. What is mirrored is a `Model` of its own.
-- **No skeleton.** A skinned file has no copies: `validate_project` reports it and so does a warning at run time. An instance that adds copies to its prefab's skinned `Model` gets only the warning, and so does a file none of whose bones has a name.
-- **What stands beside the copies knows one model.** An `Animator` plays nothing, and a `Collider` that takes its shape from the file covers one model, at the entity.
+- **No skeleton.** A skinned file has no copies: `validate_project` reports it, also when the file and the copies come one from a prefab and the other from its instance, and so does a warning at run time.
+- **What stands beside the copies knows one model.** An `Animator` plays nothing and warns, and a `Collider` that takes its shape from the file covers one model, at the entity.
 - **Lines, points, morph targets and the GPU instances of a file are left out**, as a `Collider` leaves them out ([ADR 0070](./0070-a-collider-takes-the-shape-of-its-model.md)).
 - **Transparent copies are not sorted among themselves**: the order is the one of the file, the same in every run.
 - **The culling costs the CPU in proportion to the copies, once per material and pass.** A PointLight with a shadow adds up to six passes.

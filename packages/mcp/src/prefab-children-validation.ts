@@ -4,6 +4,7 @@ import { entityWiringFindings, prefabWiringFindings } from './behavior-wiring-va
 import { objectRecord } from './component-metadata.js'
 import { checkComponentParams, overrideParamFindings } from './component-param-findings.js'
 import { checkComponent, componentList, validateComponentUpdateSchedule, validateParamReferences } from './component-validation.js'
+import { checkOverriddenCopies } from './model-copies-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
@@ -136,8 +137,8 @@ function mergedComponents(child: PrefabChildJson, patches: Record<string, unknow
 /**
  * What a child override changes on one child, checked as a scene entity's
  * overrides are: the props against their params and the refs they name, a
- * component the child lacks, and the clips, the state machine, the wiring and
- * the SceneTransition it changes. A plain child keeps its prefab's findings.
+ * component the child lacks, and the copies, the clips, the state machine, the
+ * wiring and the SceneTransition it changes. A plain child keeps its prefab's findings.
  */
 function validateOverriddenChild(subject: InstanceSubject, { child, patches, merged }: InstanceChild, scope: InstanceScope): void {
   const { file, entityRef, prefabRef } = subject
@@ -153,6 +154,7 @@ function validateOverriddenChild(subject: InstanceSubject, { child, patches, mer
   context.findings.push(...entityWiringFindings({ inline: [], overrides: patches, effective: () => merged }, { file, ref, space }, context))
   context.findings.push(...sceneTransitionOverrideFindings(patches.SceneTransition, merged, { ref, file, knownScenes: scope.knownScenes }))
   if (changesStateBehavior([], patches)) validateStateMachines(merged, file, ref, context)
+  if (space === '3d') checkOverriddenCopies({ overrides: patches, effective: () => merged }, { file, ref }, context)
   if (space === '3d' && changesAnimatorClips([], patches)) validateAnimatorClips(merged, { file, ref, context, changed: animatorPropsChanged([], patches) })
 }
 

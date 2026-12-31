@@ -112,12 +112,15 @@ const PLACES = {
   Crates: [[[2, 0.5, 2], [0, 20, 0], [1, 1, 1]], [[-0.6, 0.5, 4.8], [15, 45, 0], [0.6, 1.4, 0.8]], [[-6.5, 11, -4.5], [0, 0, 0], [2, 2, 2]]],
 }
 export const COPIES_POINTS = { offscreen: [-1, 0, 1], lamp: [0.8, 0, 3.4], control: [-4, 0, 4] }
+/** How many more copies each entity has, far behind the camera and out of the reach of both lights: a buffer of thousands, as a meadow's, that every pass fills with other copies. Drawn one by one they would not show either, so the Models leave them out. */
+export const UNSEEN_COPIES = 1200
+const UNSEEN = Array.from({ length: UNSEEN_COPIES }, (_, index) => [[index, 0, 1000], [0, 0, 0], [1, 1, 1]])
 
 /** One entity that draws a piece at each of its places as copies or, to compare with, a child with a Model of its own at each. */
 function repeated(name, { asCopies, props, ...placed }) {
   const holder = { name, position: [0, 0, 0], ...placed }
   const places = PLACES[name]
-  if (asCopies) return [{ ...holder, components: [{ type: 'Model', props: { ...props, copies: places.map((place) => place.flat().join(' ')).join(';') } }] }]
+  if (asCopies) return [{ ...holder, components: [{ type: 'Model', props: { ...props, copies: [...places, ...UNSEEN].map((place) => place.flat().join(' ')).join(';') } }] }]
   return [holder, ...places.map(([position, rotation, scale], index) => ({ ...model(`${name} ${index}`, position, props), parent: name, rotation, scale }))]
 }
 
