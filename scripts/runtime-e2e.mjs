@@ -2265,6 +2265,7 @@ export async function runRuntimeE2e({
           label,
           helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
           includeShadows,
+          renderLeg,
           parts: thirdPersonParts,
         })
       : {}

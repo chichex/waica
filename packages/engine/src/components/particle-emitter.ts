@@ -62,8 +62,6 @@ export class ParticleEmitter extends ParticleEmitterBase<ParticleBatch> implemen
   }
 
   private _unsubscribeRenderSync?: () => void
-  /** The Game Time of the last Simulation Step that moved the particles. */
-  private _movedAt = 0
 
   override onReady(): void {
     const batch = new ParticleBatch({ ...this.batchOptions(), layer: this.layer })
@@ -79,8 +77,8 @@ export class ParticleEmitter extends ParticleEmitterBase<ParticleBatch> implemen
     return accepted
   }
 
-  /** @internal Shows the particles `behind` seconds before the last Simulation Step, around where the entity is drawn: a frame between two steps. */
-  syncDrawn(behind: number): void {
+  /** @internal */
+  override syncDrawn(behind: number): void {
     this._batch?.sync({ ...this.renderContext(), behind })
   }
 
@@ -104,12 +102,11 @@ export class ParticleEmitter extends ParticleEmitterBase<ParticleBatch> implemen
 
   protected override advanceParticles(dt: number): void {
     this._batch?.advance(dt, this.renderContext())
-    this._movedAt = this.game.time.now
   }
 
   protected override drain(batch: ParticleBatch): void {
     batch.detach(this.renderContext())
-    sceneDrainsOf(this.game).add(batch, this._movedAt === this.game.time.now)
+    sceneDrainsOf(this.game).add(batch, this.movedInLastStep)
   }
 
   protected override showTexture(): void {

@@ -108,10 +108,17 @@ export class RigidBody extends Component {
   }
 
   override onReady(): void {
+    this.cutChildMotion()
     this.game.physics.attach(this.entity)
   }
 
   override onDestroy(): void {
+    this.cutChildMotion()
     this.game.physics.detach(this.entity)
+  }
+
+  /** A child's motion is measured in the world with a Rigid Body and in its parent's frame without one (ADR 0071). */
+  private cutChildMotion(): void {
+    if (this.entity.parent) this.entity.stepMotion.cut()
   }
 }
