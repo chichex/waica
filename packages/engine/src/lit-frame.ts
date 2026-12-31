@@ -86,6 +86,7 @@ export class FrameComposer {
   /** What shades the corners of a 3D scene, built the first time a frame has an ambient occlusion. */
   private occlusion: FrameOcclusion | null = null
   private readonly size = new THREE.Vector2()
+  private readonly viewport = new THREE.Vector4()
   /** Settles, never rejecting, once every prepare() so far did. */
   private prepared: Promise<void> = Promise.resolve()
   private disposed = false
@@ -206,6 +207,18 @@ export class FrameComposer {
     return { width: Math.max(1, this.size.x), height: Math.max(1, this.size.y) }
   }
 
+  /**
+   * The size in pixels the scene is drawn at now: the bound target's or, straight on the canvas, the viewport's, which
+   * under a fixed resolution is its letterbox and not that resolution. Floored as three floors it.
+   */
+  private drawnSize(): { width: number; height: number } {
+    const { renderer } = this.surface
+    const target = renderer.getRenderTarget()
+    if (target) return { width: target.width, height: target.height }
+    const { z, w } = renderer.getViewport(this.viewport).multiplyScalar(renderer.getPixelRatio()).floor()
+    return { width: Math.max(1, z), height: Math.max(1, w) }
+  }
+
   /** Letterbox bars: clear the whole canvas, then render inside the scissor. */
   private clearLetterbox(): void {
     const { renderer, resolution } = this.surface
@@ -239,7 +252,7 @@ export class FrameComposer {
       return
     }
     this.occlusion ??= new FrameOcclusion(renderer)
-    this.occlusion.compute({ scene: game.scene, camera: game.camera, ...this.frameSize() }, effect)
+    this.occlusion.compute({ scene: game.scene, camera: game.camera, ...this.drawnSize() }, effect)
     this.occlusion.shade(render)
   }
 

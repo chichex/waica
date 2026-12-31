@@ -217,6 +217,11 @@ export class FakeWebGPURenderer {
     this.viewport = { x, y, width, height }
   }
 
+  getViewport<T extends { set(x: number, y: number, z: number, w: number): T }>(target: T): T {
+    const { x, y, width, height } = this.viewport ?? { x: 0, y: 0, width: 0, height: 0 }
+    return target.set(x, y, width, height)
+  }
+
   setScissor(): void {}
   setScissorTest(on: boolean): void {
     this.scissorTest = on

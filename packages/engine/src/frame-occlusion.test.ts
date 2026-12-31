@@ -178,10 +178,12 @@ it('at the strongest intensity the factor stays between 0 and 1: its target hold
 })
 
 it.each([
-  { frame: 'the canvas', resolution: undefined, sized: [320, 180] },
-  { frame: 'the fixed resolution', resolution: { width: 200, height: 100 }, sized: [100, 50] },
-] as const)('computes at half the size of $frame', async ({ resolution, sized }) => {
-  const game = await gameWith({ ambientOcclusion: {} }, resolution)
+  { drawn: 'the canvas', post: {}, resolution: undefined, sized: [320, 180] },
+  // 200 by 100 fills 640 by 320 of the 640 by 360 canvas.
+  { drawn: 'the letterbox a fixed resolution is drawn in', post: {}, resolution: { width: 200, height: 100 }, sized: [320, 160] },
+  { drawn: 'the target another Post Effect has under a fixed resolution', post: { exposure: 2 }, resolution: { width: 200, height: 100 }, sized: [100, 50] },
+] as const)('computes at half the size of $drawn', async ({ post, resolution, sized }) => {
+  const game = await gameWith({ ...post, ambientOcclusion: {} }, resolution)
   const [surfaces, shaded] = framesOf(game)
   for (const render of [surfaces, shaded]) expect([render?.target?.width, render?.target?.height]).toEqual(sized)
   const node = onlyOcclusion()

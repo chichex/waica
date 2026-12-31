@@ -9,7 +9,7 @@ import { FrameQuad } from './frame-quad.js'
 import { castsOcclusion, occludedContext } from './render-output.js'
 import type { AmbientOcclusionEffect } from './scene-render-options.js'
 
-/** What a frame is shaded for: the scene, the camera it is drawn from and the frame's size in pixels. */
+/** What a frame is shaded for: the scene, the camera it is drawn from and the size in pixels it is drawn at. */
 export interface OccludedView {
   readonly scene: THREE.Scene
   readonly camera: GameCamera
@@ -20,7 +20,7 @@ export interface OccludedView {
 type DrawObject = NonNullable<Parameters<THREE.WebGPURenderer['setRenderObjectFunction']>[0]>
 type Float = THREE.Node<'float'>
 
-/** The occlusion is computed at half the frame's size. */
+/** The occlusion is computed at half the size the scene is drawn at. */
 const half = (size: number): number => Math.max(1, Math.round(size / 2))
 
 /** Samples point by point: the occlusion of one surface never blends with the depth of another. */

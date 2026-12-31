@@ -6,11 +6,11 @@ A 3D scene looked flat in its corners and where an object touches the floor, bec
 
 **The occlusion is three's `SSAONode`.** It ships its own blur, which stops at depth edges, and its samples follow a pattern fixed on the screen, so a still camera shows a still image with no history of frames. `FrameOcclusion` (engine, `frame-occlusion.ts`) gives it what it needs, right before the scene is drawn:
 
-1. The depth and the normals of every opaque surface the camera sees, on any of its layers, at half the frame's size. The normals are those of the triangles, so a flat wall never shades itself. Skeletons, instances, sides and alpha cutouts are kept. Particles, glass, lines and sprites are left out, and no shadow map is drawn again.
+1. The depth and the normals of every opaque surface the camera sees, on any of its layers, at half the size the scene is drawn at. The normals are those of the triangles, so a flat wall never shades itself. Skeletons, instances, sides and alpha cutouts are kept. Particles, glass, lines and sprites are left out, and no shadow map is drawn again.
 2. The occlusion of those surfaces, at that same size, written beside the depth it belongs to.
 3. Each material reads the four texels around its pixel and counts each one by how near its depth is to the pixel's own, so the shade of a wall does not leak onto the character in front of it.
 
-Like the bloom (ADR 0026), it follows the size of the frame, not the canvas's, and is computed on every draw, not once per browser frame.
+It follows the size the scene is drawn at: the target's when another Post Effect is on, and the viewport's straight on the canvas, which under a fixed resolution is the letterbox. Like the bloom (ADR 0026), it is computed on every draw, not once per browser frame.
 
 **It needs no target for the frame.** It is applied inside the materials, so `GamePost.active` does not count it: a scene with no other Post Effect is still drawn straight to the canvas.
 
@@ -43,4 +43,4 @@ The benchmark's indoor room (224,928 triangles, four PointLights with shadows) a
 
 ## Consequences
 
-The third-person end-to-end group checks its pixels on WebGL2 (`scripts/runtime-e2e-third-person-occlusion.mjs`), and unit tests build its shaders for both Render Backends without a GPU. The WebGPU end-to-end groups and the WebGPU benchmark run when the stage of #432 closes.
+The third-person end-to-end group checks its pixels on WebGL2 (`scripts/runtime-e2e-third-person-occlusion.mjs`), and unit tests build its shaders for both Render Backends, those of the passes that compute it and those of the materials that read it. That needs no GPU, but it does not compile them: only a browser does. The WebGPU end-to-end groups and the WebGPU benchmark run when the stage of #432 closes.
