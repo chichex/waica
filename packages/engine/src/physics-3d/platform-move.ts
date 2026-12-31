@@ -3,6 +3,7 @@ import type { Component } from '../component.js'
 import type { Entity } from '../entity.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
+import { REST_GAP } from './character-controller.js'
 import type { RapierCollider, RapierWorld } from './rapier-module.js'
 
 export interface PlatformPosition {
@@ -75,6 +76,12 @@ interface Impact {
   normal: Vector3
 }
 
+interface SweepMotion {
+  delta: PlatformPosition
+  start?: PlatformPosition
+  gap?: number
+}
+
 interface PosedShape {
   shape: RapierCollider['shape']
   rotation: ReturnType<RapierCollider['rotation']>
@@ -86,8 +93,8 @@ function posed(shape: RapierCollider, offset: PlatformPosition): PosedShape {
 }
 
 /** A cast whose initial contact is tangent to the motion (or moving away) is not a stop. */
-function cast(a: PosedShape, b: PosedShape, delta: PlatformPosition): Impact | null {
-  const hit = a.shape.castShape(a.at, a.rotation, delta, b.shape, b.at, b.rotation, STILL, 0, 1, false)
+function cast(a: PosedShape, b: PosedShape, { delta, gap = 0 }: SweepMotion): Impact | null {
+  const hit = a.shape.castShape(a.at, a.rotation, delta, b.shape, b.at, b.rotation, STILL, gap, 1, false)
   if (!hit || hit.time_of_impact >= 1) return null
   const normal = new Vector3(hit.normal1.x, hit.normal1.y, hit.normal1.z).applyQuaternion(a.rotation)
   if (hit.time_of_impact <= TOUCH && normal.dot(delta) <= TOUCH * length(delta)) return null
@@ -123,19 +130,29 @@ class PlatformSweep {
   private passengerMove(other: BodyRecord, delta: PlatformPosition, gravity: number): PlatformPosition | null {
     const supported = this.supported(other)
     if (supported && this.jumpClears(other, delta.y, gravity)) return STILL
-    const rider = supported && !rising(other)
-    const hit = rider ? 0 : this.sweep(this.platform, other, { delta })?.fraction ?? 1
-    if (hit === 1) return STILL
-    const wanted = times(delta, 1 - hit)
-    const stop = this.clearance(other, wanted)
-    if (!stop) return wanted
-    return rider ? this.riderMove(other, wanted, stop) : null
+    if (supported && !rising(other)) {
+      const stop = this.clearance(other, delta)
+      return stop ? this.riderMove(other, delta, stop) : delta
+    }
+    return this.push(other, delta)
+  }
+
+  private push(other: BodyRecord, delta: PlatformPosition): PlatformPosition | null {
+    const hit = this.sweep(this.platform, other, { delta })
+    if (!hit) return STILL
+    // Push out of the approaching face, not along the platform's tangential travel.
+    const distance = Math.max(0, hit.normal.dot(delta)) * (1 - hit.fraction)
+    const wanted = times(hit.normal, distance)
+    return this.clearance(other, wanted) ? null : wanted
   }
 
   private riderMove(other: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition | null {
     const allowed = this.slideRider(other, wanted, stop)
-    // Check whether the platform itself is free to continue underneath the rider.
-    const squeeze = this.sweep(this.platform, other, { delta: minus(wanted, allowed) })
+    const delta = minus(wanted, allowed)
+    // Count the gap the controller would restore by snapping up. When only
+    // sideways carry is lost, the deck may still slide under the rider.
+    const gap = other.kind === 'kinematic' && delta.y > TOUCH ? REST_GAP : 0
+    const squeeze = this.sweep(this.platform, other, { delta, gap })
     return squeeze && squeeze.fraction < 1 - TOUCH ? null : allowed
   }
 
@@ -176,12 +193,12 @@ class PlatformSweep {
     return this.shapes(this.platform, false).some((floor) => feet.some((foot) => restsOn(foot, floor, up)))
   }
 
-  private sweep(from: BodyRecord, to: BodyRecord, { delta, start }: { delta: PlatformPosition; start?: PlatformPosition }): Impact | null {
-    if (length(delta) <= Number.EPSILON) return null
+  private sweep(from: BodyRecord, to: BodyRecord, motion: SweepMotion): Impact | null {
+    if (length(motion.delta) <= Number.EPSILON) return null
     let first: Impact | null = null
-    for (const a of this.shapes(from, true, start)) {
+    for (const a of this.shapes(from, true, motion.start)) {
       for (const b of this.shapes(to, from === this.platform)) {
-        const hit = cast(a, b, delta)
+        const hit = cast(a, b, motion)
         if (hit && (!first || hit.fraction < first.fraction)) first = hit
       }
     }

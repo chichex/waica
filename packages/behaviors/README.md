@@ -573,11 +573,13 @@ and a sensor do not work as platforms. The platform translates but does not
 turn. It carries characters and dynamic bodies and pushes bodies it reaches.
 A rider stopped sideways by a wall stays against it while the platform slides
 underneath. On a diagonally rising platform, the rider can still move up along
-that wall. If the platform would squeeze a body against a wall, ceiling or
-floor, the entire Simulation Step's platform move is rejected, including any
-carry or push from that attempt. It retries next step from the same place on
-its path, without making up the time it waited. Walking and jumping keep
-working; a jump keeps only the character's own velocity.
+that wall. A platform moving down and sideways can push a grounded character
+sideways without pushing them into the floor. If the platform would squeeze a
+body against a wall, ceiling or floor, the entire Simulation Step's platform
+move is rejected, including any carry or push from that attempt. It retries
+next step from the same place on its path, without making up the time it
+waited. Walking and jumping keep working; a jump keeps only the character's
+own velocity.
 
 `validate_project` checks the effective path in the scene's space, including
 instance overrides. In 3D, an invalid path or invalid speed, pause or loop

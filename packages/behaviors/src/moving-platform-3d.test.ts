@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 vi.mock(
   new URL('../../engine/node_modules/three/build/three.webgpu.js', import.meta.url).pathname,
@@ -7,44 +7,13 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { loadScene, RigidBody, type Game, type SceneEntityJson, type Vec3Json } from '@waica/engine'
+import { loadScene, RigidBody } from '@waica/engine'
 import { scene3d, use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import { physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { MovingPlatform } from './moving-platform.js'
+import { block, box, course, platform, position, state, walker, walkerBody } from './test-moving-platform-3d.js'
 
 use3dTestEnvironment()
-
-const block = (name: string, position: Vec3Json, size: Vec3Json): SceneEntityJson => ({
-  name, position, components: [{ type: 'Collider', props: { size, friction: 0 } }],
-})
-
-const platform = (props: Record<string, unknown>, at: Vec3Json = [0, 0, 0]): SceneEntityJson => ({
-  ...block('Lift', at, [2, 0.4, 2]),
-  components: [{ type: 'Collider', props: { size: [2, 0.4, 2], friction: 0 } }, { type: 'MovingPlatform', props }],
-})
-
-const walker = (position: Vec3Json = [0, 0.82, 0]): SceneEntityJson => ({
-  name: 'Walker', position,
-  components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.3, height: 1.2 } }, { type: 'RigidBody', props: { type: 'kinematic' } }],
-})
-
-const box = (name: string, position: Vec3Json, linearDamping = 0): SceneEntityJson => ({
-  name, position,
-  components: [{ type: 'Collider', props: { size: [0.6, 0.6, 0.6], friction: 0 } }, { type: 'RigidBody', props: { lockRotations: true, linearDamping } }],
-})
-
-const games: Game[] = []
-afterEach(() => { for (const game of games.splice(0)) game.dispose() })
-
-async function course(entities: SceneEntityJson[]): Promise<PhysicsFixture> {
-  const fixture = await physicsFixture(entities, { components: { MovingPlatform } })
-  games.push(fixture.game)
-  return fixture
-}
-const position = ({ game }: PhysicsFixture, name: string) => defined(game.find(name)).position
-const walkerBody = ({ game }: PhysicsFixture) => defined(defined(game.find('Walker')).get(RigidBody))
-const state = (fixture: PhysicsFixture) => fixture.snapshot().entities.find(({ name }) => name === 'Lift')?.components.find(({ type }) => type === 'MovingPlatform')?.state
 
 async function characterTrace() {
   const fixture = await course([walker(), platform({ path: [[0, -1, 0], [0, -1, 2]], speed: 6, pause: 0.1 })])
@@ -175,6 +144,23 @@ it('carries a rider up a diagonal lift even when a wall stops the sideways carry
   expect(walkerBody(fixture).grounded).toBe(true)
 })
 
+it('pushes a grounded character sideways while travelling down on a diagonal', async () => {
+  const fixture = await course([
+    platform({ path: [[1, -1, 0]], speed: 12 }, [-1.48, 0.7, 0]), walker([0, 0.62, 0]),
+    block('Floor', [0, -0.5, 0], [4, 1, 4]),
+  ])
+  const lift = position(fixture, 'Lift')
+  const rider = position(fixture, 'Walker')
+  fixture.step(1)
+  expect(rider.x).toBeCloseTo(0, 4)
+  expect(rider.y).toBeCloseTo(0.62, 2)
+  fixture.step(2)
+  expect(lift.x).toBeCloseTo(-1.48 + 0.6 / Math.SQRT2, 4)
+  expect(lift.y).toBeCloseTo(0.7 - 0.6 / Math.SQRT2, 4)
+  expect(rider.x - lift.x).toBeCloseTo(1.3, 3)
+  expect(rider.y).toBeGreaterThanOrEqual(0.6)
+})
+
 it('reports the placed origin even when the first step is blocked', async () => {
   const fixture = await course([
     platform({ path: [[0, 1, 0]], speed: 12 }, [4, 2, 3]),
@@ -188,19 +174,23 @@ it('reports the placed origin even when the first step is blocked', async () => 
 })
 
 it.each([
-  { label: 'ceiling', path: [[0, 1, 0]], rider: [0, 0.82, 0], wall: block('Stop', [0, 1.6, 0], [4, 0.2, 4]), axis: 'y', sign: 1 },
-  { label: 'wall', path: [[1, 0, 0]], rider: [1.35, 0, 0], wall: block('Stop', [1.8, 0, 0], [0.2, 4, 4]), axis: 'x', sign: 1 },
-  { label: 'floor', path: [[0, -1, 0]], rider: [0, -0.85, 0], wall: block('Stop', [0, -1.6, 0], [4, 0.2, 4]), axis: 'y', sign: -1 },
-] as const)('rejects the entire step when it would squeeze a character against a $label', async ({ path, rider, wall, axis, sign }) => {
-  const fixture = await course([platform({ path, speed: 12 }), walker([...rider]), wall])
+  { label: 'ceiling', speed: 12, path: [[0, 1, 0]], rider: [0, 0.82, 0], wall: block('Stop', [0, 1.6, 0], [4, 0.2, 4]), axis: 'y', sign: 1 },
+  // The lift moves less than the character's 0.02-unit resting gap in a step.
+  { label: 'low ceiling at slow speed', speed: 0.6, path: [[0, 1, 0]], rider: [0, 0.82, 0], wall: block('Stop', [0, 1.525, 0], [4, 0.2, 4]), axis: 'y', sign: 1 },
+  { label: 'wall', speed: 12, path: [[1, 0, 0]], rider: [1.35, 0, 0], wall: block('Stop', [1.8, 0, 0], [0.2, 4, 4]), axis: 'x', sign: 1 },
+  { label: 'floor', speed: 12, path: [[0, -1, 0]], rider: [0, -0.85, 0], wall: block('Stop', [0, -1.6, 0], [4, 0.2, 4]), axis: 'y', sign: -1 },
+] as const)('rejects the entire step when it would squeeze a character against a $label', async ({ speed, path, rider, wall, axis, sign }) => {
+  const fixture = await course([platform({ path, speed }), walker([...rider]), wall])
   const lift = position(fixture, 'Lift')
+  const passenger = position(fixture, 'Walker')
   fixture.step(3)
   expect(lift[axis]).toBe(0)
   expect(state(fixture)).toMatchObject({ offset: { x: 0, y: 0, z: 0 }, target: 1, forward: true, waiting: 0 })
+  if (axis === 'y' && sign === 1) expect(passenger.y).toBeCloseTo(rider[1], 4)
   defined(fixture.game.find('Stop')).destroy()
   fixture.step(1)
-  expect(lift[axis]).toBeCloseTo(sign * 0.2)
-  expect(sign * (position(fixture, 'Walker')[axis] - rider[axis === 'x' ? 0 : 1])).toBeGreaterThan(0.08)
+  expect(lift[axis]).toBeCloseTo(sign * speed / 60, 4)
+  expect(sign * (passenger[axis] - rider[axis === 'x' ? 0 : 1])).toBeGreaterThan(0.4 * speed / 60)
 })
 
 async function boxTrace() {

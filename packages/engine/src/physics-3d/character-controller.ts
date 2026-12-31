@@ -37,7 +37,7 @@ const SKIN = 0.01
  * keep from it and hit the floor they slide over, nudging the body up and now
  * and then stepping it onto a step that is not there (issue #336).
  */
-const REST_GAP = SKIN * 2
+export const REST_GAP = SKIN * 2
 /** The narrowest ledge an autostep may land on. */
 const MIN_STEP_WIDTH = 0.2
 /** How far above the ground a body still stands on it: past the skin, with room for a slope's slant. */
