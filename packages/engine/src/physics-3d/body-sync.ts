@@ -17,6 +17,7 @@ export interface BodyParts {
   readonly entity: Entity
   readonly collider: Collider
   readonly rigid: RigidBody | null
+  readonly platform?: boolean
   /** The triangles of the Model beside it, for a Collider that takes its shape from them; null for any other. */
   readonly geometry: ModelGeometry | null
   readonly translationOnly?: boolean
@@ -28,6 +29,7 @@ export interface BodyRecord {
   readonly collider: Collider
   readonly rigid: RigidBody | null
   readonly kind: BodyKind
+  readonly platform: boolean
   readonly translationOnly: boolean
   /** Whether its Rapier colliders were built as sensors; frozen here because `Collider.sensor` is a plain field a script may flip later. */
   readonly sensor: boolean
@@ -170,8 +172,8 @@ export function bodyKind(rigid: RigidBody | null): BodyKind {
   return rigid.type === 'kinematic' ? 'kinematic' : 'dynamic'
 }
 
-function bodyDesc(R: RapierModule, { entity, rigid, translationOnly }: BodyParts) {
-  const kind = bodyKind(rigid)
+function bodyDesc(R: RapierModule, { entity, rigid, platform, translationOnly }: BodyParts) {
+  const kind = platform ? 'kinematic' : bodyKind(rigid)
   const desc =
     kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed()
   const { x, y, z } = entity.position
@@ -222,7 +224,8 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     entity,
     collider,
     rigid,
-    kind: bodyKind(rigid),
+    kind: parts.platform ? 'kinematic' : bodyKind(rigid),
+    platform: parts.platform === true,
     translationOnly: parts.translationOnly === true,
     sensor: collider.sensor,
     forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],

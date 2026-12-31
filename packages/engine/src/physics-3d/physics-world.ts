@@ -7,6 +7,7 @@ import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
+import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
@@ -49,6 +50,7 @@ export class PhysicsWorld {
   /** Some body was built when its file arrived, after its entity was spawned. */
   private late = false
   private sensors = 0
+  private readonly platforms = new Set<BodyRecord>()
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
   private readonly carried = new WeakMap<BodyRecord, number[]>()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
@@ -113,26 +115,33 @@ export class PhysicsWorld {
   }
 
   /**
-   * Builds (or rebuilds) the entity's body from the Collider and RigidBody it
-   * has now. Called from each component's `onReady`, so either order of the
-   * two works: the later one replaces the earlier one's body. A Collider that
+   * Builds (or rebuilds) the entity's body from its Collider, RigidBody and
+   * registered platform motion. Each component's `onReady` can supply the
+   * last piece and replace an earlier body. A Collider that
    * takes its Model's shape gets its body here when the file is already
    * loaded, and from `modelChanged` when it is not.
    */
   attach(entity: Entity): void {
     const collider = entity.get(Collider)
-    const rigid = entity.get(RigidBody) ?? null
+    const platform = platformMotionOf(entity) !== undefined && collider?.sensor === false
+    const rigid = platform ? null : entity.get(RigidBody) ?? null
     if (!collider) {
       if (rigid) this.orphans.add(entity)
       return
     }
     this.detach(entity)
+    this.buildCollider({ entity, collider, rigid, platform })
+  }
+
+  private buildCollider(parts: Omit<BodyParts, 'geometry'>): void {
+    const { entity, collider, rigid, platform } = parts
     const problem = colliderProblem(collider)
     const bodyProblem = problem === null && rigid ? rigidBodyProblem(rigid) : null
     if (problem !== null) return this.warnOnce(entity, noBody(entity, problem))
     if (bodyProblem !== null) return this.warnOnce(entity, `RigidBody on "${entity.name}" creates no body: ${bodyProblem}.`)
-    if (MODEL_COLLIDER_SHAPES.includes(collider.shape)) this.buildFromModel({ entity, collider, rigid })
-    else this.keep(createBody(this.R, this.raw, { entity, collider, rigid, geometry: null }))
+    if (platform && collider.shape === 'mesh') return this.warnOnce(entity, noBody(entity, 'a MovingPlatform needs a convex Collider, not a mesh'))
+    if (MODEL_COLLIDER_SHAPES.includes(collider.shape)) this.buildFromModel(parts)
+    else this.keep(createBody(this.R, this.raw, { ...parts, geometry: null }))
   }
 
   /** The entity's Model is ready, draws something else or settled its file: its Collider may have the shape it was missing. */
@@ -165,6 +174,7 @@ export class PhysicsWorld {
     this.queriesStale = true
     for (const { handle } of record.shapes) this.byCollider.set(handle, record)
     if (record.sensor) this.sensors += 1
+    if (record.platform) this.platforms.add(record)
   }
 
   /** Builds a body from the triangles of the Model beside its Collider, or keeps why it cannot. */
@@ -194,28 +204,42 @@ export class PhysicsWorld {
     this.records.delete(entity)
     for (const { handle } of record.shapes) this.byCollider.delete(handle)
     if (record.sensor) this.sensors -= 1
+    if (this.platforms.delete(record) && this.platforms.size === 0) this.characters.setPlatforms([])
     this.raw.removeRigidBody(record.body)
     this.queriesStale = true
   }
 
   /**
-   * One Simulation Step of physics: every kinematic body is moved through the
-   * character controller, Rapier steps, then moving bodies write their pose to
-   * their entities.
+   * One Simulation Step of physics: prepare platforms and character walks,
+   * step Rapier, then write moving bodies' poses back to their entities.
    */
   step(): void {
     this.stepped = true
+    for (const { entity } of this.platforms) {
+      if (!platformMotionOf(entity)) this.attach(entity)
+    }
     this.warnOrphans()
     this.followParents()
     this.characters.follow(this.records.values())
+    const platforms = this.platforms.size > 0 ? this.preparePlatforms() : null
     for (const record of this.records.values()) {
-      if (record.kind !== 'kinematic') continue
+      if (record.kind !== 'kinematic' || record.platform) continue
       this.refreshQueries()
       this.characters.move(record)
     }
+    platforms?.beforeStep()
     this.raw.step()
+    platforms?.afterStep()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
+  }
+
+  private preparePlatforms() {
+    this.refreshQueries()
+    const moves = preparePlatformMoves(this.raw, [...this.records.values()])
+    if (moves) this.queriesStale = true
+    this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
+    return moves
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */
@@ -280,6 +304,7 @@ export class PhysicsWorld {
     this.orphans.clear()
     this.gaps.clear()
     this.sensors = 0
+    this.platforms.clear()
     this.characters.free()
     this.raw.free()
   }

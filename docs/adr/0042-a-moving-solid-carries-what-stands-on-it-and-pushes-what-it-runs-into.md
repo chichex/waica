@@ -1,5 +1,9 @@
 # A moving Solid carries what stands on it and pushes what it runs into
 
+> The 2D rules here still stand. Issue #506 adds a 3D form of `MovingPlatform`
+> using a `Collider`, with a different rule for a blocked move. See the
+> [3D lifts and shuttles guide](../../packages/behaviors/README.md#3d-lifts-and-shuttles).
+
 A 2D platformer level could not hold a platform that moves: a `Solid` is static geometry, and a project script that moved one by its entity's position slid it out from under a player standing on it, or into a player beside it, where the solver's pre-overlap rule let the player fall through it. Issue #315 adds moving platforms to the engine's hand-rolled 2D solver, the one ADR 0036 extended with one-way Solids and slopes, for the platformer first and the #302 game.
 
 **Moving a Solid is the solver's; where it goes is a behavior's.** The engine exports `moveSolid(solid, dx, dy)`, in `solid-move.ts`. It moves the Solid's entity along x, then along y, and after each axis move it deals with every body that takes part:

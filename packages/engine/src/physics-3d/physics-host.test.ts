@@ -13,6 +13,7 @@ import { ready3dGame, registryOf, scene3d, use3dTestEnvironment } from '../test-
 import { crate, FLOOR, physicsFixture, worldOf } from '../test-physics-3d.js'
 import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
+import { registerPlatformMotion } from './platform-move.js'
 import { loadRapier, type RapierModule } from './rapier-module.js'
 
 use3dTestEnvironment()
@@ -49,6 +50,17 @@ class Ticker extends Component {
     Ticker.ticks += 1
   }
 }
+
+it('rebuilds an existing solid Collider as a position-based platform when its motion is registered', async () => {
+  const { game, step } = await physicsFixture([FLOOR])
+  const floor = game.entities[0]
+  if (!floor) throw new Error('expected a floor')
+  expect(game.physics.recordOf(floor)?.kind).toBe('fixed')
+  registerPlatformMotion(floor.add(Ticker), { prepare: () => ({ destinations: [{ x: 0, y: 1, z: 0 }], commit() {} }), inspect: () => null })
+  step(1)
+  expect(game.physics.recordOf(floor)?.body.isKinematic()).toBe(true)
+  expect(floor.position.y).toBe(1)
+})
 
 const TWO_D_SCENE = { waicaScene: 3 as const, entities: [{ name: 'Lone' }] }
 

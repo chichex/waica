@@ -44,6 +44,7 @@ export class StepInterpolation {
   stepBegins(): void {
     this.measure((motion, at, turned) => motion.begin(at, turned))
     if (this.game.space !== '3d') return
+    this.game.cameraRig.measureLookStart()
     const frustum = frustumOf(this.game.camera)
     for (const entity of this.game.entities) entity.get(Animator)?.skeleton.begin(frustum)
   }
@@ -55,7 +56,10 @@ export class StepInterpolation {
 
   stepEnds(): void {
     // Before the entities, whose own end takes their cuts as done.
-    if (this.game.space === '3d') this.endSkeletons()
+    if (this.game.space === '3d') {
+      this.endSkeletons()
+      this.game.cameraRig.measureLookEnd()
+    }
     this.measure((motion, at, turned) => motion.end(at, turned))
   }
 

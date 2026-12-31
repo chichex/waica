@@ -5,6 +5,7 @@ import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
 import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
+import { usePlatformPathRow } from './platform-path-space'
 import { ParamListRow } from './ParamListRow'
 import { RefRow } from './RefRow'
 import { RefTargetsContext } from './ref-targets-context'
@@ -264,6 +265,8 @@ interface PropRowProps {
   value: unknown
   /** Inspector metadata declared by the component class (label, range). */
   spec?: ParamSpec
+  /** A MovingPlatform path takes its arity from the scene, not the generic param kind. */
+  movingPlatformPath?: boolean
   /** Instance override on top of the prefab value: marked with a dot. */
   overridden?: boolean
   onChange: (value: unknown) => void
@@ -275,21 +278,24 @@ interface PropRowProps {
   diagnostics?: readonly ParamDiagnostic[]
 }
 
+function useReferenceTargets(spec: ParamSpec | undefined): RefTarget[] | undefined {
+  const { project, entity } = useContext(RefTargetsContext)
+  return spec?.ref && spec.options === undefined ? availableRefTargets(project, spec.ref, entity) : undefined
+}
+
 export function PropRow({
   label,
   value,
   spec,
+  movingPlatformPath,
   overridden = false,
   onChange,
   onReset,
   onApply,
   diagnostics,
 }: PropRowProps) {
-  const referenceContext = useContext(RefTargetsContext)
-  const referenceTargets =
-    spec?.ref && spec.options === undefined
-      ? availableRefTargets(referenceContext.project, spec.ref, referenceContext.entity)
-      : undefined
+  const path = usePlatformPathRow(value)
+  const referenceTargets = useReferenceTargets(spec)
   const name = (
     <OverridableName
       label={spec?.label ?? label}
@@ -298,6 +304,9 @@ export function PropRow({
       onApply={onApply}
     />
   )
+  if (movingPlatformPath) {
+    return <VectorListParamRow label={spec?.label ?? label} name={name} {...path} onChange={onChange} />
+  }
   if (spec?.kind === 'string-list') {
     return (
       <StringListField

@@ -10,6 +10,7 @@ import { createIcons3d } from './viewport-3d-icons'
 import { prefabGroup } from './prefab-groups'
 import type { ViewportLive } from './viewport-live'
 import { addOverlay, SELECTION_AMBER } from './viewport-selection-gizmos'
+import { createPlatformPaths } from './viewport-platform-paths'
 import { createShadowHelpers } from './viewport-shadow-helpers'
 
 /** Half the side of the cube that stands for an entity with no mesh. */
@@ -138,6 +139,7 @@ export function createOverlays3d(game: Game) {
   const icons = createIcons3d(game)
   const helpers = createHelpers3d(game)
   const shadows = createShadowHelpers(game)
+  const paths = createPlatformPaths(game)
   return {
     /** Draws everything while `active` (a 3D scene being edited), and hides it otherwise. */
     update(live: ViewportLive, active: boolean): void {
@@ -145,7 +147,10 @@ export function createOverlays3d(game: Game) {
       selection.sync(live, active)
       icons.sync(live, active)
       helpers.sync(live, active && live.helpers3d !== false)
-      if (active && live.mode === 'edit') shadows.sync(selectedNames(live), live.helpers3d !== false)
+      const editing = active && live.mode === 'edit'
+      const selected = editing ? selectedNames(live) : []
+      paths(live.helpers3d === false ? [] : selected)
+      if (editing) shadows.sync(selected, live.helpers3d !== false)
       else shadows.dispose()
     },
     /** Removes every overlay from the scene and frees its GPU resources. */

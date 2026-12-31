@@ -27,6 +27,10 @@ export interface CameraFollowHost extends OrbitHost {
 }
 
 const noShake = (): void => {}
+const drawnTurn = new THREE.Quaternion()
+
+/** How much a unit view direction still points down -Z after this turn. */
+const forwardDot = ({ x, y }: THREE.Quaternion): number => 1 - 2 * (x * x + y * y)
 
 /** Whether an entity, or one it hangs from, went elsewhere at once since the camera last stepped. */
 function hasTeleported(entity: Entity): boolean {
@@ -48,11 +52,14 @@ export class CameraRig {
   private current: GameCamera = this.orthographic
   /** A host-owned camera drawn through instead of the scene's (the editor's, issue #173). */
   private view: THREE.PerspectiveCamera | null = null
+  private viewLook: (() => number) | undefined
   /** Set once the 2D-scene warning of setViewCamera was logged. */
   private warnedFlatView = false
   private aspect = 1
   /** How far the perspective camera's look point is: the declared target's distance, or the orbit's placed distance. */
   private distance = 1
+  private previousDistance = 1
+  private startDistance = 1
   /** The orbit of a perspective block that follows an entity (issue #181); null for a fixed camera or a 2D scene. */
   private orbit: OrbitCamera | null = null
 
@@ -88,13 +95,15 @@ export class CameraRig {
    * its aspect to the view and lets it see the Emissive layer, as it does the
    * scene camera. Over a 2D scene (or none yet) it has no effect and warns
    * once; the camera is still kept, so it takes over when a 3D scene loads.
+   * `lookDistance` supplies its live aim for depth of field, if different from the scene camera's.
    */
-  setViewCamera(camera: THREE.PerspectiveCamera | null): void {
+  setViewCamera(camera: THREE.PerspectiveCamera | null, lookDistance?: () => number): void {
     if (camera && this.current !== this.perspective && !this.warnedFlatView) {
       console.warn('[waica] setViewCamera has no effect over a 2D scene or none: its camera is orthographic')
       this.warnedFlatView = true
     }
     this.view = camera
+    this.viewLook = camera ? lookDistance : undefined
     if (!camera) return
     camera.layers.enable(EMISSIVE_LAYER)
     camera.aspect = this.aspect
@@ -104,6 +113,28 @@ export class CameraRig {
   /** The distance from the perspective camera to the point it was aimed at; a snapshot reports its target from it. */
   get lookDistance(): number {
     return this.distance
+  }
+
+  /** Records the aim alongside the scene camera pose, only in games that interpolate. */
+  measureLookStart(): void {
+    this.startDistance = this.distance
+  }
+
+  measureLookEnd(): void {
+    this.previousDistance = this.motion.isCut ? this.distance : this.startDistance
+  }
+
+  /** The view depth of the drawn aim, without changing the simulation's own aim. */
+  drawnLookDistance(fraction = 1): number {
+    if (this.view && this.camera === this.view) return this.viewLook?.() ?? this.distance
+    if (!this.orbiting || this.motion.isCut || fraction === 1) return this.distance
+    const back = 1 - fraction
+    if (!this.motion.hasTurned) return this.previousDistance * back + this.distance * fraction
+    // The camera position and its aim point both go in a straight line between steps. Project their
+    // difference onto the drawn view's forward axis, not the forward axis at either end of the step.
+    const now = forwardDot(drawnTurn.identity().slerp(this.motion.turnBack, back))
+    const before = forwardDot(drawnTurn.invert().multiply(this.motion.turnBack))
+    return (this.previousDistance * back) * before + (this.distance * fraction) * now
   }
 
   /** True while the scene's perspective camera orbits a followed entity. */

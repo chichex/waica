@@ -13,8 +13,15 @@ export interface SceneFieldIssue {
   severity?: 'warning'
 }
 
-/** A JSON value as a message quotes it: strings in quotes, everything else as `String()` shows it. */
-export const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
+/** A value as a message quotes it, even if a JSON object shadows its own conversion methods. */
+export function shown(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value)
+  try {
+    return String(value)
+  } catch {
+    return '[object]'
+  }
+}
 
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)

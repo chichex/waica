@@ -40,7 +40,7 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `OutOfBounds` | Kills or removes what falls below a height. | both |
 | `Lifetime` | Destroys its entity after some seconds. | both |
 | `Spawner` | Spawns a prefab every few seconds, up to a number alive at once. See [Spawners](#spawners). | both |
-| `MovingPlatform` | Moves its `Solid` along a path, carrying the player standing on it and pushing what it runs into. See [Moving platforms](#moving-platforms). | 2d |
+| `MovingPlatform` | Travels a path, carrying what stands on its `Solid` (2D) or `Collider` (3D) and pushing what it runs into. See [Moving platforms](#moving-platforms). | both |
 | `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid, which walks through one-way Solids but never steps down into one. | 2d |
 | `SwingSparks`, `DamagePuff`, `DustPuffs`, `DustTrail` | Particle cues on a sibling `ParticleEmitter`. | 2d |
 
@@ -504,12 +504,12 @@ Limits:
 ## Moving platforms
 
 A `MovingPlatform` moves its entity along a path (ADR 0042): a shuttle over
-a pit, a lift, a block that goes round a square. Beside a `Solid` it is a
-moving platform.
+a pit, a lift, a block that goes round a square. In 2D it moves a `Solid`;
+in 3D it moves a solid `Collider`, with no `RigidBody` needed.
 
 | Param | Default | What it does |
 |---|---|---|
-| `path` | `[[4, 0]]` | The points it travels through, as `[x, y]` offsets from where it starts. Where it is placed is its first point. |
+| `path` | `[[4, 0]]` (2D), `[[4, 0, 0]]` (3D) | World-axis offsets from where it starts: `[x, y]` in 2D, `[x, y, z]` in 3D. Where it is placed is its first point. |
 | `speed` | `2` | Units per second along the path. |
 | `pause` | `0` | Seconds it stands at each point it reaches, the start included when it comes back to it. It sets off as soon as its scene starts. |
 | `loop` | `false` | From the last point straight back to the start and round again, instead of back the way it came. |
@@ -552,18 +552,51 @@ not a list of at least one `[x, y]` pair of finite numbers, a `speed` or
 a `loop` that is not true or false, as `invalid-moving-platform-param`.
 Until it is fixed, the platform travels the path the inspector shows: a
 missing or non-numeric coordinate reads as 0, so a point `[2]` is `(2, 0)`.
+In 2D a jump keeps only the player's own speed, a rider on two platforms is
+carried by both, and a platform carries no `Solid`. A script that needs to
+carry riders on a `Solid` can call `moveSolid` from `@waica/engine`.
 
-Limits:
+### 3D lifts and shuttles
 
-- 2D only. In 3D a character does not ride.
-- It moves on its own, from the moment its scene starts: nothing starts or
-  stops it yet, and a scene loaded again starts it from its first point.
-- A platform moved by a script setting its entity's position carries
-  nothing; a script moves a Solid with `moveSolid` from `@waica/engine`.
-- A jump off a moving platform keeps only the player's own speed.
-- A player standing on two moving platforms at once is carried by both, and
-  a platform carries no `Solid`: keep platforms that move apart from each
-  other.
+Add these components to a 3D entity for a lift that rises four units, waits
+one second and comes back. Add a `Model` to make it visible.
+
+```json
+[
+  { "type": "Collider", "props": { "size": [3, 0.4, 3] } },
+  { "type": "MovingPlatform", "props": { "path": [[0, 4, 0]], "speed": 2, "pause": 1 } }
+]
+```
+
+Use a solid box, sphere, capsule, cylinder or convex hull; a triangle `mesh`
+and a sensor do not work as platforms. The platform translates but does not
+turn. It carries characters and dynamic bodies and pushes bodies it reaches.
+A rider stopped sideways by a wall stays against it while the platform slides
+underneath. On a diagonally rising platform, the rider can still move up along
+that wall. A platform moving down and sideways can push a grounded character
+sideways without pushing them into the floor. If the platform would squeeze a
+body against a wall, ceiling or floor, the entire Simulation Step's platform
+move is rejected, including any carry or push from that attempt. It retries
+next step from the same place on its path, without making up the time it
+waited. Walking and jumping keep working; a jump keeps only the character's
+own velocity.
+
+`validate_project` checks the effective path in the scene's space, including
+instance overrides. In 3D, an invalid path or invalid speed, pause or loop
+leaves the platform still. The selected platform's path is drawn in the 3D
+edit viewport, and `inspect_runtime` reports its offset, target point, direction
+and remaining wait. In TypeScript, use `MovingPlatform<PathPoint3D>` to set
+an XYZ `path`; plain `MovingPlatform` retains its `[x, y][]` path type.
+
+Keep paths clear of fixed level geometry and other platforms. If a single
+Simulation Step crosses a corner, the squeeze check follows each leg, but
+Rapier integrates the net move in a straight line. Leave room on both sides
+of tight corners to avoid unexpected contacts. Several tightly
+packed bodies, stacked riders or competing platforms can block a move that
+would fit if all the bodies were solved together. A prefab child can follow
+its own path; avoid also animating the parent while it does. Navigation does not plan
+around or onto platforms. In both spaces the path starts afresh on scene load;
+writing the entity's position from a script is not a platform move.
 
 ## Dialogue
 

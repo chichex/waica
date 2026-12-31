@@ -1,4 +1,4 @@
-import type { SceneComponentJson } from '@waica/engine'
+import type { SceneComponentJson, SceneSpace } from '@waica/engine'
 import { checkpointParamFindings } from './checkpoint-param-validation.js'
 import { collisionCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
@@ -29,7 +29,6 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
   ['Checkpoint', checkpointParamFindings],
   ['Solid', solidParamFindings],
   ['PlatformerMotor', platformerMotorParamFindings],
-  ['MovingPlatform', movingPlatformParamFindings],
   ['Tilemap', tilemapParamFindings],
   ['Spawner', spawnerParamFindings],
   ['Light', lightParamFindings],
@@ -46,11 +45,12 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
  */
 export function checkComponentParams(
   component: SceneComponentJson,
-  where: { file: string; ref: string },
+  where: { file: string; ref: string; space?: SceneSpace },
   context: ValidationContext,
 ): void {
   const { file, ref } = where
   if (component.type === 'Hitbox') context.findings.push(...collisionCategoryFindings(component.props, file, ref))
+  if (component.type === 'MovingPlatform') context.findings.push(...movingPlatformParamFindings(component.props, where))
   const specialized = PARAM_FINDINGS.get(component.type)
   if (specialized) context.findings.push(...specialized(component.props, file, ref))
   context.findings.push(...shadowParamFindings(component.type, component.props, where))
@@ -59,10 +59,12 @@ export function checkComponentParams(
 }
 
 /** Specialized instance overrides, including shadow options; prefab-owned values are reported at the prefab. */
-export function overrideParamFindings(overrides: unknown, file: string, ref: string) {
+export function overrideParamFindings(overrides: unknown, site: { file: string; ref: string; space: SceneSpace }) {
+  const { file, ref } = site
   const byType = objectRecord(overrides)
   return [
     ...[...PARAM_FINDINGS].flatMap(([type, findings]) => findings(byType[type], file, ref)),
+    ...movingPlatformParamFindings(byType.MovingPlatform, site),
     ...['Sun', 'PointLight', 'SpotLight', 'Model'].flatMap((type) => shadowParamFindings(type, byType[type], { file, ref })),
   ]
 }

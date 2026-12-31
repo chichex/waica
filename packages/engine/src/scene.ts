@@ -125,6 +125,8 @@ export interface ScenePostJson {
    * counts. Absent fields: intensity 1 and radius 0.5.
    */
   ambientOcclusion?: { intensity?: number; radius?: number }
+  /** 3D only. Omit the positive world-unit focus distance to follow the camera's aim. The radius is 0..12 internal pixels (default 6). */
+  depthOfField?: { focusDistance?: number; maxRadius?: number }
   /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
   exposure?: number
   /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */

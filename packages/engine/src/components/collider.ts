@@ -14,7 +14,9 @@ export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
  * entity it is a fixed wall or floor, created at the entity's position and
  * rotation scaled by `entity.scale`, and moving the entity later does not
  * move it. With a `RigidBody` beside it, it is the body that falls, bounces
- * or walks. `sensor: true` makes it a trigger instead — it detects and never
+ * or walks. With `MovingPlatform` beside a solid Collider, it is a
+ * kinematic platform that translates along a path without a RigidBody.
+ * `sensor: true` makes it a trigger instead — it detects and never
  * pushes — with the 2D Hitbox's `layer` and `collidesWith` semantics (ADR
  * 0016); with the default mask (`['*']`) a sensor is not told about fixed
  * solid colliders (the level's walls and floors), as a Hitbox never sees a
@@ -27,7 +29,8 @@ export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
  *
  * Two shapes come from the glb that the entity's `Model` draws (ADR 0070), so
  * they have no size of their own: `mesh` is its triangles, for the fixed things
- * and the sensors of the level, and creates no body beside a `RigidBody`;
+ * and the sensors of the level, and creates no body beside a `RigidBody`
+ * or on a solid `MovingPlatform`;
  * `hull` is its convex hull, for something that moves. The body appears when
  * the file arrives: a scene awaits `game.assets.ready()` before its first
  * step, or a character falls through the level it still loads. A `mesh` is a
