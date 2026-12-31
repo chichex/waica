@@ -259,6 +259,30 @@ it('checks a model overridden by a scene instance, as it does a texture', async 
   ])
 }, 120_000)
 
+/** A 3D scene file with this environment. */
+function environmentScene(environment: unknown): string {
+  return JSON.stringify({ waicaScene: 3, render: { space: '3d', lighting: { environment } }, camera: { kind: 'perspective' }, entities: [] })
+}
+
+it("checks the image of a scene's environment, whose format a texture could have (issue #447)", async () => {
+  const project = await textureProject({
+    'src/art/sky.hdr': PNG,
+    'src/scenes/missing.scene.json': environmentScene({ image: 'src/art/nope.png' }),
+    'src/scenes/format.scene.json': environmentScene({ image: 'src/art/sky.hdr' }),
+    'src/scenes/good.scene.json': environmentScene({ image: 'src/art/Hero.png', intensity: 2 }),
+    'src/scenes/neutral.scene.json': environmentScene({}),
+    'src/scenes/cleared.scene.json': environmentScene({ image: '' }),
+  })
+
+  const findings = await textureFindings(project)
+
+  expect(findings.map(({ file, message }) => `${file}: ${message}`).sort()).toEqual([
+    'src/scenes/format.scene.json: render.lighting.environment.image references missing texture "src/art/sky.hdr".',
+    'src/scenes/missing.scene.json: render.lighting.environment.image references missing texture "src/art/nope.png".',
+  ])
+  expect(findings[0]).toMatchObject({ severity: 'error', ref: 'render.lighting.environment.image' })
+})
+
 it('checks a project component that declares a texture param', async () => {
   const project = await textureProject({
     'src/components/banner.ts': `

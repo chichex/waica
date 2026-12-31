@@ -70,6 +70,9 @@ function recordOf(value: unknown): Record<string, unknown> {
 /** Fields of `render` that only mean something in a 2D scene. */
 const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as const
 
+/** Fields of `render`'s blocks that only mean something in a 3D scene, each with its block. */
+const THREE_D_RENDER_FIELDS = [['post', 'hdr'], ['lighting', 'environment']] as const
+
 function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldIssue[]): void {
   if (camera === undefined || camera === null) return
   const kind = recordOf(camera).kind
@@ -90,8 +93,9 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * render options a 3d scene cannot use: a space outside `'2d' | '3d'`, a
  * camera that does not match the space, a perspective camera out of range,
  * `render.sort`, `render.projection`, `render.batch` or
- * `render.pixelPerfect` under 3d, and `render.post.hdr` under 2d. Other
- * render fields are `sceneRenderIssues`'s.
+ * `render.pixelPerfect` under 3d, and `render.post.hdr` or
+ * `render.lighting.environment` under 2d. Other render fields are
+ * `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
   const block = recordOf(render)
@@ -107,8 +111,12 @@ export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIs
       if (block[field] === undefined) continue
       issues.push({ field: `render.${field}`, message: `render.${field} is a 2D option and has no meaning in a 3d scene.` })
     }
-  } else if (recordOf(block.post).hdr !== undefined) {
-    issues.push({ field: 'render.post.hdr', message: 'render.post.hdr is a 3D option and has no meaning in a 2d scene.' })
+  } else {
+    for (const [group, name] of THREE_D_RENDER_FIELDS) {
+      if (recordOf(block[group])[name] === undefined) continue
+      const field = `render.${group}.${name}`
+      issues.push({ field, message: `${field} is a 3D option and has no meaning in a 2d scene.` })
+    }
   }
   return issues
 }

@@ -5,24 +5,39 @@ import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import type { SceneJson } from '@waica/engine'
 import { setRenderProp } from '../../scene/ops'
+import { HERO_ART, JUMP_SOUND } from '../inspector-test-support'
+import { RefTargetsContext, referenceContextFor } from './ref-targets-context'
 import { SceneInspector } from './SceneInspector'
 
 afterEach(cleanup)
 
 const BARE: SceneJson = { waicaScene: 3, entities: [] }
 
+/** What the Inspector gives its pickers: a project with one image and one sound. */
+const TARGETS = referenceContextFor({
+  selection: null,
+  prefabs: {},
+  stats: {},
+  actions: {},
+  art: [HERO_ART, JUMP_SOUND],
+  urlFor: (uri) => uri,
+  onImportArt: async () => {},
+})
+
 /** The inspector over a live scene, committing each render edit through the editor's own op. */
 function Harness({ initial, onScene }: { initial: SceneJson; onScene: (scene: SceneJson) => void }) {
   const [scene, setScene] = useState(initial)
   return (
-    <SceneInspector
-      scene={scene}
-      onRenderProp={(key, value) => {
-        const next = setRenderProp(scene, key, value)
-        onScene(next)
-        setScene(next)
-      }}
-    />
+    <RefTargetsContext.Provider value={TARGETS}>
+      <SceneInspector
+        scene={scene}
+        onRenderProp={(key, value) => {
+          const next = setRenderProp(scene, key, value)
+          onScene(next)
+          setScene(next)
+        }}
+      />
+    </RefTargetsContext.Provider>
   )
 }
 
@@ -63,6 +78,57 @@ it('scene lighting (CA-13): edits the ambient color and intensity, clamping the 
 
   fireEvent.change(field('Ambient color'), { target: { value: '#ff8800' } })
   expect(scenes.at(-1)?.render?.lighting?.ambient).toEqual({ color: '#ff8800', intensity: 1 })
+})
+
+it('environment (issue #447): turning it on, its intensity and its image write render.lighting.environment alone', async () => {
+  const scenes = mount({ ...THREE_D, render: { space: '3d', shadows: { quality: 'low' } } })
+  const user = userEvent.setup()
+  const written = (): unknown => scenes.at(-1)?.render
+  const rest = { space: '3d', shadows: { quality: 'low' } }
+  expect(checkbox('Environment').checked).toBe(false)
+  expect(screen.queryByLabelText('Environment intensity')).toBeNull()
+
+  await user.click(checkbox('Environment'))
+  expect(written()).toStrictEqual({ ...rest, lighting: { environment: { intensity: 1 } } })
+  fireEvent.change(field('Environment intensity'), { target: { value: '9' } })
+  expect(written()).toStrictEqual({ ...rest, lighting: { environment: { intensity: 4 } } })
+
+  await user.click(screen.getByRole('button', { name: 'Choose image…' }))
+  expect(screen.queryByTitle(JUMP_SOUND.label)).toBeNull()
+  await user.click(screen.getByTitle(HERO_ART.label))
+  expect(written()).toStrictEqual({ ...rest, lighting: { environment: { intensity: 4, image: HERO_ART.uri } } })
+
+  await user.click(screen.getByRole('button', { name: /hero\.png/ }))
+  await user.click(screen.getByRole('button', { name: 'Clear image' }))
+  expect(written()).toStrictEqual({ ...rest, lighting: { environment: { intensity: 4 } } })
+  await user.click(checkbox('Environment'))
+  expect(written()).toStrictEqual(rest)
+})
+
+it('environment (issue #447): it and the Ambient Light turn on and off apart, and with both off the block goes', async () => {
+  const environment = { image: HERO_ART.uri, intensity: 2 }
+  const ambient = { color: '#ffffff', intensity: 1 }
+  const scenes = mount({ ...THREE_D, render: { space: '3d', lighting: { environment } } })
+  const user = userEvent.setup()
+  const written = (): unknown => scenes.at(-1)?.render
+  expect(checkbox('Scene lighting').checked).toBe(false)
+  expect(screen.queryByLabelText('Ambient intensity')).toBeNull()
+  expect(screen.queryByLabelText('Ambient color')).toBeNull()
+
+  await user.click(checkbox('Scene lighting'))
+  expect(written()).toStrictEqual({ space: '3d', lighting: { environment, ambient } })
+  await user.click(checkbox('Environment'))
+  expect(written()).toStrictEqual({ space: '3d', lighting: { ambient } })
+  await user.click(checkbox('Environment'))
+  await user.click(checkbox('Scene lighting'))
+  expect(written()).toStrictEqual({ space: '3d', lighting: { environment: { intensity: 1 } } })
+  await user.click(checkbox('Environment'))
+  expect(written()).toStrictEqual({ space: '3d' })
+})
+
+it('environment (issue #447): a 2D scene has no switch for it', () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'Environment' })).toBeNull()
 })
 
 it('post effects (CA-13): a vignette turns on with defaults and edits its intensity and radius', async () => {

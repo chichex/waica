@@ -105,6 +105,12 @@ describe('the editor camera over a 3D scene (issue #173 CA-9)', () => {
 
 })
 
+it("draws edit mode with the scene's Environment Light (issue #447)", async () => {
+  const { game } = await mount3d({ scene: { ...SCENE_3D, render: { space: '3d', lighting: { environment: { intensity: 2 } } } } })
+  expect(game.scene.environment).toBeInstanceOf(THREE.CubeTexture)
+  expect(game.scene.environmentIntensity).toBe(2)
+})
+
 describe('the scene camera beside the editor camera (issue #173 CA-9)', () => {
   it("navigates without touching the scene JSON's camera or the scene camera", async () => {
     const onCameraMoved = vi.fn()

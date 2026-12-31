@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAmbientLight, resolvePostEffects, sceneRenderIssues } from './scene-render-options.js'
+import { resolveAmbientLight, resolveEnvironmentLight, resolvePostEffects, sceneRenderIssues } from './scene-render-options.js'
 
 describe('resolveAmbientLight (CA-2)', () => {
   it('is full white light when the scene declares none', () => {
@@ -22,6 +22,44 @@ describe('resolveAmbientLight (CA-2)', () => {
       color: '#ffffff',
       intensity: 1,
     })
+  })
+})
+
+describe('resolveEnvironmentLight (issue #447)', () => {
+  it('is null for a scene that declares none', () => {
+    expect(resolveEnvironmentLight(undefined)).toBeNull()
+    expect(resolveEnvironmentLight({ ambient: { intensity: 0.5 } })).toBeNull()
+  })
+
+  it('is the neutral one at intensity 1 for an empty block, or one whose image is empty or no text', () => {
+    const unreadable: Record<string, unknown> = { environment: { image: 7 } }
+    for (const json of [{ environment: {} }, { environment: { image: '' } }, unreadable]) {
+      expect(resolveEnvironmentLight(json)).toEqual({ image: null, intensity: 1 })
+    }
+  })
+
+  it('keeps its image, clamps its intensity to 0..4 and takes an unreadable one as 1', () => {
+    const intensityOf = (intensity: number): number | undefined => resolveEnvironmentLight({ environment: { intensity } })?.intensity
+    expect(resolveEnvironmentLight({ environment: { image: 'src/art/sky.png', intensity: 2 } })).toEqual({ image: 'src/art/sky.png', intensity: 2 })
+    expect([9, -1, Number.NaN].map(intensityOf)).toEqual([4, 0, 1])
+  })
+})
+
+describe('sceneRenderIssues: render.lighting.environment (issue #447)', () => {
+  it('accepts an empty block, no image and the ends of its range', () => {
+    expect(sceneRenderIssues({ lighting: { environment: {} } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: '', intensity: 0 } } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: 'src/art/sky.png', intensity: 4 } } })).toEqual([])
+  })
+
+  it('names each invalid field, and a block that is not an object', () => {
+    expect(sceneRenderIssues({ lighting: { environment: { image: 7, intensity: 4.5 } } })).toEqual([
+      { field: 'render.lighting.environment.image', message: 'render.lighting.environment.image must be the path of an image; got 7.' },
+      { field: 'render.lighting.environment.intensity', message: 'render.lighting.environment.intensity must be a number from 0 to 4; got 4.5.' },
+    ])
+    expect(sceneRenderIssues({ lighting: { environment: 'src/art/sky.png' } })).toEqual([
+      { field: 'render.lighting.environment', message: 'render.lighting.environment must be an object; got "src/art/sky.png".' },
+    ])
   })
 })
 
