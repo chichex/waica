@@ -154,6 +154,17 @@ function holdTravel(clip: THREE.AnimationClip, { track, frame, bone }: RootPosit
   return withTrack(clip, track, held)
 }
 
+function holdTurnOnClip(
+  clip: THREE.AnimationClip,
+  { bone, frame }: RootSelection,
+  { rotation, keepPosition }: { rotation: THREE.KeyframeTrack; keepPosition: boolean },
+): THREE.AnimationClip {
+  let played = withTrack(clip, rotation, frame.holdTurn(rotation))
+  const kept = keepPosition ? jointTrack(clip, bone, 'position') : undefined
+  if (kept) played = withTrack(played, kept, frame.holdTurnPosition(kept, rotation, bone.position))
+  return played
+}
+
 function prepareClip(clip: THREE.AnimationClip, selected: RootSelection, wanted: ReadonlySet<RootOption>) {
   const { bone, frame, source } = selected
   const position = wanted.has('rootMotion') ? requestedTrack(clip, selected, 'rootMotion') : undefined
@@ -169,7 +180,7 @@ function prepareClip(clip: THREE.AnimationClip, selected: RootSelection, wanted:
       played = holdTravel(played, travel)
     }
   }
-  if (rotation) played = withTrack(played, rotation, frame.holdTurn(rotation))
+  if (rotation) played = holdTurnOnClip(played, selected, { rotation, keepPosition: !position })
   const root = travel || rotation ? new RootTrack(clip.duration, travel, rotation && { track: rotation, frame }) : undefined
   return { played, root }
 }
@@ -293,10 +304,6 @@ export class AnimatorTravel {
     if (!local) return false
     if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
     if (local.turn === 0) return false
-    if (entity.get(RigidBody)?.type === 'dynamic') {
-      this.warn('root:turn-body', 'root turn does not change the facing of a dynamic RigidBody; physics owns its pose')
-      return false
-    }
     // Compose around world up; an Euler Y component is not necessarily the entity's facing.
     // Like a controller's turn, this changes the entity only, never the Rapier body's rotation.
     entity.node.rotateOnWorldAxis(UP, local.turn)

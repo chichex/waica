@@ -79,6 +79,30 @@ export class RootFrame {
     return 2 * Math.atan2(vertical, w)
   }
 
+  /** Counter-rotates kept position offsets by the twist transferred to the entity when rootTurn runs without rootMotion. */
+  holdTurnPosition(track: THREE.KeyframeTrack, rotation: THREE.KeyframeTrack, position: THREE.Vector3): THREE.KeyframeTrack {
+    const rest = position.clone()
+    const inverse = this.basis.clone().invert()
+    const rotInterpolant = rootInterpolant(rotation)
+    const initial = this.twistOf(rotInterpolant.evaluate(0))
+    const offset = new THREE.Vector3()
+    const unturn = new THREE.Quaternion()
+    return Object.assign(track.clone(), {
+      createInterpolant: () => {
+        const interpolant = rootInterpolant(track)
+        const evaluate = interpolant.evaluate.bind(interpolant)
+        interpolant.evaluate = (time) => {
+          const sample = evaluate(time)
+          const angle = this.twistOf(rotInterpolant.evaluate(time)) - initial
+          unturn.setFromAxisAngle(UP, -angle)
+          offset.fromArray(sample).sub(rest).applyMatrix3(this.basis).applyQuaternion(unturn).applyMatrix3(inverse).add(rest).toArray(sample)
+          return sample
+        }
+        return interpolant
+      },
+    })
+  }
+
   /** Removes only the twist transferred to the entity, keeping the initial facing and the swing. */
   holdTurn(track: THREE.KeyframeTrack): THREE.KeyframeTrack {
     const initial = this.twistOf(rootInterpolant(track).evaluate(0))
