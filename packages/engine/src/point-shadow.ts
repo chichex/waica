@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu'
 import { float, Fn, PointShadowFilter, positionWorld, renderGroup, uniform } from 'three/tsl'
-import type { BasicPointShadowFilter as BasicPointComparator } from 'three/src/nodes/lighting/PointShadowNode.js'
 import type { ShadowFilter } from './scene-shadows.js'
 
+/** Three's one-comparison reader of a cube shadow map, as its PointShadowNode declares it. */
+type BasicPointComparator = (inputs: { depthTexture: THREE.Node; bd3D: THREE.Node; dp: THREE.Node }) => THREE.Node
+
 // The bundled TSL namespace has the cube comparator; @types/three omits it from that namespace.
-const { BasicPointShadowFilter } = THREE.TSL as typeof THREE.TSL & { BasicPointShadowFilter: typeof BasicPointComparator }
+const { BasicPointShadowFilter } = THREE.TSL as typeof THREE.TSL & { BasicPointShadowFilter: BasicPointComparator }
 
 export interface RangedPointShadow {
   /** What a material reads the shadow through. */
