@@ -21,10 +21,14 @@ export class StepMotion {
    * new counts as such.
    */
   teleported = true
-  /** Nothing is measured until a step ends: what a cut leaves, and how everything starts. */
-  isCut = true
   private readonly start = new THREE.Vector3()
   private readonly startTurn = new THREE.Quaternion()
+  private wasCut = true
+
+  /** Nothing is measured until a step ends: what a cut leaves, and how everything starts. */
+  get isCut(): boolean {
+    return this.wasCut
+  }
 
   /** Whether a frame between the two steps draws it exactly where it stands. */
   get isStill(): boolean {
@@ -37,7 +41,7 @@ export class StepMotion {
     this.y = 0
     this.z = 0
     this.hasTurned = false
-    this.isCut = true
+    this.wasCut = true
   }
 
   /** A cut that the camera following it makes too. */
@@ -59,7 +63,7 @@ export class StepMotion {
     this.z = this.isCut || !turned ? 0 : at.z - this.start.z
     this.hasTurned = !this.isCut && turned !== undefined && !turned.equals(this.startTurn)
     if (turned && this.hasTurned) this.turnBack.copy(turned).invert().multiply(this.startTurn)
-    this.isCut = false
+    this.wasCut = false
   }
 }
 

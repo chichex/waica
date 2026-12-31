@@ -48,7 +48,7 @@ Practical notes:
   the sources when there are none. After adding an engine component or merging, stale
   `dist`s fail them: `pnpm --filter "@waica/archetype-*..." build` rebuilds the engine,
   the behaviors and the four archetypes, which is all they read.
-- Two timing assertions can miss under full-suite load on a many-core machine without
-  built `dist`s (`packages/mcp/src/project-component-process.test.ts` and the 1 MiB
-  lighting snapshot test). They pass with built `dist`s and with
+- One timing assertion can miss under full-suite load on a many-core machine without
+  built `dist`s (`packages/mcp/src/project-component-process.test.ts`, whose 5 s deadline
+  is the program's own; any other test has 20 s). It passes with built `dist`s and with
   `pnpm test --maxWorkers=4`, which is close to CI.

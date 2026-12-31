@@ -207,7 +207,7 @@ export class AnimatorLayers {
   setWeight(name: string, weight: number): void {
     if (!this.has(name)) return
     if (readLayer(this.authored()[name])?.mode !== 'additive') {
-      this.host.warn(`layer:${name}:replaces`, `layer "${name}" is not additive, and only an additive layer has a weight to set`)
+      this.host.warn(`layer:${name}:replaces`, `layer "${name}" is not one that plays as additive, and only those have a weight to set`)
     } else if (!Number.isFinite(weight)) {
       this.host.warn(`layer:${name}:weight`, `setLayerWeight("${name}") needs a finite number; ignored`)
     } else this.weights.set(name, Math.min(Math.max(weight, 0), 1))

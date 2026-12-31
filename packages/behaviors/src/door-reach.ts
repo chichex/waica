@@ -78,7 +78,7 @@ function modelExtents(entity: Entity): Extents | null {
   return { centre: new THREE.Vector3(x, y, z), size: bounds.getSize(new THREE.Vector3()).multiply(scale) }
 }
 
-/** The box around every shape of an entity's Collider, in the entity's axes at its scale; null while the Model it takes its own from has none, and when its `offset` is no place. */
+/** The box around every shape of an entity's Collider, in the entity's axes at its scale; null while the Model it takes its own from has none, and for a shape with sizes when its `offset` is no place. */
 function colliderExtents(entity: Entity, collider: Collider): Extents | null {
   const { own, extras } = colliderShapes(collider)
   const extents = own ? extentsOf(own) : modelExtents(entity)
@@ -91,8 +91,8 @@ function colliderExtents(entity: Entity, collider: Collider): Extents | null {
  * `reach` on every side. It reads every collider, solid ones included, since
  * a character is one. Any other shape counts as the box around it, and
  * several as the box around them all (ADR 0072). Null without a solid
- * Collider, while the Model it takes its shape from loads, and with an
- * `offset` that is not three numbers, which the engine builds no body from.
+ * Collider, while the Model it takes its shape from loads, and for a shape
+ * with sizes whose `offset` is not three numbers.
  */
 export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null {
   const collider = entity.get(Collider)

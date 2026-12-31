@@ -117,7 +117,7 @@ describe('the weight of an additive layer (issue #465)', () => {
     }
     step(game, 1)
 
-    expect(messages(warn)).toEqual(['no layer "nope"', 'layer "legs" is not additive, and only an additive layer has a weight to set', 'setLayerWeight("arms") needs a finite number; ignored'])
+    expect(messages(warn)).toEqual(['no layer "nope"', 'layer "legs" is not one that plays as additive, and only those have a weight to set', 'setLayerWeight("arms") needs a finite number; ignored'])
     expect(hero.inspectState().layers).toEqual({ arms: { ...BLOCKING, mode: 'additive', weight: 0.5 }, legs: BLOCKING })
   })
 })

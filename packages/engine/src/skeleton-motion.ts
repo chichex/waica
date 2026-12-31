@@ -22,8 +22,7 @@ function nodesUnder(root: THREE.Object3D | null): THREE.Object3D[] {
  * the question and no more.
  */
 export class SkeletonMotion {
-  /** The Model's clone, or null without one; `follow` changes it. */
-  root: THREE.Object3D | null = null
+  private followed: THREE.Object3D | null = null
   /** The meshes under the root, which say whether it is in view; null until a step asks. */
   private meshes: readonly THREE.Object3D[] | null = null
   /** Every node under the root; empty until a step is measured. */
@@ -32,6 +31,11 @@ export class SkeletonMotion {
   private moved: readonly NodeMotion[] = []
   private isMeasured = false
 
+  /** The Model's clone, or null without one; `follow` changes it. */
+  get root(): THREE.Object3D | null {
+    return this.followed
+  }
+
   /** Whether a frame between the two steps draws every node exactly where it stands. */
   get isStill(): boolean {
     return this.moved.length === 0
@@ -39,7 +43,7 @@ export class SkeletonMotion {
 
   /** From here on it measures what hangs from `root`, or nothing. It starts over: two builds of a Model have no pose in between. */
   follow(root: THREE.Object3D | null): void {
-    this.root = root
+    this.followed = root
     this.meshes = null
     this.nodes = []
     this.moved = []
