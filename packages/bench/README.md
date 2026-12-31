@@ -269,10 +269,15 @@ run it again. `src/page/night-forest.test.ts` keeps the total within 5% of 2,600
 the grass within 5% of 634,000.
 
 Its frames are few, one of warmup and eight measured, because each one is slow without a
-GPU: a WebGL2 capture on the software renderer, with two and 20, took about 170 seconds.
+GPU: the scenario takes about 40 seconds on the software renderer of the Linux host.
 If a run nears the five-minute limit, first shorten the reach of the lantern with a shadow.
 A scenario that drew only part of the scene would change its capture too, since
 `--capture` opens the same scenario.
+
+First measurement, at `fe9e69f3`, before any of block C of #432: 927 draw calls and 473
+meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median frame took
+48.3 ms on WebGPU and 55.2 ms on WebGL2, over eight frames and with other work running on
+the host. The target of that stage is 16.7 ms.
 
 ### Recorded WebGL2 run
 
