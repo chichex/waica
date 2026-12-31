@@ -120,6 +120,8 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     canvas,
     background: 0x1a1a2e,
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
+    // Draws between two Simulation Steps, so movement looks even above 60 Hz.
+    interpolate: true,
     bindings: controls.bindings,
     stats: stats.stats,
     // Saves (ADR 0037): the courtyard's checkpoints autosave, and the

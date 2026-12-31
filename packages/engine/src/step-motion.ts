@@ -21,10 +21,10 @@ export class StepMotion {
    * new counts as such.
    */
   teleported = true
+  /** Nothing is measured until a step ends: what a cut leaves, and how everything starts. */
+  isCut = true
   private readonly start = new THREE.Vector3()
   private readonly startTurn = new THREE.Quaternion()
-  /** Nothing is measured until a step ends: what a cut leaves, and how everything starts. */
-  private isCut = true
 
   /** Whether a frame between the two steps draws it exactly where it stands. */
   get isStill(): boolean {
