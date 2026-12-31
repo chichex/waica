@@ -95,7 +95,7 @@ describe('selecting with the copies brush (issue #489)', () => {
   it.each<[string, Partial<ViewportProps>]>([
     ['another entity is selected', { selected: 'Crate' }],
     ['several are', { multiSelected: ['Grass', 'Crate'] }],
-    ['its Model refuses it', { copiesBrush: null }],
+    ['there is none', { copiesBrush: undefined }],
   ])('goes on as ever while %s', async (_when, props) => {
     const { mounted, game, onSelect } = await mount(props)
     expect(gizmoTarget(game)).toBeDefined()

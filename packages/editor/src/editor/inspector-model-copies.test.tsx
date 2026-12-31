@@ -123,6 +123,13 @@ describe('a Model that takes no brush (issue #489)', () => {
     expect(within(card()).queryAllByRole('spinbutton')).toEqual([])
   })
 
+  it('gives no number for copies that cannot be read, which can still be removed', () => {
+    renderInspector(inScene(meadow({ copies: `${THREE_COPIES};1 2 3` }), '3d'))
+    expect(within(card()).getByText('an unknown number of copies')).toBeDefined()
+    expect(within(card()).queryByText(/^\d+ cop/)).toBeNull()
+    expect(removeAll()).not.toBeNull()
+  })
+
   it.each(['glb', 'gltf'])('says so for a %s with a skeleton, whose copies can still be removed', async (kind) => {
     const entity = meadow({ src: `src/art/rig.${kind}`, copies: THREE_COPIES })
     const { props } = renderInspectorWithClips(inScene(entity, '3d'), new GlbClipCache(await projectFiles()))

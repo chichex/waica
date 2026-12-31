@@ -87,6 +87,12 @@ describe('the size of the brush (issue #489)', () => {
     const left = eraseCopies(copies, { brush: brushOf({ mode: 'erase', radius: 1 }), path: alongX(0, 4) })
     expect(left.map(({ at }) => [at.x, at.z])).toEqual([[2, 1.01], [5.01, 0], [-1.01, 0]])
   })
+
+  it('counts height too, so a wider eraser takes what is left in the air', () => {
+    const copies = standingCopies([{ position: [0, 1, 0] }, { position: [0, 3, 0] }], ORIGIN)
+    const leftBy = (radius: number): number[] => eraseCopies(copies, { brush: brushOf({ mode: 'erase', radius }), path: alongX(0, 0) }).map(({ at }) => at.y)
+    expect([leftBy(1), leftBy(3)]).toEqual([[3], []])
+  })
 })
 
 describe('the variation between copies (issue #489)', () => {
@@ -122,6 +128,19 @@ describe('the variation between copies (issue #489)', () => {
       expect(new THREE.Vector3().setFromMatrixPosition(world).distanceTo(at)).toBeLessThan(1e-6)
       expect(height.distanceTo(new THREE.Vector3(0, 2, 0))).toBeLessThan(1e-6)
     }
+  })
+})
+
+describe('an entity scaled to nothing along an axis (issue #489)', () => {
+  const FLAT = matrixOf({ position: [1, 0, 2], rotation: [0, 30, 20], scale: [1, 0, 1] })
+  const TURNED_CHILD = FLAT.clone().multiply(matrixOf({ position: [0, 1, 0], rotation: [10, 20, 30] }))
+
+  it.each([
+    ['its own scale', FLAT],
+    ['the one of its parent', TURNED_CHILD],
+  ])('takes no new copy, by %s, and keeps the ones it had', (_whose, frame) => {
+    const there = standingCopies([{ position: [4, 0, 1] }], frame)
+    expect(painted(brushOf({}), { ground: flat(frame), there })).toEqual(there)
   })
 })
 

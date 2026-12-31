@@ -167,16 +167,14 @@ export const GlbClipsContext = createContext<GlbClipCache | null>(null)
 
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 
-/** The Editor's cache once it was asked to read `paths` (null for a file that is not the project's), rendering again whenever it changes. */
-function useGlbReads(paths: readonly (string | null)[]): GlbClipCache | null {
-  const cache = useContext(GlbClipsContext)
+/** Asks `cache` to read `paths` (null for a file that is not the project's), and renders again whenever it changes. */
+function useGlbReads(cache: GlbClipCache | null, paths: readonly (string | null)[]): void {
   // A render to a string (no effects ever run) has read nothing.
   useSyncExternalStore(cache?.subscribe ?? NO_SUBSCRIPTION, () => cache?.revision ?? 0, () => 0)
   // After every render, so also after a write invalidated a path; load() skips a read in flight or done.
   useEffect(() => {
     for (const path of paths) if (cache && path) cache.load(path)
   })
-  return cache
 }
 
 /** The clips an Animator can play from its files, as far as the editor read them. */
@@ -193,17 +191,18 @@ export interface AnimatorGlbClips {
  * file, is still being read, is missing or holds bytes that are not a glb.
  */
 export function useAnimatorGlbClips(components: readonly SceneComponentJson[]): AnimatorGlbClips {
+  const cache = useContext(GlbClipsContext)
   const paths = clipFilesOf(components).map(projectModelPath)
-  const cache = useGlbReads(paths)
+  useGlbReads(cache, paths)
   const files = paths.map((path) => (cache && path ? cache.peek(path) : null))
   const read = [...new Set(files.flatMap((names) => names ?? []))]
   return { known: files.includes(null) ? null : read, read }
 }
 
-/** Whether the file that the entity's Model draws has a skeleton: false while it is being read, and for one that is not the project's. */
-export function useModelSkinned(components: readonly SceneComponentJson[]): boolean {
+/** Whether the file that the entity's Model draws, read through `cache`, has a skeleton: false while it is being read, and for one that is not the project's. */
+export function useModelSkinned(components: readonly SceneComponentJson[], cache: GlbClipCache | null): boolean {
   const path = projectModelPath(modelSrcOf(components))
-  const cache = useGlbReads([path])
+  useGlbReads(cache, [path])
   return cache !== null && path !== null && cache.skinned(path)
 }
 

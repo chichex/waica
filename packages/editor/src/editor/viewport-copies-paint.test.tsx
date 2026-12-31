@@ -28,6 +28,8 @@ const box = (name: string, entity: Partial<SceneEntityJson> = {}, props: Record<
 })
 
 const GRASS = box('Grass', { position: [0, 0, 0] }, { size: 3 })
+/** Its top is at y = 2, from -2 to 2 along x and z. */
+const TABLE = box('Table', { position: [0, 1, 0], scale: [4, 2, 4] })
 
 const sceneOf = (...entities: SceneEntityJson[]): SceneJson => ({
   waicaScene: 3,
@@ -113,11 +115,9 @@ describe('painting copies in the 3D viewport (issue #489)', () => {
     expect(seen.length).toBeGreaterThan(3)
     for (const at of seen) expect(at.y).toBeCloseTo(0, 5)
   })
-
 })
 
 describe('what a painted copy rests on (issue #489)', () => {
-  const TABLE = box('Table', { position: [0, 1, 0], scale: [4, 2, 4] })
   const TOWER = box('Tower', { position: [0, 3, 0], scale: [1, 6, 1] })
   const ROOF = box('Roof', { position: [0, 2, -2], scale: [6, 0.2, 4] })
 
@@ -204,6 +204,14 @@ describe('erasing copies in the 3D viewport (issue #489)', () => {
 
     release(mounted)
     expect(onCopiesStroke.mock.calls).toEqual([['Grass', '-4 0 3 0 0 0 1 1 1']])
+  })
+
+  it('leaves the ones that a table hides when the pointer goes past its edge', async () => {
+    // On the table, on the ground behind it, and where the ground shows again over its far edge.
+    const copies = '0 2 -1 0 0 0 1 1 1;0 0 -7.5 0 0 0 1 1 1;0 0 -9.5 0 0 0 1 1 1'
+    const { mounted, game } = await mount(sceneOf(TABLE, box('Grass', {}, { copies })), brushOf({ mode: 'erase' }))
+    press(mounted, [0, 2, -1.9], [0, 0, -9.5])
+    expect(standing(game()).map(({ z }) => z)).toEqual([-7.5])
   })
 
   it('brings the one model back with the last of them', async () => {

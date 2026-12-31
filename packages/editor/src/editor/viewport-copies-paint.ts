@@ -74,12 +74,12 @@ export class CopiesStroke {
     this.copies = standingCopies(readModelCopies(model.copies).places, this.frame)
   }
 
-  /** The pointer went to `surface`, or to where there is none: then the brush starts anew at the next one it meets. */
+  /** The pointer went to `surface`, or to where there is none. The brush goes there from where it was, or starts anew when no surface joins the two. */
   follow(surface: THREE.Vector3 | null): void {
-    const from = this.last ?? surface
+    const from = this.last
     this.last = surface
-    if (!from || !surface || !this.armed.entity.alive) return
-    const next = this.brushed(new THREE.Line3(from, surface))
+    if (!surface || !this.armed.entity.alive) return
+    const next = this.brushed(new THREE.Line3(from && this.joined(from, surface) ? from : surface, surface))
     if (next.length === this.copies.length) return
     this.copies = next
     this.changed = true
@@ -91,6 +91,18 @@ export class CopiesStroke {
   finish(): { name: string; copies: string } | null {
     const { entity } = this.armed
     return this.changed && entity.alive ? { name: entity.name, copies: copiesText(this.copies) } : null
+  }
+
+  /**
+   * Whether a surface goes from one point to the other, however fast the drag:
+   * what the camera sees halfway is within the brush of the straight line. Past
+   * the edge of a Model it is not, and the line goes through what the Model hides.
+   */
+  private joined(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const { brush, entity } = this.armed
+    const halfway = from.clone().lerp(to, 0.5)
+    const seen = surfaceToward(this.view, halfway, entity)
+    return seen !== null && seen.distanceTo(halfway) <= brush.radius
   }
 
   private brushed(path: THREE.Line3): StandingCopy[] {

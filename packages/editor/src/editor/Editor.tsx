@@ -15,6 +15,7 @@ import { GlbClipsContext, useGlbClipSession } from './glb-clips'
 import { stepHistory } from './history-commands'
 import { duplicateSelection, groupSelection } from './scene-tree-commands'
 import { useEditorShortcuts, type EditorShortcut } from './use-editor-shortcuts'
+import { useCopiesBrushRelease } from './use-model-copies'
 import { useViewportHandle } from './use-viewport-handle'
 
 /**
@@ -26,6 +27,7 @@ import { useViewportHandle } from './use-viewport-handle'
 export function Editor({ fs, onClose }: { fs: ProjectFS; onClose(): void }) {
   const clips = useGlbClipSession(fs)
   const state = useEditorState(clips.fs)
+  useCopiesBrushRelease(state, clips.cache)
   const core: EditorCore = { ...state, ...createCommits(state) }
   const [viewportRef, viewport] = useViewportHandle()
   useDevViewportGame(useCallback(() => viewport()?.game() ?? null, [viewport]))

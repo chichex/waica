@@ -3,10 +3,8 @@ import { resolveSceneSpace, type SceneJson } from '@waica/engine'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
 import { refBase } from './Explorer'
-import type { CopiesBrush } from './model-copies-brush'
 import { setPrefabProp } from './prefab-commands'
 import { dropPrefab } from './scene-entity-commands'
-import { useModelCopies } from './use-model-copies'
 import { Viewport, type ViewportHandle } from './Viewport'
 
 type ViewportProps = ComponentProps<typeof Viewport>
@@ -19,15 +17,6 @@ export interface StageProps {
 
 /** The ref the mounted stage fills with its imperative handle. */
 type ViewportRef = RefObject<ViewportHandle | null>
-
-/** The copies brush as the stage takes it: none while the Model it is armed on refuses it, as the inspector says (issue #489). */
-function useStageCopiesBrush(core: EditorCore, scene: SceneJson): CopiesBrush | null {
-  const [brush] = core.stage.copiesBrush
-  const [prefabLib] = core.library.prefabLib
-  const entity = brush.mode === 'off' ? undefined : ops.findEntity(scene, brush.entity)
-  const { refusal } = useModelCopies(entity ? ops.resolveComponents(entity, prefabLib) : [])
-  return refusal === null ? brush : null
-}
 
 /** The open scene on the stage: edited in place, or played. */
 export function SceneViewport({
@@ -44,7 +33,7 @@ export function SceneViewport({
   const [sceneLibrary] = core.stage.sceneLibrary
   const [visibility] = core.stage.visibility
   const [tilemapBrush] = core.stage.tilemapBrush
-  const copiesBrush = useStageCopiesBrush(core, scene.scene)
+  const [copiesBrush] = core.stage.copiesBrush
   return (
     <Viewport
       ref={viewportRef}

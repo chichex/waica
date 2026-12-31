@@ -49,8 +49,8 @@ export interface ViewportLive {
   grid: GridSettings
   componentVisibility: ViewportComponentVisibility
   tilemapBrush?: TilemapBrushSelection | null
-  /** The brush that paints the copies of a Model in a 3D scene (issue #489); absent or null when there is none. */
-  copiesBrush?: CopiesBrush | null
+  /** The brush that paints the copies of a Model in a 3D scene (issue #489); absent on the Prefab Stage. */
+  copiesBrush?: CopiesBrush
   /** The project's name: its 3D scenes remember the editor camera's pose under it (issue #173 CA-12). */
   project?: string
   /** Draws the 3D helpers (camera frustum, lights, colliders) in edit mode; the icons do not follow it (issue #173 CA-17). */

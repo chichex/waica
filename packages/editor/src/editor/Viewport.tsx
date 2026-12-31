@@ -65,7 +65,7 @@ interface Props {
   tilemapBrush?: TilemapBrushSelection | null
   onTilemapStroke?(name: string, cells: number[]): void
   /** The brush that paints the copies of a Model in a 3D scene (issue #489); omit for none (prefab stage). */
-  copiesBrush?: CopiesBrush | null
+  copiesBrush?: CopiesBrush
   /** Reports the copies a stroke of that brush left, as a scene file holds them, once it ends. */
   onCopiesStroke?: (name: string, copies: string) => void
   /** The project's name: a 3D scene remembers the Editor Camera's pose under it (issue #173 CA-12). */

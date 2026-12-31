@@ -17,7 +17,7 @@ import { defined } from '../../../engine/src/test-support'
 import { installEditorDevHook } from '../dev-hook'
 import { MemFS } from '../fs/project-fs'
 import { placesOf } from './test-copies-brush'
-import { installEditorGlobals, MAIN, openEditor, readScene } from './test-editor-harness'
+import { installEditorGlobals, LEVEL, MAIN, openEditor, readScene } from './test-editor-harness'
 import { installViewportHost, pressAlong, removeViewportHost } from './test-viewport'
 import { saveWorkspace } from './workspace'
 
@@ -49,12 +49,13 @@ async function savedCopies(fs: MemFS): Promise<unknown> {
   return meadow?.overrides?.Model?.copies ?? meadow?.components?.[0]?.props?.copies
 }
 
-/** The Editor on a 3D scene that holds only `meadow`, selected. */
+/** The Editor on a 3D scene that holds only `meadow`, selected; another scene holds it too, beside a Rock. */
 async function openOnMeadow(meadow: SceneEntityJson) {
   const scene: SceneJson = { waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective', position: [0, 6, 12], target: [0, 0, 0], fov: 50 }, entities: [meadow] }
   const fs = new MemFS('copies', {
     'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person', resolution: { mode: 'fill', width: 640, height: 360 }, pixelsPerUnit: 16 }),
     [MAIN]: JSON.stringify(scene),
+    [LEVEL]: JSON.stringify({ ...scene, entities: [meadow, { name: 'Rock' }] }),
     [MEADOW_PATH]: JSON.stringify(MEADOW),
   })
   saveWorkspace(fs.name, MAIN, { kind: 'scene', path: MAIN })
@@ -131,14 +132,36 @@ describe('strokes of the copies brush in the Editor (issue #489)', () => {
   })
 })
 
-describe('the copies brush of a Model that stops taking it (issue #489)', () => {
-  it('is put away on the stage too: a stroke paints nothing', async () => {
+describe('the copies brush that nobody armed where it is (issue #489)', () => {
+  const isArmed = (): boolean => screen.getByRole('button', { name: 'Paint copies' }).getAttribute('aria-pressed') === 'true'
+
+  it('is put away with a Model that stops taking it, and does not come back once it does', async () => {
     const { user, click } = await openOnMeadow(INLINE)
     await click('Paint copies')
     await user.selectOptions(screen.getByDisplayValue('+ behaviour…'), 'Animator')
     await click('add')
     await screen.findByText(/^no brush/)
     await vi.waitFor(() => expect(liveCopies()).toBe(''))
+    stroke()
+    expect(liveCopies()).toBe('')
+
+    await user.click(screen.getByRole('button', { name: /Meadow$/ }))
+    await user.keyboard('{Control>}z{/Control}')
+    await screen.findByRole('button', { name: 'Paint copies' })
+    expect(isArmed()).toBe(false)
+    await vi.waitFor(() => expect(liveCopies()).toBe(''))
+    stroke()
+    expect(liveCopies()).toBe('')
+  })
+
+  it('is put away when another scene opens, though it has an entity of the same name', async () => {
+    const { user, click } = await openOnMeadow(INLINE)
+    await click('Paint copies')
+    expect(isArmed()).toBe(true)
+    await user.selectOptions(screen.getByTitle('Scene to play'), LEVEL)
+    await vi.waitFor(() => expect(liveGame().find('Rock')).toBeDefined())
+    await user.click(screen.getByRole('button', { name: /Meadow$/ }))
+    expect(isArmed()).toBe(false)
     stroke()
     expect(liveCopies()).toBe('')
   })

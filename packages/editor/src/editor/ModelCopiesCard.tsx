@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
+import { GlbClipsContext } from './glb-clips'
 import { withBrushOption, type CopiesBrush, type CopiesBrushOption } from './model-copies-brush'
 import { NumberField } from './NumberField'
 import { useModelCopies, type ModelCopiesFacts } from './use-model-copies'
@@ -63,12 +65,13 @@ function BrushControls({ name, brush, onBrush }: Pick<Props, 'name' | 'brush' | 
 /** How many copies there are; a text that cannot be read has no number to tell. */
 function countText({ total, none }: ModelCopiesFacts): string {
   if (none) return 'no copies: it draws one model'
+  if (total === null) return 'an unknown number of copies'
   return total === 1 ? '1 copy' : `${total} copies`
 }
 
 /** The copies of a Model in a 3D scene (issue #489): how many, the brush that paints and erases them or why there is none, and the way to remove them all. */
 export function ModelCopiesCard({ name, components, brush, onBrush, onRemoveAll }: Props) {
-  const facts = useModelCopies(components)
+  const facts = useModelCopies(components, useContext(GlbClipsContext))
   return (
     <div className="ed-section" role="group" aria-label="Copies">
       <header className="ed-sec-head">Copies</header>

@@ -58,7 +58,7 @@ export interface BrushMove {
   readonly path: THREE.Line3
 }
 
-/** Whether the brush went over `at`. */
+/** Whether the brush went over `at`: within its radius of the path, height included. */
 function wentOver({ brush, path }: BrushMove, at: THREE.Vector3): boolean {
   return path.closestPointToPoint(at, true, new THREE.Vector3()).distanceTo(at) <= brush.radius
 }
@@ -122,6 +122,8 @@ function copyAt(at: THREE.Vector3, { turn, scale }: CopiesBrush, { frame, random
 
 /** The copies there were and the ones that a move of the brush adds: none closer to another than its density says, nor out of its circle. */
 export function paintCopies(copies: readonly StandingCopy[], move: BrushMove, ground: PaintedGround): StandingCopy[] {
+  // An entity scaled to nothing along an axis is flat (but for what rounding leaves): no place in its frame puts a copy in the world.
+  if (Math.abs(ground.frame.determinant()) < Number.EPSILON) return [...copies]
   const spacing = spacingOf(move.brush)
   const painted = [...copies]
   const tries = triesOf(move)

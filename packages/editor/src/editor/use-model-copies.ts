@@ -1,11 +1,14 @@
-// What the editor knows of the copies of a Model (issue #489), for the inspector
-// that shows them and for the stage that paints them: both ask here whether the
-// brush can be used.
+// What the editor knows of the copies of a Model (issue #489): how many there
+// are and whether the brush can paint them, for the inspector that shows it and
+// for the Editor, which puts the brush away when it cannot.
 import { readModelCopies, type SceneComponentJson } from '@waica/engine'
-import { useModelSkinned } from './glb-clips'
+import * as ops from '../scene/ops'
+import type { EditorState } from './editor-state'
+import { useModelSkinned, type GlbClipCache } from './glb-clips'
 
 export interface ModelCopiesFacts {
-  readonly total: number
+  /** Null for copies that cannot be read. */
+  readonly total: number | null
   /** Whether it says nothing of copies, and so draws one model. */
   readonly none: boolean
   /** Why no copy can be painted, in words for the person; null when they can. */
@@ -19,10 +22,24 @@ function refusalOf(components: readonly SceneComponentJson[], skinned: boolean, 
   return problem && `its copies cannot be read: ${problem}`
 }
 
-/** The copies of the Model among an entity's `components`. */
-export function useModelCopies(components: readonly SceneComponentJson[]): ModelCopiesFacts {
-  const skinned = useModelSkinned(components)
+/** The copies of the Model among an entity's `components`, whose file is read through `clips`. */
+export function useModelCopies(components: readonly SceneComponentJson[], clips: GlbClipCache | null): ModelCopiesFacts {
+  const skinned = useModelSkinned(components, clips)
   const copies = components.find(({ type }) => type === 'Model')?.props?.copies ?? ''
   const { places, problem } = readModelCopies(copies)
-  return { total: places.length, none: copies === '', refusal: refusalOf(components, skinned, problem) }
+  return { total: problem === null ? places.length : null, none: copies === '', refusal: refusalOf(components, skinned, problem) }
+}
+
+/**
+ * Puts the copies brush away once its entity is not the selected one, as when
+ * another scene opens, or its Model takes no copies. It is for good: the brush
+ * does not come back by itself with the entity or without the reason.
+ */
+export function useCopiesBrushRelease({ stage, scenes, selection, library }: EditorState, clips: GlbClipCache): void {
+  const [brush, setBrush] = stage.copiesBrush
+  const [prefabLib] = library.prefabLib
+  const entity = scenes.scene && brush.mode !== 'off' ? ops.findEntity(scenes.scene, brush.entity) : undefined
+  const { refusal } = useModelCopies(entity ? ops.resolveComponents(entity, prefabLib) : [], clips)
+  // Set while the Editor, whose state it is, renders: neither the stage nor the inspector sees it armed in between.
+  if (brush.mode !== 'off' && (selection.selected !== brush.entity || refusal !== null)) setBrush({ ...brush, mode: 'off' })
 }

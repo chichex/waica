@@ -47,7 +47,7 @@ export interface StageOptions {
   sceneLibrary: State<Record<string, SceneJson>>
   visibility: State<ViewportComponentVisibility>
   tilemapBrush: State<TilemapBrushSelection | null>
-  /** Its options hold for the session, whichever Model it is armed on (issue #489). */
+  /** Its options hold for the session, whichever Model it is armed on; `useCopiesBrushRelease` puts it away (issue #489). */
   copiesBrush: State<CopiesBrush>
 }
 
