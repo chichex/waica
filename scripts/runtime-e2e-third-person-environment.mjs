@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { crc32, deflateSync } from 'node:zlib'
 import { brightness, maxChannelDifference, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { columnsPng } from './runtime-e2e-png.mjs'
 import { SCENE } from './runtime-e2e-third-person-play.mjs'
 
 const CANVAS = { width: 640, height: 360 }
@@ -49,35 +49,12 @@ export class EnvironmentProbe extends Component {
 }
 `
 
-function pngChunk(type, data) {
-  const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(data.length)
-  const checksum = Buffer.alloc(4)
-  checksum.writeUInt32BE(crc32(body))
-  return Buffer.concat([length, body, checksum])
-}
-
-/** A 64x32 RGB PNG of one color. */
-function solidPng(rgb) {
-  const [width, height] = [64, 32]
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(width, 0)
-  header.writeUInt32BE(height, 4)
-  // Eight bits per channel, truecolor.
-  header.set([8, 2], 8)
-  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from(rgb))])
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-  return Buffer.concat([signature, pngChunk('IHDR', header), pngChunk('IDAT', pixels), pngChunk('IEND', Buffer.alloc(0))])
-}
-
 /** Writes the probe and the image into the Project. */
 async function prepare(project) {
   await mkdir(path.join(project, 'src/components'), { recursive: true })
   await writeFile(path.join(project, 'src/components/environment-probe.ts'), PROBE)
   await mkdir(path.join(project, 'src/art'), { recursive: true })
-  await writeFile(path.join(project, GREEN), solidPng([0, 255, 0]))
+  await writeFile(path.join(project, GREEN), columnsPng({ width: 64, height: 32 }, () => [0, 255, 0]))
 }
 
 /** The main scene as the probe alone, with this environment; undefined declares none. */

@@ -2,11 +2,11 @@
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
-/** A labelled number field inside [min, max], or from min up without a max; an unreadable entry is ignored. */
+/** A labelled number field inside [min, max], without a limit where one is left out; an unreadable entry is ignored. */
 export function NumberRow({ label, value, min, max, step, onValue }: {
   label: string
   value: number
-  min: number
+  min?: number
   max?: number
   step: number
   onValue: (value: number) => void
@@ -23,7 +23,7 @@ export function NumberRow({ label, value, min, max, step, onValue }: {
         value={value}
         onChange={(e) => {
           const parsed = Number.parseFloat(e.target.value)
-          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max ?? Number.POSITIVE_INFINITY))
+          if (Number.isFinite(parsed)) onValue(clamp(parsed, min ?? Number.NEGATIVE_INFINITY, max ?? Number.POSITIVE_INFINITY))
         }}
       />
     </label>

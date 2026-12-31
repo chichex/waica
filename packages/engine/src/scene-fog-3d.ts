@@ -39,17 +39,24 @@ const fullAfter = (near: number): number => near * 1.001 + 0.001
  */
 export class SceneFog3d {
   private nodes: FogNodes | null = null
+  /** The last background color the scene had, as the canvas stores it: black, which three clears with, if it never had one. */
+  private readonly background = new THREE.Color(0x000000)
 
-  constructor(private readonly scene: THREE.Scene) {}
+  /** `scene` already has the background color its fog takes if a game puts something else there before the first frame. */
+  constructor(private readonly scene: THREE.Scene) {
+    this.watchBackground()
+  }
 
   /** Follows the live scene's fog, null when it has none; called once per frame before it is drawn. */
   sync(declared: SceneFog | null): void {
+    this.watchBackground()
     if (!declared) {
       this.remove()
       return
     }
     this.nodes ??= createFogNodes()
-    this.adoptColor(this.nodes.color.value, declared.color)
+    if (declared.color === null) adoptBackgroundColor(this.nodes.color.value, this.background)
+    else this.nodes.color.value.set(declared.color)
     if (declared.kind === 'linear') {
       this.nodes.near.value = declared.near
       this.nodes.far.value = Math.max(declared.far, fullAfter(declared.near))
@@ -65,10 +72,9 @@ export class SceneFog3d {
     if (nodes && (scene.fogNode === nodes.linear || scene.fogNode === nodes.exponential)) scene.fogNode = null
   }
 
-  /** The declared color or the background's; the last one it had over a background that is not a color. */
-  private adoptColor(target: THREE.Color, declared: string | null): void {
+  /** Every frame, with a fog or without: over a background that is not a color, a fog that starts later takes the last one that was. */
+  private watchBackground(): void {
     const { background } = this.scene
-    if (declared !== null) target.set(declared)
-    else if (background instanceof THREE.Color) adoptBackgroundColor(target, background)
+    if (background instanceof THREE.Color) this.background.copy(background)
   }
 }

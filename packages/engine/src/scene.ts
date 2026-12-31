@@ -69,6 +69,19 @@ export type SceneFogJson =
   | { kind: 'exponential'; color?: string; density?: number }
 
 /**
+ * A 3D scene's sky (issue #481, ADR 0077): what shows where nothing is drawn. It comes from `image`, an equirectangular
+ * image of the project, or from `faces`, the six images of a cube map, square and of the same size, in this order: +x,
+ * -x, +y, -y, +z, -z. `rotation` turns it around the vertical axis, in degrees (0 when absent), and `intensity`, from 0
+ * to 4, makes it brighter or darker (1 when absent). The scene's background color shows until its images arrive.
+ */
+export interface SceneSkyJson {
+  image?: string
+  faces?: string[]
+  rotation?: number
+  intensity?: number
+}
+
+/**
  * The scene's lighting (issue #78, ADR 0026). Declaring it — or spawning a
  * Light — draws the scene lit; absent, the scene is drawn exactly as unlit.
  */
@@ -82,6 +95,8 @@ export interface SceneLightingJson {
   environment?: { image?: string; intensity?: number }
   /** The fog what is far fades into, a 3D option. */
   fog?: SceneFogJson
+  /** The sky behind everything, a 3D option. The Environment Light is apart: neither turns the other on. */
+  sky?: SceneSkyJson
 }
 
 /** The scene's Post Effects, each off unless declared (issue #78). */
@@ -134,7 +149,7 @@ export interface SceneRenderJson {
    * band, y-sort, isometric projection, sprite batch or light-map in it.
    */
   space?: SceneSpace
-  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light and fog too. */
+  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light, fog and sky too. */
   lighting?: SceneLightingJson
   /** 3D shadow quality and coverage, independent of Ambient Light. */
   shadows?: SceneShadowsJson
@@ -441,15 +456,16 @@ function resolveRenderImage(render: SceneRenderJson | undefined, registry: Scene
  * at a time. What both scenes show stays on the GPU (issue #410). What only
  * the old one showed is freed once the new one has drawn and run 60 Simulation
  * Steps, which a paused game does not run, or before that by an unloadScene()
- * or by a load over a scene that has drawn. Its Environment Light is freed as
- * soon as the new scene has its entities, unless both use the same image.
+ * or by a load over a scene that has drawn. Its Environment Light and its sky
+ * are freed as soon as the new scene has its entities, unless both scenes use
+ * the same images.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)
   if (game.registry) {
     const batches = spriteBatchesOf(game)
     batches?.beginReplacement()
-    game.environment3d.beginReplacement()
+    game.surroundings3d.beginReplacement()
     try {
       game.unloadScene()
     } finally {
@@ -472,8 +488,8 @@ export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry)
   const adoptsBeforeSpawns = game.space === '3d'
   if (adoptsBeforeSpawns) game.setSceneCamera(scene.camera)
   spawnSceneEntities(game, scene.entities, registry)
-  // Only now: an entity of this scene may show the image the old environment came from.
-  game.environment3d.endReplacement()
+  // Only now: an entity of this scene may show an image of the old environment or sky.
+  game.surroundings3d.endReplacement()
   // After the spawns, with a follow target: the orthographic camera starts centered on it, an orbit camera on its orbit.
   if (adoptsBeforeSpawns) game.placeSceneCamera()
   else game.setSceneCamera(scene.camera)

@@ -94,6 +94,41 @@ it("without a color has the background's as the canvas shows it, follows it, and
   expect(colorOver(null)).toBe('#c08040')
 })
 
+it('without a color has the last background color, and never white, when it starts over what is no color', () => {
+  const scene = new THREE.Scene()
+  scene.background = canvasBackground(0x1a1a2e)
+  const fog = new SceneFog3d(scene)
+  scene.background = new THREE.Texture()
+  fog.sync({ ...LINEAR, color: null })
+  expect(fogOver(scene).color).toBe('#1a1a2e')
+
+  // A scene that never had a color is cleared black.
+  const bare = new THREE.Scene()
+  new SceneFog3d(bare).sync({ ...LINEAR, color: null })
+  expect(fogOver(bare).color).toBe('#000000')
+})
+
+it.each([
+  { how: 'right after it', between: [] },
+  { how: 'once it was off', between: [null] },
+])('without a color never takes the color of the fog before it over what is no color, $how', ({ between }) => {
+  const scene = new THREE.Scene()
+  scene.background = canvasBackground(0xc08040)
+  const fog = new SceneFog3d(scene)
+  fog.sync(null)
+  scene.background = new THREE.Texture()
+  for (const declared of [{ ...LINEAR, color: '#ff0000' }, ...between, { ...EXPONENTIAL, color: null }]) fog.sync(declared)
+  expect(fogOver(scene).color).toBe('#c08040')
+})
+
+it('without a color has the background color under a sky, which leaves it there', () => {
+  const scene = new THREE.Scene()
+  scene.background = canvasBackground(0xc08040)
+  scene.backgroundNode = new THREE.Node()
+  new SceneFog3d(scene).sync({ ...LINEAR, color: null })
+  expect(fogOver(scene).color).toBe('#c08040')
+})
+
 it('is black over added light, also once a blend changes live, so far particles add nothing', () => {
   const scene = new THREE.Scene()
   new SceneFog3d(scene).sync(LINEAR)

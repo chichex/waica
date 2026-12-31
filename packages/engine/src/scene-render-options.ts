@@ -1,3 +1,7 @@
+import { isFiniteNumber, shown } from './scene-field-issues.js'
+import {
+  block, colorIssue, hexColorOr, imageIssue, isImagePath, isRecord, rangedOr, rangeIssue, recordOf, switchIssue, type SceneRenderIssue,
+} from './scene-render-fields.js'
 import type { SceneLightingJson, ScenePostJson } from './scene.js'
 
 /** The Ambient Light: a `#rrggbb` color and an intensity in 0..1. */
@@ -13,6 +17,30 @@ export interface EnvironmentLight {
   /** 0 none, 1 as the image is, up to 4. */
   intensity: number
 }
+
+/** What every sky has beside its picture. */
+interface SkyLook {
+  /** Degrees it is turned around the vertical axis; it has no limits, so a game may keep adding to it. */
+  rotation: number
+  /** 0 black, 1 as its picture is, up to 4. */
+  intensity: number
+}
+
+/** A 3D scene's sky that comes from one equirectangular image (issue #481). */
+export interface EquirectangularSky extends SkyLook {
+  /** Null while it has none: the scene's background color shows. */
+  image: string | null
+  faces: null
+}
+
+/** A 3D scene's sky that comes from the six images of a cube map (issue #481). */
+export interface CubeMapSky extends SkyLook {
+  image: null
+  /** In this order: +x, -x, +y, -y, +z, -z. */
+  faces: string[]
+}
+
+export type SceneSky = EquirectangularSky | CubeMapSky
 
 export type FogKind = 'linear' | 'exponential'
 
@@ -95,56 +123,10 @@ export interface PostEffectsState {
   gamma: number
 }
 
-/** One field of a scene's `render` block that is outside its range, for validate_project. */
-export interface SceneRenderIssue {
-  field: string
-  message: string
-}
-
 const WHITE = '#ffffff'
-const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
-/** Each numeric field's range (inference 12). */
-const RANGES = {
-  'render.lighting.ambient.intensity': [0, 1],
-  'render.lighting.environment.intensity': [0, 4],
-  'render.lighting.fog.near': [0, Number.POSITIVE_INFINITY],
-  'render.lighting.fog.far': [0, Number.POSITIVE_INFINITY],
-  'render.lighting.fog.density': [0, 1],
-  'render.post.vignette.intensity': [0, 1],
-  'render.post.vignette.radius': [0, 1],
-  'render.post.colorGrade.contrast': [0, 2],
-  'render.post.colorGrade.saturation': [0, 2],
-  'render.post.bloom.intensity': [0, 4],
-  'render.post.bloom.radius': [0, 1],
-  'render.post.bloom.threshold': [0, Number.POSITIVE_INFINITY],
-  'render.post.ambientOcclusion.intensity': [0, 2],
-  'render.post.ambientOcclusion.radius': [0, 10],
-  'render.post.exposure': [0, 8],
-  'render.post.gamma': [0, 4],
-} as const satisfies Record<string, readonly [number, number]>
-
-type RangedField = keyof typeof RANGES
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function recordOf(value: unknown): Record<string, unknown> {
-  return isRecord(value) ? value : {}
-}
-
-/** A `#rrggbb` color in lower case, or `fallback` for anything else. */
-export function hexColorOr(value: unknown, fallback: string): string {
-  return typeof value === 'string' && HEX_COLOR.test(value) ? value.toLowerCase() : fallback
-}
-
-/** A finite number clamped to the field's range, or `fallback` for anything else. */
-function rangedOr(value: unknown, field: RangedField, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  const [min, max] = RANGES[field]
-  return Math.min(max, Math.max(min, value))
-}
+/** A sky with no picture yet, and what one takes for the fields it leaves out. */
+const BLANK_SKY: SceneSky = { image: null, faces: null, rotation: 0, intensity: 1 }
 
 /**
  * The scene's starting Ambient Light: full white light unless `render.lighting.ambient`
@@ -170,9 +152,29 @@ export function resolveEnvironmentLight(json: SceneLightingJson | undefined): En
   if (!isRecord(environment)) return null
   const { image, intensity } = environment
   return {
-    image: typeof image === 'string' && image !== '' ? image : null,
+    image: isImagePath(image) ? image : null,
     intensity: resolveEnvironmentIntensity(intensity, 1),
   }
+}
+
+/** Six images, one for each side of a cube map: with a side still missing they are none. */
+function isCubeMap(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length === 6 && value.every(isImagePath)
+}
+
+/**
+ * A sky as the runtime applies it, clamped; null when `value` is none. What `value` leaves out, or cannot be read, stays
+ * as `current` has it. An `image` takes the place of the `faces` and the other way round; with both, the `image` stays.
+ */
+export function resolveSky(value: unknown, current: SceneSky | null = null): SceneSky | null {
+  if (!isRecord(value)) return null
+  const from = current ?? BLANK_SKY
+  const { image, faces } = value
+  const rotation = isFiniteNumber(value.rotation) ? value.rotation : from.rotation
+  const intensity = rangedOr(value.intensity, 'render.lighting.sky.intensity', from.intensity)
+  if (isImagePath(image)) return { image, faces: null, rotation, intensity }
+  if (isCubeMap(faces)) return { image: null, faces: [...faces], rotation, intensity }
+  return { ...from, rotation, intensity }
 }
 
 function isFogKind(value: unknown): value is FogKind {
@@ -269,46 +271,40 @@ export function resolvePostEffects(json: ScenePostJson | undefined): PostEffects
   }
 }
 
-const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
-
-function rangeIssue(field: RangedField, value: unknown, issues: SceneRenderIssue[]): void {
-  const [min, max] = RANGES[field]
-  if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return
-  const range = max === Number.POSITIVE_INFINITY ? `of ${min} or more` : `from ${min} to ${max}`
-  issues.push({ field, message: `${field} must be a number ${range}; got ${shown(value)}.` })
-}
-
-/** A switch that is present and not a boolean: a string "true" turns nothing on. */
-function switchIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
-  if (value === undefined || typeof value === 'boolean') return
-  issues.push({ field, message: `${field} must be true or false; got ${shown(value)}.` })
-}
-
-function colorIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
-  if (value === undefined || (typeof value === 'string' && HEX_COLOR.test(value))) return
-  issues.push({ field, message: `${field} must be a #rrggbb color; got ${shown(value)}.` })
-}
-
-/** The block at `field` (its last segment, in `parent`), reported when present but not an object. */
-function block(parent: Record<string, unknown>, field: string, issues: SceneRenderIssue[]): Record<string, unknown> | undefined {
-  const value = parent[field.slice(field.lastIndexOf('.') + 1)]
-  if (value === undefined) return undefined
-  if (isRecord(value)) return value
-  issues.push({ field, message: `${field} must be an object; got ${shown(value)}.` })
-  return undefined
-}
-
-/** An environment image that is present and not a path. */
-function imageIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
-  if (value === undefined || typeof value === 'string') return
-  issues.push({ field, message: `${field} must be the path of an image; got ${shown(value)}.` })
-}
-
 function environmentIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const environment = block(lighting, 'render.lighting.environment', issues)
   if (!environment) return
-  imageIssue('render.lighting.environment.image', environment.image, issues)
+  // An empty image is the neutral environment, as an absent one.
+  if (environment.image !== undefined && environment.image !== '') imageIssue('render.lighting.environment.image', environment.image, issues)
   if (environment.intensity !== undefined) rangeIssue('render.lighting.environment.intensity', environment.intensity, issues)
+}
+
+/** What a sky's `faces` have that makes no cube map. */
+function cubeMapIssues(faces: unknown, issues: SceneRenderIssue[]): void {
+  const field = 'render.lighting.sky.faces'
+  if (Array.isArray(faces) && faces.length === 6) {
+    faces.forEach((face: unknown, side) => imageIssue(`${field}[${side}]`, face, issues))
+    return
+  }
+  const got = Array.isArray(faces) ? faces.length : shown(faces)
+  issues.push({ field, message: `${field} must be a list of six images, in the order +x, -x, +y, -y, +z, -z; got ${got}.` })
+}
+
+function skyIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const field = 'render.lighting.sky'
+  const sky = block(lighting, field, issues)
+  if (!sky) return
+  const { image, faces, rotation, intensity } = sky
+  if ((image === undefined) === (faces === undefined)) {
+    const got = image === undefined ? 'neither' : 'both'
+    issues.push({ field, message: `${field} takes either an equirectangular image or the six faces of a cube map; got ${got}.` })
+  }
+  if (image !== undefined) imageIssue(`${field}.image`, image, issues)
+  if (faces !== undefined) cubeMapIssues(faces, issues)
+  if (rotation !== undefined && !isFiniteNumber(rotation)) {
+    issues.push({ field: `${field}.rotation`, message: `${field}.rotation must be a number of degrees; got ${shown(rotation)}.` })
+  }
+  if (intensity !== undefined) rangeIssue(`${field}.intensity`, intensity, issues)
 }
 
 /** The fog's numbers that are out of range or belong to the other kind of fog; an absent one takes its default. */
@@ -350,6 +346,7 @@ function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssu
   const lighting = block(render, 'render.lighting', issues)
   if (!lighting) return
   environmentIssues(lighting, issues)
+  skyIssues(lighting, issues)
   fogIssues(lighting, issues)
   const ambient = block(lighting, 'render.lighting.ambient', issues)
   if (!ambient) return
