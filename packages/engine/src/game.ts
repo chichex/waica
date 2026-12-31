@@ -19,6 +19,7 @@ import { gameRuntimeBridgeHost } from './game-runtime-bridge.js'
 import { advanceGameTime, GameTime } from './game-time.js'
 import { GameShadows } from './game-shadows.js'
 import { Input } from './input.js'
+import { installLocalLightRange } from './local-light-range-3d.js'
 import { PhysicsHost } from './physics-3d/physics-host.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
@@ -257,13 +258,13 @@ export class Game {
   /**
    * Resolves once the renderer can draw; rejects, naming both Render
    * Backends, when neither initializes. While the live scene is 3D it also
-   * waits for the local lighting hook and the physics module. A physics load
-   * failure rejects naming its package (ADR 0028).
+   * waits for the physics module, and rejects naming its package if that
+   * fails to load (ADR 0028).
    * Frames before it simulate but draw nothing, so a host awaits it before
    * its first frame (ADR 0025).
    */
   ready(): Promise<void> {
-    const ready = this.physics.whenReady(this.readiness.forScene(this.sceneSpace))
+    const ready = this.physics.whenReady(this.readiness.promise)
     return this.sceneSpace === '3d' ? ready.then(() => this.shadows.validate()) : ready
   }
 
@@ -480,7 +481,7 @@ export class Game {
   setSceneRender(json?: SceneRenderJson): void {
     const { space, sort, projection, pixelPerfect } = resolveRenderPolicy(json)
     this.sceneSpace = space
-    if (space === '3d') this.readiness.prepare3d(this.scene)
+    if (space === '3d') installLocalLightRange(this.renderer.lighting, this.scene)
     this.renderSort = sort
     // A pixel-perfect frame shows at a whole scale: its viewport changes with the switch.
     if (this.pixelFrame.adopt(pixelPerfect)) this.resize()
@@ -549,8 +550,8 @@ export class Game {
       }
       this.renderSurface()
       // Started before ready(): the paused frame draws once the renderer can, frame unchanged.
-      if (!this.readiness.canDraw(this.sceneSpace)) {
-        this.readiness.whenReady(this.sceneSpace, () => {
+      if (!this.readiness.isReady) {
+        this.readiness.whenReady(() => {
           if (this.runtimeBridge) this.renderSurface()
         })
       }
@@ -844,7 +845,7 @@ export class Game {
       }
     }
     // Before the y-sort, so the draw order follows what a hook moved; never on a frame that draws nothing.
-    if (this.readiness.canDraw(this.sceneSpace)) this.runFrameHooks()
+    if (this.readiness.isReady) this.runFrameHooks()
     // Only the picture is drawn between two steps (ADR 0014): the exact places come back whatever happens in between.
     const back = 1 - this.stepFraction
     try {
@@ -871,8 +872,8 @@ export class Game {
     const restoreBase = this.cameraRig.shake(offset, this.viewHeight, this.pixelFrame.pixels())
     try {
       anchoredPiecesOf(this.ui).place()
-      // Simulate but don't draw before the renderer and the scene's lighting are ready.
-      if (!this.readiness.canDraw(this.sceneSpace)) return
+      // Before ready() the frame simulated, but three cannot draw yet.
+      if (!this.readiness.isReady) return
       // Before the shadows, which make uniforms of their own for the scene's lights.
       if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera, this.frame)
       prepareForCamera(this)

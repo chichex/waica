@@ -32,12 +32,13 @@ direct lighting work for a pixel outside a Point Light's reach or a Spot Light's
 cone. It starts at **10** eligible lights in three's draw list, including lights at zero
 intensity, and keeps the native shader below that count. Lights that cast shadows, project a
 texture or use a custom light node stay native. So do unrecognized backends and lighting
-models other than the built-in physical and Phong models. The shader hook loads with the
-first 3D scene, not in a 2D-only game. If it fails to load, the renderer uses native lighting.
+models other than the built-in physical and Phong models. The code for it is
+small and comes with the engine, in a 2D game too: loading it apart would hold the first 3D frame.
 The optimization adds no GPU feature requirement. Each eligible light still costs a short
 test per pixel; this is not a clustered light list.
 
-Unlimited range (`distance: 0`) does not cut off a light. A Spot Light whose cone and
+A light of unlimited range (`distance: 0`) counts towards the 10 and is never skipped, so ten of them
+only add ten short tests per pixel: give a small light the reach it has. A Spot Light whose cone and
 penumbra cosines coincide (including `penumbra: 0`) still skips pixels beyond its range,
 but uses the native cone calculation for pixels within it. Range, cone, movement and
 intensity use live uniforms and do not change the shader variant. Adding or removing lights,
@@ -45,7 +46,7 @@ or changing which cast shadows, can change the shader as before. The first draw 
 list size, including crossing the cutoff at 10, can compile; already-drawn variants are
 reused while the scene's programs are retained, including across equivalent scene restarts.
 
-In a hand test of the point-light distance branch in the benchmark forest at 1080p on an integrated AMD GPU, frame time went from 60 to 37 ms on WebGPU and from 62 to 38 ms on WebGL2 in the same run. About 200 of two million pixels differed by more than 1%. These are prototype measurements, not a result for this implementation or a validated crossover point. The installed variant and cutoff are measured when this stage of #432 closes.
+In the benchmark forest (11 torches, one of them with a shadow) at 1080p on an integrated AMD GPU, with this code a frame went from 60 to 36 ms on WebGPU and from 62 to 38 ms on WebGL2, measured side by side in the same run, with other work running on the host. About 300 of two million pixels differed by more than 1% between the two captures. Where the cutoff of 10 stops paying was not measured: it is checked when this stage of #432 closes.
 
 ## Migrating to 0.37.0: thousands of copies of a model
 

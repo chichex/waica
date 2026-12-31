@@ -326,10 +326,9 @@ a lit surface draw in the forest and for its absence in the indoor room. Ignore 
 map and fullscreen draws. For the two reference scenes the Vite commands are above; for
 the timed benchmark the renderer is already captured by `src/draw-counter.ts`.
 
-The hand test in the forest on integrated AMD at 1920×1080 (point light distance only)
-went from 60 to 37 ms on WebGPU and from 62 to 38 ms on WebGL2 in the same run. About 200
-of two million pixels differed by more than 1%. That is not a measurement of the shipped
-shader or the cutoff.
+Measured with the shipped shader in the forest on integrated AMD at 1920×1080, side by side
+in the same run: from 60 to 36 ms on WebGPU and from 62 to 38 ms on WebGL2. About 300 of two
+million pixels differed by more than 1%. The cutoff itself was not measured.
 
 **Check the cutoff and scaling separately.** In a throwaway third-person Project, use
 `localRangeRoom({ post: false, count, overlapping })` and

@@ -49,8 +49,9 @@ function prepareBranch(builder: THREE.NodeBuilder, lights: THREE.Light[]): boole
 const installed = new WeakSet<THREE.LightsNode>()
 
 /** Extend only the Game's own scene node. three still owns the light list, order, uniforms and program keys. */
-export function installLocalLightRange(lighting: THREE.Lighting, scene: THREE.Scene): void {
-  const lights = lighting.getNode?.(scene)
+export function installLocalLightRange(lighting: THREE.Lighting | undefined, scene: THREE.Scene): void {
+  // A renderer without three's lighting, as a test double, draws as ever.
+  const lights = lighting?.getNode?.(scene)
   if (!lights || installed.has(lights)) return
   if (typeof lights.setupDirectLight !== 'function' || typeof lights.getBuiltinLights !== 'function') return
   installed.add(lights)

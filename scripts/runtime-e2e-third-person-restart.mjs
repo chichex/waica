@@ -15,6 +15,9 @@ import { exposeGame } from './runtime-e2e-third-person-interpolation.mjs'
 import { SCENE } from './runtime-e2e-third-person-play.mjs'
 import { assertManyLights, countWebGpuCalls, restartManyLights } from './runtime-e2e-third-person-restart-lights.mjs'
 
+// For the test of what it asks: packages/mcp/src/runtime-e2e-third-person-restart.test.ts.
+export { assertManyLights }
+
 const VIEWPORT = { width: 320, height: 180 }
 /** Simulation Steps a scene plays before it counts as settled: past the 60 after which the engine frees what the one before left. */
 const SETTLE_STEPS = 80
