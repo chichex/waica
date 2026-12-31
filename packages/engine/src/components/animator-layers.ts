@@ -153,8 +153,10 @@ class PlayingLayer {
 
 /** The layers of one Animator: what the game asked of each, which outlives a rebuild, and the ones the current build plays. */
 export class AnimatorLayers {
-  /** The last request of each layer: a clip, or null once stopped. One nobody asked anything of plays its authored `clip`. */
+  /** The last request each layer answered: a clip, or null once stopped. One nobody asked anything of plays its authored `clip`. */
   private readonly requests = new Map<string, string | null>()
+  /** The last request of each layer that waits for a build, which may have no such clip. */
+  private readonly asked = new Map<string, string | null>()
   private playing: ReadonlyMap<string, PlayingLayer> = new Map()
 
   constructor(private readonly host: LayerHost) {}
@@ -166,8 +168,8 @@ export class AnimatorLayers {
       return
     }
     const layer = pending ? undefined : this.playing.get(name)
-    if (layer && !this.play(layer, clip, this.host.fade(clip))) return
-    this.requests.set(name, clip)
+    if (layer) this.answer(layer, clip, this.host.fade(clip))
+    else this.asked.set(name, clip)
   }
 
   /** Whether the layer's last request was a one-shot that reached its end. */
@@ -183,8 +185,10 @@ export class AnimatorLayers {
     const owners = this.boneOwners(layers, build.model)
     this.playing = new Map([...layers.keys()].map((name) => [name, new PlayingLayer(name, layerClips(name, owners, build))]))
     for (const [name, layer] of this.playing) {
+      // Nothing sounded on it yet, so what plays cuts in, as the base's first clip does.
+      const asked = this.asked.get(name)
+      if (asked !== undefined && this.answer(layer, asked, 0)) continue
       const clip = this.requests.has(name) ? this.requests.get(name) : layers.get(name)?.clip
-      // Nothing sounded on it yet, so it cuts in, as the base's first clip does.
       if (clip) this.play(layer, clip, 0)
     }
   }
@@ -206,6 +210,14 @@ export class AnimatorLayers {
   inspect(): { layers?: Record<string, AnimatorLayerState> } {
     if (this.playing.size === 0) return {}
     return { layers: Object.fromEntries([...this.playing].map(([name, layer]) => [name, layer.inspect()])) }
+  }
+
+  /** Plays a request and keeps it for the next build. False, with nothing changed, when the layer has no such clip. */
+  private answer(layer: PlayingLayer, clip: string | null, fade: number): boolean {
+    this.asked.delete(layer.name)
+    const plays = this.play(layer, clip, fade)
+    if (plays) this.requests.set(layer.name, clip)
+    return plays
   }
 
   private play(layer: PlayingLayer, clip: string | null, fade: number): boolean {

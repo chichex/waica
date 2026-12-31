@@ -7,7 +7,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import type { Game } from '../game.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { animatorOf, bodies, LEGS, loadingBodies, poseOf, rebuildModel, TORSO } from '../test-layered-body.js'
+import { animatorOf, bodies, LEGS, loadingBodies, MOVES_URL, poseOf, rebuildModel, TORSO } from '../test-layered-body.js'
 import { step } from '../test-rig.js'
 import { defined } from '../test-support.js'
 import type { AnimatorLayerState } from './animator-state.js'
@@ -100,6 +100,30 @@ describe('layers that are not layers (issue #460)', () => {
 
     expect(messages(warn)).toEqual([message])
     expect(Object.keys(animatorOf(game, 'Hero').inspectState().layers ?? {})).toEqual(Object.keys(others))
+  })
+})
+
+describe('a clip that does not exist, asked for while the files load (issue #460)', () => {
+  it('leaves the layer on the scene’s clip, or on the one it was playing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await loadingBodies({ Hero: { layers: { arms: ARMS } } })
+    const hero = animatorOf(game, 'Hero')
+    hero.playLayer('arms', 'nope')
+    await game.assets.ready()
+    step(game, 1)
+    expect(armsOf(game)).toEqual(BLOCKING)
+    hero.playLayer('arms', 'wave')
+    step(game, 20)
+    hero.animationFiles = [MOVES_URL]
+    hero.playLayer('arms', 'gone')
+    step(game, 1)
+    await game.assets.ready()
+    step(game, 1)
+
+    // The file's own clip is there, so the Animator did build again.
+    expect(hero.clipNames).toContain('salute')
+    expect(armsOf(game)).toEqual({ current: 'wave', weights: { wave: 1 } })
+    expect(messages(warn)).toEqual(['layer "arms": no clip "nope"', 'layer "arms": no clip "gone"'])
   })
 })
 
