@@ -262,6 +262,10 @@ _Avoid_: darkness, global light, brightness
 The light and the reflections a 3D scene's surroundings give its models, from every side: a metal or glossy surface reflects them, sharper or blurrier by its roughness. It comes from an equirectangular image of the Project or, without one, from a neutral indoor environment the engine brings. It adds to the Ambient Light and every other light, casts no shadow and draws no background. A scene declares it, off by default, and a game changes only its intensity while the scene runs; it and its image are freed with their scene.
 _Avoid_: environment map, skybox (nothing draws it), image-based lighting, reflection probe
 
+**Fog**:
+The color a 3D scene fades into with the distance from the camera: linear, from where it starts to where it is full, or exponential, thicker from the camera on by its density. Without a color of its own it has the scene's background color. Everything the scene draws fades into it but added light, such as a flame's particles, which fades to nothing; interface pieces and the editor's overlays do not. A scene declares it, off by default, and a game changes it, puts it or takes it away while the scene runs; it dies with its scene.
+_Avoid_: mist, haze, depth cue, draw distance (nothing stops being drawn)
+
 **Emissive**:
 A drawable that ignores Ambient Light and the lights around it and always shows at full brightness — a torch flame, sparks, a glowing sign. Everything else in a lit scene is darkened or brightened by the light that reaches it.
 _Avoid_: unlit, glow, fullbright

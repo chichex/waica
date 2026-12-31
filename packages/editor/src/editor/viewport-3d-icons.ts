@@ -21,14 +21,17 @@ const GLYPHS: Readonly<Record<IconKind, { glyph: string; color: string }>> = {
   camera: { glyph: '▣', color: '#7fd3ff' },
 }
 
-/** The glyph drawn on a canvas, or the plain color where there is no 2D canvas to draw it on. */
+/**
+ * The glyph drawn on a canvas, or the plain color where there is no 2D canvas to draw it on. An icon may change to one
+ * after it is an overlay, so it keeps out of the scene's fog by itself (`addOverlay`).
+ */
 function iconMaterial(kind: IconKind): THREE.SpriteMaterial {
   const { glyph, color } = GLYPHS[kind]
   const canvas = document.createElement('canvas')
   canvas.width = 64
   canvas.height = 64
   const context = canvas.getContext('2d')
-  const material = new THREE.SpriteMaterial({ sizeAttenuation: false, depthTest: false, transparent: true })
+  const material = new THREE.SpriteMaterial({ sizeAttenuation: false, depthTest: false, transparent: true, fog: false })
   if (!context) {
     material.color.set(color)
     return material

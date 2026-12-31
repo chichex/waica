@@ -14,6 +14,33 @@ export interface EnvironmentLight {
   intensity: number
 }
 
+export type FogKind = 'linear' | 'exponential'
+
+/** A 3D scene's fog that starts at one distance from the camera and is full at another (issue #476). */
+export interface LinearFog {
+  kind: 'linear'
+  /** `#rrggbb`; null for the scene's background color. */
+  color: string | null
+  /** World units from the camera, along its view, where it starts. */
+  near: number
+  /** World units from the camera, along its view, where nothing shows through it. */
+  far: number
+}
+
+/** A 3D scene's fog that thickens from the camera on (issue #476). */
+export interface ExponentialFog {
+  kind: 'exponential'
+  /** `#rrggbb`; null for the scene's background color. */
+  color: string | null
+  /** How fast it thickens with the distance: 0 none, up to 1. */
+  density: number
+}
+
+export type SceneFog = LinearFog | ExponentialFog
+
+/** What a fog of each kind takes for the numbers it leaves out. Without a kind it is linear, and without a color it has the background's. */
+export const FOG_DEFAULTS = { linear: { near: 20, far: 100 }, exponential: { density: 0.02 } } as const
+
 export interface VignetteEffect {
   /** How dark the corners get: 0 none, 1 black. */
   intensity: number
@@ -81,6 +108,9 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const RANGES = {
   'render.lighting.ambient.intensity': [0, 1],
   'render.lighting.environment.intensity': [0, 4],
+  'render.lighting.fog.near': [0, Number.POSITIVE_INFINITY],
+  'render.lighting.fog.far': [0, Number.POSITIVE_INFINITY],
+  'render.lighting.fog.density': [0, 1],
   'render.post.vignette.intensity': [0, 1],
   'render.post.vignette.radius': [0, 1],
   'render.post.colorGrade.contrast': [0, 2],
@@ -143,6 +173,38 @@ export function resolveEnvironmentLight(json: SceneLightingJson | undefined): En
     image: typeof image === 'string' && image !== '' ? image : null,
     intensity: resolveEnvironmentIntensity(intensity, 1),
   }
+}
+
+function isFogKind(value: unknown): value is FogKind {
+  return value === 'linear' || value === 'exponential'
+}
+
+/** A fog of `kind` with its default numbers. */
+function newFog(kind: FogKind, color: string | null): SceneFog {
+  return kind === 'linear' ? { kind, color, ...FOG_DEFAULTS.linear } : { kind, color, ...FOG_DEFAULTS.exponential }
+}
+
+/** `from` with the fields of its kind that `value` has, clamped; one that cannot be read stays as it is in `from`. */
+function withFogFields(value: Record<string, unknown>, from: SceneFog): SceneFog {
+  const color = value.color === null ? null : hexColorOr(value.color, '') || from.color
+  if (from.kind === 'exponential') return { ...from, color, density: rangedOr(value.density, 'render.lighting.fog.density', from.density) }
+  return {
+    ...from,
+    color,
+    near: rangedOr(value.near, 'render.lighting.fog.near', from.near),
+    far: rangedOr(value.far, 'render.lighting.fog.far', from.far),
+  }
+}
+
+/**
+ * A fog as the runtime applies it, clamped; null when `value` is none. What `value` leaves out stays as `current` has
+ * it, but another kind than `current`'s starts from its own default numbers. A `color` of null is the background's.
+ */
+export function resolveFog(value: unknown, current: SceneFog | null = null): SceneFog | null {
+  if (!isRecord(value)) return null
+  const from = current ?? newFog('linear', null)
+  const kind = isFogKind(value.kind) ? value.kind : from.kind
+  return withFogFields(value, kind === from.kind ? from : newFog(kind, from.color))
 }
 
 /** A vignette as the runtime applies it, clamped; null when the scene has none. */
@@ -249,10 +311,46 @@ function environmentIssues(lighting: Record<string, unknown>, issues: SceneRende
   if (environment.intensity !== undefined) rangeIssue('render.lighting.environment.intensity', environment.intensity, issues)
 }
 
+/** The fog's numbers that are out of range or belong to the other kind of fog; an absent one takes its default. */
+function fogNumberIssues(fog: Record<string, unknown>, kind: unknown, issues: SceneRenderIssue[]): void {
+  for (const name of ['near', 'far', 'density'] as const) {
+    if (fog[name] === undefined) continue
+    const field = `render.lighting.fog.${name}` as const
+    const owner: FogKind = name === 'density' ? 'exponential' : 'linear'
+    if (isFogKind(kind) && kind !== owner) issues.push({ field, message: `${field} is for a fog of kind '${owner}'; this one is '${kind}'.` })
+    else rangeIssue(field, fog[name], issues)
+  }
+}
+
+/** A linear fog that is full before it starts, the defaults of what it leaves out included. */
+function fogReachIssue(fog: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const resolved = resolveFog(fog)
+  if (resolved?.kind !== 'linear' || resolved.far > resolved.near) return
+  const told = (name: 'near' | 'far'): string => `${name} ${resolved[name]}${fog[name] === undefined ? ' (the default)' : ''}`
+  const field = 'render.lighting.fog.far'
+  issues.push({ field, message: `${field} must be greater than near; got ${told('far')} and ${told('near')}.` })
+}
+
+function fogIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const fog = block(lighting, 'render.lighting.fog', issues)
+  if (!fog) return
+  const { kind = 'linear' } = fog
+  if (!isFogKind(kind)) {
+    const field = 'render.lighting.fog.kind'
+    issues.push({ field, message: `${field} must be 'linear' or 'exponential'; got ${shown(kind)}.` })
+  }
+  colorIssue('render.lighting.fog.color', fog.color, issues)
+  const before = issues.length
+  fogNumberIssues(fog, kind, issues)
+  // One issue per field: a number already reported is not compared with the other.
+  if (issues.length === before) fogReachIssue(fog, issues)
+}
+
 function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const lighting = block(render, 'render.lighting', issues)
   if (!lighting) return
   environmentIssues(lighting, issues)
+  fogIssues(lighting, issues)
   const ambient = block(lighting, 'render.lighting.ambient', issues)
   if (!ambient) return
   colorIssue('render.lighting.ambient.color', ambient.color, issues)

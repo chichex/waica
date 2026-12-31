@@ -6,13 +6,25 @@ import { BOX_KINDS, boxRenderPoints, CORNERS, entityBounds, findBox, projectionO
 import type { ViewportComponentVisibility, ViewportLive } from './viewport-live'
 import { renderPoint, type ViewportProjection } from './viewport-space'
 
+/** Keeps what `object` and its children are drawn with now out of the scene's fog. */
+function ignoreFog(object: THREE.Object3D): void {
+  object.traverse((node) => {
+    if (!('material' in node)) return
+    for (const material of [node.material].flat()) if (material instanceof THREE.Material) Object.assign(material, { fog: false })
+  })
+}
+
 /**
  * Adds an editor overlay to the scene on the Emissive layer (PR #150 review):
  * drawn after the light-map at full brightness, so a dark scene never hides
- * the grid, a selection or the camera frame.
+ * the grid, a selection or the camera frame. A 3D scene's fog does not hide it
+ * either (issue #476); a material it gets later sets `fog: false` itself.
  */
 export function addOverlay(game: Game, ...objects: THREE.Object3D[]): void {
-  for (const object of objects) setEmissive(object, true)
+  for (const object of objects) {
+    setEmissive(object, true)
+    ignoreFog(object)
+  }
   game.scene.add(...objects)
 }
 
