@@ -141,7 +141,8 @@ async function chassisFiles(
     '.gitignore': gitignore,
     'src/main.ts': mainTs
       .replaceAll('__ARCHETYPE_PACKAGE__', archetypePackage)
-      .replace('    __INTERPOLATE__,\n', archetype.id === 'third-person' ? INTERPOLATE : '')
+      // A Windows checkout may have CRLF line ends.
+      .replace(/^ *__INTERPOLATE__,\r?\n/m, archetype.id === 'third-person' ? INTERPOLATE : '')
       .replaceAll('__MUSIC_URI__', musicOverrideLiteral(start, archetype))
       .replaceAll('__SAVE_NAMESPACE__', JSON.stringify(name)),
     'src/controls.json': JSON.stringify(controls, null, 2) + '\n',

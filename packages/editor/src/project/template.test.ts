@@ -1,11 +1,12 @@
 import { ARCHETYPE } from '@waica/archetype-platformer'
 import { ARCHETYPE as ISO_ARCHETYPE } from '@waica/archetype-isometric'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import enginePackage from '../../../engine/package.json'
 import isometricMain from '../../../../examples/isometric/src/main.ts?raw'
 import exampleMain from '../../../../examples/platformer/src/main.ts?raw'
 import thirdPersonMain from '../../../../examples/third-person/src/main.ts?raw'
 import topdownMain from '../../../../examples/topdown/src/main.ts?raw'
+import templateMain from '../../template/src/main.ts?raw'
 import { projectArtFiles, projectFiles } from './template'
 
 // The golden output is about the shape of a generated project, not about which
@@ -36,6 +37,21 @@ describe('the option that draws between two Simulation Steps (issue #469)', () =
       const main = projectFiles('my-game', start, archetype)['src/main.ts'] ?? ''
       expect(main).toContain(' : undefined,\n    bindings: controls.bindings,\n')
       expect(main).not.toMatch(/interpolate/i)
+    }
+  })
+
+  it('is on in a third-person project alone when the template has CRLF line ends, as a Windows checkout may', async () => {
+    vi.resetModules()
+    vi.doMock('../../template/src/main.ts?raw', () => ({ default: templateMain.replaceAll(/\r?\n/g, '\r\n') }))
+    try {
+      const windows = await import('./template')
+      const mainOf = (archetype: string): string => windows.projectFiles('my-game', 'blank', archetype)['src/main.ts'] ?? ''
+
+      expect(mainOf('third-person')).toContain('\n    interpolate: true,\n    bindings: controls.bindings,\r\n')
+      expect(mainOf('third-person')).not.toContain('__INTERPOLATE__')
+      expect(mainOf('platformer')).toContain(' : undefined,\r\n    bindings: controls.bindings,\r\n')
+    } finally {
+      vi.doUnmock('../../template/src/main.ts?raw')
     }
   })
 })

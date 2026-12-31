@@ -137,7 +137,8 @@ export function projectFiles(
     '.gitignore': gitignore,
     'src/main.ts': mainTs
       .replaceAll('__ARCHETYPE_PACKAGE__', archetypePackage)
-      .replace('    __INTERPOLATE__,\n', interpolateLines(archetype))
+      // A Windows checkout may have CRLF line ends.
+      .replace(/^ *__INTERPOLATE__,\r?\n/m, interpolateLines(archetype))
       .replaceAll('__MUSIC_URI__', musicOverrideLiteral(start, archetype))
       .replaceAll('__SAVE_NAMESPACE__', JSON.stringify(name)),
     'src/controls.json': JSON.stringify(controls, null, 2) + '\n',

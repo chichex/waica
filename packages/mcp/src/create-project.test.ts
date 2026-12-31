@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
+import type * as FileSystem from 'node:fs/promises'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { projectArtFiles, projectFiles } from '../../editor/src/project/template.js'
@@ -77,6 +78,38 @@ describe('the option that draws between two Simulation Steps (issue #469)', () =
     expect(main).not.toContain('__INTERPOLATE__')
     expect(main).toBe(projectFiles('smooth-game', start, archetype)['src/main.ts'])
   })
+})
+
+/** The file system, with the template's main.ts in CRLF line ends. */
+async function withWindowsTemplate(importOriginal: <T>() => Promise<T>): Promise<object> {
+  const actual = await importOriginal<typeof FileSystem>()
+  const readAsWindows = async (file: string, encoding: 'utf8'): Promise<string> => {
+    const contents = await actual.readFile(file, encoding)
+    return file.endsWith(path.join('template', 'src/main.ts')) ? contents.replaceAll(/\r?\n/g, '\r\n') : contents
+  }
+  return { ...actual, readFile: readAsWindows }
+}
+
+it('turns that option on in a third-person project alone when the template has CRLF line ends, as a Windows checkout may', async () => {
+  vi.resetModules()
+  vi.doMock('node:fs/promises', withWindowsTemplate)
+  try {
+    const windows = await import('./create-project.js')
+    const parent = await tempDir()
+    roots.push(parent)
+    const mainOf = async (archetype: string): Promise<string> => {
+      const target = path.join(parent, archetype)
+      await windows.createProject(target, 'blank', archetype)
+      return readFile(path.join(target, 'src/main.ts'), 'utf8')
+    }
+
+    const thirdPerson = await mainOf('third-person')
+    expect(thirdPerson).toContain('\n    interpolate: true,\n    bindings: controls.bindings,\r\n')
+    expect(thirdPerson).not.toContain('__INTERPOLATE__')
+    expect(await mainOf('platformer')).toContain(' : undefined,\r\n    bindings: controls.bindings,\r\n')
+  } finally {
+    vi.doUnmock('node:fs/promises')
+  }
 })
 
 describe('createProject', () => {
