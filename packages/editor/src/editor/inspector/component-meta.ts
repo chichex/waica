@@ -1,4 +1,4 @@
-import { Collider, type ClipDef, type ColliderShape, type DirectionalAnimation, type ListItemSpec, type PrefabJson, type SceneComponentJson, type SceneEntityJson, type StateJson } from '@waica/engine'
+import { Collider, heightmapConflicts, type ClipDef, type ColliderShape, type DirectionalAnimation, type ListItemSpec, type PrefabJson, type SceneComponentJson, type SceneEntityJson, type StateJson } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
 import type { ArchetypeManifest } from '../../project/archetype'
 import { missingDriver } from '../../project/chassis'
@@ -61,13 +61,26 @@ export function isUnusedItemSize(item: ListItemSpec, shape: unknown, key: string
   return item === Collider.params.shapes.item && isUnreadSize(shape, key)
 }
 
+/** What a Model that is a ground with heights reads (issue #498), and no other Model does. */
+const GROUND_KEYS: ReadonlySet<string> = new Set(['heightmap', 'width', 'length', 'maxHeight', 'texture', 'texturePeriod'])
+
+/**
+ * Whether a Model's prop has no row: its copies (issue #482), thousands of
+ * numbers that nobody edits by hand; the fields of a ground on a Model that is
+ * not one; and, on a ground, the source and drawing options it excludes.
+ */
+function modelHasNoRow(props: SceneComponentJson['props'], key: string): boolean {
+  if (key === 'copies') return true
+  const isGround = props !== undefined && Object.hasOwn(props, 'heightmap')
+  return isGround ? heightmapConflicts({ [key]: null }).length > 0 : GROUND_KEYS.has(key)
+}
+
 /**
  * Whether a prop of a component has no row: a size its Collider's shape does
- * not read, or a Model's copies (issue #482), thousands of numbers that nobody
- * edits by hand.
+ * not read, or what `modelHasNoRow` says of a Model's.
  */
 export function hasNoRow({ type, props }: SceneComponentJson, key: string): boolean {
-  if (type === 'Model') return key === 'copies'
+  if (type === 'Model') return modelHasNoRow(props, key)
   return type === 'Collider' && isUnreadSize(props?.shape ?? 'box', key)
 }
 
