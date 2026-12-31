@@ -58,8 +58,9 @@ on a 1920×1080 canvas and prints the median and p95 of the same frames twice, o
 without a limit, and with `game.shadows.maxLights` set live to the number given (0 to 4).
 The room's scene is not touched, so it stays comparable with every other measurement of
 #432. Then it makes a light without a shadow win a turn and prints the longest frame of the
-change and three's count of shader programs before and after: equal means that no turn
-builds a shader. Each frame is timed until the GPU has finished it.
+change and how many shader programs three built during it, counting one that is freed and
+built again: 0 means that a turn builds no shader. Each frame is timed until the GPU has
+finished it.
 
 The first line names the device that drew: check it before you read the times. Without
 `--gpu` it is SwiftShader. On a host with two GPUs, `VK_DRIVER_FILES` picks one, for example

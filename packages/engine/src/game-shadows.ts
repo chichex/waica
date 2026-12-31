@@ -65,8 +65,9 @@ export class GameShadows {
     return this.resolve(light).enabled && (light instanceof Sun || this.limited.hasTurn(light))
   }
 
-  /** Internal: called once the scene has its entities and its camera, so its first frame shows its shadows whole. */
+  /** Internal: called when the scene camera cuts to its place (a scene that loaded, a Save put back), so the next frame shows the shadows of that place whole. */
   settle(): void {
+    this.limited.restart()
     this.limited.settle()
   }
 

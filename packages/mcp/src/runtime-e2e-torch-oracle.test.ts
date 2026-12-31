@@ -9,7 +9,7 @@ const DARK = { shippedPool: [123, 117, 115, 255], shippedControl: [126, 120, 118
 
 function contribution(lit = LIT, dark = DARK): unknown {
   const script = `
-    import { assertShippedTorchContribution } from './scripts/runtime-e2e-third-person.mjs';
+    import { assertShippedTorchContribution } from './scripts/runtime-e2e-third-person-torches.mjs';
     console.log(JSON.stringify(assertShippedTorchContribution(${JSON.stringify(lit)},${JSON.stringify(dark)})));
   `
   return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {

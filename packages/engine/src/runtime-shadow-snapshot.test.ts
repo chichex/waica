@@ -180,6 +180,8 @@ it('RuntimeSnapshot shadows: tells the lights that cast under maxLights from tho
   game.shadows.maxLights = null
   expect(bridge.inspect().lighting.shadows).not.toHaveProperty('maxLights')
   expect(shadows()).toMatchObject([{ casting: true }, { casting: true }, { casting: true }])
+  game.shadows.maxLights = 1
+  expect(shadows()).toMatchObject([{ casting: true }, { casting: false }, { casting: true }])
   expect(fakeRendering.draws).toEqual([])
   game.dispose()
 })

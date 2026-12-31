@@ -10,11 +10,10 @@ import {
   type RuntimeBridgeActivation,
 } from '@waica/engine'
 import { CreationTracker, census } from '../census.ts'
-import { captureRenderer, countDraws, syncGpu, type BenchRenderer } from '../draw-counter.ts'
+import { captureRenderer, countDraws, countPrograms, syncGpu, type BenchRenderer } from '../draw-counter.ts'
 import type { PageScenarioReport, ScenarioName } from '../results.ts'
 import type { ShadowLightsReport } from '../shadow-lights.ts'
 import { holdRendererCounters, measureWindow } from '../measurement-window.ts'
-import { readRendererMemory } from '../shadow-resources.ts'
 import { SHADOW_RESOURCE_SCENARIO } from '../shadow-workload.ts'
 import { measureLimitedShadows } from './limited-shadows.ts'
 import { activeWebglRenderer, describeRenderer } from './renderer-probe.ts'
@@ -169,7 +168,7 @@ function limitShadows(run: ScenarioRun, maxLights: number): Promise<ShadowLights
       return performance.now() - started
     },
     measure: () => measureFrames(run, () => {}),
-    programs: () => readRendererMemory(renderer).programs ?? 0,
+    programsBuilt: countPrograms(renderer),
   })
 }
 

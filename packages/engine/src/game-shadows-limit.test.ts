@@ -7,10 +7,12 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from './component.js'
 import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Game } from './game.js'
+import type { SaveValue } from './saves/save-file.js'
 import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
 import { SHADOW_FADE_STEPS } from './shadow-turns.js'
 import { ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
@@ -226,6 +228,35 @@ describe('the shared map, for three', () => {
     // Back to its first size, and still not the numbers an object that was out of view last saw.
     expect(new Set(seen.map(String)).size).toBe(seen.length)
   })
+})
+
+/** Keeps where its entity stands on x. */
+class Standpoint extends Component {
+  static override componentName = 'Standpoint'
+  override saveState(): SaveValue {
+    return this.entity.position.x
+  }
+  override restoreState(state: SaveValue): void {
+    this.entity.position.x = Number(state)
+  }
+}
+
+it.each([null, 'yard'])('shows whole the shadows of where a Save puts the camera, in a paused game too (scene: %s)', async (scene) => {
+  const { game } = await ready3dGame()
+  const yard = scene3d(
+    [{ name: 'Hero', components: [{ type: 'Standpoint' }] }, lampAt('Here', 1), lampAt('There', 21)],
+    { shadows: { maxLights: 1 } }, { kind: 'perspective', follow: 'Hero', distance: 8, pitch: 0, lookHeight: 0 },
+  )
+  game.registerSceneCatalog({ scenes: { yard }, registry: registryOf({ PointLight, Standpoint }) })
+  game.loadSceneByName('yard')
+  game.simulate = false
+  renderFrame(game)
+  expect(casting(game, 'Here', 'There')).toEqual(['Here'])
+
+  expect(game.saves.apply({ ...game.saves.capture(), scene, entities: [{ path: ['Hero'], components: { Standpoint: 20 } }] })).toBe(true)
+  renderFrame(game)
+  expect(casting(game, 'Here', 'There')).toEqual(['There'])
+  expect(['Here', 'There'].map((name) => weightOf(lampOf(game, name)))).toEqual([0, 1])
 })
 
 describe('the steps, not the frames', () => {

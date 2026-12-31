@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { captureRenderer, countDraws, syncGpu, type BenchRenderer } from './draw-counter.ts'
+import { captureRenderer, countDraws, countPrograms, syncGpu, type BenchRenderer } from './draw-counter.ts'
 
 /** A renderer as the bench sees it: three's per-frame info and the backend init() settled on. */
 function fakeRenderer(backend: object): BenchRenderer & { draw(): void } {
@@ -58,6 +58,35 @@ describe('countDraws', () => {
     })
 
     expect(calls).toBe(2)
+  })
+})
+
+describe('countPrograms', () => {
+  it('counts a program that three frees and builds again, which leaves as many as it held', () => {
+    class Info {
+      render = { drawCalls: 0 }
+      memory = { programs: 0 }
+      createProgram(): void {
+        this.memory.programs += 1
+      }
+      destroyProgram(): void {
+        this.memory.programs -= 1
+      }
+    }
+    const info = new Info()
+    info.createProgram()
+    const built = countPrograms({ info, backend: {} })
+    expect(built()).toBe(0)
+
+    info.destroyProgram()
+    info.createProgram()
+
+    expect(info.memory.programs).toBe(1)
+    expect(built()).toBe(1)
+  })
+
+  it('fails on a renderer that does not tell, instead of reporting no program', () => {
+    expect(() => countPrograms(fakeRenderer({}))).toThrow(/createProgram\(\) is unavailable/)
   })
 })
 

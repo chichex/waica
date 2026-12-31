@@ -6,7 +6,7 @@ Every 3D light that cast a shadow paid for it, near or far, and nothing limited 
 
 **Holding a turn is worth 25 %.** Another light has to matter 1.25 times more to take it, and the light that has it only loses it out of view when its reach, made 1.25 times larger, no longer touches the view. A camera that stands on either border changes nothing.
 
-**A turn passes through a fade.** The shadow that leaves fades out over 12 Simulation Steps, and only then does the next one fade in over another 12: 0.2 s each. For a moment there is one shadow fewer, and never one more. A scene that loads, or a limit that is set live, shows its shadows whole at once.
+**A turn passes through a fade.** The shadow that leaves fades out over 12 Simulation Steps, and only then does the next one fade in over another 12: 0.2 s each. For a moment there is one shadow fewer, and never one more. A scene that loads, a Save that is put back or a limit that is set live shows its shadows whole at once.
 
 **It is chosen after each Simulation Step**, from the scene camera where the step left it. A drawn frame has a shaken camera and there may be any number of them, so choosing there would make the shadows depend on the frame rate. The same steps give the same shadows. A paused game holds its fades still.
 
@@ -28,7 +28,7 @@ WebGPU at 1920×1080 on an integrated AMD GPU, median milliseconds per frame. Ot
 | The third-person demo, first run | 19.20 | 15.10 | 13.30 |
 | The third-person demo, second run | 19.20 | 15.20 | 13.40 |
 
-- **A turn that passes** drew its longest frame in 18.30 ms in the room, and three held 15 shader programs before and after it.
+- **A turn that passes** drew its longest frame in 18.30 ms in the room, against 166.70 ms for a frame that builds the shaders. three held 15 shader programs before and after it. That number alone would not show a program that is freed and built again, so `--shadow-lights` now counts the ones built during the turn, and unit tests check that the shader and its key stay the same.
 - **Setting, changing or clearing the limit live** builds once more the shaders of every material the lights reach. That frame took 166.70 ms in the room. A game that offers the limit as a setting pays it when the player changes it.
 
 The demo and new third-person projects use 2. It is under the 16.7 ms of 60 frames per second, and the courtyard looks almost the same as with every shadow.

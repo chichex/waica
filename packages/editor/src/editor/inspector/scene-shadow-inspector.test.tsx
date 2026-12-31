@@ -136,6 +136,16 @@ it.each([['0', 0], ['4', 4], ['9', 4], ['-2', 0], ['1.6', 2]])('keeps an edited 
   expect(maxLights().value).toBe(String(expected))
 })
 
+it('keeps the stored limit while the draft is not a number yet, which the browser reports as an empty text (issue #458)', () => {
+  const scenes = mount(setRenderProp(THREE_D, 'shadows', { maxLights: 2 }))
+  // happy-dom never says that an empty value is a bad one, as a browser does for a lone "-".
+  Object.defineProperty(maxLights(), 'validity', { configurable: true, value: { badInput: true } })
+  fireEvent.change(maxLights(), { target: { value: '' } })
+  fireEvent.blur(maxLights())
+  expect(scenes).toEqual([])
+  expect(maxLights().value).toBe('2')
+})
+
 it.each([[9, '9', 'got 9.'], ['two', '', 'got "two".']])('diagnoses a stored limit of %s without rewriting it (issue #458)', (stored, shownValue, message) => {
   const scenes = mount(setRenderProp(THREE_D, 'shadows', { maxLights: stored }))
   expect(maxLights().value).toBe(shownValue)

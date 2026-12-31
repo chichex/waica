@@ -18,8 +18,8 @@ export interface ShadowLightsReport {
 
 export interface ShadowTurnReport {
   readonly frameMs: readonly number[]
-  /** three's count of shader programs: a turn that builds none leaves it as it was. */
-  readonly programs: { readonly before: number; readonly after: number }
+  /** The shader programs three built during those frames, whether or not it freed as many. */
+  readonly programsBuilt: number
 }
 
 function frames(frameMs: readonly number[], drawCalls: number): string {
@@ -29,10 +29,8 @@ function frames(frameMs: readonly number[], drawCalls: number): string {
 
 function turnLine(turn: ShadowTurnReport | null): string {
   if (!turn) return 'no light waits for a turn: no turn to pass'
-  const { before, after } = turn.programs
-  const built = after === before ? 'no shader built' : 'SHADERS BUILT'
   const { medianMs } = summarizeFrames(turn.frameMs)
-  return `a turn passes to another light: longest frame ${Math.max(...turn.frameMs).toFixed(2)} ms, median ${medianMs.toFixed(2)} ms, programs ${before} -> ${after} (${built})`
+  return `a turn passes to another light: longest frame ${Math.max(...turn.frameMs).toFixed(2)} ms, median ${medianMs.toFixed(2)} ms, shader programs built: ${turn.programsBuilt}`
 }
 
 /** The report as lines to read. */

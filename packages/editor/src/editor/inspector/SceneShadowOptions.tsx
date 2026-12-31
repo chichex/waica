@@ -57,9 +57,9 @@ function ShadowNumberRow({ label, value, issue, range, placeholder, onText }: Sh
         <span>{label}</span>
         <NumberField key={revision} value={value} min={range.min} max={range.max} step={range.step} placeholder={placeholder}
           aria-invalid={!!issue || undefined} aria-describedby={issue ? id : undefined}
-          onChange={(text) => {
+          onChange={(text, badInput) => {
             // Drop the rejected keyboard draft, not the last committed setting.
-            if (!onText(text)) resetInput()
+            if (!badInput && !onText(text)) resetInput()
           }} />
       </label>
       <ParamDiagnosticMessages id={id} diagnostics={issue ? [{ severity: 'error', message: issue }] : []} />

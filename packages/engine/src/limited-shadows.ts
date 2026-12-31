@@ -36,7 +36,7 @@ function reachOf(light: SharingLight, position: THREE.Vector3, range: number): T
 export class LimitedShadows {
   private turns: ShadowTurns<LimitedLight> | null = null
   private maps: SharedShadows | null = null
-  /** Set by a new policy: its shadows show whole at the next choice, without a fade. */
+  /** Set by a new policy or a camera that cut: the shadows show whole at the next choice, without a fade. */
   private unsettled = true
 
   constructor(private readonly game: Game) {}
@@ -47,8 +47,9 @@ export class LimitedShadows {
     return space === '3d' && cameraRig.viewCamera === null ? shadows.policy.maxLights : undefined
   }
 
-  /** Whether the light has a turn: always true without a limit. */
+  /** Whether the light has a turn: always true without a limit. A limit set since the last choice is chosen for first. */
   hasTurn(component: LimitedLight): boolean {
+    this.settle()
     return this.limit === undefined || (this.turns?.holders.includes(component) ?? false)
   }
 

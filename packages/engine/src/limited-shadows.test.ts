@@ -107,7 +107,7 @@ it('sets, changes and clears the limit live, and tells three each time to build 
   expectOwnMaps(lights)
 })
 
-it('shows the shadows of a new limit whole, in a paused game too', async () => {
+it('casts by a new limit at once, and shows its shadows whole, in a paused game too', async () => {
   const game = await rowOfLights({ maxLights: 2 })
   game.simulate = false
   const casting = (): string[] => NAMES.filter((name) => {
@@ -115,12 +115,14 @@ it('shows the shadows of a new limit whole, in a paused game too', async () => {
     return game.shadows.isCasting(defined(entity.get(PointLight) ?? entity.get(SpotLight)))
   })
   expect(casting()).toEqual(['Bulb 1', 'Bulb 2'])
-  game.shadows.maxLights = 4
-  renderFrame(game)
-  expect(casting()).toEqual(['Bulb 1', 'Bulb 2', 'Bulb 3', 'Beam 1'])
-  game.shadows.maxLights = 1
-  renderFrame(game)
-  expect(casting()).toEqual(['Bulb 1'])
+  for (const [maxLights, lights] of [
+    [4, ['Bulb 1', 'Bulb 2', 'Bulb 3', 'Beam 1']], [1, ['Bulb 1']], [null, NAMES], [2, ['Bulb 1', 'Bulb 2']],
+  ] as const) {
+    game.shadows.maxLights = maxLights
+    expect(casting()).toEqual(lights)
+    renderFrame(game)
+    expect(casting()).toEqual(lights)
+  }
 })
 
 it('shows every shadow while a host draws through its own camera, as the editor does', async () => {
