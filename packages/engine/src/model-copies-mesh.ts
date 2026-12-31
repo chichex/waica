@@ -6,6 +6,7 @@ import { frustumOf } from './in-view.js'
 import type { CopyPlace } from './model-copies.js'
 import { joinModelParts, type ModelPart } from './model-parts.js'
 import { readyVersion, versionAt, type DrawnCopies, type VersionLimits, type VersionPlace } from './model-versions.js'
+import { windReach } from './model-wind.js'
 
 /** How many copies a Model has, and how many of them the camera saw in the last frame that drew it, in any version. */
 export interface ModelCopyCount {
@@ -75,7 +76,10 @@ class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Materia
     const frustum = frustumOf(camera, this.matrixWorld)
     const toCamera = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, this.matrixWorld)
     const center = new THREE.Vector3()
-    const seen = copies.filter((copy) => frustum.intersectsSphere(copy.ball))
+    // The balls are of the copies standing still.
+    const reach = windReach(this)
+    const around = new THREE.Sphere()
+    const seen = copies.filter(({ ball }) => frustum.intersectsSphere(around.set(ball.center, ball.radius + reach)))
     for (const copy of seen) copy.ahead = -center.copy(copy.ball.center).applyMatrix4(toCamera).z
     const way = this.material.transparent ? -1 : 1
     return seen.sort((one, other) => way * (one.ahead - other.ahead))

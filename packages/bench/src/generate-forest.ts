@@ -6,7 +6,7 @@
 //                                             night-forest/src/scenes/main.scene.json
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import type { LighterVersion, SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import type { LighterVersion, ModelWind, SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
 // By its path: Node runs this script, and cannot follow the imports of the engine's entry. This module has none.
 import { writeModelCopies } from '../../engine/src/model-copies.ts'
 import { GRASS_PATCH_SIDE, OLD_TREE_FAR, OLD_TREE_LIGHT, grassFarGlb, grassGlb, oldTreeGlb, rockGlb, seededRandom, treeFarGlb, treeGlb, type Random } from './forest-art.ts'
@@ -36,6 +36,13 @@ export const LIGHTER = {
   pine: { src: 'src/art/tree-far.glb', from: 18 },
   grass: { src: 'src/art/grass-far.glb', from: 16 },
 } satisfies Record<string, LighterVersion>
+
+/** How the wind moves each piece (issue #490): its leaves or its grass, by name, and never its bark. The rocks stand still. */
+export const WIND = {
+  oldTree: { wind: 0.1, windMaterials: ['leaves'] },
+  pine: { wind: 0.2, windMaterials: ['needles'] },
+  grass: { wind: 0.08, windMaterials: ['grass'] },
+} satisfies Record<string, Partial<ModelWind>>
 
 type Vec3 = [number, number, number]
 
@@ -101,13 +108,14 @@ function placeAt({ x, z }: Spot, sizes: [number, number], random: Random): Place
 interface Piece {
   src: string
   lighter?: LighterVersion
+  wind?: Partial<ModelWind>
   places: Place[]
   castShadows?: boolean
 }
 
 /** The copies of a piece, drawn by one entity that stands at the origin, so their places are the world's. */
-function copies(name: string, { src, lighter, places, castShadows }: Piece): SceneEntityJson {
-  return { name, components: [model({ src, ...(lighter ? { lighter: [lighter] } : {}), copies: writeModelCopies(places) }, castShadows)] }
+function copies(name: string, { src, lighter, wind, places, castShadows }: Piece): SceneEntityJson {
+  return { name, components: [model({ src, ...(lighter ? { lighter: [lighter] } : {}), ...wind, copies: writeModelCopies(places) }, castShadows)] }
 }
 
 function grassPatches(random: Random): Place[] {
@@ -151,12 +159,12 @@ function wood(): SceneEntityJson[] {
     // Few and heavy, so each is a Model of its own.
     ...OLD_TREES.map((spot, index) => ({
       folder: 'Old trees', name: `Old Tree ${index + 1}`, ...placeAt(spot, [0.85, 1.1], random),
-      components: [model({ src: 'src/art/old-tree.glb', lighter: [LIGHTER.oldTree] })],
+      components: [model({ src: 'src/art/old-tree.glb', lighter: [LIGHTER.oldTree], ...WIND.oldTree })],
     })),
-    copies('Pines', { src: 'src/art/tree.glb', lighter: LIGHTER.pine, places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
+    copies('Pines', { src: 'src/art/tree.glb', lighter: LIGHTER.pine, wind: WIND.pine, places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
     copies('Rocks', { src: 'src/art/rock.glb', places: rocks.map((spot) => placeAt(spot, [0.3, 0.9], random)) }),
     // Without shadows of its own: at night they hardly show, and each view of a shadow would draw all the grass again.
-    copies('Grass', { src: 'src/art/grass.glb', lighter: LIGHTER.grass, places: grassPatches(random), castShadows: false }),
+    copies('Grass', { src: 'src/art/grass.glb', lighter: LIGHTER.grass, wind: WIND.grass, places: grassPatches(random), castShadows: false }),
   ]
 }
 

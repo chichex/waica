@@ -298,6 +298,10 @@ _Avoid_: instances (what a **Sprite Batch** and three have, and a prefab's too),
 A glb of fewer triangles that a **Model** draws in place of its own from some distance to the camera on: the old tree at the end of the forest. It is made beforehand and declared in the scene, and each of the **Model Copies** takes the one for its own distance. The change is a cut. Only the picture and its shadow change: a click, a Collider and the **Animator** know the Model's own file, so a Model with a skeleton, or with an Animator beside it and no copies, has none. Past its draw distance a Model draws none of them, and is still there.
 _Avoid_: LOD, level (what a game plays), impostor (a flat image, which this is not), proxy
 
+**Wind**:
+What sways a **Model** in a 3D scene, from its base, which stands still, to its top, which goes the farthest: all of it, or only the materials of its glb that the scene names, such as the leaves and not the trunk. It blows the same way over the whole scene, as a wave that reaches the **Model Copies** one after another, and by Game Time, so a pause stops it. Only the picture and its shadow move: a click and a Collider do not.
+_Avoid_: sway animation (a clip of the **Animator** is one), breeze, weather
+
 **Animator**:
 The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)

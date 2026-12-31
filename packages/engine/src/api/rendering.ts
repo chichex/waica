@@ -8,7 +8,7 @@ export { spritePlacement } from '../sprite-placement.js'
 export type { SpritePlacement, SpritePlacementInput } from '../sprite-placement.js'
 export { Sprite } from '../components/sprite.js'
 export { Model } from '../components/model.js'
-export type { ModelShape } from '../components/model.js'
+export type { ModelShape } from '../model-primitive.js'
 // The copies of a Model (ADR 0078): the text of a scene file, both ways, and the list a game sets.
 export { readModelCopies, writeModelCopies } from '../model-copies.js'
 export type { CopyPlace, ModelCopiesRead, ModelCopy } from '../model-copies.js'
@@ -16,6 +16,9 @@ export type { ModelCopyCount } from '../model-copies-mesh.js'
 // The lighter versions of a Model and its draw distance (ADR 0082), as a scene file holds them.
 export { readDrawDistance, readLighterVersions } from '../model-versions.js'
 export type { DrawDistanceRead, DrawnCopies, DrawnVersion, LighterVersion, LighterVersionsRead } from '../model-versions.js'
+// The wind of a Model (ADR 0083), as a scene file holds it.
+export { readModelWind } from '../model-wind.js'
+export type { ModelWind, ModelWindRead } from '../model-wind.js'
 export { EMISSIVE_LAYER, setEmissive } from '../render-layers.js'
 export { ParticleEmitter } from '../components/particle-emitter.js'
 export type { ParticleVector } from '../components/particle-emitter.js'

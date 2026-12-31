@@ -1,35 +1,16 @@
 import * as THREE from 'three/webgpu'
 import { assetName } from '../assets/asset-names.js'
 import type { ModelHandle } from '../assets/model-cache.js'
-import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
+import type { ComponentSpace, ParamSpec } from '../component.js'
 import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
 import { readModelCopies, type CopyPlace, type ModelCopy } from '../model-copies.js'
 import { hasSkin, leavesSomethingOut } from '../model-parts.js'
+import { createPrimitive, disposePrimitive, MODEL_SHAPES, primitiveBounds, type ModelShape, type Primitive } from '../model-primitive.js'
 import { VersionSwitch } from '../model-version-switch.js'
 import { LIGHTER_VERSION_ITEM, readDrawDistance, readLighterVersions, type DrawnVersion, type LighterVersion } from '../model-versions.js'
 import { reportRejection } from '../report-rejection.js'
 import { normalizeShadowBoolean } from '../scene-shadows.js'
-
-export type ModelShape = 'box' | 'sphere' | 'plane'
-
-const SHAPES: readonly ModelShape[] = ['box', 'sphere', 'plane']
-
-/** A primitive Model's mesh and the geometry and material this Model created for it (and so disposes). */
-interface Primitive {
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardNodeMaterial>
-}
-
-/** One unit of the shape: a box of side 1, a sphere of diameter 1, a plane of side 1 lying flat on the ground (normal up). */
-function primitiveGeometry(shape: ModelShape): THREE.BufferGeometry {
-  switch (shape) {
-    case 'sphere':
-      return new THREE.SphereGeometry(0.5, 32, 16)
-    case 'plane':
-      return new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-    case 'box':
-      return new THREE.BoxGeometry(1, 1, 1)
-  }
-}
+import { ModelLook } from './model-look.js'
 
 /** Whether the file's clone is in its root already. */
 const hasArrived = ({ root }: ModelHandle): boolean => root.children.length > 0
@@ -64,17 +45,23 @@ function follow(file: ModelHandle, { arrived, settled }: { arrived: () => void; 
  * Far from the camera it can draw `lighter` files, and from `drawDistance` on
  * nothing, each copy by its own distance (issue #487, ADR 0082). Its shadow is
  * the one of what is drawn; its click and its Collider stay those of `src`.
+ *
+ * A `wind` sways it, all of it or only its `windMaterials`, and `setMaterial`
+ * draws it with a material of the game's (issue #490, ADR 0083).
  */
-export class Model extends Component {
+export class Model extends ModelLook {
   static override componentName = 'Model'
   static override space: ComponentSpace = '3d'
   static override params = {
     src: { label: 'Model file', kind: 'model' },
-    shape: { label: 'Shape', options: [...SHAPES] },
+    shape: { label: 'Shape', options: [...MODEL_SHAPES] },
     color: { label: 'Color', kind: 'color' },
     size: { label: 'Size', min: 0.01, step: 0.1 },
     lighter: { label: 'Lighter versions', kind: 'list', item: LIGHTER_VERSION_ITEM },
     drawDistance: { label: 'Draw distance', min: 0, step: 1 },
+    wind: { label: 'Wind', min: 0, step: 0.05 },
+    windSpeed: { label: 'Wind speed', min: 0, step: 0.1 },
+    windMaterials: { label: 'Wind materials', kind: 'string-list' },
     castShadows: { label: 'Cast shadows' },
     receiveShadows: { label: 'Receive shadows' },
   } satisfies Record<string, ParamSpec>
@@ -109,8 +96,6 @@ export class Model extends Component {
   private _drawing: CopiesDrawing | null = null
   /** What draws it while it has no copies. */
   private _single: VersionSwitch | null = null
-  /** The last problem warned of in each field, so a game that assigns the same wrong value at every step does not fill the console. */
-  private readonly _warned = new Map<string, string | null>()
   /** The file being drawn, whether it is under `root` or its copies are. */
   private _file: ModelHandle | null = null
   /** The files of `_lighter`, in its order. */
@@ -131,7 +116,7 @@ export class Model extends Component {
     return this._shape
   }
   set shape(value: ModelShape) {
-    this._shape = SHAPES.includes(value) ? value : 'box'
+    this._shape = MODEL_SHAPES.includes(value) ? value : 'box'
     this.rebuild()
   }
 
@@ -141,7 +126,7 @@ export class Model extends Component {
   }
   set color(value: number) {
     this._color = value
-    this._primitive?.mesh.material.color.setHex(value)
+    this._primitive?.material.color.setHex(value)
   }
 
   /** Uniform scale of a primitive: the box side, sphere diameter or plane side in world units. */
@@ -153,6 +138,7 @@ export class Model extends Component {
     if (!this._primitive) return
     this._primitive.mesh.scale.setScalar(value)
     this._drawing?.draw(this._primitive.mesh)
+    this.dress()
   }
 
   /**
@@ -171,8 +157,11 @@ export class Model extends Component {
     const wasOne = this.drawsOne
     this._copies = problem === null ? value : []
     this._places = places
-    if (this.drawsOne === wasOne) this._drawing?.place(places)
-    else this.rebuild()
+    if (this.drawsOne !== wasOne) this.rebuild()
+    else if (this._drawing) {
+      this._drawing.place(places)
+      this.dress()
+    }
   }
 
   /**
@@ -213,7 +202,7 @@ export class Model extends Component {
   }
   set castShadows(value: unknown) {
     this._castShadows = normalizeShadowBoolean(value)
-    this.applyShadowFlags()
+    this.applyLook()
   }
 
   /** Whether this Model's meshes receive shadows; only false opts out. */
@@ -222,7 +211,7 @@ export class Model extends Component {
   }
   set receiveShadows(value: unknown) {
     this._receiveShadows = normalizeShadowBoolean(value)
-    this.applyShadowFlags()
+    this.applyLook()
   }
 
   override onReady(): void {
@@ -241,6 +230,7 @@ export class Model extends Component {
 
   /** Internal: before each frame, picks what it draws by its distance from `eye`, where the camera is. `animated` is whether an Animator is beside it. */
   chooseVersion(eye: THREE.Vector3, animated: boolean): void {
+    this._materials.growBalls(this.root)
     const declares = this.declaresLighter || this._drawDistance > 0
     if (!declares && this.drawnVersion === null) return
     const starts = this.lighterFor(animated).map(({ from }) => from)
@@ -272,12 +262,6 @@ export class Model extends Component {
     if (!this.drawsOne) return null
     if (this._skinned) return `"${assetName(this._src)}" has a skeleton`
     return animated ? 'the Animator beside it moves only its own file' : null
-  }
-
-  private warnOnce(field: string, problem: string | null): void {
-    if (problem === (this._warned.get(field) ?? null)) return
-    this._warned.set(field, problem)
-    if (problem !== null) console.warn(`[waica] "${this.entity.name}": ${problem}`)
   }
 
   private build(): void {
@@ -318,9 +302,10 @@ export class Model extends Component {
 
   private fileArrived(file: ModelHandle): void {
     this._skinned = hasSkin(file.root)
+    this._materials.fileArrived(this._src, file.root)
     if (this._drawing) this.copyFile(this._drawing, file.root)
     for (const lighter of this._lighterFiles) this.lighterArrived(lighter)
-    this.applyShadowFlags()
+    this.applyLook()
     this.game.physics.modelChanged(this.entity)
   }
 
@@ -344,8 +329,9 @@ export class Model extends Component {
       return
     }
     if (this._drawing) this.warnLeftOut(version.src, file.root)
+    this._materials.fileArrived(version.src, file.root)
     ;(this._drawing ?? this._single)?.draw(file.root, at + 1)
-    this.applyShadowFlags()
+    this.applyLook()
   }
 
   private warnLeftOut(src: string, file: THREE.Group): void {
@@ -354,18 +340,14 @@ export class Model extends Component {
   }
 
   private buildPrimitive(root: THREE.Group): void {
-    const material = new THREE.MeshStandardNodeMaterial({ color: this._color })
-    const mesh = new THREE.Mesh(primitiveGeometry(this._shape), material)
-    mesh.scale.setScalar(this._size)
-    mesh.castShadow = this.castShadows
-    mesh.receiveShadow = this.receiveShadows
-    this._primitive = { mesh }
-    if (this._drawing) {
-      this._drawing.draw(mesh)
-      return
+    this._primitive = createPrimitive(this._shape, { color: this._color, size: this._size })
+    const { mesh } = this._primitive
+    if (this._drawing) this._drawing.draw(mesh)
+    else {
+      root.add(mesh)
+      this._single = new VersionSwitch(root, mesh)
     }
-    root.add(mesh)
-    this._single = new VersionSwitch(root, mesh)
+    this.applyLook()
   }
 
   private rebuild(): void {
@@ -374,17 +356,29 @@ export class Model extends Component {
     this.build()
   }
 
-  /** Participation belongs to this Model's meshes, never their shared glTF resources. */
-  private applyShadowFlags(): void {
-    if (this._drawing) {
-      this._drawing.takePart({ cast: this._castShadows, receive: this._receiveShadows })
-      return
+  /** Shadows and materials belong to this Model's meshes, never to their shared glTF resources. */
+  private applyLook(): void {
+    if (this._drawing) this._drawing.takePart({ cast: this._castShadows, receive: this._receiveShadows })
+    else {
+      this.root?.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return
+        object.castShadow = this._castShadows
+        object.receiveShadow = this._receiveShadows
+      })
     }
-    this.root?.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return
-      object.castShadow = this._castShadows
-      object.receiveShadow = this._receiveShadows
-    })
+    this.dress()
+  }
+
+  protected override dress(): void {
+    if (!this.root) return
+    this._materials.dress({ root: this.root, shape: this._primitive?.material ?? null, bounds: () => this.bounds() })
+    for (const missing of this._materials.missingNames()) this.warnOnce(missing, missing)
+  }
+
+  /** The box around its own file or shape, in its own frame; empty for a file with nothing to measure. */
+  private bounds(): THREE.Box3 {
+    if (this._primitive) return primitiveBounds(this._primitive)
+    return this.game.assets.modelGeometry(this._src)?.bounds ?? new THREE.Box3()
   }
 
   /** Retire clone-local render state; shared glTF geometry/materials stay cache-owned. */
@@ -397,12 +391,11 @@ export class Model extends Component {
     this._file = null
     this._lighterFiles = []
     this._skinned = null
+    this._materials.forgetFiles()
     for (const child of this.root?.children ?? []) child.traverse((object) => object.dispose())
     this.root?.clear()
     this.handle = null
-    if (!this._primitive) return
-    this._primitive.mesh.geometry.dispose()
-    this._primitive.mesh.material.dispose()
+    if (this._primitive) disposePrimitive(this._primitive)
     this._primitive = null
   }
 }

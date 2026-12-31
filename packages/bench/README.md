@@ -310,6 +310,15 @@ Since issue #487 it has the lighter pieces above: 179 draw calls. Measured side 
 same GPU and size and with other work running on the host, a frame went from 78.3 to 59.6 ms
 on WebGPU and from 77.9 to 61.2 ms on WebGL2.
 
+Since issue #490 the leaves of its old trees, the needles of its pines and its grass move with the
+wind (ADR 0083), and the bark does not: `WIND` in `src/generate-forest.ts` says how much. The wind
+goes by the time of the game, which starts paused here and advances a fixed number of steps, so
+every run draws the same instant of it and two captures are still comparable. It is a few
+operations more for each vertex of those materials, in the picture and in the two shadow maps, and
+no draw call, mesh or material more, since a material that moves takes the place of the file's: the
+baseline is the same. What that costs in milliseconds is not measured yet. It is measured when this
+stage of #432 closes, side by side with the commit before, on the same GPU and size as above.
+
 ### Recorded WebGL2 run
 
 At `dd8cf9e`, Linux `chichex-linux`, eight CPUs, Chrome 150.0.7871.186,
