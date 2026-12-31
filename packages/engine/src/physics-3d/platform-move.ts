@@ -1,16 +1,15 @@
-import { Vector3 } from 'three'
 import type { Component } from '../component.js'
 import type { Entity } from '../entity.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
 import { REST_GAP } from './character-controller.js'
-import type { RapierCollider, RapierWorld } from './rapier-module.js'
+import {
+  add, cast, dot, fitsRapier, length, minus, posed, restsOn, STILL, stoppedMove, SUPPORT_GAP, times, TOUCH,
+  type Impact, type PlatformPosition, type PosedShape, type SweepMotion,
+} from './platform-geometry.js'
+import type { RapierWorld } from './rapier-module.js'
 
-export interface PlatformPosition {
-  x: number
-  y: number
-  z: number
-}
+export type { PlatformPosition }
 
 export interface PlatformStep {
   /** World positions visited in order, not just the end of the step. */
@@ -53,16 +52,6 @@ export function platformInspectorOf(component: Component): PlatformMotion['inspe
   return registered?.component === component ? platformMotionOf(component.entity)?.inspect : undefined
 }
 
-const STILL = { x: 0, y: 0, z: 0 }
-const TOUCH = 1e-4
-const SUPPORT_GAP = 0.04
-const CHARACTER_SKIN = 0.011
-const add = (a: PlatformPosition, b: PlatformPosition): PlatformPosition => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
-const minus = (a: PlatformPosition, b: PlatformPosition): PlatformPosition => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
-const times = ({ x, y, z }: PlatformPosition, by: number): PlatformPosition => ({ x: x * by, y: y * by, z: z * by })
-const length = ({ x, y, z }: PlatformPosition): number => Math.hypot(x, y, z)
-const fitsRapier = ({ x, y, z }: PlatformPosition): boolean => [x, y, z].every((axis) => Number.isFinite(Math.fround(axis)))
-
 type Moves = Map<BodyRecord, PlatformPosition>
 const offsetOf = (moves: Moves, record: BodyRecord): PlatformPosition => moves.get(record) ?? STILL
 const movesWithPlatform = (record: BodyRecord): boolean => record.kind === 'dynamic' || (record.kind === 'kinematic' && !record.platform)
@@ -71,44 +60,12 @@ function rising(record: BodyRecord): boolean {
   return record.kind === 'kinematic' ? record.vy > 0 : record.body.linvel().y > SUPPORT_GAP / SIMULATION_STEP
 }
 
-interface Impact {
-  fraction: number
-  normal: Vector3
-}
-
-interface SweepMotion {
+interface PushContext {
   delta: PlatformPosition
-  start?: PlatformPosition
-  gap?: number
-}
-
-interface PosedShape {
-  shape: RapierCollider['shape']
-  rotation: ReturnType<RapierCollider['rotation']>
-  at: PlatformPosition
-}
-
-function posed(shape: RapierCollider, offset: PlatformPosition): PosedShape {
-  return { shape: shape.shape, rotation: shape.rotation(), at: add(shape.translation(), offset) }
-}
-
-/** A cast whose initial contact is tangent to the motion (or moving away) is not a stop. */
-function cast(a: PosedShape, b: PosedShape, { delta, gap = 0 }: SweepMotion): Impact | null {
-  const hit = a.shape.castShape(a.at, a.rotation, delta, b.shape, b.at, b.rotation, STILL, gap, 1, false)
-  if (!hit || hit.time_of_impact >= 1) return null
-  const normal = new Vector3(hit.normal1.x, hit.normal1.y, hit.normal1.z).applyQuaternion(a.rotation)
-  if (hit.time_of_impact <= TOUCH && normal.dot(delta) <= TOUCH * length(delta)) return null
-  return { fraction: hit.time_of_impact, normal }
-}
-
-function stoppedMove(record: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition {
-  const skin = record.kind === 'kinematic' ? CHARACTER_SKIN : TOUCH
-  return times(wanted, Math.max(0, stop.fraction - skin / length(wanted)))
-}
-
-function restsOn(foot: PosedShape, floor: PosedShape, up: number): boolean {
-  const contact = floor.shape.contactShape(floor.at, floor.rotation, foot.shape, foot.at, foot.rotation, SUPPORT_GAP)
-  return contact !== null && contact.distance >= -SUPPORT_GAP && contact.normal1.y >= up
+  hit: Impact
+  distance: number
+  wanted: PlatformPosition
+  stop: Impact
 }
 
 /** A set of virtual poses: all the casts in a leg see the same start, including moves from earlier legs. */
@@ -130,7 +87,7 @@ class PlatformSweep {
   private passengerMove(other: BodyRecord, delta: PlatformPosition, gravity: number): PlatformPosition | null {
     const supported = this.supported(other)
     if (supported && this.jumpClears(other, delta.y, gravity)) return STILL
-    if (supported && !rising(other)) {
+    if (supported && (!rising(other) || (other.kind === 'kinematic' && delta.y > 0))) {
       const stop = this.clearance(other, delta)
       return stop ? this.riderMove(other, delta, stop) : delta
     }
@@ -141,9 +98,55 @@ class PlatformSweep {
     const hit = this.sweep(this.platform, other, { delta })
     if (!hit) return STILL
     // Push out of the approaching face, not along the platform's tangential travel.
-    const distance = Math.max(0, hit.normal.dot(delta)) * (1 - hit.fraction)
+    const distance = Math.max(0, dot(hit.normal, delta)) * (1 - hit.fraction)
     const wanted = times(hit.normal, distance)
-    return this.clearance(other, wanted) ? null : wanted
+    const gap = other.kind === 'kinematic' && wanted.y < -TOUCH ? REST_GAP : 0
+    const stop = this.clearance(other, wanted, { gap })
+    if (!stop) return wanted
+    if (other.kind !== 'kinematic') return null
+    return this.pushCharacterAroundStop(other, { delta, hit, distance, wanted, stop })
+  }
+
+  private pushCharacterAroundStop(other: BodyRecord, { delta, hit, distance, wanted, stop }: PushContext): PlatformPosition | null {
+    // A capsule cap grazed from the side produces a downward-tilted normal; if the floor blocks downward push, push sideways.
+    if (wanted.y < -TOUCH) {
+      const horizontal = Math.hypot(hit.normal.x, hit.normal.z)
+      if (horizontal > 0.2) {
+        const scale = distance / (horizontal * horizontal)
+        const sideways = { x: hit.normal.x * scale, y: 0, z: hit.normal.z * scale }
+        const resolved = this.resolveCharacterPush(other, delta, sideways)
+        if (resolved) return resolved
+      }
+      return null
+    }
+    return this.climbWalkableRamp(other, delta, { wanted, stop })
+  }
+
+  private resolveCharacterPush(other: BodyRecord, delta: PlatformPosition, move: PlatformPosition): PlatformPosition | null {
+    const stop = this.clearance(other, move)
+    if (!stop) {
+      const squeeze = this.sweep(this.platform, other, { delta: minus(delta, move) })
+      return squeeze && squeeze.fraction < 1 - TOUCH ? null : move
+    }
+    return this.climbWalkableRamp(other, delta, { wanted: move, stop })
+  }
+
+  private climbWalkableRamp(
+    other: BodyRecord,
+    delta: PlatformPosition,
+    { wanted, stop }: { wanted: PlatformPosition; stop: Impact },
+  ): PlatformPosition | null {
+    const slope = other.rigid?.maxSlope ?? 45
+    const up = Math.cos(slope * Math.PI / 180)
+    // cast() normal points from the moving character into the obstacle, so a walkable floor/ramp has -normal.y >= up.
+    if (-stop.normal.y < up || -stop.normal.y >= 1 - TOUCH) return null
+    const moved = stoppedMove(other, wanted, stop)
+    const left = minus(wanted, moved)
+    const climb = { x: left.x, y: -(stop.normal.x * left.x + stop.normal.z * left.z) / stop.normal.y, z: left.z }
+    if (climb.y <= TOUCH || this.clearance(other, climb, { start: moved })) return null
+    const total = add(moved, climb)
+    const squeeze = this.sweep(this.platform, other, { delta: minus(delta, total) })
+    return squeeze && squeeze.fraction < 1 - TOUCH ? null : total
   }
 
   private riderMove(other: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition | null {
@@ -175,8 +178,8 @@ class PlatformSweep {
     // A wall can stop the normal part of carry without stopping the movement along it.
     if (Math.abs(stop.normal.y) > TOUCH) return moved
     const left = minus(wanted, moved)
-    const slide = minus(left, times(stop.normal, stop.normal.dot(left)))
-    const next = this.clearance(other, slide, moved)
+    const slide = minus(left, times(stop.normal, dot(stop.normal, left)))
+    const next = this.clearance(other, slide, { start: moved })
     return add(moved, next ? stoppedMove(other, slide, next) : slide)
   }
 
@@ -205,11 +208,11 @@ class PlatformSweep {
     return first
   }
 
-  private clearance(other: BodyRecord, wanted: PlatformPosition, start = STILL): Impact | null {
+  private clearance(other: BodyRecord, wanted: PlatformPosition, options?: { start?: PlatformPosition; gap?: number }): Impact | null {
     let first: Impact | null = null
     for (const stop of this.solids) {
       if (stop === other || stop === this.platform) continue
-      const hit = this.sweep(other, stop, { delta: wanted, start })
+      const hit = this.sweep(other, stop, { delta: wanted, start: options?.start, gap: options?.gap })
       if (hit && (!first || hit.fraction < first.fraction)) first = hit
     }
     return first
