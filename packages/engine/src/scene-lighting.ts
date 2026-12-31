@@ -1,6 +1,9 @@
 import type { Light } from './components/light.js'
 import type { Rgb } from './light-field.js'
-import { hexColorOr, resolveAmbientLight, type AmbientLight } from './scene-render-options.js'
+import {
+  hexColorOr, resolveAmbientLight, resolveEnvironmentIntensity, resolveEnvironmentLight, type AmbientLight, type EnvironmentLight,
+} from './scene-render-options.js'
+import { resolveSceneSpace } from './scene-space.js'
 import type { SceneRenderJson } from './scene.js'
 
 /** What `game.lighting.ambient` accepts: either field, a color as `#rrggbb` or a number. */
@@ -9,9 +12,16 @@ export interface AmbientLightInput {
   intensity?: number
 }
 
+/** What `game.lighting.environment` accepts: only the intensity changes while a scene runs. */
+export interface EnvironmentLightInput {
+  intensity: number
+}
+
 /** Internal state behind a GameLighting: what its scene declared, its live Lights, its occluders' revision. */
 interface LightingState {
   ambient: AmbientLight
+  /** Null in a scene that declares none and in every 2D one. */
+  environment: EnvironmentLight | null
   declared: boolean
   readonly lights: Light[]
   occluderRevision: number
@@ -45,7 +55,7 @@ export function hexChannels(hex: string): Rgb {
  */
 export class GameLighting {
   constructor() {
-    states.set(this, { ambient: resolveAmbientLight(undefined), declared: false, lights: [], occluderRevision: 0 })
+    states.set(this, { ambient: resolveAmbientLight(undefined), environment: null, declared: false, lights: [], occluderRevision: 0 })
   }
 
   /** The Ambient Light now, a copy: color `#rrggbb`, intensity 0..1. */
@@ -70,6 +80,22 @@ export class GameLighting {
     state.declared = true
   }
 
+  /** The 3D scene's Environment Light now, a copy: its image's resolved url (null for the neutral one) and its intensity, 0..4. Null when the scene has none. */
+  get environment(): EnvironmentLight | null {
+    const { environment } = stateOf(this)
+    return environment && { ...environment }
+  }
+
+  /**
+   * Changes how strong the Environment Light is, clamped to 0..4; an unreadable
+   * intensity is ignored. Its image is the scene's to declare, and a scene that
+   * declares no environment stays without one.
+   */
+  set environment(value: EnvironmentLightInput) {
+    const { environment } = stateOf(this)
+    if (environment) environment.intensity = resolveEnvironmentIntensity(value.intensity, environment.intensity)
+  }
+
   /** Whether the live scene is drawn lit. */
   get active(): boolean {
     const state = stateOf(this)
@@ -85,6 +111,7 @@ export class GameLighting {
   loadScene(render: SceneRenderJson | undefined): void {
     const state = stateOf(this)
     state.ambient = resolveAmbientLight(render?.lighting)
+    state.environment = resolveSceneSpace(render) === '3d' ? resolveEnvironmentLight(render?.lighting) : null
     state.declared = render?.lighting !== undefined
   }
 

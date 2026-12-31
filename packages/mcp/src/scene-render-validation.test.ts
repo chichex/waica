@@ -90,6 +90,25 @@ it('validate_project rejects render.post.hdr in a 2D scene (issue #434)', async 
   ])
 })
 
+it('validate_project rejects an out-of-range environment intensity and an environment in a 2D scene (issue #447)', async () => {
+  const intensity = {
+    severity: 'error',
+    code: 'invalid-scene-render',
+    message: 'render.lighting.environment.intensity must be a number from 0 to 4; got 5.',
+    file: 'src/scenes/main.scene.json',
+    ref: 'render.lighting.environment.intensity',
+  }
+  expect(await renderFindings({ space: '3d', lighting: { environment: { intensity: 5 } } })).toEqual([intensity])
+  expect(await renderFindings({ lighting: { environment: {} } })).toEqual([
+    {
+      ...intensity,
+      message: 'render.lighting.environment is a 3D option and has no meaning in a 2d scene.',
+      ref: 'render.lighting.environment',
+    },
+  ])
+  expect(await renderFindings({ space: '3d', lighting: { environment: { intensity: 4 } } })).toEqual([])
+})
+
 it.each([
   {
     wrong: 'an out-of-range field',
