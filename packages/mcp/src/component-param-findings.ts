@@ -19,7 +19,7 @@ import type { ValidationContext, ValidationFinding } from './validation-context.
 
 type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
 
-const modelParamFindings: ParamFindings = (...model) => [...modelCopiesFindings(...model), ...modelVersionsFindings(...model), ...modelWindFindings(...model)]
+const modelParamFindings: ParamFindings = (...args) => [...modelCopiesFindings(...args), ...modelVersionsFindings(...args), ...modelWindFindings(...args)]
 
 /** The specialized param checks by component type, for authored components and instance overrides alike, in report order. */
 const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([

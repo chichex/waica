@@ -53,7 +53,8 @@ export abstract class ModelLook extends Component {
    * of the ones the file calls so, which then win over the one with no name. It
    * can be called before the file arrives, and it stays for whatever the Model
    * draws from then on: its copies, its lighter versions, its shadow, another
-   * `src`. The wind does not move it. Another scene has other Models, so its
+   * `src`. There is no way back to the materials of the file but another
+   * material. The wind does not move it. Another scene has other Models, so its
    * own component asks again. The game owns the material: it may give it to many
    * Models, and it disposes it.
    */

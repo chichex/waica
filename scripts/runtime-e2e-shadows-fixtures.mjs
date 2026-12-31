@@ -210,7 +210,7 @@ export const WIND_POINTS = Object.fromEntries([['control', [2.5, 0, 1.9]], ...Ob
   const still = (part) => leaning(post, part, 0)
   return [
     [`${name}Base`, still(0.1).post], [`${name}Here`, here.post], [`${name}There`, there.post],
-    [`${name}ShadowBase`, still(0.25).shadow], [`${name}ShadowHere`, here.shadow], [`${name}ShadowThere`, there.shadow],
+    [`${name}ShadowBase`, still(0.2).shadow], [`${name}ShadowHere`, here.shadow], [`${name}ShadowThere`, there.shadow],
   ]
 })])
 

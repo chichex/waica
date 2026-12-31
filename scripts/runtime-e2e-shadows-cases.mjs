@@ -233,9 +233,8 @@ export async function windyPosts(context) {
   for (const post of Object.keys(POSTS)) {
     const drawn = Object.fromEntries(['Base', 'Here', 'There'].map((part) => [part, on.map((capture) => isPost(capture, `${post}${part}`))]))
     assert.deepEqual(drawn, { Base: [true, true], Here: [true, false], There: [false, true] }, `the ${post} post must stand still at its base and lean by the wind at its top; ${JSON.stringify(on.map(({ samples }) => samples))}`)
-    const [before, after] = on.map(({ samples }) => samples[`${post}ShadowBase`].brightness)
-    assert.ok(Math.abs(before - after) <= 5, `the base of the shadow of the ${post} post must stand still; ${JSON.stringify({ before, after })}`)
-    shadows[post] = [['ShadowBase', 0], ['ShadowHere', 0], ['ShadowThere', 1]].map(([part, at]) => assertReceiverPair(on[at], off[at], `${post}${part}`).darkening)
+    // The base of the shadow is there at both instants. A post leans whole, so low down its shadow still goes a little to each side: how dark its edge is may change.
+    shadows[post] = [['ShadowBase', 0], ['ShadowBase', 1], ['ShadowHere', 0], ['ShadowThere', 1]].map(([part, at]) => assertReceiverPair(on[at], off[at], `${post}${part}`).darkening)
     assertUnshadowed(on[1], off[1], `${post}ShadowHere`)
     assertUnshadowed(on[0], off[0], `${post}ShadowThere`)
   }

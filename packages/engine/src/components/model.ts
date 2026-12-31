@@ -228,7 +228,7 @@ export class Model extends ModelLook {
     this.root?.removeFromParent()
   }
 
-  /** Internal: before each frame, picks what it draws by its distance from `eye`, where the camera is. `animated` is whether an Animator is beside it. */
+  /** Internal: before each frame, makes room for the wind in what three culls it by, and picks what it draws by its distance from `eye`, where the camera is. `animated` is whether an Animator is beside it. */
   chooseVersion(eye: THREE.Vector3, animated: boolean): void {
     this._materials.growBalls(this.root)
     const declares = this.declaresLighter || this._drawDistance > 0

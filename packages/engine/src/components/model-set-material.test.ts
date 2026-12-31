@@ -67,7 +67,7 @@ describe('Model.setMaterial (issue #490)', () => {
     expect(drawnWith(model)[0]).toBe(wet)
   })
 
-  it('stays through another file, and other copies of it', async () => {
+  it('stays through another file', async () => {
     const built = await emptyStage()
     const [{ material: wet }, { material: glow }] = [gameMaterial('wet'), gameMaterial('glow')]
     const model = modelWith(built, TREE)
