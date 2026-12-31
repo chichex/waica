@@ -17,6 +17,8 @@ export interface RuntimeSnapshotBody {
   grounded: boolean
   /** The Collider's shape when it is a cylinder, a mesh or a hull (issue #466); the first three shapes are not named. */
   shape?: ColliderShape
+  /** Its extra shapes, in the order of the Collider's `shapes` (ADR 0072); absent for a body of a single shape. */
+  shapes?: ColliderShape[]
   /** Why a Collider that takes its Model's shape has no body, such as a file still loading; absent once it has one. */
   noBody?: string
 }
@@ -43,14 +45,15 @@ const roundedVector = (x: number, y: number, z: number): Vec3Json => [rounded(x)
 
 function liveBody(record: BodyRecord, id: string): RuntimeSnapshotBody {
   const { x, y, z } = bodyVelocity(record)
-  const { form } = record
+  const [own, ...extras] = record.forms
   return {
     entity: record.entity.name,
     id,
     type: record.kind,
     velocity: roundedVector(x, y, z),
     grounded: record.grounded,
-    ...(UNNAMED_SHAPES.includes(form) ? {} : { shape: form }),
+    ...(UNNAMED_SHAPES.includes(own) ? {} : { shape: own }),
+    ...(extras.length > 0 ? { shapes: extras } : {}),
   }
 }
 

@@ -20,8 +20,8 @@ export type FullTransformJson = Required<TransformJson> & { position: [number, n
 
 const euler = new THREE.Euler()
 
-/** Euler angles in degrees, order XYZ, as radians. */
-function eulerOf([x, y, z]: [number, number, number]): THREE.Euler {
+/** Euler angles in degrees, order XYZ, as radians; the next call writes over it. */
+export function eulerOf([x, y, z]: [number, number, number]): THREE.Euler {
   const rad = THREE.MathUtils.degToRad
   return euler.set(rad(x), rad(y), rad(z), 'XYZ')
 }

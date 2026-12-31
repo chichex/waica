@@ -5,6 +5,7 @@ import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
 import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
+import { ParamListRow } from './ParamListRow'
 import { RefRow } from './RefRow'
 import { RefTargetsContext } from './ref-targets-context'
 import { BooleanParamRow } from './BooleanParamRow'
@@ -213,6 +214,8 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
   models: ({ label, name, value, onChange, spec }) => (
     <ModelListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />
   ),
+  list: ({ label, name, value, onChange, spec }) =>
+    spec.item && <ParamListRow param={label} label={spec.label ?? label} name={name} value={value} item={spec.item} Field={PropRow} onChange={onChange} />,
 }
 
 /** The specialised control a param's declared `kind` asks for, or null for a plain value. */

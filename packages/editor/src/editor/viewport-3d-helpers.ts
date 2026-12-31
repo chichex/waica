@@ -1,10 +1,10 @@
 // The helpers of the 3D edit view (issue #173 CA-17), behind the 👁 toggle:
 // the scene camera's frustum (its real fov, near, far and aspect), each Sun's
 // direction, each PointLight's range, each SpotLight's cone and each Collider's
-// shape (sensors alike).
+// shapes (sensors alike).
 // They are drawn from the scene JSON and the live components every frame.
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
-import { Collider, Model, MODEL_COLLIDER_SHAPES, placePerspectiveCamera, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Component, type Entity, type Game, type ModelGeometry } from '@waica/engine'
+import { Collider, colliderShapes, Model, MODEL_COLLIDER_SHAPES, placePerspectiveCamera, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Component, type Entity, type Game, type ModelGeometry, type PlacedColliderShape } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
 import { addOverlay } from './viewport-selection-gizmos'
 
@@ -14,6 +14,7 @@ const SUN_ARROW_LENGTH = 2
 const CIRCLE_SEGMENTS = 48
 const CONE_SPOKES = 8
 const CYLINDER_SIDES = 16
+const UNSCALED = new THREE.Vector3(1, 1, 1)
 /** The axis a unit wire cone points along before it is aimed at a light's direction. */
 const CONE_AXIS = new THREE.Vector3(0, 0, 1)
 
@@ -170,14 +171,38 @@ function roundingOf({ shape, entity: { scale } }: Collider): [number, number, nu
   return [wide / x, 1, wide / z]
 }
 
-/** Draws a Collider's shape again under `holder`. */
-function rebuildWire(holder: THREE.Object3D, collider: Collider): void {
+/** Takes what `holder` drew away, and frees it. */
+function emptyHolder(holder: THREE.Object3D): void {
   for (const stale of holder.children) disposeObject(stale)
   holder.clear()
+}
+
+const colliderWire = (edges: THREE.BufferGeometry): THREE.LineSegments =>
+  new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8 }))
+
+/** Draws a Collider's shape again under `holder`. */
+function rebuildWire(holder: THREE.Object3D, collider: Collider): void {
+  emptyHolder(holder)
   const shape = shapeOf(collider)
   holder.userData.shape = shape
   const edges = colliderEdges(shape)
-  if (edges) holder.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8 })))
+  if (edges) holder.add(colliderWire(edges))
+}
+
+/** Draws a Collider's extra shapes under `holder`, each at its place there, unless they are the ones it already draws. */
+function fitExtraWires(holder: THREE.Object3D, extras: readonly PlacedColliderShape[]): void {
+  const drawn = JSON.stringify(extras)
+  if (holder.userData.drawn === drawn) return
+  emptyHolder(holder)
+  holder.userData.drawn = drawn
+  for (const extra of extras) {
+    const edges = colliderEdges({ size: [1, 1, 1], radius: 0, height: 0, model: null, ...extra })
+    if (!edges) continue
+    const wire = colliderWire(edges)
+    wire.position.set(...extra.offset)
+    wire.quaternion.copy(extra.rotation)
+    holder.add(wire)
+  }
 }
 
 /** True when `holder`'s wire was built for the Collider's current shape. */
@@ -224,14 +249,36 @@ function createSpotCones(game: Game) {
   }
 }
 
+/** A group that rides an entity by a matrix set by hand. */
+function ridingGroup(name: string): THREE.Group {
+  const holder = new THREE.Group()
+  holder.name = name
+  holder.matrixAutoUpdate = false
+  return holder
+}
+
+/**
+ * The wires of each Collider's extra shapes (ADR 0072), as the engine builds
+ * them: already at their entity's scale, so they ride its position and its turn
+ * alone, and one that is turned is never sheared.
+ */
+function createExtraShapeWires(game: Game) {
+  const place = perComponent<Collider, THREE.Group>(game, () => ridingGroup('waica:editor-collider-shapes'))
+  return (visible: boolean): void => {
+    const live = liveComponents(game, Collider).filter(({ component: { shapes } }) => Array.isArray(shapes) && shapes.length > 0)
+    for (const { entity, component, object } of place(live)) {
+      object.visible = visible
+      if (!visible) continue
+      fitExtraWires(object, colliderShapes(component).extras)
+      object.matrix.compose(entity.position, entity.node.quaternion, UNSCALED)
+      object.matrixWorldNeedsUpdate = true
+    }
+  }
+}
+
 /** Each Collider's wire, rebuilt when its shape changes, riding its entity's world transform. */
 function createColliderWires(game: Game) {
-  const place = perComponent<Collider, THREE.Group>(game, () => {
-    const holder = new THREE.Group()
-    holder.name = 'waica:editor-collider'
-    holder.matrixAutoUpdate = false
-    return holder
-  })
+  const place = perComponent<Collider, THREE.Group>(game, () => ridingGroup('waica:editor-collider'))
   return (visible: boolean): void => {
     for (const { entity, component, object } of place(liveComponents(game, Collider))) {
       object.visible = visible
@@ -262,6 +309,7 @@ export function createHelpers3d(game: Game) {
   })
   const cones = createSpotCones(game)
   const colliders = createColliderWires(game)
+  const extraShapes = createExtraShapeWires(game)
   return {
     sync(live: ViewportLive, visible: boolean): void {
       // The Prefab Stage has no scene camera, so no frustum (issue #297).
@@ -279,6 +327,7 @@ export function createHelpers3d(game: Game) {
       }
       cones(visible)
       colliders(visible)
+      extraShapes(visible)
     },
   }
 }

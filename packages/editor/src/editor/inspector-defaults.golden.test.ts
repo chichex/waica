@@ -123,6 +123,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     radius: 0.5,
     height: 1.8,
     offset: [0, 0, 0],
+    shapes: [],
     sensor: false,
     layer: 'default',
     collidesWith: ['*'],

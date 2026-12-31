@@ -335,7 +335,7 @@ The `simulation` entry of a 3D scene's JSON, holding the physics world's setting
 _Avoid_: physics config, world settings
 
 **Collider**:
-The collision shape of an entity in a 3D scene: a box, sphere, capsule or cylinder of an explicit size, or the shape of the glb that the **Model** on the same entity draws, as a mesh (its triangles, a surface with no inside, for the level only) or a hull (its convex hull, for something that moves), which it has once that file arrives. Alone it is a fixed wall or floor; with a **Rigid Body** beside it, the body that moves. With `sensor: true` it is a trigger instead, the 3D counterpart of a **Hitbox**: it detects overlaps through the same Collision Layer and Mask and never pushes or is pushed.
+The collision shape of an entity in a 3D scene: a box, sphere, capsule or cylinder of an explicit size, or the shape of the glb that the **Model** on the same entity draws, as a mesh (its triangles, a surface with no inside, for the level only) or a hull (its convex hull, for something that moves), which it has once that file arrives. Its `shapes` may add extra shapes, each a box, sphere, capsule or cylinder with a place and a turn of its own (never a mesh or a hull, which are only for its own shape): together they are one body, with the same layer, mask, friction and restitution. Alone it is a fixed wall or floor; with a **Rigid Body** beside it, the body that moves. With `sensor: true` it is a trigger instead, the 3D counterpart of a **Hitbox**: it detects overlaps through the same Collision Layer and Mask and never pushes or is pushed.
 _Avoid_: hitbox (the 2D trigger), solid (the 2D wall), physics shape
 
 **Rigid Body**:
