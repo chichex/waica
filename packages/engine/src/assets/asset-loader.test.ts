@@ -179,6 +179,15 @@ describe('AssetLoader failures (CA-4)', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(loader.status).toEqual({ pending: 0, loaded: 0, failed: 1 })
   })
+
+  it('names the file that a blob: url came from, as the editor serves it', async () => {
+    const { loader, backend } = make()
+    const url = rememberAssetUri('blob:http://localhost/77aa', 'src/art/bark.png')
+    backend.failUrl(url)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await loader.texture(url).settled
+    expect(warn).toHaveBeenCalledExactlyOnceWith('[waica] assets: failed to load "src/art/bark.png"', expect.any(Error))
+  })
 })
 
 describe('a loose KTX2 file asked for as an image (issue #483)', () => {

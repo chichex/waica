@@ -106,7 +106,7 @@ function isModelUrl(url: string): boolean {
 /** The warning for an image that did not load. A loose KTX2 says why: the engine reads such a texture, but only inside a glb (ADR 0079). */
 function failedImage(url: string): string {
   const name = assetName(url)
-  if (!hasExtension(name, '.ktx2')) return `[waica] assets: failed to load "${url}"`
+  if (!hasExtension(name, '.ktx2')) return `[waica] assets: failed to load "${name}"`
   return `[waica] assets: failed to load "${name}": a KTX2 texture works only inside a glb; use a PNG, JPEG or WebP image here`
 }
 

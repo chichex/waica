@@ -71,10 +71,14 @@ function clashes(a: Spot, b: Spot): boolean {
   return Math.hypot(a.x - b.x, a.z - b.z) < a.radius + b.radius
 }
 
+/** Far more than the wood takes: past it, there is no room for what it asks. */
+const MAX_TRIES = 100_000
+
 /** `count` spots of the wood that clash neither with each other nor with the ones in `taken`. */
 function scatter({ count, radius }: { count: number; radius: number }, taken: readonly Spot[], random: Random): Spot[] {
   const spots: Spot[] = []
-  while (spots.length < count) {
+  for (let tries = 0; spots.length < count; tries += 1) {
+    if (tries === MAX_TRIES) throw new Error(`the wood has room for ${spots.length} of ${count} spots of radius ${radius}`)
     const spot = { x: hundredths(random(...WOOD.x)), z: hundredths(random(...WOOD.z)), radius }
     if (![...taken, ...spots].some((other) => clashes(spot, other))) spots.push(spot)
   }
