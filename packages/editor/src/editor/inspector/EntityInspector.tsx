@@ -4,6 +4,8 @@ import { CHASSIS, splitComponents } from '../../project/chassis'
 import { resolveOrthographicCamera } from '../../scene/camera-block'
 import { prefabOwns, resolveComponents } from '../../scene/ops'
 import { cameraViewSize } from '../box-math'
+import { DEFAULT_COPIES_BRUSH } from '../model-copies-brush'
+import { ModelCopiesCard } from '../ModelCopiesCard'
 import { TilemapCard } from '../TilemapCard'
 import { AppearanceSection } from './AppearanceSection'
 import { BehavioursSection, type MachineCardContext } from './BehavioursSection'
@@ -188,6 +190,27 @@ function EntityTilemap({
   )
 }
 
+/** The copies of the entity's Model, painted through the editor-wide brush; only a 3D scene draws any. */
+function EntityCopies({
+  components,
+  entity,
+  space,
+  copiesBrush = DEFAULT_COPIES_BRUSH,
+  onCopiesBrush,
+  onProp,
+}: Pick<EntityInspectorProps, 'entity' | 'space' | 'copiesBrush' | 'onCopiesBrush' | 'onProp'> & { components: SceneComponentJson[] }) {
+  if (space !== '3d' || !components.some(({ type }) => type === 'Model')) return null
+  return (
+    <ModelCopiesCard
+      name={entity.name}
+      components={components}
+      brush={copiesBrush}
+      onBrush={(brush) => onCopiesBrush?.(brush)}
+      onRemoveAll={() => onProp(entity.name, 'Model', 'copies', '')}
+    />
+  )
+}
+
 /**
  * The Role card's context for an entity. State structure is shared truth:
  * edits land on the prefab when it owns the machine (like the animation
@@ -263,6 +286,7 @@ export function EntityInspector(props: EntityInspectorProps) {
         )}
         <EntityCollision {...props} collision={split.collision} prefab={prefab} />
         {tilemap && <EntityTilemap {...props} art={imageArt} tilemap={tilemap} />}
+        <EntityCopies {...props} components={components} />
         <EntityBehaviours {...props} components={components} />
         <button className="ed-danger" onClick={() => props.onDelete(entity.name)}>
           🗑 Delete entity

@@ -59,15 +59,18 @@ describe('Model params in the inspector (issue #154 CA-8, CA-9)', () => {
 describe('the copies of a Model in the inspector (issue #482)', () => {
   const copied = (name: string): SceneEntityJson => ({ ...crate({ src: 'src/art/tree.glb', copies: '1 2 3 0 0 0 1 1 1' }), name })
 
+  /** The row that would edit the field, were it shown as any other. */
+  const copiesRow = (): HTMLElement | null => screen.queryByText(/^copies( \(mixed\))?$/i, { selector: '.ed-row > span' })
+
   it('have no row, alone or with other entities selected: nobody edits thousands of numbers by hand', () => {
-    renderInspector({ kind: 'entity', sceneName: 'main', entity: copied('Meadow') }, { art: ART })
+    renderInspector({ kind: 'entity', sceneName: 'main', space: '3d', entity: copied('Meadow') }, { art: ART })
     expect(screen.getByRole('combobox', { name: /model file/i })).toBeDefined()
-    expect(screen.queryByText(/copies/i)).toBeNull()
+    expect(copiesRow()).toBeNull()
     cleanup()
 
     renderInspector({ kind: 'multi', sceneName: 'main', entities: [copied('Meadow'), copied('Forest')] }, { art: ART })
     expect(screen.getByText('Model')).toBeDefined()
-    expect(screen.queryByText(/copies/i)).toBeNull()
+    expect(copiesRow()).toBeNull()
   })
 })
 

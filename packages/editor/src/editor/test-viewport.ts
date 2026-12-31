@@ -88,6 +88,20 @@ export function drag(canvas: HTMLCanvasElement, { from, to, shiftKey = false }: 
   fireEvent.pointerUp(canvas, { ...at(...to), pointerId: 1, shiftKey })
 }
 
+/** The mouse, with its left button, where a world point of a 3D scene is drawn; `init` changes any of it. */
+export function mouseAt(game: Game, [x, y, z]: readonly [number, number, number], init: object = {}) {
+  const drawn = defined(game.worldToScreen({ x, y, z }), 'a visible point')
+  return { clientX: drawn.x, clientY: drawn.y, pointerId: 1, pointerType: 'mouse', button: 0, ...init }
+}
+
+/** Presses at the first of some world points of a 3D scene and goes through the others, without letting go. */
+export function pressAlong(canvas: HTMLElement, game: Game, points: readonly (readonly [number, number, number])[]): void {
+  for (const [index, point] of points.entries()) {
+    if (index === 0) fireEvent.pointerDown(canvas, mouseAt(game, point))
+    else fireEvent.pointerMove(canvas, mouseAt(game, point))
+  }
+}
+
 /** Gives every canvas a laid-out size, so the Game sizes its camera and toWorld can map clicks. */
 export function installViewportHost(): void {
   vi.stubGlobal('ResizeObserver', class {
