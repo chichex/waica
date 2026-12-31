@@ -152,6 +152,21 @@ describe('what the parts of a model leave out and free (issue #482)', () => {
   })
 })
 
+it('has one material without tangents for whoever joins the model, freed with the one of the model (issue #490)', () => {
+  const material = new THREE.MeshStandardMaterial()
+  const mesh = box(material)
+  mesh.geometry.setAttribute('tangent', new THREE.BufferAttribute(new Float32Array(96), 4))
+  const [first, again] = [onlyPart(modelOf(mesh)), onlyPart(modelOf(mesh))]
+  const freed: string[] = []
+  first.material.addEventListener('dispose', () => freed.push('without tangents'))
+  expect(again.material).toBe(first.material)
+
+  first.dispose()
+  expect(freed).toEqual([])
+  material.dispose()
+  expect(freed).toEqual(['without tangents'])
+})
+
 describe('what the copies of a model leave out (issue #482)', () => {
   it('knows a model with something that has no part', () => {
     const material = new THREE.MeshStandardMaterial()
