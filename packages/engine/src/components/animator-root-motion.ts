@@ -1,86 +1,18 @@
 import * as THREE from 'three/webgpu'
 import type { Entity } from '../entity.js'
-import type { AnimatorClipOverride } from './animator.js'
+import type { AnimatorClipOverride } from './animator-sources.js'
+import { RootFrame } from './animator-root-frame.js'
+import { RootTrack, type PlanarTravel, type RootPositionTrack, type RootTravel } from './animator-root-track.js'
 import { Collider } from './collider.js'
 import { RigidBody } from './rigid-body.js'
 
-/** A travel on a horizontal plane: the root bone's parent's x and z, or the world's. */
-export interface PlanarTravel {
-  x: number
-  z: number
-}
-
-/** Sum in each carrier joint's parent space; different carriers may have different axes. */
-export type RootTravel = Map<THREE.Bone, PlanarTravel>
-
-/** The travel of a step in which root motion moved nothing: shared, never written. */
 const NO_TRAVEL: Readonly<PlanarTravel> = Object.freeze({ x: 0, z: 0 })
-
-/**
- * Where one root-motion clip's root bone is over the clip's time (issue #207,
- * ADR 0046): its position track, read on x and z. three keeps a track's
- * interpolant factory off its public types, so a one-track mixer over a probe
- * named like the bone evaluates the track exactly as the Animator's mixer
- * does, glTF cubic splines included.
- */
-export class RootTrack {
-  private readonly probe = new THREE.Object3D()
-  private readonly mixer: THREE.AnimationMixer
-  private readonly action: THREE.AnimationAction
-  /** How far the root travels over one whole loop of the clip. */
-  private readonly lap: PlanarTravel
-  /** The last time read and the root there: a step's end is the next step's start. */
-  private last: { time: number; root: Readonly<PlanarTravel> } | null = null
-
-  constructor(
-    track: THREE.KeyframeTrack,
-    /** The clip's length in seconds. */
-    readonly duration: number,
-    private readonly carrier: THREE.Bone,
-  ) {
-    // The probe answers to the node the track names, so the track binds to it.
-    this.probe.name = THREE.PropertyBinding.parseTrackName(track.name).nodeName
-    this.mixer = new THREE.AnimationMixer(this.probe)
-    this.action = this.mixer.clipAction(new THREE.AnimationClip('root-motion', duration, [track]))
-    this.action.play()
-    const start = this.at(0)
-    const end = this.at(duration)
-    this.lap = { x: end.x - start.x, z: end.z - start.z }
-  }
-
-  /** The root's x and z at clip time `time`. */
-  at(time: number): Readonly<PlanarTravel> {
-    if (this.last?.time === time) return this.last.root
-    this.action.time = time
-    this.mixer.update(0)
-    const root = { x: this.probe.position.x, z: this.probe.position.z }
-    this.last = { time, root }
-    return root
-  }
-
-  /** How far the root travels from clip time `from` to `to`, `laps` whole loops later (a looping clip that wrapped). */
-  travel(from: number, to: number, laps: number): PlanarTravel {
-    const start = this.at(from)
-    const end = this.at(to)
-    return { x: end.x - start.x + laps * this.lap.x, z: end.z - start.z + laps * this.lap.z }
-  }
-
-  addTravel(weight: number, into: RootTravel, { x, z }: PlanarTravel): void {
-    if (x === 0 && z === 0) return
-    const sum = into.get(this.carrier)
-    if (sum) {
-      sum.x += weight * x
-      sum.z += weight * z
-    } else {
-      into.set(this.carrier, { x: weight * x, z: weight * z })
-    }
-  }
-}
 
 /** What building an Animator's root motion reads from it. */
 export interface RootMotionSource {
   /** The Model's clone of the file, where the skeleton is. */
   readonly model: THREE.Object3D
+  readonly entity: THREE.Object3D
   /** The file's clips. */
   readonly animations: readonly THREE.AnimationClip[]
   /** Converted clips whose bone map can hold planar travel above the hips. */
@@ -94,7 +26,7 @@ export interface RootMotionSource {
 
 /** What building root motion gives the Animator: the clips to play and each root-motion clip's root track. */
 export interface RootMotionBuild {
-  /** The file's clips as the mixer plays them: each root-motion clip is a copy whose root holds still on x and z. */
+  /** The base clips as the mixer plays them, without extracted travel or twist. */
   readonly animations: readonly THREE.AnimationClip[]
   /** The root track of each root-motion clip, by clip name; empty when none has root motion. */
   readonly tracks: ReadonlyMap<string, RootTrack>
@@ -154,11 +86,11 @@ function selectedBone({ model, rootBone: selection, warn }: RootMotionSource, au
   return found
 }
 
-/** The track that moves `bone`, if the clip has one. */
-function positionTrackOf(clip: THREE.AnimationClip, bone: THREE.Bone): THREE.KeyframeTrack | undefined {
+/** The selected joint's position or quaternion track, if the clip has one. */
+function jointTrack(clip: THREE.AnimationClip, bone: THREE.Bone, property: 'position' | 'quaternion'): THREE.KeyframeTrack | undefined {
   return clip.tracks.find((track) => {
     const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name)
-    return propertyName === 'position' && (nodeName === bone.name || nodeName === bone.uuid)
+    return propertyName === property && (nodeName === bone.name || nodeName === bone.uuid)
   })
 }
 
@@ -189,12 +121,16 @@ function withTrack(clip: THREE.AnimationClip, track: THREE.KeyframeTrack, held: 
   return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
 }
 
-/** Whether `clips[name]` asks for root motion; a value other than true or false warns once and counts as false. */
-function wantsRootMotion(name: string, override: AnimatorClipOverride | undefined, warn: Warn): boolean {
-  const value: unknown = override?.rootMotion
+const ROOT_OPTIONS = ['rootMotion', 'rootTurn'] as const
+
+type RootOption = typeof ROOT_OPTIONS[number]
+
+/** Only a literal true enables extraction, including when a scene bypasses validate_project. */
+function wantsRootOption(clip: string, field: RootOption, { clips, warn }: RootMotionSource): boolean {
+  const value: unknown = clips[clip]?.[field]
   if (value === undefined || value === false) return false
   if (value === true) return true
-  warn(`root:${name}`, `clips.${name}.rootMotion must be true or false; the clip plays in place`)
+  warn(`${field}:${clip}`, `clips.${clip}.${field} must be true or false; ignored`)
   return false
 }
 
@@ -202,39 +138,73 @@ function wantsRootMotion(name: string, override: AnimatorClipOverride | undefine
 function mappedTravelOf(clip: THREE.AnimationClip, bone: THREE.Bone, hips: string | undefined): { bone: THREE.Bone; track: THREE.KeyframeTrack } | undefined {
   if (hips !== bone.name) return undefined
   const top = skeletonTop(bone)
-  const track = top !== bone ? positionTrackOf(clip, top) : undefined
+  const track = top !== bone ? jointTrack(clip, top, 'position') : undefined
   return track && { bone: top, track }
 }
 
-/** Prepares base clips and blends over the rest pose, keeping the original tracks for travel. */
+interface RootSelection {
+  readonly bone: THREE.Bone
+  readonly frame: RootFrame
+  readonly source: RootMotionSource
+}
+
+function holdTravel(clip: THREE.AnimationClip, { track, frame, bone }: RootPositionTrack): THREE.AnimationClip {
+  const held = frame.upright ? heldOnPlane(track, bone.position) : frame.holdPosition(track, bone.position)
+  return withTrack(clip, track, held)
+}
+
+function prepareClip(clip: THREE.AnimationClip, selected: RootSelection, wanted: ReadonlySet<RootOption>) {
+  const { bone, frame, source } = selected
+  const position = wanted.has('rootMotion') ? requestedTrack(clip, selected, 'rootMotion') : undefined
+  const rotation = wanted.has('rootTurn') ? requestedTrack(clip, selected, 'rootTurn') : undefined
+  let played = clip
+  let travel: RootPositionTrack | undefined
+  if (position) {
+    travel = { track: position, frame, bone }
+    played = holdTravel(played, travel)
+    const mapped = mappedTravelOf(clip, bone, source.mappedHips?.get(clip.name))
+    if (mapped) {
+      travel = { ...mapped, frame: new RootFrame(mapped.bone, source.entity) }
+      played = holdTravel(played, travel)
+    }
+  }
+  if (rotation) played = withTrack(played, rotation, frame.holdTurn(rotation))
+  const root = travel || rotation ? new RootTrack(clip.duration, travel, rotation && { track: rotation, frame }) : undefined
+  return { played, root }
+}
+
+function requestedTrack(clip: THREE.AnimationClip, { bone, source }: RootSelection, field: RootOption): THREE.KeyframeTrack | undefined {
+  const track = jointTrack(clip, bone, field === 'rootMotion' ? 'position' : 'quaternion')
+  const motion = field === 'rootMotion' ? 'moves' : 'turns'
+  if (!track) source.warn(`${field}:${clip.name}`, `clip "${clip.name}" has ${field} but never ${motion} the root bone "${rootBoneName(bone)}"; ${field} is ignored`)
+  return track
+}
+
+/** Prepares base clips and blends over the rest pose, keeping the original tracks for extraction. */
 export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
-  const { model, animations, clips, rootBone, layers, warn } = source
+  const { model, animations, rootBone, layers, warn } = source
   const automatic = rootBoneOf(model)
   const bone = selectedBone(source, automatic)
-  const wanted = new Set(animations.filter((clip) => wantsRootMotion(clip.name, clips[clip.name], warn)))
+  let frame: RootFrame | undefined
+  const layerTravel = new Set<THREE.AnimationClip>()
   const tracks = new Map<string, RootTrack>()
   const played = animations.map((clip) => {
-    if (!wanted.has(clip)) return clip
+    const wanted = new Set(ROOT_OPTIONS.filter((field) => wantsRootOption(clip.name, field, source)))
+    if (wanted.has('rootMotion')) layerTravel.add(clip)
+    if (!wanted.size) return clip
     if (!bone) {
-      if (rootBone === undefined || rootBone === '') warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but the file has no skeleton; it plays in place`)
+      if (rootBone === undefined || rootBone === '') {
+        for (const field of wanted) warn(`${field}:${clip.name}`, `clip "${clip.name}" has ${field} but the file has no skeleton; ignored`)
+      }
       return clip
     }
-    const track = positionTrackOf(clip, bone)
-    if (!track) {
-      warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but never moves the root bone "${rootBoneName(bone)}"; it plays in place`)
-      return clip
-    }
-    const mapped = mappedTravelOf(clip, bone, source.mappedHips?.get(clip.name))
-    const held = withTrack(clip, track, heldOnPlane(track, bone.position))
-    if (!mapped) {
-      tracks.set(clip.name, new RootTrack(track, clip.duration, bone))
-      return held
-    }
-    tracks.set(clip.name, new RootTrack(mapped.track, clip.duration, mapped.bone))
-    return withTrack(held, mapped.track, heldOnPlane(mapped.track, mapped.bone.position))
+    frame ??= new RootFrame(bone, source.entity)
+    const { played, root } = prepareClip(clip, { bone, frame, source }, wanted)
+    if (root) tracks.set(clip.name, root)
+    return played
   })
   const layerAnimations = automatic && Object.keys(layers ?? {}).length > 0 ? animations.map((clip) => {
-    const track = wanted.has(clip) ? positionTrackOf(clip, automatic) : undefined
+    const track = layerTravel.has(clip) ? jointTrack(clip, automatic, 'position') : undefined
     return track ? withTrack(clip, track, heldOnPlane(track)) : clip
   }) : animations
   return { animations: played, layerAnimations, tracks, bone }
@@ -244,15 +214,14 @@ const SCRATCH = new THREE.Vector3()
 const BASIS = new THREE.Matrix3()
 
 /**
- * A travel on the root bone's parent's plane as the entity's parent sees it
- * (the world, for an entity at the top of the scene): turned, scaled and
- * mirrored by every node from the bone's parent up to the entity's own node,
- * the entity's yaw included. Each node's matrix is composed from its
- * position, rotation and scale here, never read from the last render.
+ * Planar travel as the entity's parent sees it (world space for a top-level
+ * entity). A legacy upright contribution still goes through its joint's live
+ * parent matrices; an entity-space contribution already went through the rig.
+ * In both cases the entity's transform is composed here, not read from a render.
  */
-export function travelOfEntity(bone: THREE.Bone, entity: THREE.Object3D, travel: Readonly<PlanarTravel>): PlanarTravel {
+function travelOfEntity(frame: THREE.Bone | 'entity', entity: THREE.Object3D, travel: Readonly<PlanarTravel>): PlanarTravel {
   const vector = SCRATCH.set(travel.x, 0, travel.z)
-  for (let node = bone.parent; node && node !== entity.parent; node = node.parent) {
+  for (let node = frame === 'entity' ? entity : frame.parent; node && node !== entity.parent; node = node.parent) {
     if (node.matrixAutoUpdate) node.updateMatrix()
     vector.applyMatrix3(BASIS.setFromMatrix4(node.matrix))
   }
@@ -283,46 +252,62 @@ function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: 
   }
 }
 
-/** The effective joint and the last step's travel, in bone space until applied to the entity. */
+/** Applies extracted motion and records what the last step requested, independent of physics. */
 export class AnimatorTravel {
   private bone: THREE.Bone | null = null
   private travel: Readonly<PlanarTravel> = NO_TRAVEL
-  private pending: ReadonlyMap<THREE.Bone, PlanarTravel> | undefined
-  canTravel = false
+  private turn = 0
+  private pending: RootTravel | undefined
+  canMove = false
 
   constructor(private readonly warn: Warn) {}
 
   follow(build: RootMotionBuild | null): void {
     this.bone = build?.bone ?? null
-    this.canTravel = (build?.tracks.size ?? 0) > 0
+    this.canMove = (build?.tracks.size ?? 0) > 0
     this.travel = NO_TRAVEL
+    this.turn = 0
     this.pending = undefined
   }
 
   sample(entity: Entity, local: RootTravel | undefined): void {
     this.travel = NO_TRAVEL
+    this.turn = local?.turn ?? 0
     this.pending = undefined
-    if (!local?.size) return
+    if (!local || (!local.byFrame.size && local.turn === 0)) return
     if (rootMotionUsesBody(entity)) this.pending = local
-    // Keep direct movement visible to later components that may clamp the position.
-    else this.apply(entity, local)
-  }
-
-  applyBody(entity: Entity): void {
-    const local = this.pending
-    if (!local) return
-    this.pending = undefined
-    this.apply(entity, local)
-  }
-
-  inspect(): { rootBone: string | null; rootMotion: PlanarTravel } {
-    return {
-      rootBone: this.bone ? rootBoneName(this.bone) : null,
-      rootMotion: { ...this.travel },
+    else {
+      // Keep direct movement visible to later components that may clamp the position.
+      if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
+      if (local.turn !== 0) this.pending = { byFrame: new Map(), turn: local.turn }
     }
   }
 
-  private apply(entity: Entity, local: ReadonlyMap<THREE.Bone, PlanarTravel>): void {
+  /** Body travel uses the facing at the start of the interval, before adding its turn. */
+  applyAfterUpdates(entity: Entity): boolean {
+    const local = this.pending
+    this.pending = undefined
+    if (!local) return false
+    if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
+    if (local.turn === 0) return false
+    if (rootMotionUsesBody(entity) && entity.get(RigidBody)?.type !== 'kinematic') {
+      this.warn('root:turn-body', 'root turn changes the facing of a kinematic RigidBody or an entity without a Collider; this one stays as its body puts it')
+      return false
+    }
+    // Like a character motor, change only the entity's facing. Physics owns its existing body behavior.
+    entity.node.rotation.y += local.turn
+    return true
+  }
+
+  inspect(): { rootBone: string | null; rootMotion: PlanarTravel; rootTurnRadians: number } {
+    return {
+      rootBone: this.bone ? rootBoneName(this.bone) : null,
+      rootMotion: { ...this.travel },
+      rootTurnRadians: this.turn,
+    }
+  }
+
+  private applyTravel(entity: Entity, local: RootTravel['byFrame']): void {
     const sum = { x: 0, z: 0 }
     for (const [carrier, delta] of local) {
       const { x, z } = travelOfEntity(carrier, entity.node, delta)

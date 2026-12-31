@@ -2225,9 +2225,10 @@ button.ed-crumb:hover {
   accent-color: var(--accent);
 }
 
-/* Animator clip overrides (issue #173): one line per clip, outside .ed-row. */
+/* Animator clip overrides (issue #173): one row per clip, wrapping in narrow inspectors. */
 .ed-clip-override {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-2) 0;
@@ -2235,7 +2236,7 @@ button.ed-crumb:hover {
 }
 
 .ed-clip-override-name {
-  flex: 1;
+  flex: 1 1 4em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

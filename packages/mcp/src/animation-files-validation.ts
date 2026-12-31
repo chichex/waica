@@ -69,8 +69,9 @@ export type ModelFacts = Pick<ValidationContext, 'modelClips' | 'modelNodes' | '
 interface FittedClip {
   /** Whether it moves a node of the Model. */
   readonly fits: boolean
-  /** Whether it has a position track on the Model's root bone. */
+  /** Whether it has a position or rotation track on the Model's root bone. */
   readonly travels: boolean
+  readonly turns: boolean
   /** The nodes it moves that move none of the Model's, by the file's names. */
   readonly missing: readonly string[]
 }
@@ -109,6 +110,7 @@ interface Conversion {
   readonly reaching: ReadonlySet<string>
   /** The hips that have a pair: every converted clip that plays then has a track on them and their top joint. */
   readonly hips: string | undefined
+  readonly pairs: ReadonlyMap<string, string>
   /** Whether it takes the turns alone, as for a Model of rigid pieces, which has no skeleton. */
   readonly turnsOnly: boolean
 }
@@ -154,7 +156,7 @@ function conversionOf(map: BoneMapPairs, { model, file, driving, turnsOnly }: Co
   const pairs = pairBones(map, model, file)
   const paired = new Set(pairs.values())
   const hips = !turnsOnly && pairs.has(map.hips) ? map.hips : undefined
-  return { reaching: turnsOnly ? paired : driving(paired), hips, turnsOnly }
+  return { reaching: turnsOnly ? paired : driving(paired), hips, pairs, turnsOnly }
 }
 
 /** Binding names matter to extraction, but must not change which clips the validator joins. */
@@ -187,7 +189,15 @@ function movesRoot(tracks: ClipTracks, { root, named, conversion, boundConversio
   return root !== undefined && tracks.normalized.translated.has(root)
 }
 
+/** Converted clips emit a quaternion track for each paired Model joint when any track drives the conversion. */
+function turnsRoot(tracks: TrackNames, { binding, boundConversion }: RootTracksContext): boolean {
+  if (!binding) return false
+  if (!boundConversion) return tracks.turned.has(binding)
+  return boundConversion.pairs.has(binding) && [...tracks.nodes].some((node) => boundConversion.reaching.has(node))
+}
+
 interface RootTracksContext {
+  readonly binding: string | undefined
   readonly root: string | undefined
   readonly named: NamedRootMotion | undefined
   readonly conversion: Conversion | undefined
@@ -200,13 +210,15 @@ function fitClip(tracks: ClipTracks, bones: ReadonlySet<string>, context: RootTr
   const reaches = (node: string): boolean => (conversion?.reaching ?? bones).has(node) && (!conversion?.turnsOnly || turned.has(node))
   const missing = [...nodes].filter((node) => !reaches(node))
   const fits = missing.length < nodes.size
-  return { fits, missing, travels: (fits || context.named !== undefined) && movesRoot(tracks, context) }
+  const travels = (fits || context.named !== undefined) && movesRoot(tracks, context)
+  return { fits, missing, travels, turns: turnsRoot(tracks.bindings, context) }
 }
 
 function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: NamedRootMotion): JudgedFile[] {
   const model = facts.modelRootMotion.get(src)
   const bones = bonesOf(src, facts)
   const root = model?.automatic?.rootBone ?? undefined
+  const binding = named ? named.binding : model?.automatic?.binding
   /** The file each name plays from. */
   const owners = new Map((facts.modelClips.get(src) ?? []).map((clip) => [clip, src]))
   return files.flatMap(({ file, boneMap }) => {
@@ -215,8 +227,8 @@ function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: Na
     const map = boneMapOf(boneMap, facts.boneMaps)
     const pairs = map && boneMapPairs(map)
     const conversion = pairs && conversionOf(pairs, conversionNodes({ src, file }, facts))
-    const boundConversion = named && pairs ? boundConversionOf(pairs, { src, file }, facts) : undefined
-    const travel = { root, named, conversion, boundConversion }
+    const boundConversion = binding && pairs ? boundConversionOf(pairs, { src, file }, facts) : undefined
+    const travel = { binding, root, named, conversion, boundConversion }
     const fitted = [...loaded].map(([clip, tracks]): [string, FittedClip] => [clip, fitClip(tracks, bones, travel)])
     const fits = fitted.some(([, clip]) => clip.fits)
     const clips = fits ? fitted : []
@@ -249,9 +261,10 @@ export function joinedClips(spec: AnimatorFiles, facts: ModelFacts): JoinedClips
   const root = rootBone === undefined || rootBone === '' ? model?.automatic : named
   const added = judgeFiles(spec, facts, named).flatMap((judged) => [...judged.added])
   const moving = added.filter(([, { travels }]) => travels).map(([clip]) => clip)
+  const turning = added.filter(([, { turns }]) => turns).map(([clip]) => clip)
   return {
     clips: new Set([...own, ...added.map(([clip]) => clip)]),
-    rootMotion: root ? { rootBone: root.rootBone, rootTracks: new Set([...root.rootTracks, ...moving]) } : undefined,
+    rootMotion: root ? { ...root, rootTracks: new Set([...root.rootTracks, ...moving]), turnTracks: new Set([...root.turnTracks, ...turning]) } : undefined,
   }
 }
 

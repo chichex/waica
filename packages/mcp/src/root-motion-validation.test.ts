@@ -50,7 +50,7 @@ describe('gltfRootMotion', () => {
         { channels: [translates(1)] },
       ],
     }
-    expect(gltfRootMotion(document)).toEqual({ rootBone: 'root', rootTracks: new Set(['Dash', 'animation_2']) })
+    expect(gltfRootMotion(document)).toEqual({ rootBone: 'root', binding: 'root', rootTracks: new Set(['Dash', 'animation_2']), turnTracks: new Set(['Wave']) })
   })
 
   it('takes the first skinned mesh depth first in file order, from the default scene, and names the bone as three does', () => {
@@ -60,13 +60,13 @@ describe('gltfRootMotion', () => {
       nodes: [{ children: [1] }, { mesh: 0, skin: 1 }, { name: 'mixamorig:Hips' }, { mesh: 1, skin: 0 }, { mesh: 2, skin: 0 }, { name: 'other' }],
       skins: [{ joints: [5] }, { joints: [2] }],
     }
-    expect(gltfRootMotion(document)).toEqual({ rootBone: 'mixamorigHips', rootTracks: new Set() })
+    expect(gltfRootMotion(document)).toMatchObject({ rootBone: 'mixamorigHips', rootTracks: new Set() })
   })
 
   it('reads no skeleton without a skinned mesh in the scene, and nothing without a default scene', () => {
-    expect(gltfRootMotion(JSON.parse(SLIDER) as Record<string, unknown>)).toEqual({ rootBone: null, rootTracks: new Set() })
+    expect(gltfRootMotion(JSON.parse(SLIDER) as Record<string, unknown>)).toMatchObject({ rootBone: null, rootTracks: new Set(), turnTracks: new Set() })
     const unshown = { scenes: [{ nodes: [0] }], nodes: [{ name: 'Crate' }, { mesh: 0, skin: 0 }], skins: [{ joints: [0] }] }
-    expect(gltfRootMotion(unshown)).toEqual({ rootBone: null, rootTracks: new Set() })
+    expect(gltfRootMotion(unshown)).toMatchObject({ rootBone: null, rootTracks: new Set(), turnTracks: new Set() })
     expect(gltfRootMotion({ nodes: [{ mesh: 0, skin: 0 }], skins: [{ joints: [0] }] })).toBeNull()
   })
 
@@ -136,6 +136,38 @@ describe('root motion in validate_project', () => {
   })
 })
 
+const turnFindings = (report: ProjectValidationReport) => report.findings.filter(({ code }) => code.includes('root-turn')).map(({ severity, code, ref }) => [severity, code, ref])
+
+it.each(['', 'root'])('accepts a rotation-only clip on the selected root %j', async (rootBone) => {
+  const result = await riggedProject({ [PREFAB]: heroOf({ idle: { rootTurn: true } }, 'src/art/still.gltf', { rootBone }) })
+  expect(turnFindings(result)).toEqual([])
+})
+
+it('checks the boolean with no asset and distinguishes a missing skeleton from a missing rotation track', async () => {
+  const result = await riggedProject({
+    [PREFAB]: heroOf({ unknown: { rootTurn: 'yes' } }, 'src/art/unknown.glb'),
+    'src/characters/slider.character.json': heroOf({ Slide: { rootTurn: true } }, 'src/art/slider.gltf'),
+    'src/characters/walker.character.json': heroOf({ idle: { rootTurn: true }, walk: { rootTurn: true }, jump: { rootTurn: false } }),
+  })
+  expect(turnFindings(result)).toEqual([
+    ['error', 'invalid-root-turn', 'characters/hero:Animator.clips.unknown.rootTurn'],
+    ['warning', 'root-turn-without-skeleton', 'characters/slider:Animator.clips.Slide.rootTurn'],
+    ['warning', 'root-turn-without-root-track', 'characters/walker:Animator.clips.idle.rootTurn'],
+    ['warning', 'root-turn-without-root-track', 'characters/walker:Animator.clips.walk.rootTurn'],
+  ])
+})
+
+it.each(['root', 'leg.L'])('checks the target joint of a bone map that pairs the foreign rotation to %s', async (target) => {
+  const file = 'src/art/pivot.gltf'
+  const library = { hips: 'root', bones: { Base: target } }
+  const result = await riggedProject({
+    [file]: JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Base' }], animations: [{ name: 'pivot', channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }] }] }),
+    [PREFAB]: heroOf({ pivot: { rootTurn: true } }, 'src/art/rig.glb', { animationFiles: [{ file, boneMap: 'library' }] }),
+    'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer', boneMaps: { library } }),
+  })
+  expect(turnFindings(result).map(([, code]) => code)).toEqual(target === 'root' ? [] : ['root-turn-without-root-track'])
+})
+
 const COLLISION = 'src/art/collision.gltf'
 const COLLIDING_RIG = JSON.stringify({
   asset: { version: '2.0' },
@@ -143,6 +175,23 @@ const COLLIDING_RIG = JSON.stringify({
   nodes: [{ name: 'Hip.01' }, { name: 'Armature', children: [2, 3] }, { name: 'Hip01' }, { name: 'Body', mesh: 0, skin: 0 }, { name: 'Other' }],
   skins: [{ joints: [1, 2, 4] }],
   animations: [{ name: 'travel', channels: [translates(2)] }, { name: 'auxiliary', channels: [translates(0)] }],
+})
+
+it('checks the automatic root’s external rotation by its unique binding, not another node’s normalized name', async () => {
+  const model = JSON.stringify({
+    scenes: [{ nodes: [0, 1, 2] }],
+    nodes: [{ name: 'Hip.01' }, { name: 'Hip01' }, { name: 'Body', mesh: 0, skin: 0 }],
+    skins: [{ joints: [1] }],
+  })
+  const moves = 'src/art/moves.gltf'
+  const rotate = (node: number) => ({ sampler: 0, target: { node, path: 'rotation' } })
+  const library = JSON.stringify({
+    scenes: [{ nodes: [0, 1] }], nodes: [{ name: 'Hip.01' }, { name: 'Hip01' }],
+    animations: [{ name: 'wrong', channels: [rotate(0)] }, { name: 'right', channels: [rotate(1)] }],
+  })
+  const marked = { wrong: { rootTurn: true }, right: { rootTurn: true } }
+  const result = await riggedProject({ [COLLISION]: model, [moves]: library, [PREFAB]: heroOf(marked, COLLISION, { animationFiles: [moves] }) })
+  expect(turnFindings(result)).toEqual([['warning', 'root-turn-without-root-track', 'characters/hero:Animator.clips.wrong.rootTurn']])
 })
 
 it('validates the original joint name despite a binding collision and judges only its own translation channel', async () => {

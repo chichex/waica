@@ -34,7 +34,8 @@ import { Model } from './model.js'
  * it has; `blends` are virtual clips mixing several by a `setParam` value.
  * A clip with `rootMotion` (issue #207, ADR 0046) moves the entity by its
  * root bone's travel on x and z, step by step and by its weight, a kinematic
- * body through the character controller. The clips of its `animationFiles`
+ * body through the character controller. A clip with `rootTurn` also can turn
+ * the entity around Y, independently of travel. The clips of its `animationFiles`
  * (issue #441) play as the Model's own do, the ones made for another skeleton
  * once a bone map converts them (issue #449). A layer of `layers` plays a clip
  * on part of the skeleton over all that (issue #460, ADR 0068), or adds it to
@@ -64,7 +65,7 @@ export class Animator extends Component implements ClipTarget {
   rootBone = ''
   /**
    * Per-clip overrides by glTF clip name (authored in JSON, like
-   * AnimatedSprite.clips). `loop`, `speed` and `rootMotion` are read when the
+   * AnimatedSprite.clips). `loop`, `speed`, `rootMotion` and `rootTurn` are read when the
    * actions are built, as the model settles, so a change after that applies
    * on the next build (a Model rebuild); `fade` is read at every `play`.
    */
@@ -250,13 +251,13 @@ export class Animator extends Component implements ClipTarget {
     if (this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
-    const local = !this.pending && this.rootTravel.canTravel ? this.mix.travel() : undefined
+    const local = !this.pending && this.rootTravel.canMove ? this.mix.travel() : undefined
     this.rootTravel.sample(this.entity, local)
   }
 
-  /** @internal Applies body-backed travel once, after all components have turned for this step. */
-  applyBodyRootMotion(): void {
-    this.rootTravel.applyBody(this.entity)
+  /** @internal Applies body-backed travel and adds the clip's turn to the facing left by all component updates. */
+  applyPendingRootMotion(): boolean {
+    return this.rootTravel.applyAfterUpdates(this.entity)
   }
 
   /**
@@ -459,7 +460,7 @@ export class Animator extends Component implements ClipTarget {
       const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
       this.warnOnce(`file:${url}`, `[waica] "${this.entity.name}": animation file "${url}" ${why}`, 'error')
     })
-    const motion = buildRootMotion({ model: handle.root, ...joined, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
+    const motion = buildRootMotion({ model: handle.root, entity: this.entity.node, ...joined, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
     this.mixer = mixer
     this.skeleton.follow(handle.root)
     this.rootTravel.follow(motion)

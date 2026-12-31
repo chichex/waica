@@ -1,4 +1,4 @@
-import type { PlanarTravel } from './animator-root-motion.js'
+import type { PlanarTravel } from './animator-root-track.js'
 
 /** What a layer plays, whatever its mode. */
 interface LayerPlay {
@@ -46,6 +46,8 @@ export interface AnimatorState {
    * a wall and a body Rapier has not created yet drops it.
    */
   rootMotion: PlanarTravel
+  /** Signed turn around +Y requested on the last Simulation Step, in radians, whether applied or not. */
+  rootTurnRadians: number
   /** What each layer plays, by name; absent from an Animator with no layer to play. */
   layers?: Record<string, AnimatorLayerState>
 }

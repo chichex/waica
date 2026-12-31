@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { AnimatorClipOverride } from './animator.js'
-import type { RootTrack } from './animator-root-motion.js'
+import type { RootTrack } from './animator-root-track.js'
 import { BlendSource, type BlendPoint } from './animator-sources.js'
 
 /** One point of a blend: a clip of the file and the parameter value at which it plays alone. */
