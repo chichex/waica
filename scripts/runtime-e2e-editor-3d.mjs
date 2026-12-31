@@ -15,6 +15,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { aimAtKnight, knightClickReport } from './runtime-e2e-editor-knight-click.mjs'
 import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
 
@@ -93,7 +94,7 @@ async function waitForSaved(page, check, what) {
   throw new Error(`the saved scene never showed ${what}; last: ${JSON.stringify(playerOf(last)?.position)}`)
 }
 
-/** Opens the project at its main scene and waits for the live 3D Game with the Knight's glb loaded. */
+/** Opens the project at its main scene and waits for the live 3D Game with the Player's Model in it. */
 async function openProject(page, files) {
   await page.waitForFunction(() => globalThis.__waicaEditor !== undefined, null, { timeout: 30_000 })
   await page.evaluate(
@@ -101,7 +102,7 @@ async function openProject(page, files) {
     { project: PROJECT, scenePath: SCENE_PATH },
   )
   await page.evaluate(({ project, files }) => globalThis.__waicaEditor.openMemoryProject(project, files), { project: PROJECT, files })
-  // The Knight's glb hangs under its Model's root once loaded and placed: before that a click meets the ground.
+  // A Model hangs its glb's (empty) root at once, so the Knight may still be loading here: aimAtKnight waits for it.
   await page.waitForFunction(
     () => {
       const game = globalThis.__waicaEditor.viewportGame()
@@ -125,12 +126,12 @@ async function pagePoint(page, world) {
 /** Clicks the Knight's body and checks the Inspector shows the Player. */
 async function selectKnight(page) {
   const [x, y, z] = playerOf(await savedScene(page)).position
-  const at = await pagePoint(page, { x, y: y + 0.9, z })
+  const at = await aimAtKnight(page, { x, y: y + 0.9, z })
   await page.mouse.click(at.x, at.y)
   const name = page.getByRole('textbox', { name: 'name', exact: true })
   const deadline = Date.now() + 10_000
   while (!((await name.count()) > 0 && (await name.first().inputValue()) === 'Player')) {
-    assert.ok(Date.now() < deadline, 'a click on the Knight must show the Player in the Inspector')
+    if (Date.now() >= deadline) assert.fail(`a click on the Knight must show the Player in the Inspector; ${await knightClickReport(page, at)}`)
     await page.waitForTimeout(100)
   }
 }

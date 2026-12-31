@@ -13,6 +13,7 @@ vi.mock(
 import { Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
+import { installEditorDevHook } from '../dev-hook'
 import { installViewportHost, liveGame, mountViewport, removeViewportHost, type MountedViewport } from './test-viewport'
 
 const REGISTRY_3D: SceneRegistry = { components: { Model, Sun, PointLight } }
@@ -114,6 +115,26 @@ describe('picking in 3D edit mode (issue #173 CA-13)', () => {
     clickWorld(mounted, { x: -3, y: 1, z: 1 }, { button: 2 })
     expect(onSelect).not.toHaveBeenCalled()
     expect(onToggleSelect).not.toHaveBeenCalled()
+  })
+})
+
+describe('the DEV hook’s viewportPick (issue #446)', () => {
+  it('picks what a real click there selects, and no entity on the ground', async () => {
+    const uninstall = installEditorDevHook(() => {})
+    const { mounted, game, onSelect } = await mount()
+    const hook = defined(window.__waicaEditor, 'the DEV hook')
+    const pickAt = (point: { x: number; y: number; z: number }) => {
+      const at = defined(game.worldToScreen(point), 'a visible point')
+      return defined(hook.viewportPick(at.x, at.y), 'a pick')
+    }
+
+    const crate = { x: -3, y: 1, z: 1 }
+    expect(pickAt(crate).entity).toBe(game.find('Crate'))
+    expect(onSelect).not.toHaveBeenCalled()
+    clickWorld(mounted, crate)
+    expect(onSelect).toHaveBeenLastCalledWith('Crate')
+    expect(pickAt({ x: 0, y: 0, z: 4 }).entity).toBeNull()
+    uninstall()
   })
 })
 
