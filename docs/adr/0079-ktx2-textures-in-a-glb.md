@@ -19,7 +19,7 @@ A PNG or a JPEG takes its full size in the memory of the GPU, however small its 
 - A site with a Content Security Policy has to allow `'unsafe-eval'` in `script-src`, not only `'wasm-unsafe-eval'`: the script of Basis Universal writes functions from text as it starts. It needs `blob:` in `worker-src` too. Where any of it is forbidden, a model with KTX2 textures never finishes loading, or arrives without them.
 - Node has no `Worker`, so a project's own test cannot load such a file there. The engine's tests run the real worker code in their own thread.
 - A texture whose sides are not multiples of 4 may not be drawn on WebGPU. The tool that the README names makes them so, and nothing checks it.
-- A file that has both kinds of texture uses the KTX2 one, and so downloads the decoder, where before it drew the plain one.
+- A file that has both kinds of texture uses the KTX2 one, and so downloads the decoder, where before it drew the plain one. It goes back to the plain one only when the decoder does not arrive, not when its worker cannot run, so under the first two limits a file that loaded before may stop loading. The migration note says so.
 - The workers stay alive and idle until the page closes, as Draco's do, and three warns in the console when a page has loaders for two sets of formats.
 
 Rejected:

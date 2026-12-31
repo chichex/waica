@@ -31,7 +31,7 @@ A `Model` draws a glb whose shapes are compressed with Draco (`KHR_draco_mesh_co
 
 - **A glTF that requires an extension the engine does not support fails to load**, with a warning that names the file and the extension. Before, it could draw something wrong or incomplete. A file that only uses such an extension, without requiring it, is drawn as before.
 - **`validate_project`** reports that file as the error `unsupported-model-extension`, wherever a component names it.
-- **A glb that brings plain textures beside its KTX2 ones**, for programs that cannot read those, is drawn with the KTX2 ones and downloads their decoder. Before, it was drawn with the plain ones.
+- **A glb that brings plain textures beside its KTX2 ones**, for programs that cannot read those, is drawn with the KTX2 ones and downloads their decoder. Before, it was drawn with the plain ones, which are now used only when the decoder does not arrive. Where it arrives and cannot run, on a site whose Content Security Policy forbids what it needs or in a test in Node, a file that loaded before may never finish loading, or arrive with no textures: allow what [Publishing and testing with compressed files](#publishing-and-testing-with-compressed-files) lists, or take the KTX2 textures out of the file.
 - **A build has about 2 MB more in files**, the decoders. No game downloads one until it loads a glb that needs it.
 - **New export**: `unsupportedGltfExtensions(document)`, the extensions a glTF document requires and the engine does not support.
 
