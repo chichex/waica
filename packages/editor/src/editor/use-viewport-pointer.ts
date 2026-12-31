@@ -105,6 +105,7 @@ export function useViewportPointer(session: ViewportPointerSession, callbacks: G
   const onPointerDown = (e: PointerEvent<HTMLElement>): void => {
     // A press over an edited 3D scene paints, picks or navigates; anywhere else it may start a 2D gesture.
     const stroke = paint3d(view3dRef.current, e)
+    // The Editor Camera's controls capture the pointer of any press, so the stroke ends wherever it is let go.
     if (stroke) gestureRef.current = stroke
     const step = stroke || press3d(view3dRef.current, e, callbacks) ? null : editStep(e)
     if (!step) return

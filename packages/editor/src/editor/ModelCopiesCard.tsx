@@ -57,7 +57,7 @@ function BrushControls({ name, brush, onBrush }: Pick<Props, 'name' | 'brush' | 
           />
         </label>
       ))}
-      <div className="ed-hint">drag in the viewport to paint or erase · press the button again to select</div>
+      <div className="ed-hint">{current === 'off' ? 'pick one to use the brush in the viewport' : `drag in the viewport to ${current} · press the button again to select`}</div>
     </>
   )
 }

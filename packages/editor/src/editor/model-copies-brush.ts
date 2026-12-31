@@ -52,7 +52,7 @@ export function standingCopies(copies: readonly ModelCopy[], frame: THREE.Matrix
   return copies.map((copy) => ({ copy, at: new THREE.Vector3(...copy.position).applyMatrix4(frame) }))
 }
 
-/** The brush going over `path`, from where the pointer was to where it is, so a fast drag leaves nothing out. */
+/** The brush going over `path`, from where the pointer was to where it is, so a fast drag of the eraser leaves nothing behind. */
 export interface BrushMove {
   readonly brush: CopiesBrush
   readonly path: THREE.Line3
@@ -78,7 +78,7 @@ export interface PaintedGround {
   readonly random: () => number
 }
 
-/** The most copies a move tries, since each one is a ray against every Model of the scene: what a dense brush leaves out, the next moves fill in. */
+/** The most copies a move tries, since each one is a ray against every Model of the scene: a dense brush or a fast drag leaves it sparser, and going over it again fills it in. */
 const MAX_TRIES = 24
 /** Tries for each copy there is room for: chance takes many to where there is none. */
 const TRIES_PER_COPY = 2

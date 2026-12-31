@@ -132,9 +132,9 @@ describe('strokes of the copies brush in the Editor (issue #489)', () => {
   })
 })
 
-describe('the copies brush that nobody armed where it is (issue #489)', () => {
-  const isArmed = (): boolean => screen.getByRole('button', { name: 'Paint copies' }).getAttribute('aria-pressed') === 'true'
+const isArmed = (): boolean => screen.getByRole('button', { name: 'Paint copies' }).getAttribute('aria-pressed') === 'true'
 
+describe('the copies brush that nobody armed where it is (issue #489)', () => {
   it('is put away with a Model that stops taking it, and does not come back once it does', async () => {
     const { user, click } = await openOnMeadow(INLINE)
     await click('Paint copies')
@@ -164,5 +164,18 @@ describe('the copies brush that nobody armed where it is (issue #489)', () => {
     expect(isArmed()).toBe(false)
     stroke()
     expect(liveCopies()).toBe('')
+  })})
+
+describe('the copies brush and a selection of several entities (issue #489)', () => {
+  it('is put away when another entity joins the selection, and does not come back when it leaves', async () => {
+    const { user, click } = await openOnMeadow(INLINE)
+    await user.selectOptions(screen.getByTitle('Scene to play'), LEVEL)
+    await vi.waitFor(() => expect(liveGame().find('Rock')).toBeDefined())
+    const [meadow, rock] = [/Meadow$/, /Rock$/].map((name) => screen.getByRole('button', { name }))
+    await user.click(defined(meadow))
+    await click('Paint copies')
+    fireEvent.click(defined(rock), { ctrlKey: true })
+    fireEvent.click(defined(rock), { ctrlKey: true })
+    expect(isArmed()).toBe(false)
   })
 })
