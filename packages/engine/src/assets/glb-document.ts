@@ -52,6 +52,52 @@ export function parseGlbDocument(bytes: Uint8Array): Record<string, unknown> | n
   return parseGltfDocument(new TextDecoder().decode(bytes.subarray(chunk.start, chunk.start + chunk.length)))
 }
 
+/**
+ * The glTF extensions the engine reads (ADR 0076): the ones three's
+ * `GLTFLoader` resolves, but `KHR_texture_basisu`, whose decoder the engine
+ * does not ship. The engine and the MCP both judge a file by this list.
+ */
+export const SUPPORTED_GLTF_EXTENSIONS: ReadonlySet<string> = new Set([
+  'EXT_materials_bump',
+  'EXT_mesh_gpu_instancing',
+  'EXT_meshopt_compression',
+  'EXT_texture_avif',
+  'EXT_texture_webp',
+  'KHR_draco_mesh_compression',
+  'KHR_lights_punctual',
+  'KHR_materials_anisotropy',
+  'KHR_materials_clearcoat',
+  'KHR_materials_diffuse_roughness',
+  'KHR_materials_dispersion',
+  'KHR_materials_emissive_strength',
+  'KHR_materials_ior',
+  'KHR_materials_iridescence',
+  'KHR_materials_sheen',
+  'KHR_materials_specular',
+  'KHR_materials_transmission',
+  'KHR_materials_unlit',
+  'KHR_materials_volume',
+  'KHR_mesh_quantization',
+  'KHR_meshopt_compression',
+  'KHR_texture_transform',
+])
+
+const namesIn = (value: unknown): string[] => (Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : [])
+
+/** The extensions a glTF document declares, required or not, each once. */
+export function gltfExtensions(document: Record<string, unknown>): ReadonlySet<string> {
+  return new Set([...namesIn(document.extensionsUsed), ...namesIn(document.extensionsRequired)])
+}
+
+/**
+ * The extensions a glTF document requires and the engine does not support, in
+ * file order: with any, the file does not load. One that is only used is not
+ * among them, since the file can be drawn without it.
+ */
+export function unsupportedGltfExtensions(document: Record<string, unknown>): string[] {
+  return namesIn(document.extensionsRequired).filter((name) => !SUPPORTED_GLTF_EXTENSIONS.has(name))
+}
+
 /** The names of a glTF document's animation clips, in file order, as three's loader names them: an unnamed clip is `animation_<index>`. */
 export function gltfClipNames(document: Record<string, unknown>): string[] {
   const animations: unknown[] = Array.isArray(document.animations) ? document.animations : []

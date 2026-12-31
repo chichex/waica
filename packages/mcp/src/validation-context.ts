@@ -83,6 +83,7 @@ export type FindingCode =
   | 'invalid-entity-transform'
   | 'component-space-mismatch'
   | 'missing-model'
+  | 'unsupported-model-extension'
   | 'model-shape-ignored'
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
@@ -147,6 +148,8 @@ export interface ValidationContext {
   textureRefs: TextureRefs
   /** Every uri a `kind: 'model'` param (Model.src), or an entry of a `kind: 'models'` one, may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
+  /** The glTF extensions each readable model file under src/art requires and the engine does not support, by its project path, and of the archetype's own, by uri. */
+  modelUnsupportedExtensions: ReadonlyMap<string, readonly string[]>
   /** The clip names of every readable model file under src/art, by its project path, and of the archetype's own, by uri — see projectModelClips. */
   modelClips: ReadonlyMap<string, readonly string[]>
   /** The node trees of the same model files' scenes, by the same keys — see projectModelNodes. */

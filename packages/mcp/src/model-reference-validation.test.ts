@@ -1,8 +1,9 @@
+import { readFile } from 'node:fs/promises'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
 import { projectModelRefs } from './model-reference-validation.js'
 import { cleanup, makeProject } from './test-helpers.js'
-import { validateProject } from './validation.js'
+import { validateProject, type ProjectValidationReport } from './validation.js'
 
 // A checkout without built @waica dists compiles the package sources once per
 // process before its first project-component load (project-component-fallbacks.ts).
@@ -24,11 +25,16 @@ function threeD(entities: unknown[]): string {
 
 const model = (props: Record<string, unknown>) => ({ name: 'Tree', components: [{ type: 'Model', props }] })
 
-async function modelFindings(files: Record<string, string | Uint8Array>) {
+const CODES = new Set(['missing-model', 'model-shape-ignored', 'unsupported-model-extension'])
+
+async function validated(files: Record<string, string | Uint8Array>): Promise<ProjectValidationReport> {
   const project = await makeProject(files)
   roots.push(project)
-  const result = await validateProject(project)
-  return result.findings.filter((finding) => finding.code === 'missing-model' || finding.code === 'model-shape-ignored')
+  return validateProject(project)
+}
+
+async function modelFindings(files: Record<string, string | Uint8Array>) {
+  return (await validated(files)).findings.filter((finding) => CODES.has(finding.code))
 }
 
 describe('Model.src references (CA-15)', () => {
@@ -125,6 +131,53 @@ describe('Model with both src and shape (inference 10)', () => {
       'src/scenes/main.scene.json': threeD([model({ src: 'src/art/tree.glb' }), { ...model({ shape: 'box' }), name: 'B' }]),
     })
     expect(findings).toEqual([])
+  })
+})
+
+describe('a model that requires a glTF extension the engine does not support (issue #477)', () => {
+  const rock = (extensions: Record<string, string[]>): Record<string, string> => ({
+    'src/art/rock.gltf': JSON.stringify({ asset: { version: '2.0' }, ...extensions }),
+    'src/scenes/main.scene.json': threeD([model({ src: 'src/art/rock.gltf' })]),
+  })
+
+  it('is an error for each one, naming the file and the extension', async () => {
+    const required = ['KHR_texture_basisu', 'KHR_draco_mesh_compression', 'ACME_moss']
+    const findings = await modelFindings(rock({ extensionsUsed: required, extensionsRequired: required }))
+    const messageOf = (extension: string): string =>
+      `Component "Model" param "src" references "src/art/rock.gltf", which requires the glTF extension "${extension}": the engine does not support it, so the model does not load. Export the file without it.`
+    const finding = { severity: 'error', code: 'unsupported-model-extension', file: 'src/scenes/main.scene.json', ref: 'Model.src' }
+    expect(findings).toEqual(['KHR_texture_basisu', 'ACME_moss'].map((extension) => ({ ...finding, message: messageOf(extension) })))
+  })
+
+  it('is fine when the file only uses it', async () => {
+    expect(await modelFindings(rock({ extensionsUsed: ['KHR_texture_basisu', 'ACME_moss'] }))).toEqual([])
+  })
+})
+
+describe('a compressed model (issue #477)', () => {
+  /** Every finding of a project whose rig is the given fixture: one good clip and bone, and one it lacks of each. */
+  const findingsOf = async (fixture: string) => {
+    const animator = (initialClip: string) => ({ type: 'Animator', props: { initialClip } })
+    const rig = { type: 'Model', props: { src: 'src/art/rig.glb' } }
+    const { findings } = await validated({
+      'src/art/rig.glb': new Uint8Array(await readFile(new URL(`../../engine/fixtures/${fixture}`, import.meta.url))),
+      'src/scenes/main.scene.json': threeD([
+        { name: 'Hero', components: [rig, animator('walk')] },
+        { name: 'Boot', parent: 'Hero', bone: 'leg.L' },
+        { name: 'Villain', components: [rig, animator('Fly')] },
+        { name: 'Sword', parent: 'Villain', bone: 'hand.R' },
+      ]),
+    })
+    return findings
+  }
+
+  it.each(['rig-draco.glb', 'rig-meshopt.glb'])('has its clips and bones checked as the plain one, with no browser: %s', async (fixture) => {
+    const plain = await findingsOf('rig.glb')
+    const checked = plain.filter(({ code }) => code === 'missing-clip' || code === 'unknown-bone').map(({ code, ref }) => [code, ref])
+
+    expect(checked).toHaveLength(2)
+    expect(checked).toEqual(expect.arrayContaining([['missing-clip', 'Animator.initialClip'], ['unknown-bone', 'Sword']]))
+    expect(await findingsOf(fixture)).toEqual(plain)
   })
 })
 

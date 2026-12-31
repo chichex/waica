@@ -3,7 +3,8 @@
 // third-person demo) are exported with `waica export desktop` for this host's
 // platform, and each binary is launched with playwright-core's _electron.
 // The checks are logical state, never pixels: a runner without a GPU can draw
-// a blank frame (issue #151). `--cross` also exports a platformer for all
+// a blank frame (issue #151). The third-person one also loads a glb compressed
+// with Draco (issue #477). `--cross` also exports a platformer for all
 // three platforms from this host and reads the Windows .exe's version
 // resources, the macOS Info.plist and every resources/app tree. `--steam`
 // exports one with Steam (a real npm install of steamworks.js) and launches it
@@ -18,6 +19,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { addCompressedRig, assertDecodes } from './runtime-e2e-desktop-compressed.mjs'
 import { assertAutosaves, resumedAtCheckpoint } from './runtime-e2e-desktop-saves.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -39,7 +41,7 @@ const LAYOUT = {
 const PROJECTS = [
   { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false },
   // Issue #300: the demo's banners autosave; the East one respawns the Knight at (8.5, 0, 4), in front of the wall.
-  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, checkpoint: { name: 'Checkpoint East', spawn: { x: 8.5, z: 4 } } },
+  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, compressed: true, checkpoint: { name: 'Checkpoint East', spawn: { x: 8.5, z: 4 } } },
 ]
 
 /** SwiftShader's WebGL2 (the engine's fallback, ADR 0025) on a Linux host without a GPU. */
@@ -163,6 +165,7 @@ async function makeProject(client, parent, spec) {
   await installProject(project, spec.archetype)
   await exposeGame(project)
   await writeFile(path.join(project, 'public/waica.params.json'), `${JSON.stringify(spec.params)}\n`)
+  if (spec.compressed) await addCompressedRig(project)
   return { project, name: JSON.parse(await readFile(path.join(project, 'package.json'), 'utf8')).name }
 }
 
@@ -257,9 +260,10 @@ async function smokeProject(context, spec) {
   const { app, userData } = launched
   const smoke = await withWindow(app, async (page) => {
     const plays = await assertPlays(page, spec)
+    const compressed = spec.compressed ? await assertDecodes(page) : 'n/a (2D)'
     const saves = spec.checkpoint ? await assertAutosaves({ app, userData }, page, spec) : 'n/a (no checkpoint)'
     const platform = await assertPlatform(page)
-    return { archetype: spec.archetype, ...plays, ...platform, saves, quit: await assertQuits(app, page) }
+    return { archetype: spec.archetype, ...plays, ...platform, compressed, saves, quit: await assertQuits(app, page) }
   })
   return spec.checkpoint ? { ...smoke, resumed: await assertResumes(context.display, launched, spec) } : smoke
 }

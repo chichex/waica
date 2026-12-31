@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
+import { unsupportedGltfExtensions, type ArchetypeArt, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { projectModelTracks } from './animation-files-validation.js'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
@@ -37,9 +37,10 @@ function modelRefsOf(art: readonly ArchetypeArt[], modelFiles: readonly string[]
 /**
  * The glTF document of each model file the project bundles from src/art/, by
  * its `src/art/<path>` path, and of the archetype's own models, by their
- * `waica:` uri, read from its package's assets/: each file read once, for its
- * clips and what they move, its node names and its root bone. A file that
- * cannot be read is absent.
+ * `waica:` uri, read from its package's assets/: each file read once, for the
+ * extensions it requires, its clips and what they move, its node names and its
+ * root bone. All of it is JSON, which a compressed file does not compress, so
+ * nothing here decodes one. A file that cannot be read is absent.
  */
 async function projectModelDocuments(
   projectPath: string,
@@ -64,7 +65,7 @@ async function projectModelDocuments(
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelBones' | 'modelRootMotion' | 'modelTracks'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelUnsupportedExtensions' | 'modelClips' | 'modelNodes' | 'modelBones' | 'modelRootMotion' | 'modelTracks'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -74,6 +75,7 @@ export async function projectArtRefs(
     soundRefs: await projectSoundRefs(projectPath, art, files),
     textureRefs: await projectTextureRefs(projectPath, art, files),
     modelRefs: modelRefsOf(art, modelFiles),
+    modelUnsupportedExtensions: new Map([...documents].map(([key, document]) => [key, unsupportedGltfExtensions(document)])),
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
     modelBones: projectModelBones(documents),
@@ -100,19 +102,27 @@ export interface ModelParamCheck {
 /**
  * Checks one model a param names: empty means "use the shape" (or, in a list,
  * an entry the runtime skips) and is fine, anything else must name a model the
- * project ships. Reports `missing-model`.
+ * project ships (`missing-model`) that requires no glTF extension the engine
+ * lacks (`unsupported-model-extension`): such a file never loads.
  */
 export function checkModelParam(check: ModelParamCheck, context: ValidationContext): void {
   const { componentType, param, value, file } = check
-  if (typeof value !== 'string' || value === '' || context.modelRefs.has(value)) return
-  add(
-    context,
-    'error',
-    'missing-model',
-    `Component "${componentType}" param "${param}" references missing model "${value}".${artGlobHint(value, context.artFiles)}`,
-    file,
-    `${componentType}.${param}`,
-  )
+  if (typeof value !== 'string' || value === '') return
+  const ref = `${componentType}.${param}`
+  if (!context.modelRefs.has(value)) {
+    add(context, 'error', 'missing-model', `Component "${componentType}" param "${param}" references missing model "${value}".${artGlobHint(value, context.artFiles)}`, file, ref)
+    return
+  }
+  for (const extension of context.modelUnsupportedExtensions.get(value) ?? []) {
+    add(
+      context,
+      'error',
+      'unsupported-model-extension',
+      `Component "${componentType}" param "${param}" references "${value}", which requires the glTF extension "${extension}": the engine does not support it, so the model does not load. Export the file without it.`,
+      file,
+      ref,
+    )
+  }
 }
 
 /**

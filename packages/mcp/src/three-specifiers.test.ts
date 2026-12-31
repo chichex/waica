@@ -82,3 +82,20 @@ describe('the Rapier package is loaded by a 3D scene only (issue #159 CA-7)', ()
     expect(readFileSync(path.join(here, 'project-component-runner.ts'), 'utf8')).not.toContain('@dimforge')
   })
 })
+
+describe('the decoders are loaded by a compressed glTF only (issue #477, ADR 0076)', () => {
+  /** The engine sources that name a decoder of three's after `form`; an `import type` leaves nothing in the build, so it does not count. */
+  const naming = (form: string): string[] => {
+    const pattern = new RegExp(`${form}['"][^'"\\n]*(?:DRACOLoader|meshopt_decoder)`)
+    const code = (file: string): string => readFileSync(file, 'utf8').replace(/^import type [^\n]*$/gm, '')
+    return engineSources(ENGINE_SRC).filter((file) => pattern.test(code(file))).map((file) => path.relative(ENGINE_SRC, file))
+  }
+
+  it('are imported statically by no engine source', () => {
+    expect(naming(String.raw`(?:\bfrom\s+|\bimport\s+)`)).toEqual([])
+  })
+
+  it('are imported dynamically by the one module that names them', () => {
+    expect(naming(String.raw`\bimport\s*\(\s*`)).toEqual(['assets/glb-decoders.ts'])
+  })
+})
