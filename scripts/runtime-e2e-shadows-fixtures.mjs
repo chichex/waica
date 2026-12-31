@@ -144,6 +144,45 @@ export function copiesScene(asCopies) {
   }
 }
 
+/** The rock of the same forest: of another shape and another color than the pine, so nobody takes one for the other. */
+export const LIGHTER_FILE = 'src/art/lighter.glb'
+
+/**
+ * Issue #487. Where the pieces of `versionsScene` hang, 1.5 over the ground, by
+ * the file each has to draw: the camera is 9 units from the first, 14 to 15
+ * from the next two and 21 from the last. The Sun draws the shadow of each
+ * around the point of its name.
+ */
+const HUNG = { near: [4, 1.5, 0], far: [-3, 1.5, -3], alone: [-6, 1.5, 1], gone: [-6, 1.5, -9] }
+const DRAWN_FILES = { near: TWO_MATERIALS, far: LIGHTER_FILE, alone: LIGHTER_FILE }
+export const VERSION_POINTS = { near: [5, 0, 1], far: [-2.25, 0, -2.25], alone: [-5.25, 0, 1.75], control: [0, 0, 3] }
+
+/**
+ * One entity with copies and another with none, both of a file with a lighter
+ * version from 12 units on and nothing from 17 on (`versions`), the same with
+ * neither (`whole`), or the picture the first has to give: a Model for each
+ * piece that is drawn, of the file that draws it (`expected`).
+ */
+export function versionsScene(kind) {
+  const size = 0.6
+  const props = { src: TWO_MATERIALS, ...(kind === 'versions' ? { lighter: [{ src: LIGHTER_FILE, from: 12 }], drawDistance: 17 } : {}) }
+  const copies = [HUNG.near, HUNG.far, HUNG.gone].map((place) => [...place, 0, 0, 0, size, size, size].join(' ')).join(';')
+  const single = (name, position, own) => ({ ...model(name, position, own), scale: [size, size, size] })
+  return {
+    waicaScene: 3,
+    render: { space: '3d', shadows: { quality: 'medium' }, lighting: { ambient: { intensity: 0.15 } } },
+    camera: { kind: 'perspective', position: [6, 5, 8], target: [0, 0, 0], fov: 50 },
+    entities: [
+      { name: 'Diagnostics', components: [{ type: 'ShadowDiagnostics' }] },
+      model('Ground', [0, 0, 0], { shape: 'plane', size: 60, castShadows: false }),
+      ...(kind === 'expected'
+        ? Object.entries(DRAWN_FILES).map(([name, src]) => single(name, HUNG[name], { src }))
+        : [model('Copies', [0, 0, 0], { ...props, copies }), single('Alone', HUNG.alone, props)]),
+      { name: 'Light', components: [{ type: 'Sun', props: { intensity: 2, direction: [1, -2, 1] } }] },
+    ],
+  }
+}
+
 export function propsOf(scene, name, type = 'Model') {
   return scene.entities.find((entity) => entity.name === name).components.find((component) => component.type === type).props
 }

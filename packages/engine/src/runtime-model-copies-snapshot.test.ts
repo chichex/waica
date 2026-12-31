@@ -15,6 +15,26 @@ import { defined } from './test-support.js'
 
 use3dTestEnvironment()
 
+it('RuntimeSnapshot: a Model says which version its distance makes it draw, and with copies how many draw each (issue #487)', async () => {
+  const { game } = await ready3dGame()
+  const lighter = [{ src: '/mid.glb', from: 20 }, { src: '/far.glb', from: 40 }]
+  // The camera of the scene is at (0, 0, 10).
+  const at = (name: string, z: number, props: Record<string, unknown>) => ({ name, position: [0, 0, z] as [number, number, number], components: [{ type: 'Model', props }] })
+  const copies = writeModelCopies([0, -5, -15, -35, -100, -100].map((z) => ({ position: [0, 0, z] })))
+  loadScene(game, scene3d([
+    at('Near', 0, { src: '/full.glb', lighter }), at('Far', -20, { src: '/full.glb', lighter }), at('Gone', -20, { src: '/full.glb', drawDistance: 25 }),
+    at('Wood', 0, { src: '/full.glb', lighter, drawDistance: 60, copies }), at('Plain', -90, { src: '/full.glb' }),
+  ]), registryOf({ Model }))
+  await game.assets.ready()
+  const bridge = runtimeBridgeOf(game)
+  const snapshot = bridge.inspect()
+
+  const versionOf = (name: string): unknown => (stateOf(snapshot, name) as Record<string, unknown>).drawnVersion
+  expect(['Near', 'Far', 'Gone', 'Wood', 'Plain'].map(versionOf)).toEqual([0, 1, 'none', { versions: [2, 1, 1], none: 2 }, null])
+  expect(stateOf(snapshot, 'Far')).toMatchObject({ lighter, drawDistance: 0 })
+  game.dispose()
+})
+
 /** What `inspect_runtime` shows of an entity's Model. */
 const stateOf = ({ entities }: RuntimeSnapshot, name: string): unknown => entities.find((entity) => entity.name === name)?.components[0]?.state
 

@@ -1,17 +1,20 @@
+import { readFileSync } from 'node:fs'
 import { AssetLoader } from '@waica/engine'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FOREST_REGISTRY, FOREST_SCENE } from '../../night-forest/src/forest.ts'
 import { OLD_TREE_FULL, oldTreeGlb } from '../forest-art.ts'
+import { forestArt } from '../generate-forest.ts'
 import { nightForest } from './night-forest.ts'
-import { modelTriangles, propsOfAll as propsIn, readModel, timesDrawn } from './test-scene-triangles.ts'
+import { modelsAsDrawn, modelTriangles, propsOfAll as propsIn, readModel, timesDrawn } from './test-scene-triangles.ts'
 
 const PROJECT = new URL('../../night-forest/', import.meta.url)
 const OLD_TREE = 'src/art/old-tree.glb'
 const fullOldTree = oldTreeGlb(OLD_TREE_FULL)
 
 const propsOfAll = (type: string) => propsIn(FOREST_SCENE, type)
+const art = forestArt()
 /** The glb the scene draws for a src: the old tree is the full one, not its file. */
-const drawnModel = (src: string): Uint8Array => (src === OLD_TREE ? fullOldTree : readModel(src, PROJECT))
+const drawnModel = (src: string): Uint8Array => (src === OLD_TREE ? fullOldTree : (art.get(src.slice('src/art/'.length)) ?? readModel(src, PROJECT)))
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -61,6 +64,23 @@ describe('the outdoor reference scene (issue #475)', () => {
   })
 })
 
+describe('what the scene draws from its camera (issue #487)', () => {
+  const [x, y, z = 0] = FOREST_SCENE.camera?.position ?? [0, 0]
+  const models = modelsAsDrawn(FOREST_SCENE.entities, [x, y, z])
+
+  it('is the lighter version of its old trees and of nearly all of its pines and its grass', () => {
+    const drawn = (piece: string): number[] => [`src/art/${piece}.glb`, `src/art/${piece}-far.glb`].map((file) => models.filter(({ src }) => src === file).length)
+    expect([drawn('old-tree'), drawn('tree'), drawn('grass')]).toEqual([[0, 6], [1, 112], [16, 116]])
+  })
+
+  it('has less than a third of the triangles it would have without them, as the README says', () => {
+    const total = modelTriangles(models, drawnModel)
+    expect(total).toBe(703_230)
+    expect(total).toBeLessThan(modelTriangles(propsOfAll('Model'), drawnModel) / 3)
+    expect(readFileSync(new URL('../../README.md', import.meta.url), 'utf8')).toContain('703,230 triangles')
+  })
+})
+
 describe('the art the scene loads', () => {
   it('has the full old tree in place of its light file, built once', async () => {
     const url = FOREST_REGISTRY.resolveAsset?.(OLD_TREE) ?? ''
@@ -84,9 +104,10 @@ describe('the art the scene loads', () => {
   })
 
   it('has a URL for every model', () => {
-    const sources = new Set(propsOfAll('Model').flatMap(({ src }) => (typeof src === 'string' ? [src] : [])))
+    const files = (props: Record<string, unknown>): unknown[] => [props.src, ...(Array.isArray(props.lighter) ? props.lighter.map((version: { src: string }) => version.src) : [])]
+    const sources = new Set(propsOfAll('Model').flatMap(files).filter((src) => typeof src === 'string'))
 
-    expect(sources.size).toBe(6)
+    expect(sources.size).toBe(9)
     // An unknown uri comes back as it went in: nothing would serve it.
     for (const src of sources) expect(FOREST_REGISTRY.resolveAsset?.(src), src).not.toBe(src)
   })

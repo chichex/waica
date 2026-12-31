@@ -84,10 +84,20 @@ export async function projectArtRefs(
   }
 }
 
-/** What a param of this kind names as models: its value for a `model`, each entry's file for a `models` (alone or beside a bone map), nothing for any other. */
-export function modelsNamed(kind: ParamSpec['kind'], value: unknown): unknown[] {
-  if (kind === 'model') return [value]
-  return kind === 'models' ? listOf(value).map((entry) => (typeof entry === 'string' ? entry : objectRecord(entry).file)) : []
+/** The fields of a `list` param's items; none for any other. */
+const itemFields = ({ kind, item }: ParamSpec): [string, ParamSpec][] => (kind === 'list' ? Object.entries(item?.params ?? {}) : [])
+
+/** Whether a param may name a model: a `model`, a `models` or a `list` with such a field in its items. */
+export function namesModels(spec: ParamSpec): boolean {
+  return spec.kind === 'model' || spec.kind === 'models' || itemFields(spec).some(([, field]) => namesModels(field))
+}
+
+/** What a param names as models: its value for a `model`, each entry's file for a `models` (alone or beside a bone map), what each item's fields name for a `list`, nothing for any other. */
+export function modelsNamed(spec: ParamSpec, value: unknown): unknown[] {
+  if (spec.kind === 'model') return [value]
+  if (spec.kind === 'models') return listOf(value).map((entry) => (typeof entry === 'string' ? entry : objectRecord(entry).file))
+  const fields = itemFields(spec)
+  return listOf(value).flatMap((entry) => fields.flatMap(([name, field]) => modelsNamed(field, objectRecord(entry)[name])))
 }
 
 /** One model a param of one component names (see modelsNamed), as the reference walk meets it. */

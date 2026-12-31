@@ -13,7 +13,7 @@ import { CreationTracker, census } from '../census.ts'
 import { captureRenderer, countDraws, countPrograms, syncGpu, type BenchRenderer } from '../draw-counter.ts'
 import type { PageScenarioReport, ScenarioName } from '../results.ts'
 import type { ShadowLightsReport } from '../shadow-lights.ts'
-import { holdRendererCounters, measureWindow } from '../measurement-window.ts'
+import { holdRendererCounters, measureWindow, type MeasuredFrames } from '../measurement-window.ts'
 import { SHADOW_RESOURCE_SCENARIO } from '../shadow-workload.ts'
 import { measureLimitedShadows } from './limited-shadows.ts'
 import { activeWebglRenderer, describeRenderer } from './renderer-probe.ts'
@@ -144,7 +144,7 @@ function backendOf(game: Game): RenderBackend {
 }
 
 /** The plan's warmup and measured frames; `observe` looks at the scene after each measured one. */
-function measureFrames({ game, renderer, plan, bridge }: ScenarioRun, observe: () => void): Promise<{ frameMs: number[]; drawCalls: number }> {
+function measureFrames({ game, renderer, plan, bridge }: ScenarioRun, observe: () => void): Promise<MeasuredFrames> {
   const backend = backendOf(game)
   const runtime = bridge()
   return measureWindow({
@@ -181,7 +181,7 @@ async function measureScenario(name: ScenarioName, run: ScenarioRun): Promise<Pa
   // entity only if it is alive at the end of some step.
   const seen = new WeakSet<Entity>()
   let spawned = 0
-  const { frameMs, drawCalls } = await measureFrames(run, () => {
+  const { frameMs, drawCalls, triangles } = await measureFrames(run, () => {
     tracker.observe(game.scene)
     for (const entity of game.entities) {
       if (seen.has(entity)) continue
@@ -198,5 +198,5 @@ async function measureScenario(name: ScenarioName, run: ScenarioRun): Promise<Pa
     ...tracker.totals,
   }
   const description = describeRenderer(backend, renderer, () => activeWebglRenderer(renderer.backend))
-  return { scenario: name, backend, renderer: description, counters, frameMs, ...(plan.shadow ? { shadow: plan.shadow } : {}) }
+  return { scenario: name, backend, renderer: description, counters, triangles, frameMs, ...(plan.shadow ? { shadow: plan.shadow } : {}) }
 }

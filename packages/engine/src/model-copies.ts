@@ -29,12 +29,12 @@ export interface ModelCopiesRead {
 /** The numbers of a copy: x, y, z, then the rotation and the scale of each axis. */
 type Row = [...Triple, ...Triple, ...Triple]
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+export const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isRow = (row: readonly unknown[]): row is Row => row.length === 9 && row.every(isFiniteNumber)
 
 /** A value as a message names it: short, whatever it is. */
-function shown(value: unknown): string {
+export function shown(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value.slice(0, 20))
   if (typeof value === 'number') return String(value)
   return value === null ? 'null' : typeof value

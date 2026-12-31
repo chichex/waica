@@ -6,10 +6,10 @@
 //                                             night-forest/src/scenes/main.scene.json
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import type { SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import type { LighterVersion, SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
 // By its path: Node runs this script, and cannot follow the imports of the engine's entry. This module has none.
 import { writeModelCopies } from '../../engine/src/model-copies.ts'
-import { GRASS_PATCH_SIDE, OLD_TREE_LIGHT, grassGlb, oldTreeGlb, rockGlb, seededRandom, treeGlb, type Random } from './forest-art.ts'
+import { GRASS_PATCH_SIDE, OLD_TREE_FAR, OLD_TREE_LIGHT, grassFarGlb, grassGlb, oldTreeGlb, rockGlb, seededRandom, treeFarGlb, treeGlb, type Random } from './forest-art.ts'
 
 const FOREST_SOURCES = new URL('../night-forest/src/', import.meta.url)
 
@@ -17,12 +17,25 @@ const FOREST_SOURCES = new URL('../night-forest/src/', import.meta.url)
 export function forestArt(): Map<string, Uint8Array> {
   return new Map([
     ['tree.glb', treeGlb()],
+    ['tree-far.glb', treeFarGlb()],
     // The light one: the scene draws the full one, which forest.ts builds when it loads.
     ['old-tree.glb', oldTreeGlb(OLD_TREE_LIGHT)],
+    ['old-tree-far.glb', oldTreeGlb(OLD_TREE_FAR)],
     ['rock.glb', rockGlb()],
     ['grass.glb', grassGlb()],
+    ['grass-far.glb', grassFarGlb()],
   ])
 }
+
+/**
+ * The lighter version of each piece and how far from the camera it takes over (issue #487).
+ * generate-forest.test.ts checks that from there the piece keeps its shape.
+ */
+export const LIGHTER = {
+  oldTree: { src: 'src/art/old-tree-far.glb', from: 24 },
+  pine: { src: 'src/art/tree-far.glb', from: 18 },
+  grass: { src: 'src/art/grass-far.glb', from: 16 },
+} satisfies Record<string, LighterVersion>
 
 type Vec3 = [number, number, number]
 
@@ -85,9 +98,16 @@ function placeAt({ x, z }: Spot, sizes: [number, number], random: Random): Place
   return { position: [x, 0, z], rotation: [0, Math.round(random(0, 360)), 0], scale: [size, size, size] }
 }
 
+interface Piece {
+  src: string
+  lighter?: LighterVersion
+  places: Place[]
+  castShadows?: boolean
+}
+
 /** The copies of a piece, drawn by one entity that stands at the origin, so their places are the world's. */
-function copies(name: string, { src, places, castShadows }: { src: string; places: Place[]; castShadows?: boolean }): SceneEntityJson {
-  return { name, components: [model({ src, copies: writeModelCopies(places) }, castShadows)] }
+function copies(name: string, { src, lighter, places, castShadows }: Piece): SceneEntityJson {
+  return { name, components: [model({ src, ...(lighter ? { lighter: [lighter] } : {}), copies: writeModelCopies(places) }, castShadows)] }
 }
 
 function grassPatches(random: Random): Place[] {
@@ -130,12 +150,13 @@ function wood(): SceneEntityJson[] {
   return [
     // Few and heavy, so each is a Model of its own.
     ...OLD_TREES.map((spot, index) => ({
-      folder: 'Old trees', name: `Old Tree ${index + 1}`, ...placeAt(spot, [0.85, 1.1], random), components: [model({ src: 'src/art/old-tree.glb' })],
+      folder: 'Old trees', name: `Old Tree ${index + 1}`, ...placeAt(spot, [0.85, 1.1], random),
+      components: [model({ src: 'src/art/old-tree.glb', lighter: [LIGHTER.oldTree] })],
     })),
-    copies('Pines', { src: 'src/art/tree.glb', places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
+    copies('Pines', { src: 'src/art/tree.glb', lighter: LIGHTER.pine, places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
     copies('Rocks', { src: 'src/art/rock.glb', places: rocks.map((spot) => placeAt(spot, [0.3, 0.9], random)) }),
     // Without shadows of its own: at night they hardly show, and each view of a shadow would draw all the grass again.
-    copies('Grass', { src: 'src/art/grass.glb', places: grassPatches(random), castShadows: false }),
+    copies('Grass', { src: 'src/art/grass.glb', lighter: LIGHTER.grass, places: grassPatches(random), castShadows: false }),
   ]
 }
 
