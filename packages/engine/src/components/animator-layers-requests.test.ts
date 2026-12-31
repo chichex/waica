@@ -12,8 +12,8 @@ import { step } from '../test-rig.js'
 import { defined } from '../test-support.js'
 import type { AnimatorLayerState } from './animator-state.js'
 
-// Issue #460, ADR 0068: what the game asked of a layer, and what an Animator
-// does with a layer, a bone or a clip that is not there.
+// Issues #460 and #465, ADR 0068 and ADR 0073: what the game asked of a layer,
+// and what an Animator does with a layer, a bone or a clip that is not there.
 
 use3dTestEnvironment()
 
@@ -63,6 +63,65 @@ describe('the last request of a layer (issue #460)', () => {
   })
 })
 
+describe('a one-shot of a layer that ended (issue #465)', () => {
+  it.each([
+    ['the game asked for', undefined],
+    ['the scene plays from the start', 'strike'],
+  ])('is not played again by a Model that is built again: the one %s', async (_case, clip) => {
+    const game = await bodies({ Hero: { initialClip: 'stand', clips: { strike: { loop: false } }, layers: { arms: { bones: ['spine.01'], clip } } } })
+    const hero = animatorOf(game, 'Hero')
+    if (clip === undefined) hero.playLayer('arms', 'strike')
+    // 0.25 s are 15 steps, and the fade back 9 more.
+    step(game, 30)
+    await rebuildModel(game, 'Hero')
+    step(game, 1)
+
+    expect(armsOf(game)).toEqual(SILENT)
+    expect(hero.layerFinished('arms')).toBe(true)
+    hero.playLayer('arms', 'strike')
+    expect(hero.layerFinished('arms')).toBe(false)
+    expect(armsOf(game).current).toBe('strike')
+  })
+})
+
+describe('the weight of an additive layer (issue #465)', () => {
+  const layers = { arms: { mode: 'additive', clip: 'block', reference: 'stand' } }
+
+  it('is 1 until the game sets it, before its file loads too, and then holds through a stop, another clip and a Model built again', async () => {
+    const game = await loadingBodies({ Hero: { initialClip: 'walk', fade: 0, layers }, Scene: { initialClip: 'walk', layers } })
+    const hero = animatorOf(game, 'Hero')
+    hero.setLayerWeight('arms', 0.25)
+    await game.assets.ready()
+    step(game, 1)
+    const additive = { mode: 'additive', weight: 0.25 }
+    expect(armsOf(game, 'Scene')).toEqual({ ...BLOCKING, ...additive, weight: 1 })
+    expect(armsOf(game)).toEqual({ ...BLOCKING, ...additive })
+    hero.stopLayer('arms')
+    step(game, 1)
+    expect(armsOf(game)).toEqual({ ...SILENT, ...additive })
+    hero.playLayer('arms', 'wave')
+    await rebuildModel(game, 'Hero')
+    step(game, 1)
+
+    expect(armsOf(game)).toEqual({ current: 'wave', weights: { wave: 1 }, ...additive })
+  })
+
+  it('stays as it was, with one warning for each, for a layer that is not there, one that replaces and a value that is not a finite number', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await bodies({ Hero: { layers: { ...layers, legs: { bones: ['leg.l'], clip: 'block' } } } })
+    const hero = animatorOf(game, 'Hero')
+    hero.setLayerWeight('arms', 0.5)
+    for (let time = 0; time < 2; time += 1) {
+      for (const layer of ['nope', 'legs']) hero.setLayerWeight(layer, 0)
+      for (const weight of [Number.NaN, Number.POSITIVE_INFINITY]) hero.setLayerWeight('arms', weight)
+    }
+    step(game, 1)
+
+    expect(messages(warn)).toEqual(['no layer "nope"', 'layer "legs" is not additive, and only an additive layer has a weight to set', 'setLayerWeight("arms") needs a finite number; ignored'])
+    expect(hero.inspectState().layers).toEqual({ arms: { ...BLOCKING, mode: 'additive', weight: 0.5 }, legs: BLOCKING })
+  })
+})
+
 describe('layers in the editor’s edit mode (issue #460)', () => {
   it('stay out of the preview, which shows the base alone', async () => {
     const game = await loadingBodies({ Hero: { initialClip: 'walk', layers: { arms: ARMS } }, Plain: { initialClip: 'walk' } })
@@ -79,9 +138,9 @@ describe('layers in the editor’s edit mode (issue #460)', () => {
 /** What warned, without the entity's name. */
 const messages = (warn: { mock: { calls: readonly (readonly unknown[])[] } }): string[] => warn.mock.calls.map(([message]) => String(message).replace('[waica] "Hero": ', ''))
 
-describe('layers that are not layers (issue #460)', () => {
+describe('layers that are not layers (issues #460 and #465)', () => {
   const NOT_OBJECT = 'layers must be an object of layers by name; none plays'
-  const NOT_LAYER = 'layer "arms" needs bones, a list with at least one bone name, and its clip, if any, must be a clip\'s name; it does not play'
+  const NOT_LAYER = 'layer "arms" does not play: its bones must be a list with at least one bone name, which only an additive layer may leave out; its mode, if any, "additive"; and its clip and an additive one\'s reference, if any, clip names'
 
   it.each([
     ['a text', 'arms', NOT_OBJECT],
@@ -90,6 +149,10 @@ describe('layers that are not layers (issue #460)', () => {
     ['a bone that is not a name', { arms: { bones: ['spine.01', 5] } }, NOT_LAYER],
     ['no bones', { arms: { bones: [] } }, NOT_LAYER],
     ['a clip that is not a name', { arms: { bones: ['spine.01'], clip: 5 } }, NOT_LAYER],
+    ['a mode there is not', { arms: { ...ARMS, mode: 'Additive' } }, NOT_LAYER],
+    ['an additive one with a reference that is not a name', { arms: { mode: 'additive', clip: 'block', reference: 5 } }, NOT_LAYER],
+    ['an additive one with an empty list of bones', { arms: { mode: 'additive', clip: 'block', bones: [] } }, NOT_LAYER],
+    ['an additive one with bones that are not a list', { arms: { mode: 'additive', clip: 'block', bones: null } }, NOT_LAYER],
   ])('warns once about %s and plays the base and the other layers', async (_case, layers, message) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const others = typeof layers === 'object' ? { leg: { bones: ['leg.l'], clip: 'block' } } : {}
@@ -100,6 +163,17 @@ describe('layers that are not layers (issue #460)', () => {
 
     expect(messages(warn)).toEqual([message])
     expect(Object.keys(animatorOf(game, 'Hero').inspectState().layers ?? {})).toEqual(Object.keys(others))
+  })
+})
+
+describe('the reference of a layer that replaces (issue #465)', () => {
+  it('is not read: it plays as without it, and nothing warns', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await bodies({ Hero: { initialClip: 'walk', layers: { arms: { ...ARMS, reference: 5 } } } })
+    step(game, 1)
+
+    expect(armsOf(game)).toEqual(BLOCKING)
+    expect(messages(warn)).toEqual([])
   })
 })
 

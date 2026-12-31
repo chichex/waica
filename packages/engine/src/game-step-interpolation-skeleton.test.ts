@@ -71,6 +71,9 @@ function heroWith(animator: Record<string, unknown> = {}): SceneEntityJson {
   return { name, components: [...defined(components), mover, { type: 'Twister' }, { type: 'Once' }] }
 }
 
+/** The rig playing a clip where it stands, as an idle character: only its bones move. */
+const STANDING: SceneEntityJson = rigEntity('Hero', { initialClip: 'walk' })
+
 const BOOT: SceneEntityJson = { name: 'Boot', parent: 'Hero', bone: 'leg.L', position: [0, -0.5, 0] }
 
 /** As three does the first time it draws a skinned mesh: the fake renderer draws nothing. */
@@ -160,8 +163,8 @@ function readingOf({ game, hero, animator }: Stage): unknown[] {
 }
 
 /** What a game reads at the end of each step, in each `onFrame` and after each draw, and how many frames drew another pose. */
-async function readingsWith(interpolate: boolean): Promise<{ readings: unknown[]; posedApart: number }> {
-  const stage = await open([heroWith(), BOOT], { interpolate })
+async function readingsWith(interpolate: boolean, character = heroWith()): Promise<{ readings: unknown[]; posedApart: number }> {
+  const stage = await open([character, BOOT], { interpolate })
   const readings: unknown[] = []
   const read = (): unknown => readings.push(readingOf(stage))
   stage.game.onUpdate(read)
@@ -176,9 +179,12 @@ async function readingsWith(interpolate: boolean): Promise<{ readings: unknown[]
   return { readings, posedApart }
 }
 
-it('leaves every pose the game reads as it is without the option, which draws the last step’s, bit by bit', async () => {
-  const off = await readingsWith(false)
-  const on = await readingsWith(true)
+it.each([
+  { who: 'a character that moves', character: heroWith() },
+  { who: 'one that stands and moves its bones alone', character: STANDING },
+])('leaves every pose the game reads of $who as it is without the option, which draws the last step’s, bit by bit', async ({ character }) => {
+  const off = await readingsWith(false, character)
+  const on = await readingsWith(true, character)
 
   expect(on.readings).toEqual(off.readings)
   expect(new Set(off.readings.map((reading) => JSON.stringify(reading))).size).toBeGreaterThan(20)
@@ -212,6 +218,23 @@ it('draws what hangs from a bone in the drawn hand, and puts it back in the exac
 const atOnce = (_game: Game, work: () => void): void => work()
 const jump = (animator: Animator): void => animator.play('jump')
 const kick = (animator: Animator): void => animator.playLayer('kick', 'jump')
+const stopKick = (animator: Animator): void => animator.stopLayer('kick')
+
+/** What makes the pose jump, and the step that it jumps in. */
+const CUTS = [
+  { cut: 'a clip with no fade', props: { clips: { jump: { fade: 0 } } }, act: jump, when: atOnce, at: 13 },
+  { cut: 'a clip asked for when the Animator had already stepped', props: { clips: { jump: { fade: 0 } } }, act: jump, when: once, at: 14 },
+  { cut: 'a finished one-shot that starts over', props: { initialClip: 'jump', clips: { jump: { loop: false, speed: 6, fade: 0.5 } } }, act: jump, when: atOnce, at: 13 },
+  { cut: 'a layer with no fade', props: { layers: { kick: { bones: ['leg.R'] } }, clips: { jump: { fade: 0 } } }, act: kick, when: atOnce, at: 13 },
+  {
+    // Every clip of the rig starts in the same pose, so what an additive one adds is only seen to jump when it stops.
+    cut: 'an additive layer that stops with no fade',
+    props: { fade: 0, layers: { kick: { mode: 'additive', bones: ['leg.R'], clip: 'jump' } }, clips: { jump: { speed: 2 } } },
+    act: stopKick,
+    when: atOnce,
+    at: 13,
+  },
+]
 
 describe('a pose that does not follow from the one before is drawn as it is', () => {
   it.each(MOMENTS)('when the entity teleports, $moment', async ({ moment, when }) => {
@@ -225,12 +248,7 @@ describe('a pose that does not follow from the one before is drawn as it is', ()
     expect(stepsDrawn(frames(TO_STEP_17))).toEqual({ exact, between: [12, 13, 14, 15, 16, 17].filter((step) => !exact.includes(step)) })
   })
 
-  it.each([
-    { cut: 'a clip with no fade', props: { clips: { jump: { fade: 0 } } }, act: jump, when: atOnce, at: 13 },
-    { cut: 'a clip asked for when the Animator had already stepped', props: { clips: { jump: { fade: 0 } } }, act: jump, when: once, at: 14 },
-    { cut: 'a finished one-shot that starts over', props: { initialClip: 'jump', clips: { jump: { loop: false, speed: 6, fade: 0.5 } } }, act: jump, when: atOnce, at: 13 },
-    { cut: 'a layer with no fade', props: { layers: { kick: { bones: ['leg.R'] } }, clips: { jump: { fade: 0 } } }, act: kick, when: atOnce, at: 13 },
-  ])('when it comes from $cut, and the entity goes on', async ({ props, act, when, at }) => {
+  it.each(CUTS)('when it comes from $cut, and the entity goes on', async ({ props, act, when, at }) => {
     const { game, animator, frames } = await open([heroWith(props)])
     frames(TO_STEP_12)
 

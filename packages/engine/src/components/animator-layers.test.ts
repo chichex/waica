@@ -8,7 +8,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import * as THREE from 'three/webgpu'
 import type { Game } from '../game.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { animatorOf, bodies, LEGS, LIBRARY_URL, MOVES_URL, poseOf, TORSO } from '../test-layered-body.js'
+import { animatorOf, bodies, EVERY_BONE, LEGS, LIBRARY_URL, MOVES_URL, near, poseOf, rebuildModel, RENAMED_ARM, TORSO, TWINS_URL } from '../test-layered-body.js'
 import { step } from '../test-rig.js'
 import { defined, match } from '../test-support.js'
 import type { Animator } from './animator.js'
@@ -30,9 +30,6 @@ const layerOf = (game: Game, layer = 'arms'): AnimatorLayerState => defined(defi
 function pair(base: Record<string, unknown>, layer: Record<string, unknown> = {}): Promise<Game> {
   return bodies({ Hero: { ...base, layers: { arms: { bones: ['spine.01'], ...layer } } }, Plain: base })
 }
-
-/** The same numbers, give or take a rounding. */
-const near = (pose: readonly number[][]): unknown[] => pose.map((bone) => bone.map((value) => match.closeTo(value, 6)))
 
 /** Each bone `share` of the way from its rotation in one pose to the one in the other. */
 function between(from: readonly number[][], to: readonly number[][], share: number): number[][] {
@@ -77,6 +74,40 @@ describe('the bones of a layer (issue #460)', () => {
       step(game, 1)
       expect(poseOf(game, 'Hero', LEGS), `step ${frame + 1}`).toEqual(poseOf(game, 'Plain', LEGS))
     }
+  })
+})
+
+describe('the bone a layer names (issue #465)', () => {
+  it.each([
+    ['the name the glb gives it, though three gave it to another node', 'arm.l'],
+    ['the name three gave it', RENAMED_ARM],
+  ])('is found by %s', async (_case, bone) => {
+    const game = await bodies({ Hero: { initialClip: 'walk', layers: { arm: { bones: [bone], clip: 'block' } } }, Plain: { initialClip: 'walk' }, Blocker: { initialClip: 'block' } }, TWINS_URL)
+    step(game, 10)
+
+    expect(poseOf(game, 'Hero', [RENAMED_ARM, 'hand.l'])).toEqual(near(poseOf(game, 'Blocker', [RENAMED_ARM, 'hand.l'])))
+    expect(poseOf(game, 'Hero', [...LEGS, 'spine.01'])).toEqual(poseOf(game, 'Plain', [...LEGS, 'spine.01']))
+  })
+
+  it('is found by three’s name where the file’s extras put something else in place of the glb’s', async () => {
+    const game = await bodies({ Hero: { initialClip: 'walk', layers: { all: { bones: ['hips'], clip: 'block' } } }, Blocker: { initialClip: 'block' } }, TWINS_URL)
+    step(game, 10)
+
+    expect(poseOf(game, 'Hero', LEGS)).toEqual(near(poseOf(game, 'Blocker', LEGS)))
+  })
+
+  it('is one of its own Model, never one of an entity that hangs from it when the Model is built again', async () => {
+    const layers = { arm: { bones: ['arm.l'], clip: 'block' } }
+    const game = await bodies({ Hero: { initialClip: 'stand', layers }, Plain: { initialClip: 'stand' }, Held: { initialClip: 'run' }, Runner: { initialClip: 'run' } })
+    defined(game.find('Held')).attach(defined(game.find('Hero')), { bone: 'hand.l' })
+    step(game, 5)
+    await rebuildModel(game, 'Hero')
+    step(game, 10)
+
+    expect(layerOf(game, 'arm')).toEqual({ current: 'block', weights: { block: 1 } })
+    // Held has the same bones by the same names: its legs hang from the hand that the layer takes.
+    expect(poseOf(game, 'Hero', LEGS)).toEqual(poseOf(game, 'Plain', LEGS))
+    expect(poseOf(game, 'Held', EVERY_BONE)).toEqual(poseOf(game, 'Runner', EVERY_BONE))
   })
 })
 

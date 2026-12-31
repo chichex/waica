@@ -283,7 +283,7 @@ A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `g
 _Avoid_: mesh, 3D sprite, object
 
 **Animator**:
-The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest. The **Clip Target** of a 3D scene.
+The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)
 
 **Blend**:
@@ -291,7 +291,7 @@ A virtual clip of an **Animator** that mixes some of the clips it plays, whichev
 _Avoid_: blend tree (one dimension, no nesting), blend space, animation layer
 
 **Animator Layer**:
-A named part of a Model's skeleton, some bones with everything under them, on which an **Animator** plays a clip of its own over the base, what the rest of the body is doing: the arms hold a shield up while the legs walk. The game plays and stops it, a State Machine never does; it fades like any clip, and stopped or at the end of a one-shot its bones follow the base again. It takes no part in **Root Motion**. Not a **Collision Layer**, which sorts Hitboxes and Colliders.
+A named part of a Model's skeleton, some bones with everything under them, on which an **Animator** plays a clip of its own over the base, what the rest of the body is doing: the arms hold a shield up while the legs walk. The game plays and stops it, a State Machine never does; it fades like any clip, and stopped or at the end of a one-shot its bones follow the base again. An additive one takes no bone: it adds how far its clip goes from a reference pose to whatever is below it, on its bones or on the whole body, by a weight the game sets, so a character flinches and keeps running. It takes no part in **Root Motion**. Not a **Collision Layer**, which sorts Hitboxes and Colliders.
 _Avoid_: mask, avatar mask, override layer, upper-body animation
 
 **Animation File**:
