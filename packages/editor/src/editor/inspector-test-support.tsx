@@ -137,18 +137,18 @@ export function renderInspector(
 }
 
 /**
- * Renders the platformer Inspector under StrictMode with glb clips read
+ * Renders the Inspector under StrictMode with glb clips read
  * through `clips`, as the Editor provides them; returns its spied props and
  * a rerender for another (or the same) selection.
  */
 export function renderInspectorWithClips(
   selection: InspectorSelection,
   clips: GlbClipCache,
-  overrides: Partial<SpiedInspectorProps> = {},
+  { archetype = 'platformer', ...overrides }: Partial<SpiedInspectorProps> & { archetype?: string } = {},
 ) {
   const props = inspectorProps(selection, overrides)
   const tree = (next: InspectorSelection) => (
-    <ArchetypeContext.Provider value={resolveArchetype('platformer')}>
+    <ArchetypeContext.Provider value={resolveArchetype(archetype)}>
       <GlbClipsContext.Provider value={clips}>
         <Inspector {...props} selection={next} />
       </GlbClipsContext.Provider>

@@ -1,11 +1,11 @@
 // The clips an Animator plays from other glb files (issue #441): animation
 // files made for the same skeleton, which is to say with bones of the same
 // names, or for another one with a bone map that pairs them (issue #449). They
-// join the Model's own clips in one list; everything after that (fades, blends,
-// root motion) reads the list and never asks whose a clip is.
+// join the Model's own clips in one list. Keep which clips were converted so
+// root motion can follow the planar travel that conversion put above the hips.
 import * as THREE from 'three/webgpu'
 import type { AssetLoader } from '../assets/asset-loader.js'
-import { boneMapOf, type BoneMap } from '../assets/glb-document.js'
+import { boneMapOf, gltfNodeName, type BoneMap } from '../assets/glb-document.js'
 import type { ClipsHandle, ModelHandle } from '../assets/model-cache.js'
 import { reportRejection } from '../report-rejection.js'
 
@@ -112,28 +112,37 @@ function onNodes(clip: THREE.AnimationClip, nodes: ReadonlySet<string>): THREE.A
   return tracks.length === clip.tracks.length ? clip : new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
 }
 
+interface JoinedClips {
+  readonly animations: readonly THREE.AnimationClip[]
+  /** The Model's mapped hips binding, by winning converted clip name. */
+  readonly mappedHips: ReadonlyMap<string, string>
+}
+
 /**
  * Every clip an Animator can play: the Model's own, then each loaded file's,
  * in list order, whose name is still free. A clip plays on the nodes the model
  * has. A file whose clips move none of them (or that has no clip) was not made
  * for this skeleton: it adds nothing, and `onMismatch` runs with its url.
  */
-export function joinClips(model: ModelHandle, files: readonly AnimationFile[], onMismatch: (url: string) => void): readonly THREE.AnimationClip[] {
-  if (files.length === 0) return model.animations
+export function joinClips(model: ModelHandle, files: readonly AnimationFile[], onMismatch: (url: string) => void): JoinedClips {
+  const mappedHips = new Map<string, string>()
+  if (files.length === 0) return { animations: model.animations, mappedHips }
   const nodes = nodeNames(model.root)
   const joined = [...model.animations]
   const taken = new Set(joined.map((clip) => clip.name))
-  for (const { url, animations } of files) {
+  for (const { url, animations, boneMap } of files) {
     const clips = animations.map((clip) => onNodes(clip, nodes))
     if (!clips.some((clip) => clip.tracks.length > 0)) {
       onMismatch(url)
       continue
     }
+    const hips = typeof boneMap?.hips === 'string' ? gltfNodeName(boneMap.hips) : ''
     for (const clip of clips) {
       if (taken.has(clip.name)) continue
       taken.add(clip.name)
       joined.push(clip)
+      if (hips) mappedHips.set(clip.name, hips)
     }
   }
-  return joined
+  return { animations: joined, mappedHips }
 }

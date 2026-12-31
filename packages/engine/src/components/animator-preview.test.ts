@@ -52,7 +52,7 @@ describe('Animator.previewStep advances the Animator alone while the Game does n
   })
 
   it('keeps its runtime fields out of the authored ones: its defaults stay initialClip, fade, clips, blends, layers and animationFiles', () => {
-    expect(authoringDefaults(Animator)).toEqual({ initialClip: '', fade: 0.15, clips: {}, blends: {}, layers: {}, animationFiles: [] })
+    expect(authoringDefaults(Animator)).toEqual({ initialClip: '', fade: 0.15, rootBone: '', clips: {}, blends: {}, layers: {}, animationFiles: [] })
     expect(Animator.transient).toEqual(expect.arrayContaining(['sources', 'mix', 'params', 'layerMix']))
   })
 })

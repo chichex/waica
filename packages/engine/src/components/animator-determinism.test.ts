@@ -7,6 +7,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import * as THREE from 'three/webgpu'
 import { flush } from '../assets/test-helpers.js'
+import { Component } from '../component.js'
 import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { clipsGlb, turning } from '../test-glb.js'
@@ -229,9 +230,18 @@ const ROOT_CLIPS = [
   new THREE.AnimationClip('strafe', 0.5, [new THREE.VectorKeyframeTrack('root.position', [0, 0.5], [0, 0, 0, 1, 0, 0])]),
 ]
 
+class TurningController extends Component {
+  static override componentName = 'TurningController'
+  static override updateAfter = ['Animator']
+  override onUpdate(): void {
+    this.entity.node.rotation.y += 0.01
+  }
+}
+
 /** A kinematic rig on the floor, turned 30°, 0.6 from the wall its first dash slides along; its strafe also plays inside a blend. */
-async function rootMotionRig(): Promise<Game> {
+async function rootMotionRig(rootBone?: string): Promise<Game> {
   const animator = {
+    rootBone,
     fade: 0.2,
     clips: { dash: { rootMotion: true, loop: false, fade: 0.1 }, strafe: { rootMotion: true, speed: 1.3 } },
     blends: { Move: { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'strafe', at: 1 }], smoothing: 0.15 } },
@@ -244,10 +254,16 @@ async function rootMotionRig(): Promise<Game> {
       ...(rigEntity('Walker', animator).components ?? []),
       { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8, offset: [0, 0.9, 0] } },
       { type: 'RigidBody', props: { type: 'kinematic' } },
+      ...(rootBone ? [{ type: 'TurningController' }] : []),
     ],
   }
   const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 1.5], components: [{ type: 'Collider', props: { size: [6, 2, 1] } }] }
-  const game = await rigGame([FLOOR, wall, walker], { clips: ROOT_CLIPS, components: { Collider, RigidBody } })
+  const clips = rootBone ? ROOT_CLIPS.map((clip) => {
+    const named = clip.clone()
+    for (const track of named.tracks) track.name = 'legL.position'
+    return named
+  }) : ROOT_CLIPS
+  const game = await rigGame([FLOOR, wall, walker], { clips, components: { Collider, RigidBody, TurningController } })
   await game.assets.ready()
   return game
 }
@@ -294,5 +310,24 @@ describe('root motion is deterministic (issue #207)', () => {
     expect(Math.abs(defined(defined(first)[2]))).toBeGreaterThan(0.1)
     // Moved by issue #336: the walker now rests 0.02 above the floor (ADR 0057).
     expect(positionDigest(defined(games[0]))).toBe('d4bf8b7d7bd72c6ea41cfc90d560471f')
+  })
+
+  it('repeats positions, requested deltas and pose hashes on every step with a named joint and a later turn', async () => {
+    const trace = async () => {
+      const game = await rootMotionRig('leg.L')
+      const walker = defined(game.find('Walker'))
+      const animator = defined(walker.get(Animator))
+      const body = defined(walker.get(RigidBody))
+      return Array.from({ length: 150 }, (_, frame) => {
+        ROOT_SCRIPT.get(frame)?.(animator, body)
+        step(game, 1)
+        const { rootBone, rootMotion, poseHash } = animator.inspectState()
+        return { at: walker.position.toArray(), rootBone, rootMotion, poseHash }
+      })
+    }
+    const first = await trace()
+    expect(await trace()).toEqual(first)
+    expect(first[0]).toMatchObject({ rootBone: 'leg.L', rootMotion: { x: match.closeTo((2 / 60) * Math.sin(Math.PI / 6 + 0.01), 7) } })
+    expect(new Set(first.map(({ poseHash }) => poseHash)).size).toBeGreaterThan(10)
   })
 })

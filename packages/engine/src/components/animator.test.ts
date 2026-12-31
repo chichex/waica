@@ -40,8 +40,9 @@ describe('Animator plays the clips of the Model beside it (issue #166 CA-7)', ()
       initialClip: { label: 'Initial clip' },
       fade: { label: 'Fade (s)', min: 0, max: 1, step: 0.05 },
       animationFiles: { label: 'Animation files', kind: 'models' },
+      rootBone: { label: 'Root motion bone' },
     })
-    expect(authoringDefaults(Animator)).toEqual({ initialClip: '', fade: 0.15, clips: {}, blends: {}, layers: {}, animationFiles: [] })
+    expect(authoringDefaults(Animator)).toEqual({ initialClip: '', fade: 0.15, rootBone: '', clips: {}, blends: {}, layers: {}, animationFiles: [] })
   })
 
   it('lists the clips once loaded and swings the legs in opposite phase: 12 steps of walk reach the 15° keyframe', async () => {

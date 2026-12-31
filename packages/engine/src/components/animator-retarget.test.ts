@@ -34,18 +34,20 @@ function libraryFile(): LoadedModel {
   const animations = [
     new THREE.AnimationClip('raise', 1, [turnTrack(scene, 'upperarm.l', [[0, [0, 0, QUARTER]], [1, [0, 0, QUARTER]]])]),
     new THREE.AnimationClip('hang', 1, [turnTrack(scene, 'upperarm.l', [[0, [0, 0, 0]], [1, [0, 0, 0]]])]),
-    new THREE.AnimationClip('stride', 1, [placeTrack(scene, 'root', [[0, [0, 0, 0]], [1, [0, 0, 2]]])]),
+    new THREE.AnimationClip('stride', 1, [placeTrack(scene, 'root', [[0, [0, 0, 0.3]], [1, [0, 0, 2.3]]])]),
   ]
   return { scene, animations }
 }
 
-/** Serves the library and a Model of `skeleton` with no clip of its own. */
+/** Serves the library and a Model whose own sidestep travels on its hips. */
 class SkeletonBackend implements ModelBackend {
   constructor(private readonly skeleton: TestSkeleton) {}
 
   load(url: string): Promise<LoadedModel> {
     if (url === LIBRARY_URL) return Promise.resolve(libraryFile())
-    return Promise.resolve({ scene: sceneOf(this.skeleton), animations: [] })
+    const scene = sceneOf(this.skeleton)
+    const sidestep = new THREE.AnimationClip('sidestep', 1, [placeTrack(scene, 'Hips', [[0, [0.25, 1.5, 0]], [1, [2.25, 1.5, 0]]])])
+    return Promise.resolve({ scene, animations: [sidestep] })
   }
 }
 
@@ -146,10 +148,11 @@ describe('converted clips play as any other (issue #449)', () => {
 
 describe('root motion of a converted clip (issue #449)', () => {
   it.each([
-    ['the hips are the root bone', openArmed(1.5)],
-    ['the hips hang from a root turned 90° in x', withRoot(openArmed(1.5), [QUARTER, 0, 0])],
-  ])('moves the entity by the travel, scaled, and the pose stays over it, when %s', async (_case, skeleton) => {
-    const game = await gameOf([hero('Hero', { initialClip: 'stride', clips: { stride: { rootMotion: true } } })], skeleton)
+    ['the hips are the root bone', openArmed(1.5), ''],
+    ['the hips hang from a root turned 90° in x', withRoot(openArmed(1.5), [QUARTER, 0, 0]), ''],
+    ['the hips under that turned root are named explicitly', withRoot(openArmed(1.5), [QUARTER, 0, 0]), 'Hips'],
+  ] as const)('moves the entity by the travel, scaled, and the pose stays over it, when %s', async (_case, skeleton, rootBone) => {
+    const game = await gameOf([hero('Hero', { rootBone, initialClip: 'stride', clips: { stride: { rootMotion: true } } })], skeleton)
     step(game, 30)
 
     // Half of the library's 2, at 1.5 times its height.
@@ -160,4 +163,21 @@ describe('root motion of a converted clip (issue #449)', () => {
     const hips = placeOf(model, 'Hips').sub(entity.node.getWorldPosition(new THREE.Vector3()))
     expect(hips.toArray()).toEqual([match.closeTo(0, 4), match.closeTo(1.5, 4), match.closeTo(0, 4)])
   })
+})
+
+it('blends an own hips track and converted top-joint travel with one named root', async () => {
+  const blends = { Move: { param: 'side', points: [{ clip: 'stride', at: 0 }, { clip: 'sidestep', at: 1 }], smoothing: 0 } }
+  const clips = { stride: { rootMotion: true }, sidestep: { rootMotion: true } }
+  const skeleton = withRoot(openArmed(1.5), [0, QUARTER, 0])
+  const game = await gameOf([hero('Hero', { rootBone: 'Hips', initialClip: 'Move', blends, clips })], skeleton)
+  const animator = animatorOf(game, 'Hero')
+  animator.setParam('side', 0.5)
+  step(game, 30)
+
+  const entity = defined(game.find('Hero'))
+  expect(entity.position.toArray()).toEqual([match.closeTo(0.5, 4), 0, match.closeTo(0.75, 4)])
+  const model = modelOf(game, 'Hero')
+  expect(placeOf(model, 'root').toArray()).toEqual(entity.position.toArray())
+  expect(placeOf(model, 'Hips').sub(entity.position).toArray()).toEqual([match.closeTo(0, 4), match.closeTo(1.5, 4), match.closeTo(0, 4)])
+  expect(animator.inspectState()).toMatchObject({ rootBone: 'Hips', rootMotion: { x: match.closeTo(1 / 60, 4), z: match.closeTo(1.5 / 60, 4) } })
 })
