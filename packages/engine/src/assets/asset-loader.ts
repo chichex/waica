@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu'
+import { assetName } from './asset-names.js'
+import type { ReadyRenderer } from './glb-decoders.js'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
 import type { RetargetedClips } from '../animation/retarget-clip.js'
 import { ModelCache, type ClipsHandle, type ModelHandle, type RetargetRequest } from './model-cache.js'
@@ -41,6 +43,8 @@ export interface AssetLoaderOptions {
   backend?: TextureBackend
   /** Replaces the real `GLTFLoader` implementation behind `model()`; defaults to it. */
   models?: ModelBackend
+  /** What the real implementation behind `model()` asks for the formats of the GPU, for a glb with KTX2 textures (ADR 0079). */
+  renderer?: ReadyRenderer
   /**
    * Resolves a uri for `preload()` the way the scene loader resolves every
    * prefab's string prop (`resolveProps` in scene.ts). Looked up on every
@@ -88,10 +92,22 @@ function cloneOf(base: THREE.Texture): THREE.Texture {
   return clone
 }
 
-/** Whether a resolved uri names a glTF file: `.glb` or `.gltf`, ignoring a query string or fragment. */
-function isModelUrl(url: string): boolean {
+/** Whether a url or uri ends in one of `extensions`, ignoring a query string or fragment. */
+function hasExtension(url: string, ...extensions: string[]): boolean {
   const path = (url.split(/[?#]/, 1)[0] ?? '').toLowerCase()
-  return path.endsWith('.glb') || path.endsWith('.gltf')
+  return extensions.some((extension) => path.endsWith(extension))
+}
+
+/** Whether a resolved uri names a glTF file: `.glb` or `.gltf`. */
+function isModelUrl(url: string): boolean {
+  return hasExtension(url, '.glb', '.gltf')
+}
+
+/** The warning for an image that did not load. A loose KTX2 says why: the engine reads such a texture, but only inside a glb (ADR 0079). */
+function failedImage(url: string): string {
+  const name = assetName(url)
+  if (!hasExtension(name, '.ktx2')) return `[waica] assets: failed to load "${url}"`
+  return `[waica] assets: failed to load "${name}": a KTX2 texture works only inside a glb; use a PNG, JPEG or WebP image here`
 }
 
 /**
@@ -125,7 +141,7 @@ export class AssetLoader {
 
   constructor(options: AssetLoaderOptions = {}) {
     this.backend = options.backend ?? new ThreeTextureBackend()
-    this.models = new ModelCache(options.models ?? new GltfModelBackend())
+    this.models = new ModelCache(options.models ?? new GltfModelBackend(options.renderer))
     this.resolveAsset = options.resolveAsset ?? ((uri) => uri)
     this.sprites = options.sprites
   }
@@ -363,7 +379,7 @@ export class AssetLoader {
       entry.base.needsUpdate = true
       this.loadedCount += 1
     } else {
-      console.warn(`[waica] assets: failed to load "${url}"`, attempt.error)
+      console.warn(failedImage(url), attempt.error)
       this.failedCount += 1
     }
     entry.outcome = attempt.outcome

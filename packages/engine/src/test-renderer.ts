@@ -101,6 +101,9 @@ export function lastFakeRenderer(): FakeWebGPURenderer {
 }
 
 export class FakeWebGPURenderer {
+  readonly isWebGPURenderer = true
+  /** The GPU features it has, by three's names: none, so no compressed texture format, until a test adds one. */
+  readonly features = new Set<string>()
   readonly domElement: HTMLCanvasElement
   /** The `antialias` it was built with; off by default, like three's. */
   readonly antialias: boolean
@@ -162,6 +165,11 @@ export class FakeWebGPURenderer {
 
   hasInitialized(): boolean {
     return this.initialized
+  }
+
+  hasFeature(name: string): boolean {
+    this.assertInitialized('hasFeature')
+    return this.features.has(name)
   }
 
   /** Settles a 'pending' init() on `backend`. */

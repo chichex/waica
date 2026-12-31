@@ -8,7 +8,8 @@
 // and the Animator, the camera-relative walk, the camera pulled in by a wall, a
 // fight with a roll through a strike, and a respawn at a checkpoint. After the
 // camera it walks the demo drawn between two steps, in a page of its own, and
-// in another draws glbs compressed with Draco and with Meshopt (issue #477).
+// in another draws glbs compressed with Draco and with Meshopt (issue #477) and
+// with KTX2 textures (issue #483).
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'

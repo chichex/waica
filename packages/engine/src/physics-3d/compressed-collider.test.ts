@@ -5,7 +5,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { COMPRESSED_RIG_FILES, stubDracoWorker } from '../assets/test-compressed-rigs.js'
+import { COMPRESSED_RIG_FILES, stubDecoderWorkers } from '../assets/test-compressed-rigs.js'
 import { Collider } from '../components/collider.js'
 import type { Game } from '../game.js'
 import type { SceneComponentJson } from '../scene.js'
@@ -24,7 +24,7 @@ const COMPRESSED = ['/rig-draco.glb', '/rig-meshopt.glb']
 
 /** A Game whose one entity, `Rig`, draws `src` and has `component`, with its files loaded. */
 async function gameOf(src: string, component: SceneComponentJson): Promise<Game> {
-  stubDracoWorker()
+  stubDecoderWorkers()
   const game = await rigGame([{ name: 'Rig', components: [{ type: 'Model', props: { src } }, component] }], { files: COMPRESSED_RIG_FILES, components: { Collider } })
   await game.assets.ready()
   return game

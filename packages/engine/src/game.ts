@@ -225,7 +225,7 @@ export class Game {
     }))
     this.audio = new AudioSubsystem({ canvas, backend: options.audio, resolveAsset: this.resolveSessionAsset })
     const { textures: backend, models } = options
-    this.assets = new AssetLoader({ backend, models, resolveAsset: this.resolveSessionAsset, sprites: this.spriteArt })
+    this.assets = new AssetLoader({ backend, models, sprites: this.spriteArt, resolveAsset: this.resolveSessionAsset, renderer: () => this.readiness.promise.then(() => this.renderer, () => null) })
     this.spriteBatches = createSpriteBatches(this, this.assets)
     this.physics = new PhysicsHost(this, options.physics)
     this.platform = options.platform ?? defaultPlatformBackend()
