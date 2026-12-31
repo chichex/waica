@@ -7,11 +7,11 @@ import { applyTransformJson, type PositionJson, type TransformJson } from './ent
 import type { Game } from './game.js'
 import { markPrefabChild, resolvePrefabChildren, type ChildOverridesJson, type PrefabChildJson } from './prefab-children.js'
 import { prefabChildHierarchy, sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
+import { replaceScene } from './scene-replacement.js'
 export { prefabChildHierarchy, sceneHierarchy, sceneSpawnOrder } from './scene-hierarchy.js'
 export type { SceneHierarchy, SceneHierarchyIssue, SceneHierarchyIssueCode, SceneNestingJson } from './scene-hierarchy.js'
 import type { SceneSimulationJson } from './scene-simulation.js'
 import type { SceneSpace } from './scene-space.js'
-import { spriteBatchesOf } from './sprite-batches.js'
 
 /**
  * Waica's scene format: declarative, git-friendly data, editable by the
@@ -457,31 +457,21 @@ function resolveRenderImage(render: SceneRenderJson | undefined, registry: Scene
  * at a time. What both scenes show stays on the GPU (issue #410). What only
  * the old one showed is freed once the new one has drawn and run 60 Simulation
  * Steps, which a paused game does not run, or before that by an unloadScene()
- * or by a load over a scene that has drawn. Its Environment Light and its sky
- * are freed as soon as the new scene has its entities, unless both scenes use
- * the same images.
+ * or by a load over a scene that has drawn. The shader programs of a 3D scene
+ * wait for one replacement more (ADR 0080), and its glb files stay until the
+ * Game is disposed. Its Environment Light and its sky are freed as soon as the
+ * new scene has its entities, unless both scenes use the same images.
+ *
+ * If the load throws, all of that is freed before the error goes on, but the
+ * shader programs that the scene it was replacing used.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)
-  if (game.registry) {
-    const batches = spriteBatchesOf(game)
-    batches?.beginReplacement()
-    game.surroundings3d.beginReplacement()
-    try {
-      game.unloadScene()
-    } finally {
-      batches?.endUnloading()
-    }
-  } else {
-    // unloadScene() would otherwise be skipped on a Game's first load
-    // (F11), leaving a scene-scoped timer/tween created before it — a boot
-    // clock, say — to survive this load and die only at the next one
-    // instead, and a time scale to slow this scene down. Do that slice of
-    // unloadScene()'s work directly; there is no scene, UI or audio yet for
-    // the rest of it to touch (ADR 0017, CA-4).
-    game.time.cancelSceneScoped()
-    game.time.scale = 1
-  }
+  replaceScene(game, () => enterScene(game, scene, registry))
+}
+
+/** Makes `scene` the live one of a Game that has none. */
+function enterScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.registry = registry
   game.setSceneRender(resolveRenderImage(scene.render, registry))
   game.setSceneSimulation(scene.simulation)

@@ -53,7 +53,6 @@ const isSameList = (one: readonly string[], other: readonly string[]): boolean =
  * included. Only when `loadScene` replaces a scene does that wait, between
  * beginReplacement() and endReplacement(), so a next scene with the same images
  * takes what was made from them as it is.
- * Known limit: if that load throws, it waits for the next one or for dispose().
  */
 export abstract class SceneImageHolder<Held extends HeldImages> {
   private current: Held | null = null

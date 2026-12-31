@@ -46,7 +46,7 @@ const PAGE = `<!doctype html>
 // only its argument and the globals the init scripts and the page's module set.
 
 /** Before the page's own scripts: `__gpuCalls`, whose take() returns the counted WebGL2 calls since the last take and alive() the textures and programs created and not deleted since. */
-function countGpuCalls() {
+export function countGpuCalls() {
   const counters = { texImage2D: 'uploads', texSubImage2D: 'uploads', compileShader: 'compiles', linkProgram: 'links', deleteTexture: 'freed' }
   const lives = { createTexture: ['textures', 1], deleteTexture: ['textures', -1], createProgram: ['programs', 1], deleteProgram: ['programs', -1] }
   const zero = () => ({ uploads: 0, compiles: 0, links: 0, freed: 0 })
@@ -289,12 +289,12 @@ async function servePage({ parent, viteBin, engineRoot, helpers }) {
 }
 
 /** Runs `run` in a fresh load of the page, so each has a Game, a context and counters of its own. */
-async function inFreshPage({ page, url }, run, argument) {
+export async function inFreshPage({ page, url, timeoutMs = RUN_TIMEOUT_MS }, run, argument) {
   await page.goto(url)
-  await page.waitForFunction(() => globalThis.__waica !== undefined, null, { timeout: RUN_TIMEOUT_MS })
+  await page.waitForFunction(() => globalThis.__waica !== undefined, null, { timeout: timeoutMs })
   let timer
   const late = new Promise((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`${run.name}(${JSON.stringify(argument)}) did not settle in ${RUN_TIMEOUT_MS} ms`)), RUN_TIMEOUT_MS)
+    timer = setTimeout(() => reject(new Error(`${run.name}(${JSON.stringify(argument)}) did not settle in ${timeoutMs} ms`)), timeoutMs)
   })
   try {
     return await Promise.race([page.evaluate(run, argument), late])
