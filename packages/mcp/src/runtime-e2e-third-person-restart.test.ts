@@ -42,7 +42,7 @@ it('wants the demo to restart with no program compiled, once every skeleton was 
 
 it('wants many restarts to leave no more alive than one, by a count that sees things go', () => {
   const once = { geometries: 30, textures: 20, programs: 12 }
-  const good = { backend: 'webgl2', once, many: once, unloaded: { geometries: 18, textures: 12, programs: 4 } }
+  const good = { backend: 'webgl2', once, many: once, again: NONE, unloaded: { geometries: 18, textures: 12, programs: 4 } }
   const alive = (change: object): unknown => evaluate(`restart.assertNothingGrows(${JSON.stringify({ ...good, ...change })})`)
   expect(alive({})).toEqual({})
   expect(alive({ many: { ...once, programs: 11 } })).toEqual({})
@@ -50,6 +50,8 @@ it('wants many restarts to leave no more alive than one, by a count that sees th
     expect(alive({ many: { ...once, [kind]: once[kind] + 1 } })).toMatchObject(failure(`must leave no more ${kind} than one`))
   }
   expect(alive({ unloaded: once })).toMatchObject(failure('unloadScene() must free geometries'))
+  expect(alive({ unloaded: { ...good.unloaded, textures: once.textures } })).toMatchObject(failure('unloadScene() must free textures'))
+  expect(alive({ again: { ...NONE, compiles: 1 } })).toMatchObject(failure('none after the first may have compiles'))
 })
 
 it('wants each part to compile a shader of its own when it first loads, and nothing again', () => {
