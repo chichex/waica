@@ -1,7 +1,8 @@
 import type { Light } from './components/light.js'
 import type { Rgb } from './light-field.js'
 import {
-  hexColorOr, resolveAmbientLight, resolveEnvironmentIntensity, resolveEnvironmentLight, type AmbientLight, type EnvironmentLight,
+  hexColorOr, resolveAmbientLight, resolveEnvironmentIntensity, resolveEnvironmentLight, resolveFog,
+  type AmbientLight, type EnvironmentLight, type FogKind, type SceneFog,
 } from './scene-render-options.js'
 import { resolveSceneSpace } from './scene-space.js'
 import type { SceneRenderJson } from './scene.js'
@@ -17,11 +18,29 @@ export interface EnvironmentLightInput {
   intensity: number
 }
 
+/**
+ * What `game.lighting.fog` accepts: any of its fields, a color as `#rrggbb`, a number or null for the scene's background.
+ * A number of the other kind of fog is ignored.
+ */
+export interface FogInput {
+  kind?: FogKind
+  color?: string | number | null
+  near?: number
+  far?: number
+  density?: number
+}
+
 /** Internal state behind a GameLighting: what its scene declared, its live Lights, its occluders' revision. */
 interface LightingState {
   ambient: AmbientLight
   /** Null in a scene that declares none and in every 2D one. */
   environment: EnvironmentLight | null
+  /** Null while it has none and in every 2D scene. */
+  fog: SceneFog | null
+  /** Whether the live scene is a 3D one, which alone can have a fog. */
+  threeD: boolean
+  /** Whether the live scene was already told that it cannot have a fog. */
+  fogRefused: boolean
   declared: boolean
   readonly lights: Light[]
   occluderRevision: number
@@ -33,6 +52,17 @@ function stateOf(lighting: GameLighting): LightingState {
   const state = states.get(lighting)
   if (!state) throw new Error('a GameLighting was used before it was constructed')
   return state
+}
+
+/** Gives the live scene `fog`, or none. A 2D scene stays without one, with one warning per scene. */
+function adoptFog(state: LightingState, fog: SceneFog | null): void {
+  if (!fog || state.threeD) {
+    state.fog = fog
+    return
+  }
+  if (state.fogRefused) return
+  state.fogRefused = true
+  console.warn('[waica] lighting.fog needs a 3D scene; it is ignored')
 }
 
 /** `0xrrggbb` as `#rrggbb`; anything that is not a 24-bit integer as undefined. */
@@ -55,7 +85,10 @@ export function hexChannels(hex: string): Rgb {
  */
 export class GameLighting {
   constructor() {
-    states.set(this, { ambient: resolveAmbientLight(undefined), environment: null, declared: false, lights: [], occluderRevision: 0 })
+    states.set(this, {
+      ambient: resolveAmbientLight(undefined), environment: null, fog: null, threeD: false, fogRefused: false,
+      declared: false, lights: [], occluderRevision: 0,
+    })
   }
 
   /** The Ambient Light now, a copy: color `#rrggbb`, intensity 0..1. */
@@ -96,6 +129,26 @@ export class GameLighting {
     if (environment) environment.intensity = resolveEnvironmentIntensity(value.intensity, environment.intensity)
   }
 
+  /** The 3D scene's fog now, a copy; null when it has none. Its `color` is null while it is the scene's background color. */
+  get fog(): SceneFog | null {
+    const { fog } = stateOf(this)
+    return fog && { ...fog }
+  }
+
+  /**
+   * Takes the fog away with null, or changes it field by field over the current
+   * one, clamped; an unreadable field is ignored. Without a current one the
+   * fields left out take their defaults; with another `kind` only the numbers
+   * do, and the color stays. Any 3D scene can have it, also one that declares
+   * none; a 2D one ignores it, with one warning per scene. Going on or off and
+   * another `kind` compile the scene's materials again; the other fields do not.
+   */
+  set fog(value: FogInput | null) {
+    const state = stateOf(this)
+    const color = typeof value?.color === 'number' ? hexOfNumber(value.color) : value?.color
+    adoptFog(state, value && resolveFog({ ...value, color }, state.fog))
+  }
+
   /** Whether the live scene is drawn lit. */
   get active(): boolean {
     const state = stateOf(this)
@@ -111,7 +164,11 @@ export class GameLighting {
   loadScene(render: SceneRenderJson | undefined): void {
     const state = stateOf(this)
     state.ambient = resolveAmbientLight(render?.lighting)
-    state.environment = resolveSceneSpace(render) === '3d' ? resolveEnvironmentLight(render?.lighting) : null
+    state.threeD = resolveSceneSpace(render) === '3d'
+    state.environment = state.threeD ? resolveEnvironmentLight(render?.lighting) : null
+    state.fog = null
+    state.fogRefused = false
+    adoptFog(state, resolveFog(render?.lighting?.fog))
     state.declared = render?.lighting !== undefined
   }
 

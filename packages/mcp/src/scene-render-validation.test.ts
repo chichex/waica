@@ -162,6 +162,37 @@ it('validate_project accepts an ambient occlusion in a 3D scene, empty or whole 
   expect(await renderFindings({ space: '3d', post: { ambientOcclusion: { intensity: 2, radius: 0.25 } } })).toEqual([])
 })
 
+it.each([
+  {
+    wrong: 'an out-of-range density of a fog',
+    render: { space: '3d', lighting: { fog: { kind: 'exponential', density: 2 } } },
+    ref: 'render.lighting.fog.density',
+    message: 'render.lighting.fog.density must be a number from 0 to 1; got 2.',
+  },
+  {
+    wrong: 'a fog that starts past where the default is full',
+    render: { space: '3d', lighting: { fog: { near: 150 } } },
+    ref: 'render.lighting.fog.far',
+    message: 'render.lighting.fog.far must be greater than near; got far 100 (the default) and near 150.',
+  },
+  {
+    wrong: 'a fog in a 2D scene',
+    render: { lighting: { fog: {} } },
+    ref: 'render.lighting.fog',
+    message: 'render.lighting.fog is a 3D option and has no meaning in a 2d scene.',
+  },
+])('validate_project rejects $wrong (issue #476)', async ({ render, ref, message }) => {
+  expect(await renderFindings(render)).toEqual([
+    { severity: 'error', code: 'invalid-scene-render', message, file: 'src/scenes/main.scene.json', ref },
+  ])
+})
+
+it('validate_project accepts a fog in a 3D scene, empty or whole (issue #476)', async () => {
+  for (const fog of [{}, { kind: 'linear', color: '#203040', near: 5, far: 60 }, { kind: 'exponential', density: 0.1 }]) {
+    expect(await renderFindings({ space: '3d', lighting: { fog } })).toEqual([])
+  }
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {
