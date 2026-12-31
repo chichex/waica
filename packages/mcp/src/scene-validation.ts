@@ -26,7 +26,7 @@ import { sceneTilemapTransformFindings } from './tilemap-transform-validation.js
 import { validateInstanceChildren } from './prefab-children-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
-import { holdsTexture } from './texture-reference-validation.js'
+import { checkEnvironmentImage, holdsTexture } from './texture-reference-validation.js'
 import { add, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /** One scene file and the Project-wide facts its entities are checked against. */
@@ -92,6 +92,7 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
   for (const issue of [...sceneRenderIssues(scene.render), ...sceneShadowIssues(scene.render)]) {
     add(scope.context, 'error', 'invalid-scene-render', issue.message, scope.file, issue.field)
   }
+  checkEnvironmentImage(scene.render, scope.file, scope.context)
   // render.space, the camera against it and the 2D-only render options (issue #154 CA-13).
   validateSceneSpace(scene, scope)
   const space = resolveSceneSpace(scene.render)
@@ -303,7 +304,7 @@ function scopeOverriddenReferences(
     const changedRefParams = new Set(
       Object.keys(patch).filter((param) => {
         const spec = Object.hasOwn(params, param) ? params[param] : undefined
-        if (spec?.kind === 'model' || holdsTexture(type, param, spec)) return true
+        if (spec?.kind === 'model' || spec?.kind === 'models' || holdsTexture(type, param, spec)) return true
         return spec?.ref !== undefined && spec.options === undefined
       }),
     )

@@ -6,6 +6,14 @@ export interface AmbientLight {
   intensity: number
 }
 
+/** A 3D scene's Environment Light (issue #447): light and reflections from its surroundings. */
+export interface EnvironmentLight {
+  /** The equirectangular image it comes from; null for the neutral indoor one. */
+  image: string | null
+  /** 0 none, 1 as the image is, up to 4. */
+  intensity: number
+}
+
 export interface VignetteEffect {
   /** How dark the corners get: 0 none, 1 black. */
   intensity: number
@@ -22,12 +30,26 @@ export interface ColorGradeEffect {
   saturation: number
 }
 
+export interface BloomEffect {
+  /** How bright the halo is: 0 none, up to 4. */
+  intensity: number
+  /** How far the halo spreads, from 0 (close to the light) to 1. */
+  radius: number
+  /** The linear light, in a pixel's brightest channel, above which it spreads a halo: 1 is white, 0 is any light. */
+  threshold: number
+}
+
+/** What a bloom takes for the fields it leaves out: light above white glows, an ordinary lit wall does not. */
+export const BLOOM_DEFAULTS: Readonly<BloomEffect> = { intensity: 0.5, radius: 0.5, threshold: 1 }
+
 /** The scene's Post Effects; null, false or a neutral 1 is an effect that is off. */
 export interface PostEffectsState {
   vignette: VignetteEffect | null
   colorGrade: ColorGradeEffect | null
   /** High dynamic range with ACES tone mapping; only a 3D scene has it. */
   hdr: boolean
+  /** The halo of light above its threshold; only a scene in high dynamic range has it. */
+  bloom: BloomEffect | null
   /** A multiplier of the frame's light: 1 leaves it unchanged. */
   exposure: number
   /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
@@ -46,10 +68,14 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i
 /** Each numeric field's range (inference 12). */
 const RANGES = {
   'render.lighting.ambient.intensity': [0, 1],
+  'render.lighting.environment.intensity': [0, 4],
   'render.post.vignette.intensity': [0, 1],
   'render.post.vignette.radius': [0, 1],
   'render.post.colorGrade.contrast': [0, 2],
   'render.post.colorGrade.saturation': [0, 2],
+  'render.post.bloom.intensity': [0, 4],
+  'render.post.bloom.radius': [0, 1],
+  'render.post.bloom.threshold': [0, Number.POSITIVE_INFINITY],
   'render.post.exposure': [0, 8],
   'render.post.gamma': [0, 4],
 } as const satisfies Record<string, readonly [number, number]>
@@ -89,6 +115,22 @@ export function resolveAmbientLight(json: SceneLightingJson | undefined): Ambien
   }
 }
 
+/** An Environment Light's intensity as the runtime applies it, clamped; anything unreadable is `fallback`. */
+export function resolveEnvironmentIntensity(value: unknown, fallback: number): number {
+  return rangedOr(value, 'render.lighting.environment.intensity', fallback)
+}
+
+/** The Environment Light `render.lighting.environment` declares; null when it declares none. An empty image is no image. */
+export function resolveEnvironmentLight(json: SceneLightingJson | undefined): EnvironmentLight | null {
+  const { environment } = recordOf(json)
+  if (!isRecord(environment)) return null
+  const { image, intensity } = environment
+  return {
+    image: typeof image === 'string' && image !== '' ? image : null,
+    intensity: resolveEnvironmentIntensity(intensity, 1),
+  }
+}
+
 /** A vignette as the runtime applies it, clamped; null when the scene has none. */
 export function resolveVignette(value: unknown): VignetteEffect | null {
   if (!isRecord(value)) return null
@@ -105,6 +147,16 @@ export function resolveColorGrade(value: unknown): ColorGradeEffect | null {
     tint: hexColorOr(value.tint, WHITE),
     contrast: rangedOr(value.contrast, 'render.post.colorGrade.contrast', 1),
     saturation: rangedOr(value.saturation, 'render.post.colorGrade.saturation', 1),
+  }
+}
+
+/** A bloom as the runtime applies it, clamped, absent fields at their defaults; null when the scene has none. */
+export function resolveBloom(value: unknown): BloomEffect | null {
+  if (!isRecord(value)) return null
+  return {
+    intensity: rangedOr(value.intensity, 'render.post.bloom.intensity', BLOOM_DEFAULTS.intensity),
+    radius: rangedOr(value.radius, 'render.post.bloom.radius', BLOOM_DEFAULTS.radius),
+    threshold: rangedOr(value.threshold, 'render.post.bloom.threshold', BLOOM_DEFAULTS.threshold),
   }
 }
 
@@ -125,6 +177,7 @@ export function resolvePostEffects(json: ScenePostJson | undefined): PostEffects
     vignette: resolveVignette(post.vignette),
     colorGrade: resolveColorGrade(post.colorGrade),
     hdr: post.hdr === true,
+    bloom: resolveBloom(post.bloom),
     exposure: resolveExposure(post.exposure),
     gamma: resolveGamma(post.gamma),
   }
@@ -135,7 +188,8 @@ const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stri
 function rangeIssue(field: RangedField, value: unknown, issues: SceneRenderIssue[]): void {
   const [min, max] = RANGES[field]
   if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return
-  issues.push({ field, message: `${field} must be a number from ${min} to ${max}; got ${shown(value)}.` })
+  const range = max === Number.POSITIVE_INFINITY ? `of ${min} or more` : `from ${min} to ${max}`
+  issues.push({ field, message: `${field} must be a number ${range}; got ${shown(value)}.` })
 }
 
 /** A switch that is present and not a boolean: a string "true" turns nothing on. */
@@ -158,18 +212,43 @@ function block(parent: Record<string, unknown>, field: string, issues: SceneRend
   return undefined
 }
 
+/** An environment image that is present and not a path. */
+function imageIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
+  if (value === undefined || typeof value === 'string') return
+  issues.push({ field, message: `${field} must be the path of an image; got ${shown(value)}.` })
+}
+
+function environmentIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const environment = block(lighting, 'render.lighting.environment', issues)
+  if (!environment) return
+  imageIssue('render.lighting.environment.image', environment.image, issues)
+  if (environment.intensity !== undefined) rangeIssue('render.lighting.environment.intensity', environment.intensity, issues)
+}
+
 function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const lighting = block(render, 'render.lighting', issues)
-  const ambient = lighting && block(lighting, 'render.lighting.ambient', issues)
+  if (!lighting) return
+  environmentIssues(lighting, issues)
+  const ambient = block(lighting, 'render.lighting.ambient', issues)
   if (!ambient) return
   colorIssue('render.lighting.ambient.color', ambient.color, issues)
   if (ambient.intensity !== undefined) rangeIssue('render.lighting.ambient.intensity', ambient.intensity, issues)
+}
+
+/** The bloom's out-of-range fields; an absent one takes its default. */
+function bloomIssues(post: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const bloom = block(post, 'render.post.bloom', issues)
+  if (!bloom) return
+  for (const name of ['intensity', 'radius', 'threshold'] as const) {
+    if (bloom[name] !== undefined) rangeIssue(`render.post.bloom.${name}`, bloom[name], issues)
+  }
 }
 
 function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const post = block(render, 'render.post', issues)
   if (!post) return
   switchIssue('render.post.hdr', post.hdr, issues)
+  bloomIssues(post, issues)
   if (post.exposure !== undefined) rangeIssue('render.post.exposure', post.exposure, issues)
   if (post.gamma !== undefined) rangeIssue('render.post.gamma', post.gamma, issues)
   const vignette = block(post, 'render.post.vignette', issues)

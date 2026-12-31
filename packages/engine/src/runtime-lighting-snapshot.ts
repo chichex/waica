@@ -7,7 +7,7 @@ import type { Game } from './game.js'
 import type { ShadowCaster } from './game-shadows.js'
 import type { ProjectionIssue } from './runtime-inspection.js'
 import type { Vec3Json } from './scene-camera-3d.js'
-import type { AmbientLight, PostEffectsState } from './scene-render-options.js'
+import type { AmbientLight, EnvironmentLight, PostEffectsState } from './scene-render-options.js'
 import type { LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows } from './scene-shadows.js'
 
 /** One live Light as a Runtime Snapshot reports it: its entity's name, logical position and params. */
@@ -77,8 +77,9 @@ export interface RuntimeSnapshotSpotLight {
 /**
  * `game.lighting` (issue #78 CA-12): the Ambient Light now and every live
  * Light, in logical coordinates. A 3D scene (issue #154 CA-16) adds its
- * Suns, Point Lights, Spot Lights (issue #204) and shadow policy; a 2D
- * scene's snapshot has none of these keys.
+ * Suns, Point Lights, Spot Lights (issue #204), shadow policy and Environment
+ * Light (issue #447; null when it declares none); a 2D scene's snapshot has
+ * none of these keys.
  */
 export interface RuntimeSnapshotLighting {
   ambient: AmbientLight
@@ -87,6 +88,8 @@ export interface RuntimeSnapshotLighting {
   pointLights?: RuntimeSnapshotPointLight[]
   spotLights?: RuntimeSnapshotSpotLight[]
   shadows?: ResolvedSceneShadows
+  /** Its image's resolved url, null for the neutral one, and its intensity now. */
+  environment?: EnvironmentLight | null
 }
 
 /** `game.post` (issue #78 CA-12): each Post Effect; off is null, false for `hdr` and 1 for `exposure` and `gamma`. */
@@ -169,7 +172,7 @@ function lights3dSnapshot(game: Game, idFor: (entity: Entity) => string): Requir
 
 export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string): RuntimeSnapshotLighting {
   return {
-    ...(game.space === '3d' ? lights3dSnapshot(game, idFor) : {}),
+    ...(game.space === '3d' ? { ...lights3dSnapshot(game, idFor), environment: game.lighting.environment } : {}),
     ambient: game.lighting.ambient,
     lights: game.lighting.lights.map((light) => {
       const field = light.field()
@@ -191,8 +194,8 @@ export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string):
 }
 
 export function postSnapshot(game: Game): RuntimeSnapshotPost {
-  const { vignette, colorGrade, hdr, exposure, gamma } = game.post
-  return { vignette, colorGrade, hdr, exposure, gamma }
+  const { vignette, colorGrade, hdr, bloom, exposure, gamma } = game.post
+  return { vignette, colorGrade, hdr, bloom, exposure, gamma }
 }
 
 /** What capping the lights needs from a snapshot: its lights and its projection issues. */

@@ -240,8 +240,8 @@ it('Post Effects (CA-11): renders an unlit scene with a vignette into a render t
   const target = targetOf(draws[0])
   expect([target.width, target.height]).toEqual([320, 180])
   expect(target.texture.magFilter).toBe(THREE.NearestFilter)
-  // 8-bit like the canvas and the light-map: a half-float target drew nothing
-  // on CI's headless Linux WebGPU (issue #78, PR #150).
+  // 8-bit like the canvas and the light-map. Only a 3D scene's `hdr` takes a
+  // half-float target (issue #434, game-space.test.ts).
   expect(target.texture.type).toBe(THREE.UnsignedByteType)
   // Multisampled like the canvas (antialias: true), so a Post Effect changes no geometry edge (review #3).
   expect(target.samples).toBe(4)

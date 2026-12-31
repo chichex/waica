@@ -1,19 +1,27 @@
-import { resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
+import { BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type SceneLightingJson, type ScenePostJson } from '@waica/engine'
+import { TextureParamRow } from './param-kind-rows'
 
 type RenderProp = (key: string, value: unknown) => void
 
 const AMBIENT_DEFAULT = { color: '#ffffff', intensity: 1 }
+const ENVIRONMENT_DEFAULT = { intensity: 1 }
 const VIGNETTE_DEFAULT = { intensity: 0.5, radius: 0.5 }
 const GRADE_DEFAULT = { tint: '#ffffff', contrast: 1, saturation: 1 }
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
-/** A labelled number field inside [min, max]; an unreadable entry is ignored. */
+/** A render block without its fields that are off (undefined); undefined, which removes the block, once none is left. */
+function withoutOff(block: object): Record<string, unknown> | undefined {
+  const kept = Object.entries(block).filter(([, field]) => field !== undefined)
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
+
+/** A labelled number field inside [min, max], or from min up without a max; an unreadable entry is ignored. */
 function NumberRow({ label, value, min, max, step, onValue }: {
   label: string
   value: number
   min: number
-  max: number
+  max?: number
   step: number
   onValue: (value: number) => void
 }) {
@@ -29,7 +37,7 @@ function NumberRow({ label, value, min, max, step, onValue }: {
         value={value}
         onChange={(e) => {
           const parsed = Number.parseFloat(e.target.value)
-          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max))
+          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max ?? Number.POSITIVE_INFINITY))
         }}
       />
     </label>
@@ -47,9 +55,10 @@ function ColorRow({ label, value, onValue }: { label: string; value: string; onV
 }
 
 /** A labelled switch with its hint. */
-function Switch({ label, checked, onToggle, hint }: {
+function Switch({ label, checked, disabled = false, onToggle, hint }: {
   label: string
   checked: boolean
+  disabled?: boolean
   onToggle: (on: boolean) => void
   hint: string
 }) {
@@ -57,41 +66,75 @@ function Switch({ label, checked, onToggle, hint }: {
     <>
       <label className="ed-row">
         <span>{label}</span>
-        <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onToggle(e.target.checked)} />
+        <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
       </label>
       <div className="ed-hint">{hint}</div>
     </>
   )
 }
 
-/** The scene's Ambient Light (issue #78): on/off, color and intensity, written to render.lighting. */
-export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
-  const lighting = scene.render?.lighting
-  const ambient = { ...AMBIENT_DEFAULT, ...lighting?.ambient }
-  const setAmbient = (next: Partial<typeof ambient>): void => {
-    onRenderProp('lighting', { ...lighting, ambient: { ...ambient, ...next } })
-  }
+interface LightingBlockProps {
+  lighting: SceneLightingJson | undefined
+  setLighting: (next: SceneLightingJson) => void
+}
+
+/** The Ambient Light switch and, while on, its color and intensity. */
+function AmbientOptions({ lighting, setLighting }: LightingBlockProps) {
+  const ambient = lighting?.ambient && { ...AMBIENT_DEFAULT, ...lighting.ambient }
   return (
     <>
       <Switch
         label="Scene lighting"
-        checked={lighting !== undefined}
-        onToggle={(on) => onRenderProp('lighting', on ? { ambient: AMBIENT_DEFAULT } : undefined)}
+        checked={ambient !== undefined}
+        onToggle={(on) => setLighting({ ...lighting, ambient: on ? AMBIENT_DEFAULT : undefined })}
         hint="Lights and Ambient Light: everything drawn is darkened where no Light reaches, except Emissive drawables"
       />
-      {lighting !== undefined && (
+      {ambient && (
         <>
-          <ColorRow label="Ambient color" value={ambient.color} onValue={(color) => setAmbient({ color })} />
-          <NumberRow
-            label="Ambient intensity"
-            value={ambient.intensity}
-            min={0}
-            max={1}
-            step={0.05}
-            onValue={(intensity) => setAmbient({ intensity })}
-          />
+          <ColorRow label="Ambient color" value={ambient.color}
+            onValue={(color) => setLighting({ ...lighting, ambient: { ...ambient, color } })} />
+          <NumberRow label="Ambient intensity" value={ambient.intensity} min={0} max={1} step={0.05}
+            onValue={(intensity) => setLighting({ ...lighting, ambient: { ...ambient, intensity } })} />
         </>
       )}
+    </>
+  )
+}
+
+/** The Environment Light switch and, while on, its intensity and image; no image is the neutral environment. */
+function EnvironmentOptions({ lighting, setLighting }: LightingBlockProps) {
+  const environment = lighting?.environment && { ...ENVIRONMENT_DEFAULT, ...lighting.environment }
+  const setImage = (image: unknown): void => {
+    const chosen = typeof image === 'string' && image !== '' ? { image } : {}
+    setLighting({ ...lighting, environment: { intensity: environment?.intensity, ...chosen } })
+  }
+  return (
+    <>
+      <Switch
+        label="Environment"
+        checked={environment !== undefined}
+        onToggle={(on) => setLighting({ ...lighting, environment: on ? ENVIRONMENT_DEFAULT : undefined })}
+        hint="Lights Models from every side and gives metal and glossy ones something to reflect: a neutral room, or an equirectangular image"
+      />
+      {environment && (
+        <>
+          <NumberRow label="Environment intensity" value={environment.intensity} min={0} max={4} step={0.05}
+            onValue={(intensity) => setLighting({ ...lighting, environment: { ...environment, intensity } })} />
+          <TextureParamRow name={<span>Environment image</span>} value={environment.image} onChange={setImage} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447), written to render.lighting; none left removes it. */
+export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
+  const lighting = scene.render?.lighting
+  const setLighting = (next: SceneLightingJson): void => onRenderProp('lighting', withoutOff(next))
+  return (
+    <>
+      <AmbientOptions lighting={lighting} setLighting={setLighting} />
+      {resolveSceneSpace(scene.render) === '3d' && <EnvironmentOptions lighting={lighting} setLighting={setLighting} />}
     </>
   )
 }
@@ -159,23 +202,58 @@ function BrightnessOptions({ post, setPost }: { post: ScenePostJson | undefined;
   )
 }
 
-/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range is for 3D scenes. */
-export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
-  const post = scene.render?.post
-  const setPost: PostSetter = (next) => {
-    const kept = Object.fromEntries(Object.entries(next).filter(([, effect]) => effect !== undefined))
-    onRenderProp('post', Object.keys(kept).length > 0 ? kept : undefined)
-  }
+/**
+ * The bloom switch, which needs high dynamic range, and, with both on, its intensity, radius and threshold (issue #442).
+ * A field the scene leaves out shows the engine's default.
+ */
+function BloomOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  const bloom = post?.bloom && { ...BLOOM_DEFAULTS, ...post.bloom }
+  const hdr = post?.hdr === true
   return (
     <>
-      {resolveSceneSpace(scene.render) === '3d' && (
-        <Switch
-          label="High dynamic range"
-          checked={post?.hdr === true}
-          onToggle={(on) => setPost({ ...post, hdr: on ? true : undefined })}
-          hint="Light brighter than white rolls off with ACES tone mapping instead of clipping"
-        />
+      <Switch
+        label="Bloom"
+        checked={bloom !== undefined}
+        disabled={!hdr}
+        onToggle={(on) => setPost({ ...post, bloom: on ? { ...BLOOM_DEFAULTS } : undefined })}
+        hint="Light brighter than the threshold spreads a halo; 1 is white. Needs high dynamic range"
+      />
+      {hdr && bloom && (
+        <>
+          <NumberRow label="Bloom intensity" value={bloom.intensity} min={0} max={4} step={0.05}
+            onValue={(intensity) => setPost({ ...post, bloom: { ...bloom, intensity } })} />
+          <NumberRow label="Bloom radius" value={bloom.radius} min={0} max={1} step={0.05}
+            onValue={(radius) => setPost({ ...post, bloom: { ...bloom, radius } })} />
+          <NumberRow label="Bloom threshold" value={bloom.threshold} min={0} step={0.05}
+            onValue={(threshold) => setPost({ ...post, bloom: { ...bloom, threshold } })} />
+        </>
       )}
+    </>
+  )
+}
+
+/** What only a 3D scene has: high dynamic range (issue #434) and the bloom that needs it, which goes when it does. */
+function HighRangeOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  return (
+    <>
+      <Switch
+        label="High dynamic range"
+        checked={post?.hdr === true}
+        onToggle={(on) => setPost(on ? { ...post, hdr: true } : { ...post, hdr: undefined, bloom: undefined })}
+        hint="Light brighter than white rolls off with ACES tone mapping instead of clipping"
+      />
+      <BloomOptions post={post} setPost={setPost} />
+    </>
+  )
+}
+
+/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range and bloom are for 3D scenes. */
+export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
+  const post = scene.render?.post
+  const setPost: PostSetter = (next) => onRenderProp('post', withoutOff(next))
+  return (
+    <>
+      {resolveSceneSpace(scene.render) === '3d' && <HighRangeOptions post={post} setPost={setPost} />}
       <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />

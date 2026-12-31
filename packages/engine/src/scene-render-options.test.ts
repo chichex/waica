@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAmbientLight, resolvePostEffects, sceneRenderIssues } from './scene-render-options.js'
+import { BLOOM_DEFAULTS, resolveAmbientLight, resolveEnvironmentLight, resolvePostEffects, sceneRenderIssues } from './scene-render-options.js'
 
 describe('resolveAmbientLight (CA-2)', () => {
   it('is full white light when the scene declares none', () => {
@@ -25,8 +25,46 @@ describe('resolveAmbientLight (CA-2)', () => {
   })
 })
 
+describe('resolveEnvironmentLight (issue #447)', () => {
+  it('is null for a scene that declares none', () => {
+    expect(resolveEnvironmentLight(undefined)).toBeNull()
+    expect(resolveEnvironmentLight({ ambient: { intensity: 0.5 } })).toBeNull()
+  })
+
+  it('is the neutral one at intensity 1 for an empty block, or one whose image is empty or no text', () => {
+    const unreadable: Record<string, unknown> = { environment: { image: 7 } }
+    for (const json of [{ environment: {} }, { environment: { image: '' } }, unreadable]) {
+      expect(resolveEnvironmentLight(json)).toEqual({ image: null, intensity: 1 })
+    }
+  })
+
+  it('keeps its image, clamps its intensity to 0..4 and takes an unreadable one as 1', () => {
+    const intensityOf = (intensity: number): number | undefined => resolveEnvironmentLight({ environment: { intensity } })?.intensity
+    expect(resolveEnvironmentLight({ environment: { image: 'src/art/sky.png', intensity: 2 } })).toEqual({ image: 'src/art/sky.png', intensity: 2 })
+    expect([9, -1, Number.NaN].map(intensityOf)).toEqual([4, 0, 1])
+  })
+})
+
+describe('sceneRenderIssues: render.lighting.environment (issue #447)', () => {
+  it('accepts an empty block, no image and the ends of its range', () => {
+    expect(sceneRenderIssues({ lighting: { environment: {} } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: '', intensity: 0 } } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: 'src/art/sky.png', intensity: 4 } } })).toEqual([])
+  })
+
+  it('names each invalid field, and a block that is not an object', () => {
+    expect(sceneRenderIssues({ lighting: { environment: { image: 7, intensity: 4.5 } } })).toEqual([
+      { field: 'render.lighting.environment.image', message: 'render.lighting.environment.image must be the path of an image; got 7.' },
+      { field: 'render.lighting.environment.intensity', message: 'render.lighting.environment.intensity must be a number from 0 to 4; got 4.5.' },
+    ])
+    expect(sceneRenderIssues({ lighting: { environment: 'src/art/sky.png' } })).toEqual([
+      { field: 'render.lighting.environment', message: 'render.lighting.environment must be an object; got "src/art/sky.png".' },
+    ])
+  })
+})
+
 /** The Post Effects of a scene that declares none. */
-const OFF = { vignette: null, colorGrade: null, hdr: false, exposure: 1, gamma: 1 }
+const OFF = { vignette: null, colorGrade: null, hdr: false, bloom: null, exposure: 1, gamma: 1 }
 
 describe('resolvePostEffects (CA-2, CA-11)', () => {
   it('turns every Post Effect off when the scene declares none', () => {
@@ -66,6 +104,29 @@ describe('resolvePostEffects (CA-2, CA-11)', () => {
   it('turns hdr on only for true: a string "true" from scene JSON does not (issue #434)', () => {
     const json: Record<string, unknown> = { hdr: 'true' }
     expect(resolvePostEffects(json)).toEqual(OFF)
+  })
+})
+
+describe('resolvePostEffects: bloom (issue #442)', () => {
+  const bloomOf = (bloom: unknown): unknown => {
+    const json: Record<string, unknown> = { bloom }
+    return resolvePostEffects(json).bloom
+  }
+
+  it('fills the fields a block leaves out with the defaults', () => {
+    expect(BLOOM_DEFAULTS).toEqual({ intensity: 0.5, radius: 0.5, threshold: 1 })
+    expect(bloomOf({})).toEqual(BLOOM_DEFAULTS)
+    expect(bloomOf({ intensity: 2 })).toEqual({ ...BLOOM_DEFAULTS, intensity: 2 })
+  })
+
+  it('clamps out-of-range values, the threshold only below 0', () => {
+    expect(bloomOf({ intensity: 5, radius: 1.5, threshold: -1 })).toEqual({ intensity: 4, radius: 1, threshold: 0 })
+    expect(bloomOf({ intensity: -5, radius: -1, threshold: 900 })).toEqual({ intensity: 0, radius: 0, threshold: 900 })
+  })
+
+  it('takes an unreadable field as its default, and a block that is no object as none', () => {
+    expect(bloomOf({ intensity: '2', radius: Number.NaN, threshold: Number.POSITIVE_INFINITY })).toEqual(BLOOM_DEFAULTS)
+    expect(bloomOf(true)).toBeNull()
   })
 })
 
@@ -119,6 +180,25 @@ describe('sceneRenderIssues: hdr, exposure and gamma (issue #434)', () => {
       { field: 'render.post.hdr', message: 'render.post.hdr must be true or false; got "true".' },
       { field: 'render.post.exposure', message: 'render.post.exposure must be a number from 0 to 8; got 9.' },
       { field: 'render.post.gamma', message: 'render.post.gamma must be a number from 0 to 4; got "2".' },
+    ])
+  })
+})
+
+describe('sceneRenderIssues: bloom (issue #442)', () => {
+  it('accepts absent fields, the ends of each range and any threshold from 0', () => {
+    expect(sceneRenderIssues({ post: { hdr: true, bloom: {} } })).toEqual([])
+    expect(sceneRenderIssues({ post: { hdr: true, bloom: { intensity: 0, radius: 1, threshold: 0 } } })).toEqual([])
+    expect(sceneRenderIssues({ post: { hdr: true, bloom: { intensity: 4, radius: 0, threshold: 900 } } })).toEqual([])
+  })
+
+  it('names each invalid field and a block that is not an object', () => {
+    expect(sceneRenderIssues({ post: { hdr: true, bloom: { intensity: 5, radius: '1', threshold: -1 } } })).toEqual([
+      { field: 'render.post.bloom.intensity', message: 'render.post.bloom.intensity must be a number from 0 to 4; got 5.' },
+      { field: 'render.post.bloom.radius', message: 'render.post.bloom.radius must be a number from 0 to 1; got "1".' },
+      { field: 'render.post.bloom.threshold', message: 'render.post.bloom.threshold must be a number of 0 or more; got -1.' },
+    ])
+    expect(sceneRenderIssues({ post: { hdr: true, bloom: true } })).toEqual([
+      { field: 'render.post.bloom', message: 'render.post.bloom must be an object; got true.' },
     ])
   })
 })

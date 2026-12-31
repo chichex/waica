@@ -4,7 +4,7 @@ import type { ParamDiagnostic } from '../collision-category-diagnostics'
 import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
-import { ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
+import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
 import { RefRow } from './RefRow'
 import { RefTargetsContext } from './ref-targets-context'
 import { BooleanParamRow } from './BooleanParamRow'
@@ -210,6 +210,9 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
   ),
   texture: ({ name, value, onChange }) => <TextureParamRow name={name} value={value} onChange={onChange} />,
   model: ({ name, value, onChange }) => <ModelParamRow name={name} value={value} onChange={onChange} />,
+  models: ({ label, name, value, onChange, spec }) => (
+    <ModelListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />
+  ),
 }
 
 /** The specialised control a param's declared `kind` asks for, or null for a plain value. */

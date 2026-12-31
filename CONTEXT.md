@@ -227,7 +227,7 @@ One pixel of what a scene is drawn into: a pixel of the fixed resolution, or of 
 _Avoid_: screen pixel (a Frame Pixel spans several on a scaled-up frame), texel, art pixel
 
 **Particle Emitter**:
-An entity-owned source of short-lived 2D visual particles, produced continuously or in explicit bursts inside the scene. It is distinct from `Emitter`, the game's event bus.
+An entity-owned source of short-lived visual particles, produced continuously or in explicit bursts inside the scene: `ParticleEmitter` in a 2D scene and `ParticleEmitter3D`, whose flat images always face the camera, in a 3D one. It is distinct from `Emitter`, the game's event bus.
 _Avoid_: Emitter, Particle System
 
 **Art**:
@@ -257,6 +257,10 @@ _Avoid_: GPU CI, smoke test
 **Ambient Light**:
 The light level a scene has where no light reaches: full light leaves the art as drawn, darker values dim everything that is lit. A scene declares its starting level and a game changes it while the scene runs (a day/night cycle); it dies with its scene. A scene that declares no lighting is drawn exactly as an unlit one.
 _Avoid_: darkness, global light, brightness
+
+**Environment Light**:
+The light and the reflections a 3D scene's surroundings give its models, from every side: a metal or glossy surface reflects them, sharper or blurrier by its roughness. It comes from an equirectangular image of the Project or, without one, from a neutral indoor environment the engine brings. It adds to the Ambient Light and every other light, casts no shadow and draws no background. A scene declares it, off by default, and a game changes only its intensity while the scene runs; it and its image are freed with their scene.
+_Avoid_: environment map, skybox (nothing draws it), image-based lighting, reflection probe
 
 **Emissive**:
 A drawable that ignores Ambient Light and the lights around it and always shows at full brightness — a torch flame, sparks, a glowing sign. Everything else in a lit scene is darkened or brightened by the light that reaches it.
@@ -379,7 +383,7 @@ An entity-owned source of 2D light: a radius in logical world space (an ellipse 
 _Avoid_: lamp, glow (in a 3D scene the counterparts are a **Point Light** and a **Spot Light**)
 
 **Post Effect**:
-A screen-wide pass over the finished game frame — a vignette darkening the edges, a color grade shifting tint, contrast and saturation, an exposure multiplying its light, a gamma brightening its midtones or, in a 3D scene, a high dynamic range whose tone mapping rolls light above white off. Every one is off by default; a scene that uses none draws exactly as one without them. Camera Effects sit above it and are never altered by it.
+A screen-wide pass over the finished game frame — a vignette darkening the edges, a color grade shifting tint, contrast and saturation, an exposure multiplying its light, a gamma brightening its midtones or, in a 3D scene, a high dynamic range whose tone mapping rolls light above white off and a bloom that spreads that light as a soft halo around it. Every one is off by default; a scene that uses none draws exactly as one without them. Camera Effects sit above it and are never altered by it.
 _Avoid_: filter, shader, post-processing, Camera Effect
 
 **Host Platform**:

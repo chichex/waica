@@ -92,6 +92,7 @@ function renderState(state: string, clips: string[]): void {
         machine={machine}
         state={state}
         clips={clips}
+        readClips={[]}
         inputActions={[]}
         stateFiles={[]}
         onCreateFile={vi.fn<(state: string) => void>()}

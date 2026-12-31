@@ -11,13 +11,14 @@ export { Model } from '../components/model.js'
 export type { ModelShape } from '../components/model.js'
 export { EMISSIVE_LAYER, setEmissive } from '../render-layers.js'
 export { ParticleEmitter } from '../components/particle-emitter.js'
+export type { ParticleVector } from '../components/particle-emitter.js'
+export { ParticleEmitter3D } from '../components/particle-emitter-3d.js'
 export type {
   ParticleBlend,
   ParticleDestroyMode,
   ParticleOverflow,
   ParticleSpace,
-  ParticleVector,
-} from '../components/particle-emitter.js'
+} from '../components/particle-emitter-base.js'
 export { Tilemap, tallTileHeights, tallTileProblems, type TallTile } from '../components/tilemap.js'
 export { cellAt, cellBounds, cellIndex } from '../tilemap-grid.js'
 export type {

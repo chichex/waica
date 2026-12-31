@@ -90,6 +90,54 @@ it('validate_project rejects render.post.hdr in a 2D scene (issue #434)', async 
   ])
 })
 
+it('validate_project rejects an out-of-range environment intensity and an environment in a 2D scene (issue #447)', async () => {
+  const intensity = {
+    severity: 'error',
+    code: 'invalid-scene-render',
+    message: 'render.lighting.environment.intensity must be a number from 0 to 4; got 5.',
+    file: 'src/scenes/main.scene.json',
+    ref: 'render.lighting.environment.intensity',
+  }
+  expect(await renderFindings({ space: '3d', lighting: { environment: { intensity: 5 } } })).toEqual([intensity])
+  expect(await renderFindings({ lighting: { environment: {} } })).toEqual([
+    {
+      ...intensity,
+      message: 'render.lighting.environment is a 3D option and has no meaning in a 2d scene.',
+      ref: 'render.lighting.environment',
+    },
+  ])
+  expect(await renderFindings({ space: '3d', lighting: { environment: { intensity: 4 } } })).toEqual([])
+})
+
+it.each([
+  {
+    wrong: 'an out-of-range field',
+    render: { space: '3d', post: { hdr: true, bloom: { intensity: 9 } } },
+    ref: 'render.post.bloom.intensity',
+    message: 'render.post.bloom.intensity must be a number from 0 to 4; got 9.',
+  },
+  {
+    wrong: 'a bloom without hdr: true',
+    render: { space: '3d', post: { bloom: {} } },
+    ref: 'render.post.bloom',
+    message: 'render.post.bloom needs render.post.hdr: true; without it there is no light above white to spread.',
+  },
+  {
+    wrong: 'a bloom in a 2D scene',
+    render: { post: { bloom: {} } },
+    ref: 'render.post.bloom',
+    message: 'render.post.bloom is a 3D option and has no meaning in a 2d scene.',
+  },
+])('validate_project rejects $wrong (issue #442)', async ({ render, ref, message }) => {
+  expect(await renderFindings(render)).toEqual([
+    { severity: 'error', code: 'invalid-scene-render', message, file: 'src/scenes/main.scene.json', ref },
+  ])
+})
+
+it('validate_project accepts a bloom in a 3D scene in high dynamic range (issue #442)', async () => {
+  expect(await renderFindings({ space: '3d', post: { hdr: true, bloom: { radius: 0.2, threshold: 0 } } })).toEqual([])
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {

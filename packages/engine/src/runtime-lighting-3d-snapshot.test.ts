@@ -60,6 +60,17 @@ describe('Runtime Snapshot lighting in a 3D scene (CA-16)', () => {
 
 })
 
+it('Runtime Snapshot lighting: reports the Environment Light, its intensity now, and null without one (issue #447)', async () => {
+  const { game } = await ready3dGame()
+  loadScene(game, scene3d([], { lighting: { environment: { image: 'waica:sky.png', intensity: 0.5 } } }), REGISTRY)
+  const bridge = runtimeBridgeOf(game)
+  expect(bridge.inspect({}).lighting.environment).toEqual({ image: '/assets/sky.png', intensity: 0.5 })
+  game.lighting.environment = { intensity: 2 }
+  expect(bridge.inspect({}).lighting.environment).toEqual({ image: '/assets/sky.png', intensity: 2 })
+  loadScene(game, scene3d([]), REGISTRY)
+  expect(bridge.inspect({}).lighting.environment).toBeNull()
+})
+
 describe('Runtime Snapshot lighting, empty and 2D (CA-16)', () => {
   it('reports empty lists for a 3D scene with no 3D lights', async () => {
     const { game } = await ready3dGame()

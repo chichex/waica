@@ -11,6 +11,7 @@ vi.mock(
 )
 
 import { Animator, Model, StateMachine, type Game, type SceneEntityJson, type SceneJson } from '@waica/engine'
+import { clipsGlb, turning } from '../../../engine/src/test-glb'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { RIG_URL, serveRig } from '../../../engine/src/test-rig'
 import { defined } from '../../../engine/src/test-support'
@@ -137,6 +138,25 @@ describe('the stage ends a blend preview (issue 205 CA-21)', () => {
 
     expect(new Set(frames(game, ['Hero'], { count: 4 }).Hero).size).toBe(4)
     expect(animatorOf(game, 'Hero').current).toBe('Move')
+  })
+})
+
+describe('the stage previews a clip of an animation file just added (issue #441)', () => {
+  it('takes the new files in edit mode, where nothing steps the Animator, so a blend of theirs is no longer refused', async () => {
+    serveRig({ '/moves.glb': clipsGlb([turning('wave', ['leg.L'])]) })
+    const wave = { param: 'speed', points: [{ clip: 'wave', at: 0 }], smoothing: 0 }
+    const hero: SceneEntityJson = { name: 'Hero', components: [{ type: 'Model', props: { src: RIG_URL } }, { type: 'Animator', props: { blends: { Wave: wave } } }] }
+    const registry = { ...REGISTRY, resolveAsset: (uri: string) => (uri === 'src/art/moves.glb' ? '/moves.glb' : uri) }
+    const { mounted, game } = await mountRigs({ scene: { ...SCENE, entities: [hero, rigged('Foe', 3)] }, registry })
+    const target = { entity: 'Hero', blend: 'Wave', param: 'speed', value: 0 }
+    expect(mounted.handle().previewBlend(target)).toBe('not-built')
+
+    mounted.handle().applyProp('Hero', 'Animator', 'animationFiles', ['src/art/moves.glb'])
+    await vi.waitFor(() => expect(mounted.handle().previewBlend(target)).toBeNull(), { timeout: 5_000 })
+    const { Hero: hashes } = frames(game, ['Hero'], { count: 6 })
+
+    expect(animatorOf(game, 'Hero').inspectState()).toMatchObject({ current: 'Wave', weights: { wave: 1 } })
+    expect(new Set(hashes).size).toBe(6)
   })
 })
 

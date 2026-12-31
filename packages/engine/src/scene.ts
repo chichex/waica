@@ -65,6 +65,11 @@ export interface PrefabJson {
 export interface SceneLightingJson {
   /** Where no light reaches. Absent fields: `#ffffff` and 1, the art as drawn. */
   ambient?: { color?: string; intensity?: number }
+  /**
+   * Light and reflections from the surroundings, a 3D option (issue #447): `image` is an equirectangular image of the
+   * project, or the neutral indoor environment without one, and `intensity` goes from 0 to 4 (1 when absent).
+   */
+  environment?: { image?: string; intensity?: number }
 }
 
 /** The scene's Post Effects, each off unless declared (issue #78). */
@@ -78,6 +83,12 @@ export interface ScenePostJson {
    * tone mapping instead of clipping it. Fixed when the scene loads.
    */
   hdr?: boolean
+  /**
+   * Bloom, a 3D option that needs `hdr: true`: light brighter than `threshold` spreads a soft halo around it. The
+   * threshold is linear light, from 0, and 1 is white; `intensity` 0..4 is how bright the halo is and `radius` 0..1
+   * how far it spreads. Absent fields: threshold 1, intensity 0.5 and radius 0.5.
+   */
+  bloom?: { intensity?: number; radius?: number; threshold?: number }
   /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
   exposure?: number
   /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */
@@ -100,7 +111,7 @@ export interface SceneRenderJson {
    * band, y-sort, isometric projection, sprite batch or light-map in it.
    */
   space?: SceneSpace
-  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). */
+  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light too. */
   lighting?: SceneLightingJson
   /** 3D shadow quality and coverage, independent of Ambient Light. */
   shadows?: SceneShadowsJson
@@ -389,19 +400,29 @@ export function spawnPrefabEntity(game: Game, prefab: string, options: SpawnPref
   return completeSceneEntry(placeSceneEntity(game, json, options.parent), json, registry)
 }
 
+/** The render block with its environment's image resolved as a component's texture is; a block without one comes back as it is. */
+function resolveRenderImage(render: SceneRenderJson | undefined, registry: SceneRegistry): SceneRenderJson | undefined {
+  const environment = render?.lighting?.environment
+  const image: unknown = environment?.image
+  if (!registry.resolveAsset || typeof image !== 'string' || image === '') return render
+  return { ...render, lighting: { ...render?.lighting, environment: { ...environment, image: registry.resolveAsset(image) } } }
+}
+
 /**
  * Loads a full scene into the game, replacing whatever scene is already
  * live (Game.unloadScene() first) — see ADR 0011. A Game shows one scene
  * at a time. What both scenes show stays on the GPU (issue #410). What only
  * the old one showed is freed once the new one has drawn and run 60 Simulation
  * Steps, which a paused game does not run, or before that by an unloadScene()
- * or by a load over a scene that has drawn.
+ * or by a load over a scene that has drawn. Its Environment Light is freed as
+ * soon as the new scene has its entities, unless both use the same image.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)
   if (game.registry) {
     const batches = spriteBatchesOf(game)
     batches?.beginReplacement()
+    game.environment3d.beginReplacement()
     try {
       game.unloadScene()
     } finally {
@@ -418,12 +439,14 @@ export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry)
     game.time.scale = 1
   }
   game.registry = registry
-  game.setSceneRender(scene.render)
+  game.setSceneRender(resolveRenderImage(scene.render, registry))
   game.setSceneSimulation(scene.simulation)
   // A perspective camera is adopted first, so components see it from their first onReady.
   const adoptsBeforeSpawns = game.space === '3d'
   if (adoptsBeforeSpawns) game.setSceneCamera(scene.camera)
   spawnSceneEntities(game, scene.entities, registry)
+  // Only now: an entity of this scene may show the image the old environment came from.
+  game.environment3d.endReplacement()
   // After the spawns, with a follow target: the orthographic camera starts centered on it, an orbit camera on its orbit.
   if (adoptsBeforeSpawns) game.placeSceneCamera()
   else game.setSceneCamera(scene.camera)

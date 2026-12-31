@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
-import { ModelCache, type ModelHandle } from './model-cache.js'
+import { ModelCache, type ClipsHandle, type ModelHandle } from './model-cache.js'
 import { ThreeTextureBackend, type TextureBackend } from './texture-backend.js'
 import { reportRejection } from '../report-rejection.js'
 
@@ -106,8 +106,8 @@ function namesModel(uri: string, url: string): boolean {
  * game releases an image with `release()` or the Game is disposed.
  * `ready()` is the **Assets Ready** signal — a promise beside the
  * synchronous scene load — and a failed image is recorded, not thrown, so it
- * never breaks a host or a Run Session that awaits it. `unloadScene()` never
- * touches this cache; `dispose()` empties it.
+ * never breaks a host or a Run Session that awaits it. `unloadScene()` releases
+ * only the image of a scene's Environment Light; `dispose()` empties the cache.
  */
 export class AssetLoader {
   private readonly backend: TextureBackend
@@ -173,6 +173,14 @@ export class AssetLoader {
    */
   model(url: string): ModelHandle {
     return this.models.handle(url)
+  }
+
+  /**
+   * The clips alone of a glTF, for an Animator's animation files: `url` comes
+   * resolved and loads once, as for `model()`, but no scene is cloned.
+   */
+  clips(url: string): ClipsHandle {
+    return this.models.clips(url)
   }
 
   /**

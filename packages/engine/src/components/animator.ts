@@ -3,10 +3,10 @@ import type { ModelHandle } from '../assets/model-cache.js'
 import type { ClipTarget } from '../animation/clip-target.js'
 import { poseHash } from '../animation/pose-hash.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
-import { reportRejection } from '../report-rejection.js'
 import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord, buildBlendSources } from './animator-blends.js'
 export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
+import { type AnimationFile, animationFileUrls, joinClips, onceSettled } from './animator-files.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
 import { buildRootMotion, moveByRootMotion, NO_TRAVEL, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
@@ -67,7 +67,8 @@ export interface AnimatorState {
  * it has; `blends` are virtual clips mixing several by a `setParam` value.
  * A clip with `rootMotion` (issue #207, ADR 0046) moves the entity by its
  * root bone's travel on x and z, step by step and by its weight, a kinematic
- * body through the character controller. In a 2D scene it creates nothing.
+ * body through the character controller. The clips of its `animationFiles`
+ * (issue #441) play as the Model's own do. In a 2D scene it creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -76,9 +77,10 @@ export class Animator extends Component implements ClipTarget {
   static override params = {
     initialClip: { label: 'Initial clip' },
     fade: { label: 'Fade (s)', min: 0, max: 1, step: 0.05 },
+    animationFiles: { label: 'Animation files', kind: 'models' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'root', 'warned', 'attached', 'handle', 'names', 'pending', 'rootBone', 'travel',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -98,12 +100,21 @@ export class Animator extends Component implements ClipTarget {
    * actions are built, as the model settles; its `smoothing` every step.
    */
   blends: Record<string, AnimatorBlend> = {}
+  /**
+   * Other glb files whose clips it plays too (issue #441), each a `waica:` uri
+   * or project path as `Model.src` is: files of a skeleton whose bones have
+   * the Model's names, loaded once however many characters share them. A name
+   * two files have is the Model's clip, else the first file's in this order.
+   * The first clip waits for all of them; a changed list builds again, as a
+   * new Model does.
+   */
+  animationFiles: string[] = []
 
   /** The clip playing now; undefined before the first play. */
   current: string | undefined
 
   private mixer: THREE.AnimationMixer | null = null
-  /** What `play` accepts, by name, for the current build: the file's clips, then the blends. */
+  /** What `play` accepts, by name, for the current build: the files' clips, then the blends. */
   private readonly sources = new Map<string, MixSource>()
   /** The fades between them. */
   private readonly mix = new AnimatorMix()
@@ -118,6 +129,8 @@ export class Animator extends Component implements ClipTarget {
   private attached = false
   /** The Model handle the mixer was built over, or is waiting on: a Model rebuild replaces it (review of PR #168). */
   private handle: ModelHandle | null = null
+  /** The animation files the last attach asked for, in order; a new list each time, so only the last request builds. */
+  private files: readonly AnimationFile[] = []
   /** The clip names, computed once per build: the StateMachine reads them every step. */
   private names: readonly string[] = []
   /** True while clips are expected but not listed yet (the glb is loading); false once built, or once no Model can provide them. */
@@ -290,6 +303,19 @@ export class Animator extends Component implements ClipTarget {
     return {}
   }
 
+  /** The urls of `animationFiles`; anything in it that is not one (JSON props arrive unchecked) warns once and counts as none. */
+  private fileUrls(): string[] {
+    return animationFileUrls(this.animationFiles, () => {
+      this.warnOnce('animationFiles', `[waica] "${this.entity.name}": animationFiles must be a list of model files; anything else in it is ignored`)
+    })
+  }
+
+  /** Whether `animationFiles` lists other files, or in another order, than the last attach asked for. */
+  private filesChanged(): boolean {
+    const urls = this.fileUrls()
+    return urls.length !== this.files.length || urls.some((url, index) => url !== this.files[index]?.url)
+  }
+
   /** The fade into `name`: its own `clips[name].fade` when that is a finite number ≥ 0, else `fade`. */
   private fadeInto(name: string): number {
     const own = this.clips[name]?.fade
@@ -303,21 +329,26 @@ export class Animator extends Component implements ClipTarget {
    * Keeps the mixer on the Model's current clone. A rebuilt Model (a new src
    * or shape) draws a new clone: the mixer over the old one would animate a
    * graph nobody draws, so it is torn down and the clip it was playing is
-   * asked for again on the new one. A Model listed after the Animator, which
-   * onReady could not see, is attached here.
+   * asked for again on the new one; a changed `animationFiles` does the same.
+   * A Model listed after the Animator, which onReady could not see, is
+   * attached here.
    */
   private syncModel(): void {
-    if (this.attached && (this.entity.get(Model)?.handle ?? null) !== this.handle) this.detach()
+    if (this.attached && ((this.entity.get(Model)?.handle ?? null) !== this.handle || this.filesChanged())) this.detach()
     if (!this.attached) this.attach(true)
   }
 
   /**
-   * Takes the sibling Model's handle and builds the mixer when it settles. A
-   * Model later in the component order is not there at onReady, so the first
-   * onUpdate tries once more (`final`); a primitive Model warns at once, a
-   * missing one once it is certain, and either way exactly once.
+   * Takes the sibling Model's handle and builds the mixer when it and the
+   * animation files settle. A Model later in the component order is not there
+   * at onReady, so the first onUpdate tries once more (`final`); a primitive
+   * Model warns at once, a missing one once it is certain, and either way
+   * exactly once. The files are asked for before the Model is looked up, so
+   * Assets Ready waits for them whatever the component order.
    */
   private attach(final = false): void {
+    const files = this.fileUrls().map((url) => ({ url, ...this.game.assets.clips(url) }))
+    this.files = files
     const model = this.entity.get(Model)
     const handle = model?.handle
     if (!handle) {
@@ -330,13 +361,10 @@ export class Animator extends Component implements ClipTarget {
     }
     this.attached = true
     this.handle = handle
-    reportRejection(
-      handle.settled.then((outcome) => {
-        // Only the handle still attached builds: a Model rebuilt meanwhile has a newer one.
-        if (outcome === 'loaded' && this.entity.alive && !this.mixer && this.handle === handle) this.build(handle)
-      }),
-      'animator model settle',
-    )
+    onceSettled(handle, files, (loaded) => {
+      // Only the last request builds: a Model rebuilt or a list changed meanwhile made a newer one.
+      if (this.entity.alive && !this.mixer && this.files === files) this.build(handle, loaded)
+    })
   }
 
   /** Forgets the Model's old clone and keeps the clip it played as the request for the next build. */
@@ -359,14 +387,19 @@ export class Animator extends Component implements ClipTarget {
     this.names = []
     this.root = null
     this.handle = null
+    this.files = []
     this.rootBone = null
     this.travel = NO_TRAVEL
   }
 
-  private build(handle: ModelHandle): void {
+  private build(handle: ModelHandle, files: readonly AnimationFile[]): void {
     const mixer = new THREE.AnimationMixer(handle.root)
     const warn = (key: string, message: string): void => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`)
-    const motion = buildRootMotion({ model: handle.root, animations: handle.animations, clips: this.clips, warn })
+    const animations = joinClips(handle, files, (url) => {
+      const why = 'has no clip that moves a node of the Model (their bones must have the same names); none of its clips plays'
+      this.warnOnce(`file:${url}`, `[waica] "${this.entity.name}": animation file "${url}" ${why}`, 'error')
+    })
+    const motion = buildRootMotion({ model: handle.root, animations, clips: this.clips, warn })
     this.mixer = mixer
     this.root = handle.root
     this.rootBone = motion.bone
@@ -403,9 +436,9 @@ export class Animator extends Component implements ClipTarget {
     return action
   }
 
-  private warnOnce(key: string, message: string): void {
+  private warnOnce(key: string, message: string, level: 'warn' | 'error' = 'warn'): void {
     if (this.warned.has(key)) return
     this.warned.add(key)
-    console.warn(message)
+    console[level](message)
   }
 }

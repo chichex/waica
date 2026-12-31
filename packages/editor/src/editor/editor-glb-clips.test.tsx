@@ -112,6 +112,19 @@ describe('the state modal against the glb (issue #173 CA-7)', () => {
     expect(screen.getByRole('textbox', { name: 'animation' })).toHaveProperty('value', 'Run')
     expect(screen.queryByText(/No animation for this state/)).toBeNull()
   })
+
+  it('suggests the clips it could read while one of the animation files is unreadable (issue #441)', async () => {
+    const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: ['waica:dance'] }))
+    const { user } = await openOnHero(fs)
+    await user.click(screen.getByRole('button', { name: 'run', description: 'Edit this state (clip, transitions, code)' }))
+
+    const animation = screen.getByLabelText('animation')
+    expect(animation.tagName).toBe('INPUT')
+    await vi.waitFor(() => {
+      const suggested = document.getElementById(animation.getAttribute('list') ?? '')?.querySelectorAll('option') ?? []
+      expect([...suggested].map((option) => option.value)).toEqual(['idle', 'walk', 'jump'])
+    })
+  })
 })
 
 describe('stored clip names the glb lacks (issue #173 CA-8)', () => {
