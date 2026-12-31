@@ -108,9 +108,9 @@ interface ClipOverrideProps {
   onRemove: () => void
 }
 
-/** The override without `key`: an emptied fade inherits the Animator's again, an unchecked root motion plays in place. */
-function omitting(override: StoredOverride, key: string): StoredOverride {
-  return Object.fromEntries(Object.entries(override).filter(([name]) => name !== key))
+/** A stored override or layer without `key`: an emptied fade inherits the Animator's again, an unchecked root motion plays in place, a layer's "(none)" clip leaves it silent. */
+export function omitting(stored: Record<string, unknown>, key: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(stored).filter(([name]) => name !== key))
 }
 
 /** An override's root motion (issue #207): checking it writes `rootMotion: true`, unchecking drops the key, so the clip plays in place again. */

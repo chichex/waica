@@ -1,7 +1,8 @@
 import { gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { joinedClips, validateAnimationFiles, type ModelFacts } from './animation-files-validation.js'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
-import { animationFilesOf, validateAnimationFileEntries, validateBoneMaps } from './bone-map-validation.js'
+import { validateLayerReferences, validateLayerShapes } from './animator-layer-validation.js'
+import { animationFilesOf, pairableNodes, validateAnimationFileEntries, validateBoneMaps } from './bone-map-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { validateRootMotionClips, validateRootMotionValues } from './root-motion-validation.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
@@ -79,12 +80,13 @@ interface AnimatorScope {
 export interface AnimatorPropsChanged {
   readonly clips: boolean
   readonly blends: boolean
+  readonly layers: boolean
   /** An inline Model, or an override of `Model.src` or of `animationFiles`: another skeleton, or another clip behind a name. */
   readonly files: boolean
 }
 
 /** A prefab, or an entity with an Animator of its own: every prop is checked. */
-const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true, files: true }
+const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true, layers: true, files: true }
 
 /**
  * The composition an Animator needs, judged per scene entity like the physics
@@ -99,7 +101,7 @@ export function animatorCompositionFindings(components: readonly SceneComponentJ
 }
 
 /** The override keys of an Animator's siblings that change which clips it can play and how; any other override keeps the prefab's result. */
-const ANIMATOR_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['initialClip', 'clips', 'blends', 'animationFiles'] }
+const ANIMATOR_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['initialClip', 'clips', 'blends', 'layers', 'animationFiles'] }
 
 /**
  * Whether a scene entity changes the clips its Animator plays against its
@@ -114,7 +116,7 @@ export function changesAnimatorClips(inline: readonly SceneComponentJson[], over
 }
 
 /**
- * Which of the Animator's own props a scene entity changes: both with an
+ * Which of the Animator's own props a scene entity changes: all with an
  * inline Animator (its prefab never checked this one), else the ones its
  * overrides name.
  */
@@ -122,7 +124,8 @@ export function animatorPropsChanged(inline: readonly SceneComponentJson[], over
   if (inline.some((component) => component.type === 'Animator')) return EVERY_PROP
   const patch = objectRecord(overrides.Animator)
   const model = inline.some((component) => component.type === 'Model') || Object.hasOwn(objectRecord(overrides.Model), 'src')
-  return { clips: Object.hasOwn(patch, 'clips'), blends: Object.hasOwn(patch, 'blends'), files: model || Object.hasOwn(patch, 'animationFiles') }
+  const changes = (key: string): boolean => Object.hasOwn(patch, key)
+  return { clips: changes('clips'), blends: changes('blends'), layers: changes('layers'), files: model || changes('animationFiles') }
 }
 
 /**
@@ -131,10 +134,11 @@ export function animatorPropsChanged(inline: readonly SceneComponentJson[], over
  * names, clips of its animation files or blends of its own (`missing-clip`,
  * errors: both are explicit names); its animation files (issue #441) and the
  * bone maps they name (issue #449), its per-clip fades, its blends (issue
- * #205) and its root motion (issue #347) are checked too. Checked on a prefab, and on a scene entity only when it
+ * #205), its layers (issue #460) and its root motion (issue #347) are checked too. Checked on a prefab, and on a scene entity only when it
  * changes those clips (`changesAnimatorClips`), where the fades and the
  * `rootMotion` values rerun only for a changed `clips`, the blends' shapes
- * only for changed `blends`, the animation files only for a changed file, and
+ * only for changed `blends`, the layers' only for changed `layers`, the
+ * animation files only for a changed file, and
  * root motion against the files for either a changed `clips` or a changed file
  * (`changed`). A sibling StateMachine's state clips are checked by
  * validateStateMachines.
@@ -154,6 +158,7 @@ export function validateAnimatorClips(components: readonly SceneComponentJson[],
   const joined = joinedClips(src, files, scope.context)
   if (!joined) return
   validateClipReferences(props, joined.clips, scope)
+  validateLayerReferences(props, { clips: joined.clips, bones: pairableNodes(src, scope.context) }, scope)
   if (changed.clips || changed.files) validateRootMotionClips(props, { model: joined.rootMotion, clips: joined.clips }, scope)
 }
 
@@ -164,6 +169,7 @@ function validateOwnProps(props: Record<string, unknown>, changed: AnimatorProps
     validateRootMotionValues(props, scope)
   }
   if (changed.blends) validateBlendShapes(props, scope)
+  if (changed.layers) validateLayerShapes(props, scope)
   if (changed.files) validateAnimationFileEntries(props, scope)
 }
 

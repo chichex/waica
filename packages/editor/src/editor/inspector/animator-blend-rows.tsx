@@ -16,7 +16,7 @@ import {
   blendRenamePatches,
   blendsOf,
   NEW_BLEND,
-  nextBlendName,
+  nextName,
   nextPoint,
   pointsOf,
   renamedBlend,
@@ -55,7 +55,7 @@ export function AnimatorBlendsRow({ name, value, onChange, onPatchProps }: Blend
     <div className="ed-param-block ed-blends" role="group" aria-label="Blends">
       <div className="ed-row">
         {name}
-        <button className="ed-mini" onClick={() => onChange(withBlend(blends, nextBlendName(taken), NEW_BLEND))}>
+        <button className="ed-mini" onClick={() => onChange(withBlend(blends, nextName('Blend', taken), NEW_BLEND))}>
           Add blend
         </button>
       </div>
@@ -116,7 +116,7 @@ function BlendCard({ name, blend, clips, taken, onChange, onRename, onRemove }: 
           ✕
         </button>
       </div>
-      <BlendNameField name={name} taken={taken} onRename={onRename} />
+      <EntryNameField name={name} taken={taken} onRename={onRename} />
       <label className="ed-row">
         <span>param</span>
         <input type="text" value={param} onChange={(e) => onChange({ ...blend, param: e.target.value })} />
@@ -131,8 +131,8 @@ function BlendCard({ name, blend, clips, taken, onChange, onRename, onRemove }: 
   )
 }
 
-/** The blend's name, renamed on Enter or when the field loses focus; an empty or taken name goes back. */
-function BlendNameField({ name, taken, onRename }: { name: string; taken: readonly string[]; onRename: (to: string) => void }) {
+/** The name of a blend or a layer, renamed on Enter or when the field loses focus; an empty or taken name goes back. */
+export function EntryNameField({ name, taken, onRename }: { name: string; taken: readonly string[]; onRename: (to: string) => void }) {
   const [draft, setDraft] = useState(name)
   const commit = (): void => {
     const next = draft.trim()
@@ -215,7 +215,7 @@ function BlendPointRow({ label, point, clips, onChange, onTypeAt, onConfirmAt, o
   }
   return (
     <div className={`ed-blend-point ${missing ? 'is-missing' : ''}`} role="group" aria-label={label}>
-      <BlendPointClip clip={clip} clips={clips} missing={missing} onChange={(next) => onChange({ ...point, clip: next })} />
+      <GlbClipField clip={clip} clips={clips} onChange={(next) => onChange({ ...point, clip: next })} />
       <label>
         at
         <NumberField step={0.5} value={Number.isFinite(at) ? at : ''} onChange={setAt} onBlur={onConfirmAt} onKeyDown={(e) => e.key === 'Enter' && onConfirmAt()} />
@@ -227,8 +227,16 @@ function BlendPointRow({ label, point, clips, onChange, onTypeAt, onConfirmAt, o
   )
 }
 
-/** A point's clip: a select over the glbs' clips (a stored one they lack marked missing), or a typed name while they are unknown. */
-function BlendPointClip({ clip, clips, missing, onChange }: { clip: string; clips: readonly string[] | null; missing: boolean; onChange: (clip: string) => void }) {
+interface GlbClipFieldProps {
+  clip: string
+  clips: readonly string[] | null
+  /** Offers "(none)", the empty name, where a clip may be left out. */
+  optional?: boolean
+  onChange: (clip: string) => void
+}
+
+/** A clip of the glbs, a point's or a layer's: a select over them (a stored one they lack marked missing), or a typed name while they are unknown. */
+export function GlbClipField({ clip, clips, optional = false, onChange }: GlbClipFieldProps) {
   const id = useId()
   if (!clips) {
     return (
@@ -238,10 +246,12 @@ function BlendPointClip({ clip, clips, missing, onChange }: { clip: string; clip
       </label>
     )
   }
+  const missing = !clips.includes(clip) && !(optional && clip === '')
   return (
     <label>
       clip
       <select className={missingOptionClass(missing)} value={clip} onChange={(e) => onChange(e.target.value)}>
+        {optional && <option value="">(none)</option>}
         {missing && <MissingOption value={clip} />}
         {clips.map((option) => (
           <option key={option} value={option}>
