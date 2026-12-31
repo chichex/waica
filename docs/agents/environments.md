@@ -14,8 +14,8 @@
   runner image's own Chrome changes without notice. Move the pin (in
   `.github/workflows/ci.yml`) only after CI's e2e passes on the new build.
 - **DEV hooks.** In DEV the examples expose `window.__waica.game` and the editor exposes
-  `window.__waicaEditor` (`openMemoryProject`, `readText`, `viewportGame`) for
-  browser-driven checks. Production builds drop them.
+  `window.__waicaEditor` (`openMemoryProject`, `readText`, `viewportGame`,
+  `viewportPick`) for browser-driven checks. Production builds drop them.
 - **Benchmark host.** `chichex-linux`, reached over SSH in batch mode: Linux x86_64,
   8 cores, Chrome 157.0.8103.78, an NVIDIA RTX 5070 Ti and the CPU's AMD GPU (Mesa RADV),
   pnpm in `~/.local/bin`. It renders on SwiftShader by default and reaches a GPU with
