@@ -1,6 +1,6 @@
 # The Animator mixes clips with its own fades and 1D blends
 
-> Amended by [ADR 0046](./0046-a-clip-moves-its-entity-by-its-root-travel-through-the-character-controller.md): root motion (#207) has shipped. A blend's points move the entity by their own clips' `rootMotion`, by their share, and `inspect_runtime` adds `rootMotion`. Everything else here stands.
+> Amended by [ADR 0046](./0046-a-clip-moves-its-entity-by-its-root-travel-through-the-character-controller.md): root motion (#207) has shipped. A blend's points move the entity by their own clips' `rootMotion`, by their share, and `inspect_runtime` adds `rootMotion`. Amended by [ADR 0068](./0068-an-animator-plays-clips-on-layers-over-the-base.md): masked layers (#460) have shipped. Each fades with an `AnimatorMix` of its own over the base, which plays as described here, and `inspect_runtime` adds `layers`. Everything else here stands.
 
 ADR 0029 gave the `Animator` one crossfade per component (`fade`, through three's `crossFadeTo`) and left a finer fade and blending for later. Issue #205 adds both, without touching the Clip Target contract, the `StateMachine` or `CHARACTER_STATE_GRAPH`: the machine still calls `play(name)`, and everything new lives on the Animator.
 

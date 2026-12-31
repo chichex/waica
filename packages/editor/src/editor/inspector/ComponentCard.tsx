@@ -5,6 +5,7 @@ import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow } from './animator-clip-rows'
+import { AnimatorLayersRow } from './animator-layer-rows'
 import { componentDefaults, componentKeys, componentLabel } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
 import { OverridableName, PropRow } from './PropRow'
@@ -18,11 +19,12 @@ export interface ComponentPropHandlers {
   onApply?: (key: string) => void
 }
 
-/** The Animator's props with rows of their own: its initial clip, clip overrides and blends (issue 205 CA-19). */
-const ANIMATOR_ROWS = new Set(['clips', 'initialClip', 'blends'])
-const ANIMATOR_ROW_LABELS: Readonly<Record<string, string>> = { clips: 'Clip overrides', blends: 'Blends' }
+/** The Animator's props with rows of their own that no param declares, and their names: shown even with none set (issue #173 CA-6). */
+const ANIMATOR_ROW_LABELS: Readonly<Record<string, string>> = { clips: 'Clip overrides', blends: 'Blends', layers: 'Layers' }
+/** Every prop of the Animator with a row of its own: those and its initial clip. */
+const ANIMATOR_ROWS = new Set(['initialClip', ...Object.keys(ANIMATOR_ROW_LABELS)])
 
-/** One of the Animator's own rows (issue #173 CA-5, CA-6; issue 205 CA-19): its initial clip (with the clip preview, issue #297), clip overrides or blends. */
+/** One of the Animator's own rows (issue #173 CA-5, CA-6; issue 205 CA-19): its initial clip (with the clip preview, issue #297), clip overrides, blends or layers (issue #460). */
 function AnimatorRow({
   propKey,
   value,
@@ -45,6 +47,7 @@ function AnimatorRow({
   const label = ANIMATOR_ROW_LABELS[propKey] ?? spec?.label ?? propKey
   const name = <OverridableName label={label} overridden={overridden} onReset={onReset} onApply={onApply} />
   if (propKey === 'blends') return <AnimatorBlendsRow name={name} value={value} onChange={onChange} onPatchProps={onPatchProps} />
+  if (propKey === 'layers') return <AnimatorLayersRow name={name} value={value} onChange={onChange} />
   if (propKey === 'clips') return <AnimatorClipOverridesRow name={name} value={value} onChange={onChange} />
   return (
     <>
@@ -142,8 +145,7 @@ export function ComponentCard({ onRemove, ...rowProps }: ComponentCardProps) {
   const archetype = useArchetype()
   const { comp } = rowProps
   const keys = componentKeys(comp, archetype)
-  // The Animator's clip overrides and blends get a row even with none set (issue #173 CA-6): no param declares them.
-  const rows = comp.type === 'Animator' ? [...keys, ...['clips', 'blends'].filter((key) => !keys.includes(key))] : keys
+  const rows = comp.type === 'Animator' ? [...new Set([...keys, ...Object.keys(ANIMATOR_ROW_LABELS)])] : keys
   return (
     <div className="ed-comp">
       <header

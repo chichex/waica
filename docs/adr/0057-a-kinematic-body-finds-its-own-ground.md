@@ -1,5 +1,7 @@
 # A kinematic body finds its own ground
 
+> Amended by [ADR 0069](./0069-an-idle-kinematic-body-gets-out-of-a-wall.md): an idle body that overlaps a wall now gets out of it by itself, and the snap no longer lifts it onto a low wall it can get out of sideways, when that wall is taller than a step. Everything else here stands.
+
 ADR 0028 moves every kinematic body through Rapier's `KinematicCharacterController`, which "snaps to the ground". Issue #336 found a capsule sinking into the floor while it walked diagonally. Two parts of that controller misread a large box under a capsule, and the engine now does their job itself.
 
 **What sank it.** The package is `@dimforge/rapier3d-deterministic-compat` 0.21.0, which is Rust Rapier 0.36 on parry 0.31 and the newest on npm. Its controller works like this:
@@ -39,7 +41,7 @@ A body starts each scene, and each teleport, by looking for footing before it mo
 - A kinematic body rests 0.02 above its ground instead of about 0.01. A test that pins a kinematic body's height, or a digest of its position, moves by as much. The root-motion determinism digest of ADR 0046 moved.
 - A capsule authored exactly on its floor stands still from its first step. One spawned or teleported inside its floor, less than its own height deep, is out of it on its first step.
 - On a ledge, behavior is what it was. The body walks off a 0.15 ledge onto the floor with one step in the air, and with a `snapDistance` of 0 it falls instead.
-- An idle body that overlaps a wall is neither pushed out of it nor grounded until it walks out. Rapier's push did not get it out either.
+- An idle body that overlaps a wall is not pushed out of it by this decision, and Rapier's push did not get it out either. ADR 0069 gets it out; one with no way out stays, usually not grounded, until it walks out.
 - Each kinematic body costs one more shape cast per step: two under a low ceiling, and one more after a teleport. In the air, or sunk into its floor, it also casts two or three rays.
 
 Rejected:

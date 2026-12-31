@@ -8,53 +8,16 @@ export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
 import { type AnimationFile, animationFileSources, type AnimationFileSource, fileForModel, joinClips, type MappedAnimationFile, onceSettled, sameSource } from './animator-files.js'
 export type { MappedAnimationFile } from './animator-files.js'
+import { type AnimatorLayer, AnimatorLayers } from './animator-layers.js'
+export type { AnimatorLayer } from './animator-layers.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
 import { buildRootMotion, moveByRootMotion, NO_TRAVEL, travelOfEntity, type PlanarTravel } from './animator-root-motion.js'
-import { ClipSource } from './animator-sources.js'
+import { type AnimatorClipOverride, ClipSource, configured } from './animator-sources.js'
+export type { AnimatorClipOverride } from './animator-sources.js'
+import type { AnimatorState } from './animator-state.js'
+export type { AnimatorLayerState, AnimatorState } from './animator-state.js'
 import { Model } from './model.js'
-
-/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
-export interface AnimatorClipOverride {
-  /** Defaults to true; false plays the clip once and holds its last pose. */
-  loop?: boolean
-  /** Playback rate; 1 by default, 2 finishes in half the time. */
-  speed?: number
-  /** Seconds of fade into this clip (issue #205); without it, the Animator's `fade`. 0 cuts. */
-  fade?: number
-  /**
-   * True moves the entity by the clip's root travel on x and z (issue #207,
-   * ADR 0046): its root bone holds still there and the entity, or its
-   * kinematic body through the character controller, travels instead, by the
-   * clip's weight in the mix. Its height and rotation stay in the pose.
-   */
-  rootMotion?: boolean
-}
-
-/** What `inspect_runtime` shows of an Animator. */
-export interface AnimatorState {
-  /** False until its clips are there to play, and again while the files of a changed `animationFiles` load. */
-  loaded: boolean
-  /** The playing clip; null before the first play (an undefined would project as an unsupported marker). */
-  current: string | null
-  /** The current action's time in seconds (0 with none). */
-  time: number
-  /** False before the model loaded, with no clip playing, or while the pose holds for a changed `animationFiles`. */
-  playing: boolean
-  /** The pose fingerprint of the rig (see poseHash); empty with no skeleton. */
-  poseHash: string
-  /** Each glb clip's effective weight, only those above 0, the ones fading out included (issue #205). */
-  weights: Record<string, number>
-  /** The smoothed value of every parameter the blends read or `setParam` wrote. */
-  params: Record<string, number>
-  /**
-   * How far root motion asked to move the entity on the last Simulation Step,
-   * on its parent's (the world's) x and z (issue #207): what it asked, not
-   * where the entity ended, since a kinematic body's controller stops short of
-   * a wall and a body Rapier has not created yet drops it.
-   */
-  rootMotion: PlanarTravel
-}
 
 /**
  * Plays the glTF clips of the Model beside it (issue #166, ADR 0029; mixing,
@@ -71,7 +34,10 @@ export interface AnimatorState {
  * root bone's travel on x and z, step by step and by its weight, a kinematic
  * body through the character controller. The clips of its `animationFiles`
  * (issue #441) play as the Model's own do, the ones made for another skeleton
- * once a bone map converts them (issue #449). In a 2D scene it creates nothing.
+ * once a bone map converts them (issue #449). A layer of `layers` plays a clip
+ * on part of the skeleton over all that (issue #460, ADR 0068), at the game's
+ * request: the StateMachine drives the rest of the body and never a layer. In a
+ * 2D scene it creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -83,7 +49,7 @@ export class Animator extends Component implements ClipTarget {
     animationFiles: { label: 'Animation files', kind: 'models' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel', 'layerMix',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -103,6 +69,13 @@ export class Animator extends Component implements ClipTarget {
    * actions are built, as the model settles; its `smoothing` every step.
    */
   blends: Record<string, AnimatorBlend> = {}
+  /**
+   * Parts of the skeleton that can play a clip of their own over the rest of
+   * the body, by name (`AnimatorLayer`, authored in JSON like `blends`): see
+   * `playLayer`. A bone two of them take is the last one's, even while that one
+   * is silent. Read when the actions are built, as the model settles.
+   */
+  layers: Record<string, AnimatorLayer> = {}
   /**
    * Other glb files whose clips it plays too (issue #441), each a `waica:` uri
    * or project path as `Model.src` is, loaded once however many characters
@@ -146,6 +119,12 @@ export class Animator extends Component implements ClipTarget {
   private rootBone: THREE.Bone | null = null
   /** The root travel of the last Simulation Step, as asked of the entity. */
   private travel: Readonly<PlanarTravel> = NO_TRAVEL
+  /** The clips on part of the body, over the mix. */
+  private readonly layerMix = new AnimatorLayers({
+    authored: () => this.layers,
+    fade: (clip) => (clip === null ? this.fade : this.fadeInto(clip)),
+    warn: (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`),
+  })
 
   get clipNames(): readonly string[] {
     return this.names
@@ -200,6 +179,32 @@ export class Animator extends Component implements ClipTarget {
     if (source === this.mix.target && !source.finished) return
     this.current = name
     this.mix.enter(source, this.fadeInto(name))
+  }
+
+  /**
+   * Plays a clip on the bones of `layers[layer]`, over what the rest of the
+   * body plays (issue #460, ADR 0068). It fades in and starts over as `play`
+   * does, with the clip's own `clips[clip]`; a one-shot gives the bones back to
+   * the body when it ends, over `fade`. It is a clip of the files, never a
+   * blend, and its root motion moves nothing. Asked for while clips are pending,
+   * it plays once they are there.
+   */
+  playLayer(layer: string, clip: string): void {
+    if (this.game.space === '3d') this.layerMix.request(layer, clip, this.clipsPending)
+  }
+
+  /** Gives the layer's bones back to the body over `fade` seconds, from the weight its clip has. */
+  stopLayer(layer: string): void {
+    if (this.game.space === '3d') this.layerMix.request(layer, null, this.clipsPending)
+  }
+
+  /**
+   * Whether the clip last asked of the layer was a one-shot (`loop: false`)
+   * that reached its end: true from that step until the next `playLayer` or
+   * `stopLayer` on it. `clipFinished` speaks for the rest of the body alone.
+   */
+  layerFinished(layer: string): boolean {
+    return !this.clipsPending && this.layerMix.finished(layer)
   }
 
   /**
@@ -273,6 +278,7 @@ export class Animator extends Component implements ClipTarget {
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
       rootMotion: { ...this.travel },
+      ...this.layerMix.inspect(),
     }
   }
 
@@ -292,7 +298,9 @@ export class Animator extends Component implements ClipTarget {
     this.params.step(dt, (name) => this.smoothingOf(name))
     if (!this.mixer || this.pending) return
     this.mix.step(dt)
+    this.layerMix.step(dt)
     this.mixer.update(dt)
+    this.layerMix.settle()
   }
 
   /** The smoothing of the first blend that reads `param`; none without one. */
@@ -409,6 +417,7 @@ export class Animator extends Component implements ClipTarget {
   /** Stops and drops the mixer and its actions; three puts the clone they ran over back in the pose its file was built in. */
   private dropMixer(): void {
     this.mix.clear()
+    this.layerMix.clear()
     this.mixer?.stopAllAction()
     if (this.mixer && this.root) this.mixer.uncacheRoot(this.root)
     this.mixer = null
@@ -435,8 +444,9 @@ export class Animator extends Component implements ClipTarget {
     this.root = handle.root
     this.rootBone = motion.bone
     for (const clip of motion.animations) {
-      this.sources.set(clip.name, new ClipSource(clip.name, this.configure(mixer.clipAction(clip), clip.name), motion.tracks.get(clip.name)))
+      this.sources.set(clip.name, new ClipSource(clip.name, configured(mixer.clipAction(clip), this.clips[clip.name]), motion.tracks.get(clip.name)))
     }
+    this.layerMix.build({ model: handle.root, animations: motion.animations, clips: this.clips, mixer, editing: this.game.editing })
     const authored = this.authoredBlends()
     const blends = buildBlendSources({
       blends: authored,
@@ -461,16 +471,6 @@ export class Animator extends Component implements ClipTarget {
     // The pose goes from the held one to the new clip's, with no frame of the rest in between. In edit mode a stage
     // shows the rest until a preview steps it, as a freshly built one does.
     if (held && this.game.simulate) this.advance(0)
-  }
-
-  private configure(action: THREE.AnimationAction, name: string): THREE.AnimationAction {
-    const override = this.clips[name]
-    if (override?.loop === false) {
-      action.setLoop(THREE.LoopOnce, 1)
-      action.clampWhenFinished = true
-    }
-    action.timeScale = override?.speed ?? 1
-    return action
   }
 
   private warnOnce(key: string, message: string, level: 'warn' | 'error' = 'warn'): void {
