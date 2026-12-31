@@ -91,8 +91,14 @@ async function drawnKnight(page) {
 
 /**
  * Moves the mouse onto the Knight's `world` point once a frame has drawn it, and returns where
- * that is in page px. A rebuilt Game loads the glb again: when the live one is no longer the one
- * measured, the Knight is measured again, so the click that follows lands on what was measured.
+ * that is in page px. A drawn Knight also means that opening the project rebuilds the Game no
+ * more: its glb resolves only through the art scan, so a Game from before the scan never draws
+ * it, and the epoch bump of applyLoadedProject lands in the commit that opens the scene.
+ *
+ * Should the live Game still not be the one measured, the Knight is measured again. That check
+ * and the caller's click are separate trips to the page, so it narrows the window and does not
+ * close it. Accepted risk: a rebuild in between would lose the click, nothing is known to cause
+ * one there, and the failure message would show it (`sameGame: false` at the press).
  */
 export async function aimAtKnight(page, world) {
   await page.evaluate(installProbe, world)
