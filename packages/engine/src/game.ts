@@ -96,7 +96,7 @@ export class Game {
   readonly lighting = new GameLighting()
   /** Scene-scoped 3D shadow policy, independent of Ambient Light. */
   readonly shadows = new GameShadows(this)
-  /** The live scene's Post Effects (vignette, color grade, exposure, gamma, HDR); they die with their scene. */
+  /** The live scene's Post Effects (vignette, color grade, exposure, gamma, HDR, bloom); they die with their scene. */
   readonly post = new GamePost()
   /** The live scene's Solids by where they stand (ADR 0065); package-internal, read through `nearSolids`. */
   readonly solidIndex = new SolidIndex(this)

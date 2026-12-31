@@ -10,6 +10,7 @@ import { Light } from './components/light'
 import { SIMULATION_STEP } from './fixed-step'
 import { Game } from './game'
 import { loadScene, type SceneJson, type SceneRegistry } from './scene'
+import { BLOOM_DEFAULTS } from './scene-render-options'
 import { frameMs } from './fixed-step-test-support'
 import { lastFakeRenderer, resetFakeRendering } from './test-renderer'
 
@@ -272,6 +273,39 @@ it('game.post — hdr (issue #434): is on only in a 3D scene that declares it, a
   expect(game.post.hdr).toBe(true)
   loadScene(game, UNLIT, registry)
   expect(game.post).toMatchObject({ hdr: false, exposure: 1, gamma: 1, active: false })
+})
+
+it('game.post — bloom (issue #442): turns on in a 3D hdr scene that declares none, changes field by field and dies with it', () => {
+  const game = makeGame()
+  const hdr: SceneJson = { ...UNLIT, render: { space: '3d', post: { hdr: true } } }
+  loadScene(game, hdr, registry)
+  expect(game.post.bloom).toBeNull()
+  game.post.bloom = {}
+  expect(game.post.bloom).toEqual(BLOOM_DEFAULTS)
+  game.post.bloom = { intensity: 9, threshold: 30 }
+  game.post.bloom = { radius: 0.8 }
+  expect(game.post.bloom).toEqual({ intensity: 4, radius: 0.8, threshold: 30 })
+  game.post.bloom = null
+  expect(game.post.bloom).toBeNull()
+  game.post.bloom = {}
+  loadScene(game, hdr, registry)
+  expect(game.post.bloom).toBeNull()
+})
+
+it.each([
+  { scene: '3D scene without hdr', render: { space: '3d', post: { bloom: {} } } },
+  { scene: '2D scene', render: { post: { hdr: true, bloom: {} } } },
+  { scene: '3D scene without hdr that declares none', render: { space: '3d' } },
+] as const)('game.post — bloom (issue #442): stays off in a $scene, with one warning per load', ({ render }) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const game = makeGame()
+  for (const loads of [1, 2]) {
+    loadScene(game, { ...UNLIT, render }, registry)
+    game.post.bloom = {}
+    game.post.bloom = { intensity: 2 }
+    expect(game.post).toMatchObject({ bloom: null, active: false })
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('post.bloom'))).toHaveLength(loads)
+  }
 })
 
 it('game.post — Post Effects (CA-2, CA-11): dies with its scene', () => {

@@ -1,4 +1,4 @@
-import { resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
+import { BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
 
 type RenderProp = (key: string, value: unknown) => void
 
@@ -8,12 +8,12 @@ const GRADE_DEFAULT = { tint: '#ffffff', contrast: 1, saturation: 1 }
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
-/** A labelled number field inside [min, max]; an unreadable entry is ignored. */
+/** A labelled number field inside [min, max], or from min up without a max; an unreadable entry is ignored. */
 function NumberRow({ label, value, min, max, step, onValue }: {
   label: string
   value: number
   min: number
-  max: number
+  max?: number
   step: number
   onValue: (value: number) => void
 }) {
@@ -29,7 +29,7 @@ function NumberRow({ label, value, min, max, step, onValue }: {
         value={value}
         onChange={(e) => {
           const parsed = Number.parseFloat(e.target.value)
-          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max))
+          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max ?? Number.POSITIVE_INFINITY))
         }}
       />
     </label>
@@ -47,9 +47,10 @@ function ColorRow({ label, value, onValue }: { label: string; value: string; onV
 }
 
 /** A labelled switch with its hint. */
-function Switch({ label, checked, onToggle, hint }: {
+function Switch({ label, checked, disabled = false, onToggle, hint }: {
   label: string
   checked: boolean
+  disabled?: boolean
   onToggle: (on: boolean) => void
   hint: string
 }) {
@@ -57,7 +58,7 @@ function Switch({ label, checked, onToggle, hint }: {
     <>
       <label className="ed-row">
         <span>{label}</span>
-        <input type="checkbox" aria-label={label} checked={checked} onChange={(e) => onToggle(e.target.checked)} />
+        <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
       </label>
       <div className="ed-hint">{hint}</div>
     </>
@@ -159,7 +160,52 @@ function BrightnessOptions({ post, setPost }: { post: ScenePostJson | undefined;
   )
 }
 
-/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range is for 3D scenes. */
+/**
+ * The bloom switch, which needs high dynamic range, and, with both on, its intensity, radius and threshold (issue #442).
+ * A field the scene leaves out shows the engine's default.
+ */
+function BloomOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  const bloom = post?.bloom && { ...BLOOM_DEFAULTS, ...post.bloom }
+  const hdr = post?.hdr === true
+  return (
+    <>
+      <Switch
+        label="Bloom"
+        checked={bloom !== undefined}
+        disabled={!hdr}
+        onToggle={(on) => setPost({ ...post, bloom: on ? { ...BLOOM_DEFAULTS } : undefined })}
+        hint="Light brighter than the threshold spreads a halo; 1 is white. Needs high dynamic range"
+      />
+      {hdr && bloom && (
+        <>
+          <NumberRow label="Bloom intensity" value={bloom.intensity} min={0} max={4} step={0.05}
+            onValue={(intensity) => setPost({ ...post, bloom: { ...bloom, intensity } })} />
+          <NumberRow label="Bloom radius" value={bloom.radius} min={0} max={1} step={0.05}
+            onValue={(radius) => setPost({ ...post, bloom: { ...bloom, radius } })} />
+          <NumberRow label="Bloom threshold" value={bloom.threshold} min={0} step={0.05}
+            onValue={(threshold) => setPost({ ...post, bloom: { ...bloom, threshold } })} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** What only a 3D scene has: high dynamic range (issue #434) and the bloom that needs it, which goes when it does. */
+function HighRangeOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  return (
+    <>
+      <Switch
+        label="High dynamic range"
+        checked={post?.hdr === true}
+        onToggle={(on) => setPost(on ? { ...post, hdr: true } : { ...post, hdr: undefined, bloom: undefined })}
+        hint="Light brighter than white rolls off with ACES tone mapping instead of clipping"
+      />
+      <BloomOptions post={post} setPost={setPost} />
+    </>
+  )
+}
+
+/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range and bloom are for 3D scenes. */
 export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const post = scene.render?.post
   const setPost: PostSetter = (next) => {
@@ -168,14 +214,7 @@ export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRende
   }
   return (
     <>
-      {resolveSceneSpace(scene.render) === '3d' && (
-        <Switch
-          label="High dynamic range"
-          checked={post?.hdr === true}
-          onToggle={(on) => setPost({ ...post, hdr: on ? true : undefined })}
-          hint="Light brighter than white rolls off with ACES tone mapping instead of clipping"
-        />
-      )}
+      {resolveSceneSpace(scene.render) === '3d' && <HighRangeOptions post={post} setPost={setPost} />}
       <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />

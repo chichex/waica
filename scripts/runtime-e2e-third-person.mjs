@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
@@ -43,17 +44,17 @@ async function projector(view) {
 /** A red box between the camera and the Player, spawned first or last. */
 const BLOCKER = { name: 'Blocker', position: [1, 1.5, 6.5], components: [{ type: 'Model', props: { shape: 'box', color: 0xff0000, size: 1.5 } }] }
 
-/** A white board in front of the Player and a light close to its left side, which draws all of it brighter than white (issue #434). */
-const BOARD = [
-  { name: 'Board', position: [1, 2, 5.5], components: [{ type: 'Model', props: { shape: 'box', color: 0xffffff, size: 1.5 } }] },
-  { name: 'Board Light', position: [0.45, 2, 6.95], components: [{ type: 'PointLight', props: { intensity: 15 } }] },
+/** A board, white by default, in front of the Player and a light close to its left side, which draws all of a white one brighter than white (issue #434). */
+const boardEntities = ({ color = 0xffffff, light = { intensity: 15 } }) => [
+  { name: 'Board', position: [1, 2, 5.5], components: [{ type: 'Model', props: { shape: 'box', color, size: 1.5 } }] },
+  { name: 'Board Light', position: [0.45, 2, 6.95], components: [{ type: 'PointLight', props: light }] },
 ]
 
 /**
  * The pixels the leg reads: the sky above the far wall, the floor near the
  * Player, the floor under the north-west torch and a floor point out of every
- * torch's reach, the blocker's centre, and the board's face right under its
- * light and at its other side.
+ * torch's reach, the blocker's centre, the board's face right under its
+ * light and at its other side, and the far wall just over the board.
  */
 async function samplePoints(view) {
   const project = await projector(view)
@@ -69,6 +70,7 @@ async function samplePoints(view) {
     blocker: project(BLOCKER.position),
     boardNear: project([0.45, 2, 6.25]),
     boardFar: project([1.6, 2, 6.25]),
+    overBoard: project([0.45, 2.95, 4.75]),
   }
 }
 
@@ -267,12 +269,12 @@ async function assertDepthOrder(context) {
   return { differingPixels: compared.differing, blocker: first.samples.blocker }
 }
 
-/** The board drawn with `post` as the scene's Post Effects; undefined declares none. */
-async function captureBoard(context, name, post) {
+/** The board, with its `color` and its `light`'s props if given, drawn with `post` as the scene's Post Effects; undefined declares none. */
+async function captureBoard(context, name, { post, ...board } = {}) {
   const frame = await capture(context, (scene) => {
     shadowOff(scene)
     scene.render.post = post
-    scene.entities.push(...BOARD)
+    scene.entities.push(...boardEntities(board))
   })
   await context.keep(`board-${name}`, frame.image)
   return frame
@@ -280,18 +282,18 @@ async function captureBoard(context, name, post) {
 
 /** How far apart the board's two points must be once tone mapping keeps their detail: a margin, not a tolerance. */
 const MIN_ROLLED_OFF = 5
-const BOARD_EFFECTS = { colorGrade: { contrast: 0.8 }, vignette: { intensity: 0.8, radius: 0.1 } }
 
 /**
  * Issue #434: light above white clips without `hdr` and keeps its detail with it, exposure darkens what it rolled
- * off, the vignette and the color grade apply on top as in any scene, and the neutral values change no pixel.
+ * off, the vignette and the color grade apply on top as in any scene, and the neutral values change no pixel. Over
+ * the same board, the bloom (issue #442).
  */
 async function assertHighRange(context) {
   const plain = await captureBoard(context, 'plain')
-  const neutral = await captureBoard(context, 'neutral', { exposure: 1, gamma: 1 })
-  const hdr = await captureBoard(context, 'hdr', { hdr: true })
-  const dimmed = await captureBoard(context, 'hdr-dimmed', { hdr: true, exposure: 0.5 })
-  const graded = await captureBoard(context, 'hdr-graded', { hdr: true, ...BOARD_EFFECTS })
+  const neutral = await captureBoard(context, 'neutral', { post: { exposure: 1, gamma: 1 } })
+  const hdr = await captureBoard(context, 'hdr', { post: { hdr: true } })
+  const dimmed = await captureBoard(context, 'hdr-dimmed', { post: { hdr: true, exposure: 0.5 } })
+  const graded = await captureBoard(context, 'hdr-graded', { post: { hdr: true, ...BOARD_EFFECTS } })
   const compared = await context.inspector.compare(neutral.image, plain.image)
   const predicted = predictedPost(hdr.samples.boardFar, hdr.points.boardFar, BOARD_EFFECTS)
   const boardOf = ({ samples }) => ({ near: samples.boardNear, far: samples.boardFar })
@@ -308,8 +310,8 @@ async function assertHighRange(context) {
   assert.ok(measured.rolledOff >= MIN_ROLLED_OFF, `with hdr the board must keep its detail above white; ${detail}`)
   assert.ok(measured.dimming > 0, `half the exposure must darken the board; ${detail}`)
   assert.ok(measured.gradedDifference <= POST_TOLERANCE, `the color grade and the vignette must apply over the tone-mapped frame; ${detail}`)
-  assert.deepEqual(dimmed.snapshot.post, { vignette: null, colorGrade: null, hdr: true, exposure: 0.5, gamma: 1 })
-  return measured
+  assert.deepEqual(dimmed.snapshot.post, { vignette: null, colorGrade: null, hdr: true, bloom: null, exposure: 0.5, gamma: 1 })
+  return { ...measured, bloom: await assertBloom(hdr, (name, options) => captureBoard(context, name, options)) }
 }
 
 /** The pixel checks, required on every Render Backend leg that runs (pull request CI runs WebGL2 alone, ADR 0054). */
