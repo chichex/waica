@@ -238,12 +238,12 @@ function assertKnightPixels({ model, light, helpers, grid, orbit, preview, blade
   assert.ok(blade.count >= MIN_BLADE_PIXELS, `the skeleton's blade must be drawn on its stage: ${blade.count} pixels`)
 }
 
-/** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon shown. */
+/** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon and its flame's shown. */
 async function torchStage(page, helpers, label) {
   const torch = await openStage(page, 'torch')
   assert.deepEqual(torch.lights, ['PointLight'], 'the torch brings its own PointLight')
   assert.equal(torch.keyLight, false, 'the stage leaves a prefab with a light to its own light')
-  assert.equal(torch.icons, 1, "the torch's PointLight shows its icon on the stage")
+  assert.equal(torch.icons, 2, "the torch's PointLight and its flame show their icons on the stage")
   await helpers.keepScreenshot(`${label}-prefab-stage-torch.png`, await canvasShot(page))
   return torch
 }
