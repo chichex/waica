@@ -70,6 +70,8 @@ interface LayerCardProps {
 /** One layer: its name, its mode, its bones, its clip and, when it is additive, its reference. */
 function LayerCard({ name, layer, clips, taken, onChange, onRename, onRemove }: LayerCardProps) {
   const additive = layer.mode === 'additive'
+  const wholeBody = additive && layer.bones === undefined
+  const bones = bonesOf(layer)
   return (
     <div className="ed-blend" role="group" aria-label={`Layer ${name}`}>
       <div className="ed-blend-head">
@@ -81,9 +83,10 @@ function LayerCard({ name, layer, clips, taken, onChange, onRename, onRemove }: 
       <EntryNameField name={name} taken={taken} onRename={onRename} />
       <LayerModeField mode={layer.mode} onChange={(next) => onChange(next ? additiveLayer(layer) : replacingLayer(layer))} />
       <LayerBonesField
-        bones={bonesOf(layer)}
-        placeholder={additive ? 'the whole body' : 'spine, tail'}
-        onChange={(bones) => onChange(additive && bones.length === 0 ? omitting(layer, 'bones') : { ...layer, bones })}
+        bones={bones}
+        invalid={additive && !wholeBody && bones.length === 0}
+        placeholder={wholeBody ? 'the whole body' : 'spine, tail'}
+        onChange={(next) => onChange(additive && next.length === 0 ? omitting(layer, 'bones') : { ...layer, bones: next })}
       />
       <LayerClipRow field="clip" layer={layer} clips={clips} onChange={onChange} />
       {additive && <LayerClipRow field="reference" layer={layer} clips={clips} onChange={onChange} />}
@@ -142,26 +145,38 @@ function bonesOf(layer: StoredLayer): string[] {
   return bones.filter((bone) => typeof bone === 'string')
 }
 
+interface LayerBonesFieldProps {
+  bones: readonly string[]
+  /** The layer is additive and stores a `bones` that names none, which does not play: Enter on the empty field takes it out. */
+  invalid: boolean
+  placeholder: string
+  onChange: (bones: string[]) => void
+}
+
 /** The bones as one text, their names between commas, saved on Enter or when the field loses focus. */
-function LayerBonesField({ bones, placeholder, onChange }: { bones: readonly string[]; placeholder: string; onChange: (bones: string[]) => void }) {
+function LayerBonesField({ bones, invalid, placeholder, onChange }: LayerBonesFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const saved = bones.join(', ')
-  const commit = (): void => {
-    if (draft === null) return
-    const next = draft.split(',').map((bone) => bone.trim()).filter((bone) => bone !== '')
-    if (next.join(', ') !== saved) onChange(next)
+  const commit = (text: string | null): void => {
+    if (text === null) return
+    const next = text.split(',').map((bone) => bone.trim()).filter((bone) => bone !== '')
+    if (invalid || next.join(', ') !== saved) onChange(next)
     setDraft(null)
   }
+  const title = invalid
+    ? 'It names no bone, so the layer does not play: name one, or press Enter for the whole body'
+    : 'Each bone takes everything under it: the spine is the whole upper body'
   return (
-    <label className="ed-row" title="Each bone takes everything under it: the spine is the whole upper body">
+    <label className="ed-row" title={title}>
       <span>bones</span>
       <input
         type="text"
         placeholder={placeholder}
+        aria-invalid={invalid || undefined}
         value={draft ?? saved}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        onBlur={() => commit(draft)}
+        onKeyDown={(e) => e.key === 'Enter' && commit(draft ?? (invalid ? '' : null))}
       />
     </label>
   )

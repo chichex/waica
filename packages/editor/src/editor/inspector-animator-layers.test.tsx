@@ -159,6 +159,26 @@ describe('editing an additive layer (issue #465)', () => {
 
     expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'layers', { hit: { mode: 'additive', clip: 'jump' } }]])
   })
+
+  it('says that it takes the whole body only when it stores no bones', async () => {
+    await inspect({ hit: { mode: 'additive' }, Layer: { bones: [] } })
+    const [whole, unnamed] = ['hit', 'Layer'].map((name) => within(card(name)).getByRole('textbox', { name: 'bones' }))
+
+    expect([whole?.getAttribute('placeholder'), whole?.getAttribute('aria-invalid')]).toEqual(['the whole body', null])
+    expect([unnamed?.getAttribute('placeholder'), unnamed?.getAttribute('aria-invalid')]).toEqual(['spine, tail', null])
+  })
+
+  it.each([['an empty list', []], ['a text', 'spine'], ['null', null]])('marks stored bones that are %s, which do not play, and takes them out on Enter alone', async (_case, stored) => {
+    const { props, user } = await inspect({ hit: { ...HIT, bones: stored } })
+    const bones = within(card('hit')).getByRole('textbox', { name: 'bones' })
+    expect([bones.getAttribute('placeholder'), bones.getAttribute('aria-invalid')]).toEqual(['spine, tail', 'true'])
+    await user.click(bones)
+    await user.tab()
+    expect(props.onProp).not.toHaveBeenCalled()
+    await user.type(bones, '{Enter}')
+
+    expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'layers', { hit: { mode: 'additive', clip: 'jump' } }]])
+  })
 })
 
 describe('a layer’s clip the glb cannot answer for (issue #460)', () => {
