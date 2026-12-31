@@ -68,6 +68,7 @@ const EXPECTED_PARTICLE_3D_DEFAULTS = {
   startAlpha: 1,
   endAlpha: 0,
   texture: '',
+  intensity: 1,
   blend: 'normal',
 }
 

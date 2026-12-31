@@ -32,6 +32,17 @@ function drawnPoints(game: Game): number[][][] {
   return particleMeshes(game).map(particlePoints)
 }
 
+/** The color and alpha a new frame writes for each particle of the first emitter. */
+function drawnColors(game: Game): number[][] {
+  renderFrame(game)
+  const { geometry } = particleMesh(game)
+  const colors = geometry.getAttribute('color')
+  return Array.from({ length: geometry.drawRange.count / 6 }, (_, slot) => {
+    const vertex = slot * 4
+    return [colors.getX(vertex), colors.getY(vertex), colors.getZ(vertex), colors.getW(vertex)]
+  })
+}
+
 const near = (values: readonly number[]): unknown[] => values.map((value) => match.closeTo(value, 4))
 
 it('has the defaults of the 2D emitter with a third axis, and none of what only 2D draws', () => {
@@ -44,7 +55,7 @@ it('has the defaults of the 2D emitter with a third axis, and none of what only 
     space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
     width: 1, height: 1, startScale: 1, endScale: 1,
     startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
-    texture: '', blend: 'normal',
+    texture: '', intensity: 1, blend: 'normal',
   }
   expect(authoringDefaults(ParticleEmitter3D)).toEqual(defaults)
   expect(Object.keys(ParticleEmitter3D.params)).toEqual(Object.keys(defaults))
@@ -54,6 +65,7 @@ it('has the defaults of the 2D emitter with a third axis, and none of what only 
     velocitySpread: { kind: 'vector3' },
     gravity: { kind: 'vector3' },
     texture: { kind: 'texture' },
+    intensity: { min: 0, max: 100 },
   })
 })
 
@@ -176,6 +188,90 @@ it('draws its texture smoothed, and flat quads when the image fails', async () =
   expect(material.map).toBeNull()
   renderFrame(game)
   expect(particleMesh(game).visible).toBe(true)
+  game.dispose()
+})
+
+it.each(['normal', 'additive'] as const)('multiplies the color of the particles emitted from then on by its intensity, not their alpha, with blend %s (issue #453)', async (blend) => {
+  const { game } = await particleGame()
+  const tint = { startColor: 0x336699, endColor: 0x336699, startAlpha: 0.5, endAlpha: 0.5 }
+  const emitter = game.spawn('Spark').add(ParticleEmitter3D, { ...tint, blend })
+  emitter.emit(1)
+  emitter.intensity = 3
+  emitter.emit(1)
+
+  expect(drawnColors(game)).toEqual([near([0.2, 0.4, 0.6, 0.5]), near([0.6, 1.2, 1.8, 0.5])])
+  game.dispose()
+})
+
+it('keeps the intensity each particle came out with when another one dies (issue #453)', async () => {
+  const { game } = await particleGame()
+  const emitter = game.spawn('Spark').add(ParticleEmitter3D, { lifetime: SIMULATION_STEP })
+  emitter.emit(1)
+  emitter.lifetime = 10
+  for (const intensity of [2, 3]) {
+    emitter.intensity = intensity
+    emitter.emit(1)
+  }
+  stepFrame(game)
+
+  expect(drawnColors(game).map(([red]) => red)).toEqual([3, 2])
+  game.dispose()
+})
+
+it('keeps its intensity from 0 to 100, and takes one that is not finite as 1 (issue #453)', async () => {
+  const { game } = await particleGame()
+  const emitter = game.spawn('Spark').add(ParticleEmitter3D)
+  for (const intensity of [-1, 500, Number.NaN, Number.POSITIVE_INFINITY]) {
+    emitter.intensity = intensity
+    emitter.emit(1)
+  }
+
+  expect(drawnColors(game).map(([red]) => red)).toEqual([0, 100, 1, 1])
+  game.dispose()
+})
+
+it('steps its own particles alone in a preview, while the Game does not simulate (issue #453)', async () => {
+  const { game } = await particleGame()
+  game.simulate = false
+  const emitter = game.spawn('Fire').add(ParticleEmitter3D, { rate: 60, velocity: [0, 6, 0], lifetime: 10 })
+  const other = game.spawn('Smoke').add(ParticleEmitter3D, { rate: 60 })
+  emitter.previewStep(SIMULATION_STEP)
+  emitter.previewStep(SIMULATION_STEP)
+
+  expect(drawnPoints(game)).toEqual([[near([0, 0.1, 0]), near([0, 0, 0])], []])
+  expect(other.active).toBe(0)
+  game.dispose()
+})
+
+it.each<[string, (emitter: ParticleEmitter3D) => void]>([
+  ['a preview step with emitting off', (emitter) => {
+    emitter.emitting = false
+    emitter.previewStep(SIMULATION_STEP)
+  }],
+  ['previewReset', (emitter) => emitter.previewReset()],
+])('leaves no particle of the preview after %s (issue #453)', async (_, end) => {
+  const { game } = await particleGame()
+  game.simulate = false
+  const emitter = game.spawn('Fire').add(ParticleEmitter3D, { rate: 60 })
+  emitter.previewStep(SIMULATION_STEP)
+  renderFrame(game)
+  expect(particleMesh(game).visible).toBe(true)
+
+  end(emitter)
+  renderFrame(game)
+  expect(emitter.active).toBe(0)
+  expect(particleMesh(game).visible).toBe(false)
+  game.dispose()
+})
+
+it('ignores previewStep and previewReset while the Game simulates (issue #453)', async () => {
+  const { game } = await particleGame()
+  const emitter = game.spawn('Fire').add(ParticleEmitter3D, { rate: 60, velocity: [0, 6, 0] })
+  emitter.emit(2)
+  emitter.previewStep(SIMULATION_STEP)
+  emitter.previewReset()
+
+  expect(drawnPoints(game)).toEqual([[near([0, 0, 0]), near([0, 0, 0])]])
   game.dispose()
 })
 

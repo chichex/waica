@@ -159,7 +159,8 @@ export abstract class ParticleEmitterBase<Batch extends ParticleBatchBase> exten
     this._batch?.setTexture(this.texture, false)
   }
 
-  private spawnConfig(): ParticleSpawn {
+  /** What the particles emitted now start with. */
+  protected spawnConfig(): ParticleSpawn {
     return {
       origin: this.entity.position.toArray(),
       positionSpread: this.positionSpread,

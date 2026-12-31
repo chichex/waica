@@ -29,8 +29,10 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 
 A 3D scene can emit dust, sparks, smoke or flames (issue #440). Nothing changes for a game that does not use it; what is new:
 
-- **`ParticleEmitter3D`** has the fields of the 2D `ParticleEmitter` with a third axis on its vectors. The four archetypes register it. See [Particles in 3D scenes](#particles-in-3d-scenes).
+- **`ParticleEmitter3D`** has the fields of the 2D `ParticleEmitter` with a third axis on its vectors, and an `intensity` that makes its particles brighter than white (issue #453). The four archetypes register it. See [Particles in 3D scenes](#particles-in-3d-scenes).
+- **`ParticleEmitter3D.previewStep(dt)`** and **`previewReset()`** play and end the particles of one emitter while `game.simulate` is false, and do nothing while it is true: the editor shows the selected emitter with them.
 - **`ParticleEmitter`** keeps its fields, its saved scenes and its behavior: the same seed gives the same particles as before.
+- **`projectIsometric(lx, ly, target)`** takes an optional third argument, a point it writes the result into instead of making a new one.
 
 ## Migrating to 0.34.0: named touch buttons and a public input release
 
@@ -545,6 +547,7 @@ The cues that hook a `StateMachine` must come after it and after the `ParticleEm
 | --- | --- |
 | spawn | `positionSpread: [0, 0, 0]` |
 | motion | `velocity: [0, 0, 0]`, `velocitySpread: [0, 0, 0]`, `gravity: [0, 0, 0]` |
+| color | `intensity: 1`, which 2D does not have |
 | not carried over | `layer`, `pixelArt` and `emissive`, which only mean something in 2D |
 
 ```ts
@@ -569,7 +572,9 @@ const flame = torch.add(ParticleEmitter3D, {
 - **Spread.** With every spread at its default of 0, all the particles come out of one point and move together. Set one to give the effect volume.
 - **Drawing.** Solid objects in front hide the particles. They are not lit, cast no shadow and receive none. With `blend: 'normal'` an emitter draws its particles from back to front; with `'additive'` the order changes nothing, so it is not computed. They are drawn where the last Simulation Step left them, as everything in a 3D scene is.
 - **Color.** A tint shows as it does on the 2D emitter: without a texture, a middle tone comes out lighter than its hex (`0x808080` looks like `0xbcbcbc`).
-- **Known limits.** Two emitters that overlap, or an emitter and another transparent object, are ordered as whole objects, so one may draw over the other wrongly. Ordering and writing the particles is CPU work on every frame, and in the worst case the ordering grows with the square of the live ones: raise `capacity` far above its default of 256 only for `'additive'`, or measure it. The inspector edits the three-axis fields of one entity at a time, not of a multi-selection.
+- **Brighter than white.** `intensity` multiplies the color, not the alpha, of the particles emitted from then on, with either `blend`. It goes from 0 to 100: a value outside is clamped, because a much greater one overflows the frame. In a scene with `render.post.hdr` and `bloom` ([Lighting and Post Effects](#lighting-and-post-effects)), a particle brighter than white glows: try 4 for a spark. Without `hdr`, white is the brightest a particle shows.
+- **In the editor.** In edit mode the 3D viewport plays the particles of the selected entity, not those of its children. A value changed in the inspector shows in the particles that come out after it. With `rate` at 0, as in an emitter that only bursts, it shows nothing.
+- **Known limits.** Two emitters that overlap, or an emitter and another transparent object, are ordered as whole objects, so one may draw over the other wrongly. Ordering and writing the particles is CPU work on every frame, close to proportional to the live ones. An emitter that is full with `overflow: 'recycle-oldest'` also looks through all its particles for each one it replaces: with a `capacity` of thousands, prefer `'drop-new'`. The inspector edits the three-axis fields of one entity at a time, not of a multi-selection.
 
 ## Sprite Batches
 

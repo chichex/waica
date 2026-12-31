@@ -21,6 +21,7 @@ import { componentDefaults, componentKeys } from './Inspector'
  * `heal` row. Issue #315 adds MovingPlatform. Issue #342 adds the Tilemap.
  * Issue #440 adds ParticleEmitter3D.
  * Issue #441 adds the Animator's `animationFiles` row.
+ * Issue #453 adds ParticleEmitter3D's `intensity` row.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -72,6 +73,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     startAlpha: 1,
     endAlpha: 0,
     texture: '',
+    intensity: 1,
     blend: 'normal',
   },
   Light: {
