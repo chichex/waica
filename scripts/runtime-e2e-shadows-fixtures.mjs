@@ -97,6 +97,50 @@ export function limitedScene(shadows = {}) {
   }
 }
 
+/** The pine of the benchmark's forest, bark and needles: a glb of two materials, which the case copies into the Project. */
+export const TWO_MATERIALS = 'src/art/two-materials.glb'
+
+/**
+ * Issue #482. What stands in `copiesScene`, as [position, rotation, scale] in
+ * the frame of an entity. The last of the Trees is behind the camera. The last
+ * of the Crates hangs high out of the frame, and the Sun draws its shadow
+ * around `offscreen`; the Lamp draws the one of the first around `lamp`, where
+ * the Sun shines.
+ */
+const PLACES = {
+  Trees: [[[-2, 0, 0], [0, 40, 0], [1, 1, 1]], [[3, 0, -3], [8, 200, -12], [1.2, 0.6, 1.4]], [[0, 0, 80], [0, 0, 0], [1, 1, 1]]],
+  Crates: [[[2, 0.5, 2], [0, 20, 0], [1, 1, 1]], [[-0.6, 0.5, 4.8], [15, 45, 0], [0.6, 1.4, 0.8]], [[-6.5, 11, -4.5], [0, 0, 0], [2, 2, 2]]],
+}
+export const COPIES_POINTS = { offscreen: [-1, 0, 1], lamp: [0.8, 0, 3.4], control: [-4, 0, 4] }
+
+/** One entity that draws a piece at each of its places as copies or, to compare with, a child with a Model of its own at each. */
+function repeated(name, { asCopies, props, ...placed }) {
+  const holder = { name, position: [0, 0, 0], ...placed }
+  const places = PLACES[name]
+  if (asCopies) return [{ ...holder, components: [{ type: 'Model', props: { ...props, copies: places.map((place) => place.flat().join(' ')).join(';') } }] }]
+  return [holder, ...places.map(([position, rotation, scale], index) => ({ ...model(`${name} ${index}`, position, props), parent: name, rotation, scale }))]
+}
+
+/** A Sun and a PointLight that cast in the same frame, the second through the maps of a limit as in the forest, over a file of two materials and a basic shape in a fog. */
+export function copiesScene(asCopies) {
+  return {
+    waicaScene: 3,
+    render: {
+      space: '3d', shadows: { quality: 'medium', maxLights: 1 },
+      lighting: { ambient: { intensity: 0.15 }, fog: { color: '#304860', near: 8, far: 40 } },
+    },
+    camera: { kind: 'perspective', position: [6, 5, 8], target: [0, 0, 0], fov: 50 },
+    entities: [
+      { name: 'Diagnostics', components: [{ type: 'ShadowDiagnostics' }] },
+      model('Ground', [0, 0, 0], { shape: 'plane', size: 60, castShadows: false }),
+      ...repeated('Trees', { asCopies, props: { src: TWO_MATERIALS }, position: [-2, 0, -3], rotation: [0, 30, 0], scale: [0.5, 0.5, 0.5] }),
+      ...repeated('Crates', { asCopies, props: { shape: 'box', size: 1, color: '#c08040' } }),
+      { name: 'Light', components: [{ type: 'Sun', props: { intensity: 2, direction: [1, -2, 1] } }] },
+      { name: 'Lamp', position: [4.5, 2.5, -1], components: [{ type: 'PointLight', props: { intensity: 30, distance: 20, shadowMaxDistance: 12 } }] },
+    ],
+  }
+}
+
 export function propsOf(scene, name, type = 'Model') {
   return scene.entities.find((entity) => entity.name === name).components.find((component) => component.type === type).props
 }

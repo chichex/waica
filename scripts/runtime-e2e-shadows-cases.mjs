@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { copyFile } from 'node:fs/promises'
+import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
-import { FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS } from './runtime-e2e-shadows-fixtures.mjs'
-import { assertReceiverPair, assertUnshadowed } from './runtime-e2e-shadows-pixels.mjs'
+import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS } from './runtime-e2e-shadows-fixtures.mjs'
+import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
+
+/** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
+const SAME = { apart: 12, pixels: 600 }
 
 function lightOf(capture, kind) {
   const { lighting } = capture.snapshot
@@ -168,6 +173,27 @@ export async function farCamera(context) {
   assert.ok(on.snapshot.view.position[0] >= 500 && on.snapshot.view.position[2] >= 500, 'the active camera must follow the teleported target far from origin')
   assert.deepEqual(on.snapshot.entities.find((entity) => entity.name === 'Light').transform.position, { x: 0, y: 0, z: 0 }, 'Sun entity position must not anchor its coverage')
   return { ...assertReceiverPair(on, off), view: on.snapshot.view, initialView: on.initialView }
+}
+
+/**
+ * Issue #482: the copies of a two-material glb and of a box, turned and
+ * stretched, are the picture of the same Models drawn one by one, in a fog and
+ * with two lights that draw their shadow maps in the same frame. What the
+ * camera does not see is not drawn, and its shadow still falls in the frame.
+ */
+export async function copiesMatchModels(context) {
+  await copyFile(path.join(context.root, 'packages/bench/night-forest/src/art/tree.glb'), path.join(context.project, TWO_MATERIALS))
+  const points = COPIES_POINTS
+  const { on: [copies], off: [off] } = await capturePair(context, { scene: copiesScene(true), points, variant: 'copies' })
+  const [models] = await captureShadow(context, { scene: copiesScene(false), points, variant: 'copies-one-by-one' })
+  const countOf = (name) => copies.snapshot.entities.find((entity) => entity.name === name).components[0].state.copyCount
+  assert.deepEqual([countOf('Trees'), countOf('Crates')], [{ total: 3, drawn: 2 }, { total: 3, drawn: 2 }], 'the camera must leave out the copy it does not see')
+  const offscreen = assertReceiverPair(copies, off, 'offscreen')
+  const lampDarkening = off.samples.lamp.brightness - copies.samples.lamp.brightness
+  assert.ok(lampDarkening >= 6, `the PointLight must draw the shadow of a copy too; ${JSON.stringify({ lampDarkening, on: copies.samples, off: off.samples })}`)
+  const compared = await context.inspector.evaluate(pixelsApart, { left: copies.image, right: models.image, apart: SAME.apart })
+  assert.ok(compared.count <= SAME.pixels, `copies must look like the same Models one by one; ${JSON.stringify({ ...compared, copies: copies.samples, models: models.samples })}`)
+  return { offscreen: offscreen.darkening, lampDarkening, compared, screenshots: [copies.filename, models.filename, off.filename] }
 }
 
 export async function staticGltf(context) {

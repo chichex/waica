@@ -61,8 +61,13 @@ export function isUnusedItemSize(item: ListItemSpec, shape: unknown, key: string
   return item === Collider.params.shapes.item && isUnreadSize(shape, key)
 }
 
-/** `isUnreadSize` for the params of a component. */
-export function isUnusedSize({ type, props }: SceneComponentJson, key: string): boolean {
+/**
+ * Whether a prop of a component has no row: a size its Collider's shape does
+ * not read, or a Model's copies (issue #482), thousands of numbers that nobody
+ * edits by hand.
+ */
+export function hasNoRow({ type, props }: SceneComponentJson, key: string): boolean {
+  if (type === 'Model') return key === 'copies'
   return type === 'Collider' && isUnreadSize(props?.shape ?? 'box', key)
 }
 

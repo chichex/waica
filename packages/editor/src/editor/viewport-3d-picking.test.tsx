@@ -11,6 +11,7 @@ vi.mock(
 )
 
 import { Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { beforeRender, copyMeshes } from '../../../engine/src/test-model-copies'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { installEditorDevHook } from '../dev-hook'
@@ -116,6 +117,21 @@ describe('picking in 3D edit mode (issue #173 CA-13)', () => {
     expect(onSelect).not.toHaveBeenCalled()
     expect(onToggleSelect).not.toHaveBeenCalled()
   })
+})
+
+it('never selects an entity by one of the copies of its Model (issue #482)', async () => {
+  const crates = { name: 'Crates', components: [{ type: 'Model', props: { shape: 'box', size: 2, copies: '0 1 0 0 0 0 1 1 1;-3 1 3 0 0 0 1 1 1' } }] }
+  const { mounted, game, onSelect } = await mount({ scene: { ...SCENE, entities: [...SCENE.entities, crates] } })
+  // As drawn, which the fake renderer does not do: until then there is no copy a ray could hit.
+  const { seen } = copyMeshes(defined(game.find('Crates')?.get(Model)).root)
+  for (const mesh of seen) beforeRender(mesh, game.camera)
+  expect(seen.map(({ count }) => count)).toEqual([2])
+
+  clickWorld(mounted, { x: 0, y: 1, z: 1 })
+  expect(onSelect).toHaveBeenLastCalledWith(null)
+  // This copy stands in front of the Crate.
+  clickWorld(mounted, { x: -3, y: 1, z: 1 })
+  expect(onSelect).toHaveBeenLastCalledWith('Crate')
 })
 
 describe('the DEV hook’s viewportPick (issue #446)', () => {

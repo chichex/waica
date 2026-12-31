@@ -10,7 +10,8 @@ vi.mock(
     ),
 )
 
-import { Animator, Collider, Model, PointLight, THREE, type Game, type PrefabJson, type SceneRegistry } from '@waica/engine'
+import { Animator, Collider, GltfModelBackend, Model, PointLight, THREE, type Game, type PrefabJson, type SceneRegistry } from '@waica/engine'
+import { boxFile, ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { RIG_URL, serveRig } from '../../../engine/src/test-rig'
 import { defined } from '../../../engine/src/test-support'
@@ -36,6 +37,7 @@ const TORCH: PrefabJson = {
     { type: 'PointLight', props: { distance: 6, offsetY: 0.6 } },
   ],
 }
+const BOX_URL = boxFile([2, 2, 2])
 const MOVE = { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'walk', at: 1 }], smoothing: 0 }
 const HERO: PrefabJson = {
   waicaPrefab: 1,
@@ -49,7 +51,9 @@ const BANNER: PrefabJson = {
   components: [{ type: 'Model', props: { shape: 'box', size: 2 } }],
   children: [{ name: 'Flag', position: [0, 4, 0], components: [{ type: 'Model', props: { shape: 'box', size: 2 } }] }],
 }
-const PREFABS: Record<string, PrefabJson> = { 'objects/crate': CRATE, 'tiles/torch': TORCH, 'characters/hero': HERO, 'objects/ghost': GHOST, 'objects/banner': BANNER }
+/** Boxes of side 2 at x -20 and 30, too far apart for one view of the stage, once the file has arrived. */
+const ROW: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'Model', props: { src: BOX_URL, copies: '-20 0 0 0 0 0 1 1 1;30 0 0 0 0 0 1 1 1' } }] }
+const PREFABS: Record<string, PrefabJson> = { 'objects/row': ROW, 'objects/crate': CRATE, 'tiles/torch': TORCH, 'characters/hero': HERO, 'objects/ghost': GHOST, 'objects/banner': BANNER }
 const REGISTRY: SceneRegistry = { components: { Model, Collider, PointLight, Animator }, prefabs: PREFABS }
 
 beforeEach(() => {
@@ -186,6 +190,28 @@ describe('the 3D Prefab Stage’s framing (issue #297)', () => {
     act(() => defined(liveLoop(), 'the live loop')(32))
 
     expect(round(perspectiveOf(liveGame(mounted).camera).position.toArray())).toEqual(navigated)
+  })
+})
+
+describe('the 3D Prefab Stage of a prefab with copies (issue #482)', () => {
+  it('frames every copy once the file arrives, also the ones the camera did not see', async () => {
+    const files = new ShapedModels()
+    files.hold(BOX_URL)
+    // The Viewport builds its own Game over the real loader: this stands in for what it reads.
+    vi.spyOn(GltfModelBackend.prototype, 'load').mockImplementation((url) => files.load(url))
+    const { game } = await mountStage('objects/row')
+    expect(round(perspectiveOf(game.camera).position.toArray())).toEqual(STAGE_CAMERA.position)
+    expect(boundsOf(game, 'row').isEmpty()).toBe(true)
+
+    files.release(BOX_URL)
+    await tick(() => modelLoaded('row')(game))
+
+    const bounds = boundsOf(game, 'row')
+    expect([bounds.min.toArray(), bounds.max.toArray()].map(round)).toEqual([[-21, -1, -1], [31, 1, 1]])
+    const camera = perspectiveOf(game.camera)
+    const sphere = bounds.getBoundingSphere(new THREE.Sphere())
+    expect(aimError(camera, sphere.center)).toBeLessThan(0.01)
+    expect(camera.position.distanceTo(sphere.center)).toBeCloseTo(sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)), 3)
   })
 })
 

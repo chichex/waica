@@ -286,6 +286,10 @@ _Avoid_: prefab mode, prefab editor, prefab preview, prefab view
 A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `game.assets`, or a primitive shape (box, sphere, plane) with a color and a size. The entity's position, rotation and scale place it, a click can pick it, and an **Animator** beside it plays the file's clips, and those of its **Animation File**s.
 _Avoid_: mesh, 3D sprite, object
 
+**Model Copies**:
+The many places where one **Model** draws its glb or its shape, thousands of them in one draw call per material: a meadow of the same tuft, a forest of the same pine. Each has a place, a rotation and a scale in the frame of the entity, written as one compact text in the scene file or set as a list by the game. A copy is not an entity: it has no components, name, clips, click or Collider, and whatever needs one is a Model of its own.
+_Avoid_: instances (what a **Sprite Batch** and three have, and a prefab's too), clones, foliage, scatter
+
 **Animator**:
 The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)

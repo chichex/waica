@@ -3,6 +3,7 @@ import { checkpointParamFindings } from './checkpoint-param-validation.js'
 import { collisionCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { lightParamFindings } from './light-param-validation.js'
+import { checkSkinnedCopies, modelCopiesFindings } from './model-copies-validation.js'
 import { checkModelShapeIgnored } from './model-reference-validation.js'
 import { movingPlatformParamFindings } from './moving-platform-param-validation.js'
 import { characterMotorParamFindings, colliderParamFindings, rigidBodyParamFindings } from './physics-param-validation.js'
@@ -30,12 +31,13 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
   ['Light', lightParamFindings],
   ['Sun', sunParamFindings],
   ['SpotLight', spotParamFindings],
+  ['Model', modelCopiesFindings],
 ])
 
 /**
  * Validates specialized authored component data at the scene/prefab boundary,
  * including collision/physics, spawn offsets, spawners, moving platforms,
- * Tall Tiles, lighting/shadow parameters and ignored Model shape data.
+ * Tall Tiles, lighting/shadow parameters, a Model's copies and its ignored shape.
  */
 export function checkComponentParams(
   component: SceneComponentJson,
@@ -48,6 +50,7 @@ export function checkComponentParams(
   if (specialized) context.findings.push(...specialized(component.props, file, ref))
   context.findings.push(...shadowParamFindings(component.type, component.props, where))
   checkModelShapeIgnored(component, where, context)
+  checkSkinnedCopies(component, where, context)
 }
 
 /** Specialized instance overrides, including shadow options; prefab-owned values are reported at the prefab. */

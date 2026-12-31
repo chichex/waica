@@ -255,12 +255,12 @@ pnpm --filter @waica/bench exec vite night-forest
 It repeats four pieces that `src/forest-art.ts` builds
 ([`ATTRIBUTION.md`](./night-forest/ATTRIBUTION.md)):
 
-| Piece | Triangles | Copies |
-|---|---|---|
-| `old-tree.glb`, built at full detail when the scene loads | 164,960 | 6 |
-| `tree.glb` | 7,308 | 113 |
-| `rock.glb` | 2,000 | 70 |
-| `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 |
+| Piece | Triangles | Times | Drawn by |
+|---|---|---|---|
+| `old-tree.glb`, built at full detail when the scene loads | 164,960 | 6 | a `Model` for each |
+| `tree.glb` | 7,308 | 113 | the copies of one `Model`, `Pines` |
+| `rock.glb` | 2,000 | 70 | the copies of one `Model`, `Rocks` |
+| `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 | the copies of one `Model`, `Grass` |
 
 `pnpm --filter @waica/bench forest-art` writes the four files and the scene, whose places
 come from a fixed seed. To swap a piece for a lighter, compressed or instanced one, change
@@ -278,6 +278,19 @@ First measurement, at `fe9e69f3`, before any of block C of #432: 927 draw calls 
 meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median frame took
 48.3 ms on WebGPU and 55.2 ms on WebGL2, over eight frames and with other work running on
 the host. The target of that stage is 16.7 ms.
+
+Since issue #482 the pines, the rocks and the grass are copies (ADR 0078), in the same places
+as before and with the same shadows. It had 927 draw calls. How many it has now is pending,
+and its WebGL2 baseline still holds the 927, so `--check` fails for `night-forest-1` alone
+until it is recorded. These are the commands, on a Linux host with Chrome. The first must
+report no other scenario; after the second, restore the other baselines from git, since their
+counters are the same and only their timings are new:
+
+```sh
+pnpm bench --backend=webgl2 --check
+pnpm bench --backend=webgl2 --update-baseline
+pnpm bench --backend=webgl2 --capture=after    # the picture, to compare with one of the commit before
+```
 
 ### Recorded WebGL2 run
 

@@ -7,6 +7,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import type { SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
+// By its path: Node runs this script, and cannot follow the imports of the engine's entry. This module has none.
+import { writeModelCopies } from '../../engine/src/model-copies.ts'
 import { GRASS_PATCH_SIDE, OLD_TREE_LIGHT, grassGlb, oldTreeGlb, rockGlb, seededRandom, treeGlb, type Random } from './forest-art.ts'
 
 const FOREST_SOURCES = new URL('../night-forest/src/', import.meta.url)
@@ -70,25 +72,34 @@ function model(props: Record<string, unknown>, castShadows = true): SceneCompone
   return { type: 'Model', props: { ...props, castShadows, receiveShadows: true } }
 }
 
-/** A piece at `spot`, turned and sized by chance so that its copies do not look alike. */
-function scattered(name: string, spot: Spot, { src, sizes, random }: { src: string; sizes: [number, number]; random: Random }): SceneEntityJson {
-  const size = hundredths(random(...sizes))
-  return { name, position: [spot.x, 0, spot.z], rotation: [0, Math.round(random(0, 360)), 0], scale: [size, size, size], components: [model({ src })] }
+/** Where a piece stands, how it is turned and its size. */
+interface Place {
+  position: Vec3
+  rotation: Vec3
+  scale: Vec3
 }
 
-function grass(random: Random): SceneEntityJson[] {
+/** A place at `spot`, turned and sized by chance so that the ones of a piece do not look alike. */
+function placeAt({ x, z }: Spot, sizes: [number, number], random: Random): Place {
+  const size = hundredths(random(...sizes))
+  return { position: [x, 0, z], rotation: [0, Math.round(random(0, 360)), 0], scale: [size, size, size] }
+}
+
+/** The copies of a piece, drawn by one entity that stands at the origin, so their places are the world's. */
+function copies(name: string, { src, places, castShadows }: { src: string; places: Place[]; castShadows?: boolean }): SceneEntityJson {
+  return { name, components: [model({ src, copies: writeModelCopies(places) }, castShadows)] }
+}
+
+function grassPatches(random: Random): Place[] {
   const { columns, rows, nearZ } = GRASS_PATCHES
   return Array.from({ length: columns * rows }, (_, patch) => {
     const column = patch % columns
     const row = Math.floor(patch / columns)
     return {
-      name: `Grass ${patch + 1}`,
-      folder: 'Grass',
       position: [hundredths((column - (columns - 1) / 2) * GRASS_PATCH_SIDE), 0, hundredths(nearZ - (row + 0.5) * GRASS_PATCH_SIDE)],
       // Quarter turns: the patches are square, so their edges still meet.
       rotation: [0, 90 * Math.floor(random(0, 4)), 0],
-      // Without shadows of its own: at night they hardly show, and each view of a shadow would draw all the grass again.
-      components: [model({ src: 'src/art/grass.glb' }, false)],
+      scale: [1, 1, 1],
     }
   })
 }
@@ -117,10 +128,14 @@ function wood(): SceneEntityJson[] {
   const pines = scatter(PINES, standing, random)
   const rocks = scatter(ROCKS, [...standing, ...pines], random)
   return [
-    ...OLD_TREES.map((spot, index) => ({ folder: 'Old trees', ...scattered(`Old Tree ${index + 1}`, spot, { src: 'src/art/old-tree.glb', sizes: [0.85, 1.1], random }) })),
-    ...pines.map((spot, index) => ({ folder: 'Trees', ...scattered(`Tree ${index + 1}`, spot, { src: 'src/art/tree.glb', sizes: [0.8, 1.3], random }) })),
-    ...rocks.map((spot, index) => ({ folder: 'Rocks', ...scattered(`Rock ${index + 1}`, spot, { src: 'src/art/rock.glb', sizes: [0.3, 0.9], random }) })),
-    ...grass(random),
+    // Few and heavy, so each is a Model of its own.
+    ...OLD_TREES.map((spot, index) => ({
+      folder: 'Old trees', name: `Old Tree ${index + 1}`, ...placeAt(spot, [0.85, 1.1], random), components: [model({ src: 'src/art/old-tree.glb' })],
+    })),
+    copies('Pines', { src: 'src/art/tree.glb', places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
+    copies('Rocks', { src: 'src/art/rock.glb', places: rocks.map((spot) => placeAt(spot, [0.3, 0.9], random)) }),
+    // Without shadows of its own: at night they hardly show, and each view of a shadow would draw all the grass again.
+    copies('Grass', { src: 'src/art/grass.glb', places: grassPatches(random), castShadows: false }),
   ]
 }
 
@@ -135,7 +150,7 @@ export function forestScene(): SceneJson {
       shadows: { quality: 'medium', maxDistance: 40, maxLights: 1 },
     },
     camera: { kind: 'perspective', position: CAMERA, target: [0, 1.2, 0], fov: 55 },
-    folders: ['Lights', 'Old trees', 'Trees', 'Rocks', 'Grass'],
+    folders: ['Lights', 'Old trees'],
     entities: [
       { name: 'Ground', position: [0, -0.1, -20], scale: [140, 0.2, 140], components: [model({ shape: 'box', color: '#1c2616' }, false)] },
       { name: 'Moon', folder: 'Lights', components: [{ type: 'Sun', props: { direction: [-0.6, -1, -0.45], color: '#9db4ff', intensity: 1.2, castShadows: true } }] },

@@ -9,6 +9,10 @@ export type { SpritePlacement, SpritePlacementInput } from '../sprite-placement.
 export { Sprite } from '../components/sprite.js'
 export { Model } from '../components/model.js'
 export type { ModelShape } from '../components/model.js'
+// The copies of a Model (ADR 0078): the text of a scene file, both ways, and the list a game sets.
+export { readModelCopies, writeModelCopies } from '../model-copies.js'
+export type { CopyPlace, ModelCopiesRead, ModelCopy } from '../model-copies.js'
+export type { ModelCopyCount } from '../model-copies-mesh.js'
 export { EMISSIVE_LAYER, setEmissive } from '../render-layers.js'
 export { ParticleEmitter } from '../components/particle-emitter.js'
 export type { ParticleVector } from '../components/particle-emitter.js'

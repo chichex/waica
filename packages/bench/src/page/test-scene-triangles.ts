@@ -1,7 +1,7 @@
 // How the tests of the reference scenes read what a scene holds and count what it draws.
 import { readFileSync } from 'node:fs'
 import { THIRD_PERSON_ART } from '@waica/archetype-third-person'
-import { parseGlbDocument, type SceneJson } from '@waica/engine'
+import { parseGlbDocument, readModelCopies, type SceneJson } from '@waica/engine'
 
 const ARCHETYPE_ASSETS = new URL('../../../archetype-third-person/assets/', import.meta.url)
 
@@ -37,7 +37,12 @@ export function glbTriangles(bytes: Uint8Array): number {
 
 const BOX_TRIANGLES = 12
 
-/** The triangles that Models with these props draw, all together; `read` gives the glb of a src. */
+/** How many times a Model with these props draws its piece. */
+export function timesDrawn({ copies = '' }: Record<string, unknown>): number {
+  return copies === '' ? 1 : readModelCopies(copies).places.length
+}
+
+/** The triangles that Models with these props draw, all together and with nothing out of view; `read` gives the glb of a src. */
 export function modelTriangles(models: readonly Record<string, unknown>[], read: (src: string) => Uint8Array): number {
   const perFile = new Map<string, number>()
   const triangles = ({ src, shape }: Record<string, unknown>): number => {
@@ -49,5 +54,5 @@ export function modelTriangles(models: readonly Record<string, unknown>[], read:
     perFile.set(src, counted)
     return counted
   }
-  return models.reduce((sum, props) => sum + triangles(props), 0)
+  return models.reduce((sum, props) => sum + triangles(props) * timesDrawn(props), 0)
 }

@@ -1,6 +1,10 @@
 import * as THREE from 'three/webgpu'
+import { assetName } from '../assets/asset-names.js'
 import type { ModelHandle } from '../assets/model-cache.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
+import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
+import { readModelCopies, type CopyPlace, type ModelCopy } from '../model-copies.js'
+import { hasSkin } from '../model-parts.js'
 import { reportRejection } from '../report-rejection.js'
 import { normalizeShadowBoolean } from '../scene-shadows.js'
 
@@ -35,6 +39,10 @@ function primitiveGeometry(shape: ModelShape): THREE.BufferGeometry {
  * inspector live; a new `src` or `shape` rebuilds the content. Destroying it
  * removes the root and disposes only what it created — never the cached glTF.
  * In a 2D scene it creates nothing (`validate_project` reports it).
+ *
+ * With `copies` it draws that same content many times, once at each place, in
+ * one draw call per material (issue #482, ADR 0078). The copies are lit and
+ * shadowed like it and nothing more: no entity, animation, click or Collider.
  */
 export class Model extends Component {
   static override componentName = 'Model'
@@ -47,17 +55,19 @@ export class Model extends Component {
     castShadows: { label: 'Cast shadows' },
     receiveShadows: { label: 'Receive shadows' },
   } satisfies Record<string, ParamSpec>
-  static override transient = ['root', 'handle']
+  static override transient = ['root', 'handle', 'copyCount']
 
-  /** What this Model draws, under the entity's node; null until it is ready. The Pointer ray-casts against it. */
+  /** What this Model draws, under the entity's node; null until it is ready. The Pointer ray-casts against it, its copies apart. */
   root: THREE.Group | null = null
   /**
    * The handle of the glTF it draws (issue #166 CA-6): `handle.root` is the
    * child of `root`, `handle.animations` its clips once settled — what an
-   * Animator beside it plays. Null for a primitive, in a 2D scene and before
-   * the component is ready; replaced on every rebuild.
+   * Animator beside it plays. Null for a primitive, for copies, in a 2D scene
+   * and before the component is ready; replaced on every rebuild.
    */
   handle: ModelHandle | null = null
+  /** How many copies it has and how many the camera saw in the last frame, for `inspect_runtime`; null while it draws one model. */
+  copyCount: ModelCopyCount | null = null
 
   private _src = ''
   private _shape: ModelShape = 'box'
@@ -66,6 +76,11 @@ export class Model extends Component {
   private _castShadows = true
   private _receiveShadows = true
   private _primitive: Primitive | null = null
+  private _copies: string | readonly ModelCopy[] = ''
+  private _places: readonly CopyPlace[] = []
+  private _drawing: CopiesDrawing | null = null
+  /** The file being drawn, whether it is under `root` or its copies are. */
+  private _file: ModelHandle | null = null
 
   /** A `waica:` uri or project path to a `.glb` / `.gltf`; empty draws the primitive `shape`. */
   get src(): string {
@@ -99,7 +114,29 @@ export class Model extends Component {
   }
   set size(value: number) {
     this._size = value
-    this._primitive?.mesh.scale.setScalar(value)
+    if (!this._primitive) return
+    this._primitive.mesh.scale.setScalar(value)
+    this._drawing?.draw(this._primitive.mesh)
+  }
+
+  /**
+   * Where the copies stand, in the entity's frame: the text of a scene file
+   * (see `readModelCopies`) or, from code, a list. Assign another list to add,
+   * move or remove copies; a change inside the one assigned is not seen. An
+   * empty text, the default, draws the one model; an empty list is no copy at
+   * all and draws nothing. A malformed value warns, and counts as an empty list.
+   */
+  get copies(): string | readonly ModelCopy[] {
+    return this._copies
+  }
+  set copies(value: string | readonly ModelCopy[]) {
+    const { places, problem } = readModelCopies(value)
+    if (problem !== null) this.warnNoCopies(problem)
+    const wasOne = this.drawsOne
+    this._copies = problem === null ? value : []
+    this._places = places
+    if (this.drawsOne === wasOne) this._drawing?.place(places)
+    else this.rebuild()
   }
 
   /** Whether this Model's meshes cast shadows; only false opts out. */
@@ -134,33 +171,58 @@ export class Model extends Component {
     this.root?.removeFromParent()
   }
 
+  /** Whether it draws the one model and not its copies: only an empty text says so. */
+  private get drawsOne(): boolean {
+    return this._copies === ''
+  }
+
+  private warnNoCopies(why: string): void {
+    console.warn(`[waica] "${this.entity.name}": no copy of its Model is drawn: ${why}`)
+  }
+
   private build(): void {
     if (!this.root) return
-    if (this._src) {
-      const handle = this.game.assets.model(this._src)
-      this.handle = handle
-      this.root.add(handle.root)
-      // A cache hit inserts its clone one microtask before settled reactions;
-      // apply on insertion so Assets Ready already exposes the latest flags,
-      // and the body of a Collider that takes its shape from the file.
-      const arrived = (): void => {
-        if (this.handle !== handle) return
-        this.applyShadowFlags()
-        this.game.physics.modelChanged(this.entity)
-      }
-      handle.root.addEventListener('childadded', arrived)
-      reportRejection(
-        handle.settled.finally(() => {
-          handle.root.removeEventListener('childadded', arrived)
-          // A file that failed inserts nothing: its Collider hears of it here.
-          if (this.handle === handle) this.game.physics.modelChanged(this.entity)
-        }),
-        'model file settle',
-      )
-    } else {
-      this.buildPrimitive(this.root)
+    if (!this.drawsOne) {
+      this._drawing = new CopiesDrawing(this.root, { cast: this._castShadows, receive: this._receiveShadows })
+      this._drawing.place(this._places)
+      this.copyCount = this._drawing.count
     }
+    if (this._src) this.buildFile(this.root)
+    else this.buildPrimitive(this.root)
     this.game.physics.modelChanged(this.entity)
+  }
+
+  private buildFile(root: THREE.Group): void {
+    const file = this.game.assets.model(this._src)
+    this._file = file
+    if (!this._drawing) {
+      this.handle = file
+      root.add(file.root)
+    }
+    // A cache hit inserts its clone one microtask before settled reactions;
+    // apply on insertion so Assets Ready already exposes the latest flags,
+    // and the body of a Collider that takes its shape from the file.
+    const arrived = (): void => {
+      if (this._file !== file) return
+      if (this._drawing) this.copyFile(this._drawing, file.root)
+      this.applyShadowFlags()
+      this.game.physics.modelChanged(this.entity)
+    }
+    file.root.addEventListener('childadded', arrived)
+    reportRejection(
+      file.settled.finally(() => {
+        file.root.removeEventListener('childadded', arrived)
+        // A file that failed inserts nothing: its Collider hears of it here.
+        if (this._file === file) this.game.physics.modelChanged(this.entity)
+      }),
+      'model file settle',
+    )
+  }
+
+  /** Copies a file that has arrived. One with a skeleton has none: a copy would stand still in the pose the file was built in. */
+  private copyFile(drawing: CopiesDrawing, file: THREE.Group): void {
+    if (hasSkin(file)) this.warnNoCopies(`"${assetName(this._src)}" has a skeleton, and copies are not animated`)
+    else drawing.draw(file)
   }
 
   private buildPrimitive(root: THREE.Group): void {
@@ -169,8 +231,9 @@ export class Model extends Component {
     mesh.scale.setScalar(this._size)
     mesh.castShadow = this.castShadows
     mesh.receiveShadow = this.receiveShadows
-    root.add(mesh)
     this._primitive = { mesh }
+    if (this._drawing) this._drawing.draw(mesh)
+    else root.add(mesh)
   }
 
   private rebuild(): void {
@@ -181,6 +244,10 @@ export class Model extends Component {
 
   /** Participation belongs to this Model's meshes, never their shared glTF resources. */
   private applyShadowFlags(): void {
+    if (this._drawing) {
+      this._drawing.takePart({ cast: this._castShadows, receive: this._receiveShadows })
+      return
+    }
     this.root?.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return
       object.castShadow = this._castShadows
@@ -190,6 +257,10 @@ export class Model extends Component {
 
   /** Retire clone-local render state; shared glTF geometry/materials stay cache-owned. */
   private clear(): void {
+    this._drawing?.dispose()
+    this._drawing = null
+    this.copyCount = null
+    this._file = null
     for (const child of this.root?.children ?? []) child.traverse((object) => object.dispose())
     this.root?.clear()
     this.handle = null

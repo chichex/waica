@@ -7,9 +7,12 @@ export function isShown(object: THREE.Object3D): boolean {
   return true
 }
 
-/** What the camera sees, by its matrices as they are: `updateMatrixWorld` or a render brings them up to date. */
-export function frustumOf(camera: THREE.Camera): THREE.Frustum {
-  const seen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+/**
+ * What the camera sees, by its matrices as they are: `updateMatrixWorld` or a render brings them up to date. It is in
+ * the world or, with a `frame`, a world matrix, in the frame of what stands there.
+ */
+export function frustumOf(camera: THREE.Camera, frame = new THREE.Matrix4()): THREE.Frustum {
+  const seen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(frame)
   return new THREE.Frustum().setFromProjectionMatrix(seen, camera.coordinateSystem, camera.reversedDepth)
 }
 
