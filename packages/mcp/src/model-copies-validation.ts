@@ -12,13 +12,13 @@ export function modelCopiesFindings(props: unknown, file: string, ref: string): 
 }
 
 /** Where a Model is written: the file and the carrier that findings cite. */
-interface ModelSite {
+export interface ModelSite {
   readonly file: string
   readonly ref: string
 }
 
 /** Whether the file draws a mesh with a skin, named bones or not; false for one that cannot be read. */
-const hasSkeleton = (src: string, { modelRootMotion }: ValidationContext): boolean => typeof modelRootMotion.get(src)?.rootBone === 'string'
+export const hasSkeleton = (src: string, { modelRootMotion }: ValidationContext): boolean => typeof modelRootMotion.get(src)?.rootBone === 'string'
 
 /** `skinned-model-copies`: copies of a file with a skeleton, which the engine does not draw. */
 export function checkSkinnedCopies(component: SceneComponentJson, { file, ref }: ModelSite, context: ValidationContext): void {
@@ -30,7 +30,7 @@ export function checkSkinnedCopies(component: SceneComponentJson, { file, ref }:
 }
 
 /** An instance of a prefab, or of one of its children: what it overrides, by component, and the components it ends up with. */
-interface OverriddenComponents {
+export interface OverriddenComponents {
   readonly overrides: Record<string, unknown>
   effective(): readonly SceneComponentJson[]
 }

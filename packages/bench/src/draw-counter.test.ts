@@ -3,12 +3,13 @@ import { captureRenderer, countDraws, countPrograms, syncGpu, type BenchRenderer
 
 /** A renderer as the bench sees it: three's per-frame info and the backend init() settled on. */
 function fakeRenderer(backend: object): BenchRenderer & { draw(): void } {
-  const info = { render: { drawCalls: 0 } }
+  const info = { render: { drawCalls: 0, triangles: 0 } }
   return {
     info,
     backend,
     draw: () => {
       info.render.drawCalls += 1
+      info.render.triangles += 12
     },
   }
 }
@@ -48,23 +49,23 @@ describe('captureRenderer', () => {
 })
 
 describe('countDraws', () => {
-  it("counts the draw calls renderer.info records while the frame runs, whatever it held before", () => {
+  it("counts the draw calls and the triangles renderer.info records while the frame runs, whatever it held before", () => {
     const renderer = fakeRenderer({})
     renderer.draw()
 
-    const calls = countDraws(renderer, () => {
+    const drawn = countDraws(renderer, () => {
       renderer.draw()
       renderer.draw()
     })
 
-    expect(calls).toBe(2)
+    expect(drawn).toEqual({ drawCalls: 2, triangles: 24 })
   })
 })
 
 describe('countPrograms', () => {
   it('counts a program that three frees and builds again, which leaves as many as it held', () => {
     class Info {
-      render = { drawCalls: 0 }
+      render = { drawCalls: 0, triangles: 0 }
       memory = { programs: 0 }
       createProgram(): void {
         this.memory.programs += 1

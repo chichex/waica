@@ -10,7 +10,8 @@ vi.mock(
     ),
 )
 
-import { Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { GltfModelBackend, Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { boxFile, ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
 import { beforeRender, copyMeshes } from '../../../engine/src/test-model-copies'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
@@ -132,6 +133,29 @@ it('never selects an entity by one of the copies of its Model (issue #482)', asy
   // This copy stands in front of the Crate.
   clickWorld(mounted, { x: -3, y: 1, z: 1 })
   expect(onSelect).toHaveBeenLastCalledWith('Crate')
+})
+
+it('draws the version of a Model for the distance of the Editor Camera, and a click still selects it (issue #487)', async () => {
+  const files = new ShapedModels()
+  // The Viewport builds its own Game over the real loader: this stands in for what it reads.
+  vi.spyOn(GltfModelBackend.prototype, 'load').mockImplementation((url) => files.load(url))
+  const props = { src: boxFile([2, 2, 2]), lighter: [{ src: boxFile([1, 1, 1]), from: 25 }], drawDistance: 60 }
+  const { mounted, game, onSelect } = await mount({ scene: { ...SCENE, entities: [{ name: 'Tower', position: [6, 1, 0], components: [{ type: 'Model', props }] }] } })
+  await vi.waitFor(() => expect(game.assets.status.pending).toBe(0))
+  const model = defined(defined(game.find('Tower')).get(Model))
+  const viewport = defined(document.querySelector<HTMLElement>('.ed-viewport'), 'the viewport')
+  viewport.focus()
+  /** Each press takes the camera 10% farther from where it looks, 13 units away at first. */
+  const farther = async (presses: number): Promise<unknown> => {
+    for (let press = 0; press < presses; press += 1) fireEvent.keyDown(viewport, { key: '-' })
+    await tick()
+    return model.drawnVersion
+  }
+
+  expect([await farther(0), await farther(8), await farther(9)]).toEqual([0, 1, 'none'])
+  expect(game.simulate).toBe(false)
+  clickWorld(mounted, { x: 6, y: 1, z: 0 })
+  expect(onSelect).toHaveBeenLastCalledWith('Tower')
 })
 
 describe('the DEV hook’s viewportPick (issue #446)', () => {

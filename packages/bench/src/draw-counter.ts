@@ -1,9 +1,15 @@
 import type { RenderBackend } from '@waica/engine'
 
+/** What three counts of every draw it issues, on either backend, the ones of the shadow maps included. */
+export interface DrawTotals {
+  readonly drawCalls: number
+  /** Each as many times as it has instances. */
+  readonly triangles: number
+}
+
 /** The slice of three's WebGPURenderer the bench reads. */
 export interface BenchRenderer {
-  /** three counts every draw it issues, on either backend, in `info.render.drawCalls`. */
-  readonly info: { readonly render: { readonly drawCalls: number } }
+  readonly info: { readonly render: DrawTotals }
   /** The backend init() settled on: WebGPU, or the WebGL2 fallback. */
   readonly backend: object
 }
@@ -45,11 +51,11 @@ export function captureRenderer(prototype: Patchable): RendererCapture {
   }
 }
 
-/** Draw calls `renderer` issued while `frame` ran: the difference, so an earlier count never leaks in. */
-export function countDraws(renderer: BenchRenderer, frame: () => void): number {
-  const before = renderer.info.render.drawCalls
+/** What `renderer` drew while `frame` ran: the difference, so an earlier count never leaks in. */
+export function countDraws({ info }: BenchRenderer, frame: () => void): DrawTotals {
+  const { drawCalls, triangles } = info.render
   frame()
-  return renderer.info.render.drawCalls - before
+  return { drawCalls: info.render.drawCalls - drawCalls, triangles: info.render.triangles - triangles }
 }
 
 /**

@@ -18,6 +18,7 @@ import { loadScene, type SceneEntityJson } from './scene.js'
 import { StateMachine } from './state/state-machine.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment, type Game3d } from './test-game-3d.js'
 import { beforeRender, copyMeshes } from './test-model-copies.js'
+import { boxFile, ShapedModels } from './physics-3d/test-model-collider.js'
 import { rigEntity, rigGame, step } from './test-rig.js'
 import { defined } from './test-support.js'
 
@@ -120,6 +121,33 @@ describe('the copies of a Model (issue #482)', () => {
     expect(through.entity).toBeNull()
     expect(through.point.y).toBeCloseTo(0, 4)
     expect(defined(raycastPick(lensOf(game), fractionAt(game, { x: -3, y: 0.5, z: 1 }), game.entities), 'a pick').entity?.name).toBe('Behind')
+  })
+})
+
+describe('a Model with lighter versions (issue #487)', () => {
+  /** A box of side 2 in its own file, and a wider one from 5 units on; the camera is some 11 away. */
+  async function farCrate(props: Record<string, unknown>): Promise<{ game: Game; model: Model }> {
+    const built = await ready3dGame(undefined, undefined, { models: new ShapedModels() })
+    const crate = { name: 'Crate', components: [{ type: 'Model', props: { src: boxFile([2, 2, 2]), ...props } }] }
+    loadScene(built.game, scene3d([crate], {}, CAMERA), registryOf({ Model }))
+    await built.game.assets.ready()
+    step(built.game, 1)
+    return { game: built.game, model: defined(defined(built.game.find('Crate')).get(Model)) }
+  }
+
+  it.each([
+    ['draws the lighter one', { lighter: [{ src: boxFile([8, 2, 2]), from: 5 }] }, 1],
+    ['is past its draw distance', { drawDistance: 5 }, 'none'],
+  ])('is picked by its own file while it %s', async (_, props, drawnVersion) => {
+    const { game, model } = await farCrate(props)
+    expect(model.drawnVersion).toBe(drawnVersion)
+    expect(pickAfterClick(game, { x: 0, y: 0.5, z: 1 })?.entity?.name).toBe('Crate')
+  })
+
+  it('is not picked where only the lighter one is, not even while that is what it draws', async () => {
+    const { game, model } = await farCrate({ lighter: [{ src: boxFile([8, 2, 2]), from: 5 }] })
+    expect(model.drawnVersion).toBe(1)
+    expect(defined(pickAfterClick(game, { x: 3, y: 0.5, z: 1 }), 'a pick').entity).toBeNull()
   })
 })
 

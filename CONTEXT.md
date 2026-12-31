@@ -294,6 +294,10 @@ _Avoid_: mesh, 3D sprite, object
 The many places where one **Model** draws its glb or its shape, thousands of them in one draw call per material: a meadow of the same tuft, a forest of the same pine. Each has a place, a rotation and a scale in the frame of the entity, written as one compact text in the scene file or set as a list by the game. A copy is not an entity: it has no components, name, clips, click or Collider, and whatever needs one is a Model of its own.
 _Avoid_: instances (what a **Sprite Batch** and three have, and a prefab's too), clones, foliage, scatter
 
+**Lighter Version**:
+A glb of fewer triangles that a **Model** draws in place of its own from some distance to the camera on: the old tree at the end of the forest. It is made beforehand and declared in the scene, the nearest one first, and each of the **Model Copies** takes the one for its own distance. The change is a cut. Only the picture and its shadow change: a click, a Collider and the **Animator** know the Model's own file, so a Model that moves has none. Past its draw distance a Model draws none of them, and is still there.
+_Avoid_: LOD, level (what a game plays), impostor (a flat image, which this is not), proxy
+
 **Animator**:
 The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)

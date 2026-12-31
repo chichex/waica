@@ -22,6 +22,7 @@ import { componentDefaults, componentKeys } from './Inspector'
  * Issue #440 adds ParticleEmitter3D.
  * Issue #441 adds the Animator's `animationFiles` row.
  * Issue #453 adds ParticleEmitter3D's `intensity` row.
+ * Issue #487 adds the Model's `lighter` and `drawDistance` rows.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -86,7 +87,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     offsetX: 0,
     offsetY: 0,
   },
-  Model: { src: '', shape: 'box', color: 0xffffff, size: 1, castShadows: true, receiveShadows: true },
+  Model: { src: '', shape: 'box', color: 0xffffff, size: 1, lighter: [], drawDistance: 0, castShadows: true, receiveShadows: true },
   Sun: {
     direction: [-1, -2, -1], color: 0xffffff, intensity: 1, castShadows: true,
     shadowMapSize: null, shadowMaxDistance: null, shadowBias: null, shadowNormalBias: null, shadowRadius: null,

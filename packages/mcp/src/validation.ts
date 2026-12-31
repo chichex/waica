@@ -19,6 +19,7 @@ import {
 } from './component-validation.js'
 import { validateGltfResources } from './gltf-resource-validation.js'
 import { projectArtRefs } from './model-reference-validation.js'
+import { checkModelVersions } from './model-versions-validation.js'
 import {
   PackageResolver,
   mixedSourceWarnings,
@@ -104,6 +105,7 @@ function validatePrefab(
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  checkModelVersions(components, { file, ref }, context)
   validateParamReferences(
     components.map((component) => ({ component })),
     components,

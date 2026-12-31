@@ -11,7 +11,6 @@ import type { Component } from './component.js'
 import { Entity } from './entity.js'
 import { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { Emitter } from './events.js'
-import { faceParticles } from './components/particle-emitter-3d.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
 import {
@@ -58,6 +57,7 @@ import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats } from './stats.js'
 import { StepInterpolation } from './step-interpolation.js'
+import { suitCamera } from './suit-camera.js'
 import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import { componentClassOf } from './component-registry.js'
@@ -874,8 +874,8 @@ export class Game {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.
       if (!this.readiness.isReady) return
+      suitCamera(this)
       this.shadows.sync(this.renderer)
-      faceParticles(this)
       this.frame.draw()
       this.spriteBatches.frameDrawn()
     } finally {

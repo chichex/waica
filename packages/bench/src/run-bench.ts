@@ -237,8 +237,8 @@ function measureShadowLights(executablePath: string, lights: number, { backend: 
 }
 
 function summary(result: ScenarioResult): string {
-  const { counters, timings } = result
-  return `${result.scenario} (${result.backend}): ${counters.drawCalls} draw calls, ${counters.materials} materials, ${counters.textureSources} texture sources, ${counters.entitiesSpawned} spawned, median ${timings.medianMs.toFixed(2)} ms, p95 ${timings.p95Ms.toFixed(2)} ms, ${frameVerdict(timings.p95Ms)}`
+  const { counters, timings, triangles = 0 } = result
+  return `${result.scenario} (${result.backend}): ${counters.drawCalls} draw calls, ${triangles} triangles, ${counters.materials} materials, ${counters.textureSources} texture sources, ${counters.entitiesSpawned} spawned, median ${timings.medianMs.toFixed(2)} ms, p95 ${timings.p95Ms.toFixed(2)} ms, ${frameVerdict(timings.p95Ms)}`
 }
 
 async function main(): Promise<void> {

@@ -29,6 +29,9 @@ WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=webgl2 --check
 Remote execution requires a pushed SHA, unattended SSH and its dedicated clone;
 it never modifies another remote checkout. An inaccessible host is not a pass.
 
+A run also prints the triangles of the last frame of each scenario, the ones of its shadow maps
+included. They are information too: `--check` does not compare them.
+
 A run prints how many seconds each scenario took, loading and warmup included: that whole
 time is what the five-minute limit per scenario counts, and the frame times do not show it.
 
@@ -262,17 +265,33 @@ It repeats four pieces that `src/forest-art.ts` builds
 | `rock.glb` | 2,000 | 70 | the copies of one `Model`, `Rocks` |
 | `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 | the copies of one `Model`, `Grass` |
 
-`pnpm --filter @waica/bench forest-art` writes the four files and the scene, whose places
-come from a fixed seed. To swap a piece for a lighter, compressed or instanced one, change
-what builds it in `src/forest-art.ts` or how it is placed in `src/generate-forest.ts`, and
-run it again. `src/page/night-forest.test.ts` keeps the total within 5% of 2,600,000 and
-the grass within 5% of 634,000.
+`pnpm --filter @waica/bench forest-art` writes these four files, the three of their lighter
+versions below and the scene, whose places come from a fixed seed. To swap a piece for a
+lighter, compressed or instanced one, change what builds it in `src/forest-art.ts` or how it
+is placed in `src/generate-forest.ts`, and run it again. `src/page/night-forest.test.ts` keeps the total, with every piece whole, within
+5% of 2,600,000 and the grass within 5% of 634,000.
 
 Its frames are few, one of warmup and eight measured, because each one is slow without a
 GPU: the scenario takes about 40 seconds on the software renderer of the Linux host.
 If a run nears the five-minute limit, first shorten the reach of the lantern with a shadow.
 A scenario that drew only part of the scene would change its capture too, since
 `--capture` opens the same scenario.
+
+Since issue #487 three of the pieces have a lighter version, which the scene draws from some
+distance to its camera on (ADR 0082). The generator writes them too:
+
+| Lighter piece | Triangles | From | Drawn, of all |
+|---|---|---|---|
+| `old-tree-far.glb`: the same branches with fewer sides, and a quarter of the leaves, larger and in one triangle each | 16,480 | 24 | 6 of 6 |
+| `tree-far.glb`: the same tiers with the same rims, flat from the trunk to the rim | 906 | 18 | 112 of 113 |
+| `grass-far.glb`: the same blades in the same places, in one triangle each | 1,600 | 16 | 116 of 132 |
+
+From its camera, with nothing out of view and without the shadow maps, the scene drew
+2,597,662 triangles and now draws 618,558 triangles. `src/page/night-forest.test.ts` counts
+them. `src/generate-forest.test.ts` draws the shape of each piece and of its lighter version
+from where it takes over, which `LIGHTER` in `src/generate-forest.ts` says, and compares
+them. It sees shapes and no light, so capture the scene before and after a change. The pines
+and the grass add a few draw calls, since each version of a piece is drawn on its own.
 
 First measurement, at `fe9e69f3`, before any of block C of #432: 927 draw calls and 473
 meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median frame took
