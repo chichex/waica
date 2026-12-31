@@ -4,6 +4,7 @@ import { useDevViewportPick } from '../dev-hook'
 import { DEFAULT_EDITOR_SETTINGS, type GridSettings } from '../project/editor-settings'
 import { effectiveGrid } from './effective-grid'
 import { useViewport3dSettings, type Viewport3dSettings } from './editor-view-settings'
+import type { CopiesBrush } from './model-copies-brush'
 import type { TilemapBrushSelection } from './tilemap-brush'
 import { usePrefabDrop } from './use-prefab-drop'
 import { useViewportGame, useViewportHandle } from './use-viewport-game'
@@ -63,6 +64,10 @@ interface Props {
   componentVisibility?: ViewportComponentVisibility
   tilemapBrush?: TilemapBrushSelection | null
   onTilemapStroke?(name: string, cells: number[]): void
+  /** The brush that paints the copies of a Model in a 3D scene (issue #489); omit for none (prefab stage). */
+  copiesBrush?: CopiesBrush
+  /** Reports the copies a stroke of that brush left, as a scene file holds them, once it ends. */
+  onCopiesStroke?: (name: string, copies: string) => void
   /** The project's name: a 3D scene remembers the Editor Camera's pose under it (issue #173 CA-12). */
   project?: string
   /** The selected entity name, or CAMERA_NODE for the scene camera. */
@@ -141,11 +146,11 @@ function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, 
 }
 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
-  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed, prefabStage = false },
+  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, copiesBrush, onCopiesStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed, prefabStage = false },
   ref,
 ) {
   const settings3d = useViewport3dSettings()
-  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, prefabStage }
+  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, copiesBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, prefabStage }
   const session = useViewportGame(live, { epoch, mode, background, showCamera, viewHeight, onSelect })
   const { surfaceRef, uiFrameRef, uiScaleRef, view3dRef } = session
   useViewportHandle(ref, session)
@@ -153,7 +158,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   useViewport3dShortcuts(view3dRef, (gizmoMode) => settings3d.setGizmo({ ...settings3d.gizmo, mode: gizmoMode }))
   const pointer = useViewportPointer(
     { ...session, showCamera },
-    { onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onTilemapStroke },
+    { onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onTilemapStroke, onCopiesStroke },
   )
   const drop = usePrefabDrop({ ...session, onDropPrefab })
   // A 3D scene is seen through the Editor Camera (ADR 0030): a focusable surface the keyboard navigates.

@@ -302,7 +302,7 @@ it('keeps what the first of three scenes left for the third, if the second was n
   game.dispose()
 })
 
-it('frees everything at an unloadScene() that follows a replacement whose own unload threw', async () => {
+it('frees what waited when the unload of a replaced scene throws, and the rest at the unloadScene() after it', async () => {
   const game = await readyGame()
   const { entities, ...rest } = level('old')
   // Its emitter comes after the entity that throws, so it is still alive once the load failed.
@@ -311,14 +311,15 @@ it('frees everything at an unloadScene() that follows a replacement whose own un
   const old = watchDisposals(game, ALL)
 
   expect(() => loadScene(game, level('new'), COMPONENTS)).toThrow('faulty onDestroy')
-  expect(old).toEqual([])
+  // The Tilemap was destroyed by then. The batches of the sprites go with their scene, which has not ended.
+  expect(sorted(old)).toEqual(allOf(['Ground']))
 
   game.unloadScene()
   expect(sorted(old)).toEqual(allOf(ALL))
   game.dispose()
 })
 
-it('frees at unloadScene() what a scene left whose replacement failed to load', async () => {
+it('frees all that a scene left as soon as the one that replaces it fails to load', async () => {
   const game = await readyGame()
   await enter(game, level('old'))
   play(game, 2)
@@ -327,9 +328,8 @@ it('frees at unloadScene() what a scene left whose replacement failed to load', 
   // A scene file with no entities list fails after the old scene was unloaded.
   expect(() => loadScene(game, { waicaScene: 3 } as SceneJson, COMPONENTS)).toThrow()
   expect(game.entities).toEqual([])
-  expect(old).toEqual([])
-
-  game.unloadScene()
   expect(sorted(old)).toEqual(allOf(ALL))
+
   game.dispose()
+  expect(old).toHaveLength(2 * ALL.length)
 })

@@ -9,7 +9,8 @@
 // fight with a roll through a strike, and a respawn at a checkpoint. After the
 // camera it walks the demo drawn between two steps, in a page of its own, and
 // in another draws glbs compressed with Draco and with Meshopt (issue #477) and
-// with KTX2 textures (issue #483).
+// with KTX2 textures (issue #483). After the respawn it counts what the demo
+// compiles when it restarts (issue #488), on WebGL2.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -25,6 +26,7 @@ import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
+import { exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
 
@@ -333,7 +335,7 @@ async function lookAround(context) {
 const PARTS = {
   look: lookAround,
   combat: async (context) => ({ combat: await exerciseCombat(context), roll: await exerciseOpenRoll(context), chase: await exerciseChase(context) }),
-  respawn: async (context) => ({ respawn: await exerciseRespawn(context) }),
+  respawn: async (context) => ({ respawn: await exerciseRespawn(context), restart: await exerciseRestart(context) }),
 }
 
 /** A part this leg does not have is a mistake, never a smaller leg. */

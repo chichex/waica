@@ -5,6 +5,7 @@ import { vi, type Mock } from 'vitest'
 import { ArchetypeContext, resolveArchetype } from '../project/archetype'
 import { GlbClipsContext, type GlbClipCache } from './glb-clips'
 import { Inspector, type InspectorSelection } from './Inspector'
+import { DEFAULT_COPIES_BRUSH } from './model-copies-brush'
 import type { ArtItem } from './use-project-art'
 import { defined } from '../../../engine/src/test-support'
 
@@ -59,6 +60,7 @@ function entityCallbacks() {
     onSetEntityCollision: vi.fn(),
     onSetTexture: vi.fn(),
     onTilemapBrush: vi.fn(),
+    onCopiesBrush: vi.fn(),
     onDelete: vi.fn(),
     onOpenPrefab: vi.fn(),
     onSizeAppearance: vi.fn(),
@@ -100,6 +102,7 @@ function inspectorProps(
     viewportVisibility: { appearance: true, collision: true },
     onViewportVisibility: vi.fn(),
     tilemapBrush: null,
+    copiesBrush: DEFAULT_COPIES_BRUSH,
     onEditAnimation: vi.fn(),
     onCameraProp: vi.fn(),
     onRenderProp: vi.fn(),

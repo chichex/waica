@@ -7,6 +7,7 @@ import { snapActive, snapPoint } from './grid'
 import { beginHandleDrag, beginOutlineDrag, commitBoxDrag, dragBox, type BoxCommits, type BoxDrag } from './viewport-box-gesture'
 import { logicalAt } from './viewport-boxes'
 import { orthographicCamera } from './viewport-camera'
+import type { CopiesStroke } from './viewport-copies-paint'
 import {
   beginEntityDrag,
   beginMarquee,
@@ -23,13 +24,17 @@ import type { DragPointer, EditorWorld, ViewportLive } from './viewport-live'
 import { hitBoxOutline, hitCameraMarker, hitHandle, pickEntityAt } from './viewport-pointer-targets'
 import { armedTilemap, beginPaint, continuePaint, type PaintStroke } from './viewport-tilemap-paint'
 
-export type Gesture =
+/** What a drag over a 2D scene does; every move and its end go through the functions below. */
+export type PlaneGesture =
   | { kind: 'paint'; paint: PaintStroke }
   | { kind: 'box'; drag: BoxDrag }
   | { kind: 'camera'; ox: number; oy: number }
   | { kind: 'entities'; drag: EntityDrag }
   | { kind: 'marquee'; marquee: Marquee }
   | { kind: 'pan'; px: number; py: number }
+
+/** The drag that runs. The copies brush's is the only one of a 3D scene, whose edit view says where the pointer goes (issue #489). */
+export type Gesture = PlaneGesture | { kind: 'copies'; stroke: CopiesStroke }
 
 /** A pointer-down that was handled but started no drag (a Shift-toggle, a paint off the map). */
 const HANDLED = { kind: 'handled' } as const
@@ -43,6 +48,8 @@ export interface GestureCallbacks extends BoxCommits {
   onMovedMany?: (moves: Array<{ name: string; position: [number, number] }>) => void
   onCameraMoved?: (position: [number, number]) => void
   onTilemapStroke?: (name: string, cells: number[]) => void
+  /** The copies that a stroke of the brush left on a Model, as a scene file holds them (issue #489). */
+  onCopiesStroke?: (name: string, copies: string) => void
 }
 
 /** The pointer in world space plus its client position (for screen overlays and panning). */
@@ -67,7 +74,7 @@ export interface PointerStep {
   host: GestureHost
 }
 
-type Began = Gesture | typeof HANDLED | null
+type Began = PlaneGesture | typeof HANDLED | null
 
 function beginOnTilemap({ world, at }: PointerStep): Began {
   const tilemap = armedTilemap(world)
@@ -123,7 +130,7 @@ function beginOnEmptySpace({ world, at, host }: PointerStep): Began {
 const POINTER_DOWN_TARGETS = [beginOnTilemap, beginOnSelectedBox, beginOnCameraMarker, beginOnEntity, beginOnEmptySpace]
 
 /** What a pointer-down on the edit viewport starts, or null when it starts no drag. */
-export function beginGesture(down: PointerStep): Gesture | null {
+export function beginGesture(down: PointerStep): PlaneGesture | null {
   for (const begin of POINTER_DOWN_TARGETS) {
     const began = begin(down)
     if (began) return began.kind === 'handled' ? null : began
@@ -131,7 +138,7 @@ export function beginGesture(down: PointerStep): Gesture | null {
   return null
 }
 
-function panCamera({ world: { game }, host, at }: PointerStep, pan: Extract<Gesture, { kind: 'pan' }>): Gesture {
+function panCamera({ world: { game }, host, at }: PointerStep, pan: Extract<PlaneGesture, { kind: 'pan' }>): PlaneGesture {
   const rect = host.canvas.current?.getBoundingClientRect()
   if (!rect) return pan
   const camera = orthographicCamera(game.camera)
@@ -151,7 +158,7 @@ function dragCameraMarker({ world, host, at }: PointerStep, drag: { ox: number; 
 }
 
 /** Follows the pointer with the running gesture; returns the gesture to keep. */
-export function dragGesture(step: PointerStep, gesture: Gesture): Gesture {
+export function dragGesture(step: PointerStep, gesture: PlaneGesture): PlaneGesture {
   const { world, host, at } = step
   switch (gesture.kind) {
     case 'paint':
@@ -191,6 +198,11 @@ function commitCameraMarker({ cameraDrag, callbacks }: GestureHost): void {
   if (moved) callbacks.onCameraMoved?.([Math.round(moved.x * 100) / 100, Math.round(moved.y * 100) / 100])
 }
 
+function commitCopies(stroke: CopiesStroke, { onCopiesStroke }: GestureCallbacks): void {
+  const painted = stroke.finish()
+  if (painted) onCopiesStroke?.(painted.name, painted.copies)
+}
+
 /** Commits what the gesture changed, once, on pointer-up. */
 export function endGesture(world: { game: Game | null; live: ViewportLive }, host: GestureHost, gesture: Gesture): void {
   const { callbacks } = host
@@ -211,6 +223,9 @@ export function endGesture(world: { game: Game | null; live: ViewportLive }, hos
       return
     case 'camera':
       commitCameraMarker(host)
+      return
+    case 'copies':
+      commitCopies(gesture.stroke, callbacks)
       return
     case 'pan':
       return

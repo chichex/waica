@@ -13,17 +13,13 @@ import { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { Emitter } from './events.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
-import {
-  consumeSimulationSteps,
-  MAX_CHAINED_HOPS,
-  SIMULATION_STEP,
-  snapElapsedToStep,
-} from './fixed-step.js'
+import { consumeSimulationSteps, MAX_CHAINED_HOPS, SIMULATION_STEP, snapElapsedToStep } from './fixed-step.js'
 import type { GameOptions, GameResolution, ParamOverrides, SceneCatalog, UpdateFn } from './game-options.js'
 import { gameRuntimeBridgeHost } from './game-runtime-bridge.js'
 import { advanceGameTime, GameTime } from './game-time.js'
 import { GameShadows } from './game-shadows.js'
 import { Input } from './input.js'
+import { installLocalLightRange } from './local-light-range-3d.js'
 import { PhysicsHost } from './physics-3d/physics-host.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
@@ -46,6 +42,7 @@ import {
   type SceneRenderJson,
 } from './scene.js'
 import { sceneDrainsOf } from './scene-drains.js'
+import { ScenePrograms } from './scene-programs.js'
 import { resolveSceneSimulation, type SceneSimulationJson } from './scene-simulation.js'
 import { SceneSurroundings3d } from './scene-surroundings-3d.js'
 import { SceneAmbientLight3d } from './scene-lights-3d.js'
@@ -134,6 +131,8 @@ export class Game {
   private pixelRatioCap: number
   /** Scene-scoped Sprite Batches (ADR 0024) but the prepared ones; `render.batch: false` opts a scene out. */
   private readonly spriteBatches: SpriteBatches
+  /** The compiled shaders of 3D scenes, kept from one to the next (ADR 0080). */
+  private readonly programs = new ScenePrograms(() => this.renderer)
   /** What `assets.prepare()` and `assets.release()` reach: all of it is built after `assets`. */
   private readonly spriteArt: SpriteArt = {
     ready: () => this.readiness.promise.then(() => true, () => false),
@@ -226,7 +225,7 @@ export class Game {
     this.audio = new AudioSubsystem({ canvas, backend: options.audio, resolveAsset: this.resolveSessionAsset })
     const { textures: backend, models } = options
     this.assets = new AssetLoader({ backend, models, sprites: this.spriteArt, resolveAsset: this.resolveSessionAsset, renderer: () => this.readiness.promise.then(() => this.renderer, () => null) })
-    this.spriteBatches = createSpriteBatches(this, this.assets)
+    this.spriteBatches = createSpriteBatches(this, this.assets, this.programs)
     this.physics = new PhysicsHost(this, options.physics)
     this.platform = options.platform ?? defaultPlatformBackend()
     this.saves = new Saves(this, options.saves)
@@ -244,8 +243,7 @@ export class Game {
       if (!this.disposed) activeRuntimeBridgeHook()?.fail?.({ code: 'render-backend-failed', message: error.message })
     })
     this.scene.background = canvasBackground(background)
-    const { renderer, spriteBatches, resolution } = this
-    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution, antialias })
+    this.frame = new FrameComposer({ game: this, renderer: this.renderer, spriteBatches: this.spriteBatches, resolution: this.resolution, antialias })
     this.pointer = new Pointer(canvas, {
       camera: () => this.camera,
       viewport: (w, h) => this.pixelFrame.viewport(w, h),
@@ -333,7 +331,8 @@ export class Game {
    * catalog) is untouched. See ADR 0011. Public: the seam `loadScene` calls
    * to replace a scene, and how a host leaves the Game with none loaded.
    * Only in `loadScene` do the images and shaders wait for the next scene
-   * (issue #410): called on its own, this frees them at once.
+   * (issues #410, #488): called on its own, this frees them at once, all but
+   * the glb files, which `assets` keeps until dispose().
    */
   unloadScene(): void {
     this.ui.unloadScene()
@@ -482,6 +481,7 @@ export class Game {
   setSceneRender(json?: SceneRenderJson): void {
     const { space, sort, projection, pixelPerfect } = resolveRenderPolicy(json)
     this.sceneSpace = space
+    if (space === '3d') installLocalLightRange(this.renderer.lighting, this.scene)
     this.renderSort = sort
     // A pixel-perfect frame shows at a whole scale: its viewport changes with the switch.
     if (this.pixelFrame.adopt(pixelPerfect)) this.resize()
@@ -874,9 +874,12 @@ export class Game {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.
       if (!this.readiness.isReady) return
+      // Before the shadows, which make uniforms of their own for the scene's lights.
+      if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera, this.frame)
       prepareForCamera(this)
       this.shadows.sync(this.renderer)
       this.frame.draw()
+      if (this.sceneSpace === '3d') this.programs.frameDrawn()
       this.spriteBatches.frameDrawn()
     } finally {
       restoreBase()

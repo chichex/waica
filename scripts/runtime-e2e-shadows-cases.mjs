@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
-import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene } from './runtime-e2e-shadows-fixtures.mjs'
+import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, localRangeRoom, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
@@ -219,6 +219,31 @@ export async function versionsByDistance(context) {
   assert.ok(same.count <= SAME.pixels, `each piece must look like a Model of the file it draws; ${JSON.stringify(same)}`)
   assert.ok(changed.count >= 3 * SAME.pixels, `the far pieces must not look like the whole file; ${JSON.stringify(changed)}`)
   return { darkening, same, changed, screenshots: [versions.filename, expected.filename, whole.filename, off.filename] }
+}
+
+/** Only rounding may differ when the same room is drawn with the native and optimized shaders. */
+export async function localLightRange(context) {
+  const results = {}
+  for (const post of [false, true]) {
+    const mode = post ? 'post' : 'direct'
+    const room = { scene: localRangeRoom({ post }), points: {} }
+    const [range] = await captureShadow(context, { ...room, variant: `local-range-${mode}` })
+    const [native] = await captureShadow(context, { ...room, variant: `local-range-${mode}-native`, nativeRange: true })
+    assert.deepEqual(range.snapshot.view, native.snapshot.view)
+    assert.deepEqual(range.snapshot.time, native.snapshot.time)
+    for (const [capture, expected] of [[range, 'range'], [native, 'native']]) {
+      const diagnostics = capture.snapshot.entities.find(({ name }) => name === 'Diagnostics').components[0].state
+      assert.deepEqual(diagnostics.lightDraws, { 'Range Gloss': expected, 'Range Dust': expected }, `${mode}: the glossy model and lit particles must draw with the ${expected} shader`)
+      assert.ok(capture.snapshot.lighting.pointLights.find(({ entity }) => entity === 'Light').shadows.casting, 'the room must draw the shadowed light')
+    }
+    const compare = (apart) => context.inspector.evaluate(pixelsApart, { left: range.image, right: native.image, apart })
+    const changed = await compare(0)
+    const beyondRounding = await compare(2)
+    assert.equal(beyondRounding.count, 0, `${mode}: all RGB channels must be within 2/255; ${JSON.stringify(beyondRounding)}`)
+    assert.ok(changed.count <= 1152, `${mode}: at most 0.5% of 640×360 may round differently; ${JSON.stringify(changed)}`)
+    results[mode] = { changed, screenshots: [range.filename, native.filename] }
+  }
+  return results
 }
 
 export async function staticGltf(context) {

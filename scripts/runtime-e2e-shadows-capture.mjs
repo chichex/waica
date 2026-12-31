@@ -33,9 +33,9 @@ async function captureFrame(context, options) {
 }
 
 /** Every variant gets its own real Run Session, including each On/Off control. */
-export async function captureShadow(context, { scene, points, variant, frames = [FRAME] }) {
+export async function captureShadow(context, { scene, points, variant, frames = [FRAME], nativeRange = false }) {
   const { helpers, client, project, chrome } = context
-  await writeShadowFixture(project, scene)
+  await writeShadowFixture(project, scene, nativeRange)
   const start = await helpers.call(client, 'start_project', { project_path: project, browser_executable_path: chrome.executablePath, timeout_ms: 30_000 })
   try {
     assert.equal(start.isError, undefined, `shadow start failed: ${JSON.stringify(start)}`)

@@ -24,7 +24,6 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
   const [prefabLib] = core.library.prefabLib
   const [uiLib] = core.library.uiLib
   const [visibility, setVisibility] = core.stage.visibility
-  const [tilemapBrush, setTilemapBrush] = core.stage.tilemapBrush
   const [, setAnimTarget] = core.modals.animTarget
   const [, setStateTarget] = core.modals.stateTarget
   return (
@@ -37,8 +36,6 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
         urlFor={art.urlFor}
         onImportArt={art.importArt}
         viewportVisibility={visibility}
-        tilemapBrush={tilemapBrush}
-        onTilemapBrush={setTilemapBrush}
         onViewportVisibility={(role, visible) => setVisibility((current) => ({ ...current, [role]: visible }))}
         onRename={(from, to) => renameEntity(core, from, to)}
         onDelete={(name) => deleteEntities(core, [name])}
@@ -49,6 +46,7 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
         onCreateRoleFile={(role) => reportRejection(createRoleFile(core, role), 'create role file')}
         onEditState={setStateTarget}
         {...projectProps(core)}
+        {...brushProps(core)}
         {...entityPropHandlers(core, viewport)}
         {...entityTransformHandlers(core, viewport)}
         {...entityComponentHandlers(core, viewport)}
@@ -63,6 +61,13 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
 /** The stage's blend preview for the Inspector beneath it (issue 205 CA-21): it owns which blend's preview runs. */
 function BlendPreviewProvider({ core, viewport, children }: { core: EditorCore; viewport: ViewportAccess; children: ReactNode }) {
   return <BlendPreviewContext.Provider value={useBlendPreview(core, viewport)}>{children}</BlendPreviewContext.Provider>
+}
+
+/** The brushes that the Inspector arms and the stage paints with: a tilemap's, and the one of the copies of a Model. */
+function brushProps(core: EditorCore) {
+  const [tilemapBrush, onTilemapBrush] = core.stage.tilemapBrush
+  const [copiesBrush, onCopiesBrush] = core.stage.copiesBrush
+  return { tilemapBrush, onTilemapBrush, copiesBrush, onCopiesBrush } satisfies Partial<ComponentProps<typeof Inspector>>
 }
 
 /** The project facts the Inspector's forms offer: stats, actions, bone maps, code files and game settings. */
