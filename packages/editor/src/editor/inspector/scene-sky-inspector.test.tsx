@@ -52,6 +52,13 @@ it('turns with no limits, takes an intensity from 0 to 4, and keeps both when it
   expect(skyOf(scenes)).toStrictEqual({ rotation: -450, intensity: 4, faces: ['', '', '', '', '', ''] })
 })
 
+it('takes a negative rotation typed key by key', async () => {
+  const scenes = mountSceneInspector(lit({ sky: { image: HERO_ART.uri } }))
+  await userEvent.setup().type(field('Sky rotation'), '-90', { initialSelectionStart: 0, initialSelectionEnd: 1 })
+  expect(field('Sky rotation').value).toBe('-90')
+  expect(skyOf(scenes)).toStrictEqual({ image: HERO_ART.uri, rotation: -90 })
+})
+
 it('has a row for each side of a cube map, which writes its own place among the faces', async () => {
   const scenes = mountSceneInspector(lit({ sky: { faces: [] } }))
   const user = userEvent.setup()

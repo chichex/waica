@@ -33,12 +33,13 @@ export interface FogInput {
 
 /**
  * What `game.lighting.sky` accepts: any of its fields. An `image` takes the place of the `faces` and the other way
- * round, and each one is a project path, a `waica:` uri or a url.
+ * round, and each one is a project path, a `waica:` uri or a url. A null in either, as a sky that was read has, is
+ * the same as leaving it out.
  */
 export interface SkyInput {
-  image?: string
+  image?: string | null
   /** The six images of a cube map: +x, -x, +y, -y, +z, -z. */
-  faces?: readonly string[]
+  faces?: readonly string[] | null
   rotation?: number
   intensity?: number
 }

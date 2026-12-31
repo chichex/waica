@@ -61,6 +61,20 @@ it('goes away with null and comes to a 3D scene that declares none, with the def
   game.dispose()
 })
 
+it.each<SceneSkyJson>([{ image: 'night.png', rotation: 30 }, { faces: FACES, intensity: 2 }])('takes back what it read, whole or with a field changed: %j', (declared) => {
+  const game = makeGame()
+  loadScene(game, under(declared), REGISTRY)
+  const read = game.lighting.sky
+  for (const other of [{ image: 'day.png', rotation: 5 }, { faces: [...FACES].reverse() }, null]) {
+    game.lighting.sky = other
+    game.lighting.sky = read
+    expect(game.lighting.sky).toEqual(read)
+  }
+  game.lighting.sky = { ...game.lighting.sky, rotation: 90 }
+  expect(game.lighting.sky).toEqual({ ...read, rotation: 90 })
+  game.dispose()
+})
+
 it('is the one of each scene: the next scene has what it declares, and an unload leaves none', () => {
   const game = makeGame()
   loadScene(game, under({ image: 'night.png' }), REGISTRY)
