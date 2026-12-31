@@ -9,7 +9,7 @@ afterEach(() => vi.restoreAllMocks())
 it.each([
   { forceWebGL: true, sample: 'textureLod(' },
   { forceWebGL: false, sample: 'textureLoad(' },
-])('builds two depth-aware gathers with explicit LOD and a per-pixel radius ($sample)', ({ forceWebGL, sample }) => {
+])('builds two depth-aware gathers with explicit LOD and normalized weights ($sample)', ({ forceWebGL, sample }) => {
   const renderer = buildingRenderer(forceWebGL)
   const depth = new THREE.DepthTexture(32, 32)
   const input = new THREE.RenderTarget(32, 32, { depthTexture: depth })
@@ -23,6 +23,7 @@ it.each([
     expect(fragment.slice(loop)).toContain('ceil(')
     expect(fragment.slice(loop)).toContain(sample)
     expect(fragment.slice(loop)).toContain('min(')
+    expect(fragment.slice(loop)).toContain('fract(')
   }
   expect(logged).not.toHaveBeenCalled()
   filter.dispose()

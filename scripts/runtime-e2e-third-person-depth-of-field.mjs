@@ -10,6 +10,7 @@ const FOV = 55
 const ROW = 160
 const FOCUS = 10
 const SILHOUETTE = { x: 118, y: 74 }
+const NEAR_SILHOUETTE = { x: 236, y: 74 }
 const STRIP = { x: 448, y: 74 }
 const EDGES = { near: [95, 7], focus: [245, FOCUS], middle: [392, 12.5], far: [542, 22] }
 const EFFECTS = { hdr: true, bloom: {}, ambientOcclusion: {} }
@@ -33,6 +34,8 @@ function isolatedEdges() {
   return [
     board('Silhouette', { ...SILHOUETTE, x: SILHOUETTE.x + 20, depth: FOCUS, width: 40, height: 48 }, 0xcccccc),
     board('Silhouette backing', { ...SILHOUETTE, depth: 26, width: 124, height: 64 }, 0x151515),
+    board('Defocused post', { ...NEAR_SILHOUETTE, x: NEAR_SILHOUETTE.x + 15, depth: 5, width: 30, height: 48 }, 0xcccccc),
+    board('Focused backing', { ...NEAR_SILHOUETTE, depth: FOCUS, width: 100, height: 64 }, 0x151515),
     board('Thin strip', { ...STRIP, depth: 22, width: 2, height: 50 }, 0xcccccc),
     board('Strip backing', { ...STRIP, depth: 22.2, width: 100, height: 64 }, 0x151515),
   ]
@@ -62,7 +65,8 @@ function points() {
   const sky = Array.from({ length: 64 }, (_, index) => [`sky${index}`, { x: 288 + index, y: 44 }])
   const strip = Array.from({ length: 21 }, (_, index) => [`strip${index}`, { x: STRIP.x - 1 + index - 10, y: STRIP.y }])
   return Object.fromEntries([
-    ...edges, ...edgeAt('silhouette', SILHOUETTE, 1), ...edgeAt('far-adjacent', { x: EDGES.far[0], y: ROW }, 1),
+    ...edges, ...edgeAt('silhouette', SILHOUETTE, 1), ...edgeAt('near-silhouette', NEAR_SILHOUETTE, 1),
+    ...edgeAt('far-adjacent', { x: EDGES.far[0], y: ROW }, 1),
     ...strip, ...sky, ['white', { x: EDGES.focus[0] + 24, y: ROW }],
   ])
 }
@@ -86,6 +90,19 @@ function assertEdges(plain, blurred) {
   for (const name of ['near', 'far']) assert.ok(retained(name) < 0.85, `the ${name} edge must soften; ${detail}`)
   assert.ok(retained('middle') < 0.95 && retained('middle') > retained('far') + 0.08, `blur must grow with separation behind the focus; ${detail}`)
   return edges
+}
+
+/** A defocused post must soften on both sides of the occlusion edge against an in-focus wall. */
+function assertNearSilhouette(plain, blurred) {
+  const neighbors = ({ samples }) => ['dark', 'light'].map((side) => brightness(samples[`near-silhouette-${side}`]))
+  const [outside, inside] = neighbors(plain)
+  const [softOutside, softInside] = neighbors(blurred)
+  const detail = JSON.stringify({ outside, inside, softOutside, softInside })
+  assert.ok(inside - outside > 100, `the unfiltered post must have high contrast; ${detail}`)
+  assert.ok(softOutside > outside + 15 && softInside < inside - 15, `both sides of the near silhouette must soften; ${detail}`)
+  const retained = (softInside - softOutside) / (inside - outside)
+  assert.ok(retained >= -0.02 && retained < 0.5, `the near silhouette must lose contrast without reversing it; ${detail}`)
+  return { outside, inside, softOutside, softInside }
 }
 
 /** A two-pixel strip must spread continuously at full radius, without copies separated by dark gaps. */
@@ -116,6 +133,7 @@ export async function assertDepthOfField(context, capture) {
   const dimmed = await draw('dimmed', { ...EFFECTS, depthOfField: { maxRadius: 12 }, exposure: 0.5 })
   const slight = await draw('subpixel', { ...EFFECTS, depthOfField: { maxRadius: 0.2 } })
   const edges = assertEdges(plain, blurred)
+  const nearSilhouette = assertNearSilhouette(plain, blurred)
   const strip = assertStrip(plain, blurred)
   const adjacent = [contrast(plain, 'far-adjacent'), contrast(slight, 'far-adjacent')]
   assert.ok(adjacent[1] < adjacent[0] - 6, `a 0.2 pixel radius must still soften the edge: ${adjacent}`)
@@ -124,5 +142,5 @@ export async function assertDepthOfField(context, capture) {
   assert.ok(sky[0] > 12 && sky[1] < sky[0] * 0.8, `far sky detail must soften: ${sky}`)
   assert.ok(white[1] < white[0] - 10, `exposure must darken the filtered frame with bloom, fog and occlusion: ${white}`)
   assert.deepEqual(blurred.snapshot.post.depthOfField, { focusDistance: null, maxRadius: 12 })
-  return { edges, strip, adjacent, sky, white }
+  return { edges, nearSilhouette, strip, adjacent, sky, white }
 }

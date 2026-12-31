@@ -49,9 +49,10 @@ write depth takes the blur of what is behind it; make its material write depth i
 must stay sharp. The effect uses single-sample rendering where multisampled depth cannot
 be resolved, including WebGPU; in-focus geometry edges can lose MSAA there.
 
-The filter uses two full-resolution passes with weighted, consecutive texels, without
-redrawing the scene. It uses three frame-sized targets when the scene would otherwise
-draw straight to the canvas. See the [integrated GPU benchmark procedure](../bench/README.md#depth-of-field-issue-507);
+The filter uses two full-resolution passes and checks up to `maxRadius` in each direction
+so a blurred foreground object can soften over a sharp background. It does not redraw
+the scene, and uses three frame-sized targets when the scene would otherwise draw straight
+to the canvas. See the [integrated GPU benchmark procedure](../bench/README.md#depth-of-field-issue-507);
 the measured cost is pending the close of this stage of #432.
 
 ## Migrating to 0.37.0: many local lights in a 3D scene
