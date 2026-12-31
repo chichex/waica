@@ -5,7 +5,7 @@ import { hasNoRow } from './component-meta'
 
 const GROUND_KEYS = ['heightmap', 'width', 'length', 'maxHeight', 'texture', 'texturePeriod']
 const EXCLUDED_BY_A_GROUND = ['src', 'shape', 'size', 'lighter', 'drawDistance', 'wind', 'windSpeed', 'windMaterials']
-const SHARED = ['color', 'castShadows', 'receiveShadows']
+const SHARED = ['color', 'castShadows', 'receiveShadows', 'matte']
 
 const rows = (props: Record<string, unknown> | undefined, keys: readonly string[]): string[] =>
   keys.filter((key) => !hasNoRow({ type: 'Model', ...(props && { props }) }, key))

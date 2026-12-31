@@ -1,3 +1,4 @@
+import { createMatteHeightmapMaterial } from './model-matte.js'
 import * as THREE from 'three/webgpu'
 import { fitHeightmap } from './assets/heightmap-mesh.js'
 import type { HeightmapImage } from './assets/heightmap-png.js'
@@ -43,7 +44,7 @@ export function heightmapSurface(model: Component) {
 
 export function inspectHeightmap(model: Model) {
   if (!hasHeightmap(model)) return undefined
-  return grounds.get(model)?.inspect() ?? { heightmap: heightmapLabel(model.heightmap), resolution: null }
+  return grounds.get(model)?.inspect() ?? { heightmap: heightmapLabel(model.heightmap), matte: model.matte, resolution: null }
 }
 
 function hasOtherDrawing(model: Model): boolean {
@@ -72,7 +73,7 @@ export function buildHeightmap(model: Model, root: THREE.Group, wroteColor: bool
 
 /** The fitted mesh and material belong to the Model instance, not the decoded source in the cache. */
 class ModelHeightmap {
-  private mesh: THREE.Mesh<THREE.BufferGeometry, GroundMaterial> | null = null
+  private mesh: THREE.Mesh<THREE.BufferGeometry, GroundMaterial | THREE.MeshLambertNodeMaterial> | null = null
   private texture: THREE.Texture | null = null
   private resolution: { width: number; height: number } | null = null
   private retired = false
@@ -125,7 +126,7 @@ class ModelHeightmap {
   private install(image: HeightmapImage): void {
     const { castShadows, receiveShadows } = this.model
     const { geometry, surface } = fitHeightmap(image, this.fields)
-    const material = new THREE.MeshStandardNodeMaterial({ color: this.fields.color, map: this.texture })
+    const material = this.model.matte ? createMatteHeightmapMaterial(this.fields.color, this.texture) : new THREE.MeshStandardNodeMaterial({ color: this.fields.color, map: this.texture })
     this.mesh = new THREE.Mesh(geometry, material)
     this.mesh.castShadow = castShadows
     this.mesh.receiveShadow = receiveShadows
@@ -136,7 +137,7 @@ class ModelHeightmap {
 
   inspect() {
     const { heightmap, width, length, maxHeight, color, texture, texturePeriod } = this.fields
-    return { heightmap: heightmapLabel(heightmap), width, length, maxHeight, material: texture ? { texture: groundTextureLabel(texture) } : { color }, texturePeriod, resolution: this.resolution }
+    return { heightmap: heightmapLabel(heightmap), width, length, maxHeight, material: texture ? { texture: groundTextureLabel(texture) } : { color }, texturePeriod, matte: this.model.matte, resolution: this.resolution }
   }
 
   dispose(): void {

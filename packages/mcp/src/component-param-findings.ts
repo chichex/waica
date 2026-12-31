@@ -6,6 +6,7 @@ import { lightParamFindings } from './light-param-validation.js'
 import { checkSkinnedCopies, modelCopiesFindings } from './model-copies-validation.js'
 import { checkModelShapeIgnored } from './model-reference-validation.js'
 import { modelVersionsFindings } from './model-versions-validation.js'
+import { modelMatteFindings } from './model-matte-validation.js'
 import { modelWindFindings } from './model-wind-validation.js'
 import { movingPlatformParamFindings } from './moving-platform-param-validation.js'
 import { characterMotorParamFindings, colliderParamFindings, rigidBodyParamFindings } from './physics-param-validation.js'
@@ -19,7 +20,7 @@ import type { ValidationContext, ValidationFinding } from './validation-context.
 
 type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
 
-const modelParamFindings: ParamFindings = (...args) => [...modelCopiesFindings(...args), ...modelVersionsFindings(...args), ...modelWindFindings(...args)]
+const modelParamFindings: ParamFindings = (...args) => [...modelCopiesFindings(...args), ...modelVersionsFindings(...args), ...modelWindFindings(...args), ...modelMatteFindings(...args)]
 
 /** The specialized param checks by component type, for authored components and instance overrides alike, in report order. */
 const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([

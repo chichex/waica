@@ -80,3 +80,16 @@ describe('the scene of the night forest', () => {
     expect(committed('scenes/main.scene.json').toString('utf8')).toBe(sceneText(scene))
   })
 })
+
+describe('matte materials in the night forest (issue #502)', () => {
+  it('marks ground, posts, trees, rocks and grass as matte while keeping torch and knight standard', () => {
+    const byName = new Map(forestScene().entities.map((entity) => [entity.name, entity]))
+    const isMatte = (name: string) => byName.get(name)?.components?.find((c) => c.type === 'Model')?.props?.matte
+    for (const name of ['Ground', 'Lantern 1 Post', 'Old Tree 1', 'Pines', 'Rocks', 'Grass']) {
+      expect(isMatte(name), name).toBe(true)
+    }
+    for (const name of ['Lantern 1', 'Knight']) {
+      expect(isMatte(name), name).toBeUndefined()
+    }
+  })
+})

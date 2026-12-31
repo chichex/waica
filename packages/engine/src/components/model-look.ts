@@ -1,11 +1,13 @@
 import type * as THREE from 'three/webgpu'
 import { Component } from '../component.js'
 import { ModelMaterials } from '../model-materials.js'
+import { readModelMatte } from '../model-matte.js'
 import { LiveWind, readModelWind, type ModelWind } from '../model-wind.js'
 
 /** What a Model is drawn with that its file does not say (issue #490, ADR 0083): the wind of the scene and the materials of the game. */
 export abstract class ModelLook extends Component {
   protected readonly _materials = new ModelMaterials(new LiveWind(() => this.game.time.now))
+  protected _matte = false
   /** The last problem warned of in each field, so a game that assigns the same wrong value at every step does not fill the console. */
   private readonly _warned = new Map<string, string | null>()
 
@@ -61,6 +63,21 @@ export abstract class ModelLook extends Component {
   setMaterial(material: THREE.Material, name?: string): void {
     this._materials.give(material, name ?? null)
     this.dress()
+  }
+
+  /** Whether this Model draws matte (Lambert without sky/environment reflections). Read on build; only literal `true` enables it. */
+  get matte(): boolean {
+    return this._matte
+  }
+  set matte(value: unknown) {
+    if (this.hasBuiltLook()) return
+    const { matte, problem } = readModelMatte(value)
+    this.warnOnce('matte', problem === null ? null : `a field of its Model counts as false: ${problem}`)
+    this._matte = matte
+  }
+
+  protected hasBuiltLook(): boolean {
+    return false
   }
 
   /** Gives its meshes what they have to be drawn with, if there is any. */
