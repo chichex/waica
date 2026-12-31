@@ -13,7 +13,7 @@ import { clipsGlb, turning } from '../test-glb.js'
 import { md5 } from '../test-md5.js'
 import { FLOOR } from '../test-physics-3d.js'
 import { bonesOf, heldFiles, RIG_URL, rigBytes, rigEntity, rigGame, step } from '../test-rig.js'
-import { defined } from '../test-support.js'
+import { defined, match } from '../test-support.js'
 import type { Game } from '../game.js'
 import { Animator } from './animator.js'
 import { Collider } from './collider.js'
@@ -83,13 +83,14 @@ describe('the animation is deterministic (issue #166 CA-8)', () => {
   })
 })
 
-/** A Game whose one entity mixes: per-clip fades and a blend over the rig's three clips. */
-async function mixingRig(): Promise<Game> {
+/** A Game whose one entity mixes: per-clip fades and a blend over the rig's three clips, and any other props given. */
+async function mixingRig(more: Record<string, unknown> = {}): Promise<Game> {
   const game = await rigGame([
     rigEntity('Walker', {
       fade: 0.2,
       clips: { jump: { fade: 0.3 }, Move: { fade: 0.1 } },
       blends: { Move: { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'walk', at: 1 }, { clip: 'jump', at: 2 }], smoothing: 0.15 } },
+      ...more,
     }),
   ])
   await game.assets.ready()
@@ -125,6 +126,35 @@ describe('the mixing is deterministic (issue #205 CA-9)', () => {
 
     expect(first).toEqual(second)
     expect(poseDigest(defined(games[0]))).not.toBe(BIND_DIGEST)
+  })
+})
+
+/** What a layer on one leg does over the mixing script: it fades in, is interrupted, plays a one-shot to its end and stops another half way. */
+const LAYER_SCRIPT = new Map<number, (animator: Animator) => void>([
+  [10, (animator) => animator.playLayer('left', 'jump')],
+  [16, (animator) => animator.stopLayer('left')],
+  [21, (animator) => animator.playLayer('left', 'walk')],
+  [42, (animator) => animator.playLayer('left', 'jump')],
+  [90, (animator) => animator.playLayer('left', 'jump')],
+  [97, (animator) => animator.stopLayer('left')],
+])
+
+describe('the layers are deterministic (issue #460)', () => {
+  it('gives two Games bit-identical bones after 100 steps of a base and a layer that fade, stop and interrupt each other', async () => {
+    const props = { clips: { jump: { fade: 0.3, loop: false }, Move: { fade: 0.1 } }, layers: { left: { bones: ['leg.L'] } } }
+    const games = [await mixingRig(props), await mixingRig(props)]
+    for (const game of games) {
+      const animator = defined(defined(game.find('Walker')).get(Animator))
+      for (let frame = 0; frame < 100; frame += 1) {
+        SCRIPT.get(frame)?.(animator)
+        LAYER_SCRIPT.get(frame)?.(animator)
+        step(game, 1)
+      }
+      expect(defined(animator.inspectState().layers).left).toEqual({ current: null, weights: { jump: match.any(Number) } })
+    }
+    const [first, second] = games.map((game) => poses(defined(game)))
+
+    expect(first).toEqual(second)
   })
 })
 

@@ -98,7 +98,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     attackAction: 'attack',
   },
   // Issue #166 CA-10: every archetype registers the Animator, the 3D Clip Target.
-  Animator: { initialClip: '', fade: 0.15, clips: {}, blends: {}, animationFiles: [] },
+  Animator: { initialClip: '', fade: 0.15, clips: {}, blends: {}, layers: {}, animationFiles: [] },
   ParticleEmitter: {
     rate: 0, emitting: true, lifetime: 1, space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
     positionSpread: [0, 0], velocity: [0, 0], velocitySpread: [0, 0], gravity: [0, 0],

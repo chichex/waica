@@ -132,6 +132,40 @@ describe('the docs of clips made for another skeleton (issue #449)', () => {
   })
 })
 
+describe('the docs of the Animator’s layers (issue #460)', () => {
+  it('records the decision in ADR 0068, with the overlap, the root motion and the room for additive layers, and ADR 0033 cites it', async () => {
+    const file = '0068-an-animator-plays-clips-on-layers-over-the-base.md'
+    const adr = await text(`docs/adr/${file}`)
+
+    expect(adr).toMatch(/^# An Animator plays clips on layers over the base/)
+    for (const topic of [/`playLayer\(layer, clip\)`/, /`stopLayer\(layer\)`/, /`layerFinished\(layer\)`/, /even while that one is silent/, /Root motion comes from the base/, /Room for additive layers/, /ADR 0033/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0033-the-animator-mixes-clips-with-its-own-fades-and-1d-blends.md')).toContain(`[ADR 0068](./${file})`)
+  })
+
+  it('defines Animator Layer in the glossary, apart from Collision Layer, and says the Animator has them', async () => {
+    const glossary = await text('CONTEXT.md')
+
+    expect(glossary).toMatch(glossaryEntry('Animator Layer'))
+    expect(glossary).toMatch(/\*\*Animator Layer\*\*:\n[^\n]*\*\*Collision Layer\*\*/)
+    expect(glossary).toMatch(/\*\*Animator\*\*:\n[^\n]*\*\*Animator Layer\*\*/)
+  })
+
+  it('documents them in the README’s Animator bullet and in the 0.36.0 note', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## Migrating to 0.36.0: clips on part of the body')
+    expect(start, 'the migration heading').toBeGreaterThan(0)
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/`layers`/, /`playLayer\(layer, clip\)`/, /`stopLayer\(layer\)`/, /`layerFinished\(layer\)`/, /invalid-layer/, /missing-layer-bone/]) {
+      expect(await bulletOf('Animator'), String(topic)).toMatch(topic)
+      expect(note, String(topic)).toMatch(topic)
+    }
+    expect(note).toMatch(/`authoringDefaults`[^\n]*`layers: \{\}`/)
+    expect(await bulletOf('Animator')).toMatch(/even while that one is silent/)
+  })
+})
+
 describe('the animation mixing docs (issue #205 CA-11)', () => {
   it('records the decision in ADR 0033: blends, setParam, the per-clip fade, fading from the current weight, the shared phase and weights', async () => {
     const adr = await text('docs/adr/0033-the-animator-mixes-clips-with-its-own-fades-and-1d-blends.md')

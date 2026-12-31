@@ -15,6 +15,7 @@ import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewrit
 import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
@@ -336,7 +337,7 @@ async function assertPixels(context, shipped) {
 
 /**
  * The demo booted and walked: the shipped frame and its pose hash, the
- * simulation, the pixels and the camera collision. The only part that reads
+ * simulation, the pixels, the camera collision and a clip on part of the body. The only part that reads
  * the scene and decodes pixels, so the only one that opens the PNG inspector.
  */
 async function lookAround(context) {
@@ -355,8 +356,7 @@ async function lookAround(context) {
     const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, keep, idleDuration })
     await drawPlainly(project, shipped.snapshot)
     const pixels = await assertPixels(looking, await capture(looking, () => {}))
-    const camera = await exerciseCameraCollision(looking)
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera }
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera: await exerciseCameraCollision(looking), layers: await exerciseLayers(looking) }
   } finally {
     await inspector.close()
   }

@@ -120,10 +120,10 @@ export function blendRenamePatches(
   return patches
 }
 
-/** A name no blend and no glb clip has: "Blend", then "Blend 2", "Blend 3"… */
-export function nextBlendName(taken: readonly string[]): string {
+/** A name `taken` does not hold: `base`, then "base 2", "base 3"… */
+export function nextName(base: string, taken: readonly string[]): string {
   let index = 1
-  const nameAt = (n: number): string => (n === 1 ? 'Blend' : `Blend ${n}`)
+  const nameAt = (n: number): string => (n === 1 ? base : `${base} ${n}`)
   while (taken.includes(nameAt(index))) index += 1
   return nameAt(index)
 }

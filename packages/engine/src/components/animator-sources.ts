@@ -2,6 +2,33 @@ import * as THREE from 'three/webgpu'
 import type { MixSource } from './animator-mix.js'
 import type { PlanarTravel, RootTrack } from './animator-root-motion.js'
 
+/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
+export interface AnimatorClipOverride {
+  /** Defaults to true; false plays the clip once and holds its last pose. */
+  loop?: boolean
+  /** Playback rate; 1 by default, 2 finishes in half the time. */
+  speed?: number
+  /** Seconds of fade into this clip (issue #205); without it, the Animator's `fade`. 0 cuts. */
+  fade?: number
+  /**
+   * True moves the entity by the clip's root travel on x and z (issue #207,
+   * ADR 0046): its root bone holds still there and the entity, or its
+   * kinematic body through the character controller, travels instead, by the
+   * clip's weight in the mix. Its height and rotation stay in the pose.
+   */
+  rootMotion?: boolean
+}
+
+/** `action` with its clip's `loop` and `speed` overrides: a one-shot holds its last pose when it ends. */
+export function configured(action: THREE.AnimationAction, override: AnimatorClipOverride | undefined): THREE.AnimationAction {
+  if (override?.loop === false) {
+    action.setLoop(THREE.LoopOnce, 1)
+    action.clampWhenFinished = true
+  }
+  action.timeScale = override?.speed ?? 1
+  return action
+}
+
 /** A clip of the file as one sound of the mix: its own action, advanced by the mixer at its `speed`. */
 export class ClipSource implements MixSource {
   /** The action's time when the step about to run began, and how far the mixer moves it in that step. */
@@ -10,7 +37,7 @@ export class ClipSource implements MixSource {
 
   constructor(
     readonly name: string,
-    private readonly action: THREE.AnimationAction,
+    protected readonly action: THREE.AnimationAction,
     /** Its root track when it has root motion (issue #207). */
     private readonly root?: RootTrack,
   ) {}
