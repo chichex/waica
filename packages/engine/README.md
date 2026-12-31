@@ -25,6 +25,29 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## 0.37.0: local lights in busy 3D scenes
+
+No migration or setting is needed (issue #491). On WebGL2 and WebGPU, the engine skips the
+direct lighting work for a pixel outside a Point Light's reach or a Spot Light's reach or
+cone. It starts at **10** eligible lights in three's draw list, including lights at zero
+intensity, and keeps the native shader below that count. Lights that cast shadows, project a
+texture or use a custom light node stay native. So do unrecognized backends and lighting
+models other than the built-in physical and Phong models. The code for it is
+small and comes with the engine, in a 2D game too: loading it apart would hold the first 3D frame.
+The optimization adds no GPU feature requirement. Each eligible light still costs a short
+test per pixel; this is not a clustered light list.
+
+A light of unlimited range (`distance: 0`) counts towards the 10 and is never skipped, so ten of them
+only add ten short tests per pixel: give a small light the reach it has. A Spot Light whose cone and
+penumbra cosines coincide (including `penumbra: 0`) still skips pixels beyond its range,
+but uses the native cone calculation for pixels within it. Range, cone, movement and
+intensity use live uniforms and do not change the shader variant. Adding or removing lights,
+or changing which cast shadows, can change the shader as before. The first draw at a new
+list size, including crossing the cutoff at 10, can compile; already-drawn variants are
+reused while the scene's programs are retained, including across equivalent scene restarts.
+
+In the benchmark forest (11 torches, one of them with a shadow) at 1080p on an integrated AMD GPU, with this code a frame went from 60 to 36 ms on WebGPU and from 62 to 38 ms on WebGL2, measured side by side in the same run, with other work running on the host. About 300 of two million pixels differed by more than 1% between the two captures. Where the cutoff of 10 stops paying was not measured: it is checked when this stage of #432 closes.
+
 ## Migrating to 0.37.0: thousands of copies of a model
 
 One entity can draw thousands of copies of a glb or of a basic shape, in one draw call for each material of the model (issue #482, ADR 0078). The new field `copies` of `Model` says where they are; see **Copies of a Model** in [3D scenes](#3d-scenes). A scene that does not use it draws exactly as before. What changes for every game:

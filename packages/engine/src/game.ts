@@ -19,6 +19,7 @@ import { gameRuntimeBridgeHost } from './game-runtime-bridge.js'
 import { advanceGameTime, GameTime } from './game-time.js'
 import { GameShadows } from './game-shadows.js'
 import { Input } from './input.js'
+import { installLocalLightRange } from './local-light-range-3d.js'
 import { PhysicsHost } from './physics-3d/physics-host.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
@@ -242,8 +243,7 @@ export class Game {
       if (!this.disposed) activeRuntimeBridgeHook()?.fail?.({ code: 'render-backend-failed', message: error.message })
     })
     this.scene.background = canvasBackground(background)
-    const { renderer, spriteBatches, resolution } = this
-    this.frame = new FrameComposer({ game: this, renderer, spriteBatches, resolution, antialias })
+    this.frame = new FrameComposer({ game: this, renderer: this.renderer, spriteBatches: this.spriteBatches, resolution: this.resolution, antialias })
     this.pointer = new Pointer(canvas, {
       camera: () => this.camera,
       viewport: (w, h) => this.pixelFrame.viewport(w, h),
@@ -481,6 +481,7 @@ export class Game {
   setSceneRender(json?: SceneRenderJson): void {
     const { space, sort, projection, pixelPerfect } = resolveRenderPolicy(json)
     this.sceneSpace = space
+    if (space === '3d') installLocalLightRange(this.renderer.lighting, this.scene)
     this.renderSort = sort
     // A pixel-perfect frame shows at a whole scale: its viewport changes with the switch.
     if (this.pixelFrame.adopt(pixelPerfect)) this.resize()

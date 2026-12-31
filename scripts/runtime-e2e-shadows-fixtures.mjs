@@ -240,15 +240,43 @@ export function windScene() {
   }
 }
 
+/** The same room through the native and range-limited shaders. Two lamps reach the middle; the rest are dispersed. */
+export function localRangeRoom({ post, count = 10, overlapping = false }) {
+  const scene = shadowScene('point')
+  Object.assign(scene.render.lighting, { fog: { color: '#304860', near: 4, far: 24 }, environment: { intensity: 0.35 } })
+  if (post) scene.render.post = { vignette: { intensity: 0.35, radius: 0.65 } }
+  scene.entities.push(
+    model('Gloss', [0, 0.65, -0.3], { shape: 'sphere', size: 1.2, color: '#809ab0' }),
+    model('Copies', [0, 0, 0], { shape: 'box', size: 0.65, color: '#c08040', copies: '-2 0.5 -1 0 25 0 1 1 1;2 0.5 -2 0 30 0 1 1 1' }),
+    { name: 'Dust', position: [0.8, 0.8, 1], components: [{ type: 'LitDust', props: { rate: 60, lifetime: 1, width: 0.35, height: 0.35, velocity: [0, 1, 0] } }] },
+  )
+  for (let index = 0; index < count; index += 1) scene.entities.push(rangeRoomLamp(index, overlapping))
+  return scene
+}
+
+function rangeRoomLamp(index, overlapping) {
+  const extra = index >= 2
+  const side = index % 2 === 0 ? -1 : 1
+  const outward = extra && overlapping
+  const x = !extra ? side : side * (outward ? 1 + index / 30 : 6 + index)
+  const direction = outward ? [side, 0, 0] : [0, -1, 0]
+  const props = { distance: 4, castShadows: false }
+  const light = outward || side === 1
+    ? { type: 'SpotLight', props: { ...props, intensity: 12, direction, penumbra: 0.2 } }
+    : { type: 'PointLight', props: { ...props, intensity: 7 } }
+  return { name: `Local ${index}`, position: [x, 2, extra && !outward ? -3 : 0], components: [light] }
+}
+
 export function propsOf(scene, name, type = 'Model') {
   return scene.entities.find((entity) => entity.name === name).components.find((component) => component.type === type).props
 }
 
 // Generated application code: public engine imports, not a renderer or bridge fake.
-const MAIN = `import { Animator, Component, Game, Model, PointLight, SpotLight, StateMachine, Sun, THREE } from '@waica/engine'
+const MAIN = `import { Animator, Component, Game, Model, ParticleEmitter3D, PointLight, SpotLight, StateMachine, Sun, THREE } from '@waica/engine'
 import scene from './scenes/main.scene.json'
 
 const browserErrors = []
+const lightDraws = {}
 const originalError = console.error.bind(console)
 console.error = (...values) => {
   browserErrors.push(values.map(String).join(' '))
@@ -261,7 +289,7 @@ class ShadowDiagnostics extends Component {
   inspectState() {
     const root = this.game.find('Caster')?.get(Model)?.root
     const bounds = root ? new THREE.Box3().setFromObject(root, true) : null
-    return { browserErrors: [...browserErrors], casterBounds: bounds ? { min: bounds.min.toArray(), max: bounds.max.toArray() } : null }
+    return { browserErrors: [...browserErrors], lightDraws: { ...lightDraws }, casterBounds: bounds ? { min: bounds.min.toArray(), max: bounds.max.toArray() } : null }
   }
 }
 
@@ -278,24 +306,64 @@ class ShadowTeleport extends Component {
   onUpdate() { this.entity.position.set(500, 0, 500) }
 }
 
+// ParticleEmitter3D itself uses an unlit material. Give its actual moving quads a lit
+// material in this fixture so they exercise the same path as transparent lit game art.
+class LitDust extends ParticleEmitter3D {
+  static componentName = 'LitDust'
+  onReady() {
+    super.onReady()
+    const { mesh, material } = this._batch
+    const lit = new THREE.MeshStandardMaterial({
+      name: 'Range Dust', transparent: true, vertexColors: true, depthWrite: false,
+      flatShading: true, side: THREE.DoubleSide, alphaTest: material.alphaTest,
+    })
+    mesh.material = this._batch.material = lit
+    material.dispose()
+  }
+}
+
+function watchRoom(game, native) {
+  const { renderer } = game
+  if (native) renderer.lighting.getNode(game.scene).setupDirectLight = THREE.LightsNode.prototype.setupDirectLight
+  const normal = new THREE.DataTexture(new Uint8Array([116, 135, 253, 255, 144, 117, 253, 255, 143, 138, 253, 255, 120, 110, 253, 255]), 2, 2)
+  normal.magFilter = THREE.LinearFilter
+  normal.minFilter = THREE.LinearMipmapLinearFilter
+  normal.generateMipmaps = true
+  normal.needsUpdate = true
+  game.find('Gloss').get(Model).root.traverse((mesh) => {
+    if (!mesh.isMesh) return
+    Object.assign(mesh.material, { name: 'Range Gloss', normalMap: normal, roughness: 0.25, metalness: 0.45 })
+  })
+  const draw = renderer.backend.draw
+  renderer.backend.draw = function observed(renderObject, info) {
+    const { material, pipeline } = renderObject
+    if (!material.isShadowPassMaterial && material.name.startsWith('Range ')) {
+      lightDraws[material.name] = pipeline.fragmentProgram.code.includes('waicaLocalLightRange') ? 'range' : 'native'
+    }
+    return draw.call(this, renderObject, info)
+  }
+}
+
 const canvas = document.querySelector('#game')
 if (!(canvas instanceof HTMLCanvasElement)) throw new Error('missing game canvas')
 const game = new Game({ canvas, resolution: { width: 640, height: 360 }, background: 0x203040 })
 game.registerSceneCatalog({
   scenes: { main: scene },
   registry: {
-    components: { Animator, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowMover, ShadowTeleport, ShadowDiagnostics },
+    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowMover, ShadowTeleport, ShadowDiagnostics },
     resolveAsset: (uri) => uri.startsWith('src/') ? '/' + uri : uri,
   },
 })
 game.loadSceneByName('main')
 await game.assets.ready()
 await game.ready()
+if (game.find('Gloss')) watchRoom(game, NATIVE_RANGE_CONTROL)
+if (import.meta.env.DEV) globalThis.__waica = { game }
 game.start()
 `
 
-export async function writeShadowFixture(project, scene) {
-  await writeFile(path.join(project, 'src/main.ts'), MAIN)
+export async function writeShadowFixture(project, scene, nativeRange = false) {
+  await writeFile(path.join(project, 'src/main.ts'), MAIN.replace('NATIVE_RANGE_CONTROL', String(nativeRange)))
   await writeFile(path.join(project, 'src/scenes/main.scene.json'), `${JSON.stringify(scene, null, 2)}\n`)
   // The scaffold already supplies #game; make its pixel layout unambiguous.
   await writeFile(path.join(project, 'index.html'), `<!doctype html><html><head><link rel="icon" href="data:," />

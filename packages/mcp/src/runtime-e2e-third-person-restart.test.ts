@@ -66,6 +66,20 @@ it('wants each part to compile a shader of its own when it first loads, and noth
   expect(parts({ glb: good }, { failed: 1 })).toMatchObject(failure('every file must load'))
 })
 
-it('runs on the WebGL2 leg alone and says so on the other', () => {
-  expect(evaluate(`restart.exerciseRestart({ renderLeg: { backend: 'webgpu' } })`)).toEqual({ value: 'skipped on webgpu: it counts WebGL2 calls' })
+it('wants many lights to draw with the range shader and to compile only the first time on each side of the limit (issue #491)', () => {
+  const draw = (variant: string, calls: object = NONE): object => ({ calls, variants: [variant] })
+  const alive = { geometries: 2, pipelines: 1 }
+  const good = {
+    backend: 'webgpu', first: draw('range', WORK), restart: draw('range'), replacement: draw('range'), replacedAgain: draw('range'), change: draw('range'),
+    crossings: [draw('native', WORK), draw('range', WORK), draw('native'), draw('range')],
+    once: alive, many: alive, unloaded: { geometries: 0, pipelines: 0 },
+  }
+  const lights = (change: object, backend = 'webgpu'): unknown =>
+    evaluate(`restart.assertManyLights(${JSON.stringify({ ...good, ...change })}, ${JSON.stringify(backend)})`)
+  expect(lights({})).toEqual({})
+  expect(lights({ backend: 'webgl2' }, 'webgl2')).toEqual({})
+  expect(lights({ first: draw('native', WORK) })).toMatchObject(failure('first: '))
+  expect(lights({ restart: draw('range', WORK) })).toMatchObject(failure('restart: '))
+  expect(lights({ crossings: [draw('native'), draw('range'), draw('native', WORK)] })).toMatchObject(failure('crossing 2: '))
+  expect(lights({ crossings: [draw('range', WORK)] })).toMatchObject(failure('floor must draw only with the native shader'))
 })
