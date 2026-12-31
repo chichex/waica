@@ -1,3 +1,4 @@
+import { boneMapOf, type BoneMap } from './assets/glb-document.js'
 import type { SceneCameraJson } from './camera.js'
 import type { Component, ComponentClass } from './component.js'
 import type { Entity } from './entity.js'
@@ -183,6 +184,8 @@ export interface SceneRegistry {
   prefabs?: Record<string, PrefabJson>
   /** UI piece sources keyed by name ("coin-counter" → its HTML). */
   ui?: Record<string, string>
+  /** The project's bone maps by name (`boneMaps` in src/game.json), for the animation files made for another skeleton (issue #449). */
+  boneMaps?: Record<string, BoneMap>
 }
 
 /**
@@ -202,22 +205,24 @@ export function registryEntry<T>(
  * Runs every string prop through the registry's asset resolver (if any),
  * recursing into arrays and plain objects — nested textures (e.g. an
  * AnimatedSprite's extraSheets) resolve like top-level ones. Safe because
- * resolvers return unknown strings unchanged.
+ * resolvers return unknown strings unchanged. The bone map a `{ file, boneMap }`
+ * entry names (issue #449) becomes its content; a name the registry does not
+ * have stays, for the Animator to report.
  */
 export function resolveProps(
   props: Record<string, unknown> | undefined,
   registry: SceneRegistry,
 ): Record<string, unknown> {
   if (!props) return {}
-  const resolve = registry.resolveAsset
-  if (!resolve) return { ...props }
+  const resolve = registry.resolveAsset ?? ((uri: string) => uri)
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') return resolve(value)
     if (Array.isArray(value)) return value.map(walk)
     if (value && typeof value === 'object' && value.constructor === Object) {
       const out: Record<string, unknown> = {}
       for (const [key, entry] of Object.entries(value)) out[key] = walk(entry)
-      return out
+      const boneMap = typeof out.file === 'string' ? boneMapOf(out.boneMap, registry.boneMaps) : undefined
+      return boneMap ? { ...out, boneMap } : out
     }
     return value
   }

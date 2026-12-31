@@ -189,6 +189,24 @@ describe('resolveProps', () => {
   })
 })
 
+describe('resolveProps and the bone maps of animation files (issue #449)', () => {
+  const library = { hips: 'Hips', bones: { 'upperarm.l': 'LeftArm' } }
+  const props = { animationFiles: ['src/art/own.glb', { file: 'src/art/moves.glb', boneMap: 'library' }] }
+
+  it('gives an entry the content of the map it names, with or without an asset resolver', () => {
+    const resolveAsset = (uri: string): string => (uri === 'src/art/moves.glb' ? 'blob:moves' : uri)
+
+    expect(resolveProps(props, { components: {}, boneMaps: { library }, resolveAsset })).toEqual({ animationFiles: ['src/art/own.glb', { file: 'blob:moves', boneMap: library }] })
+    expect(resolveProps(props, { components: {}, boneMaps: { library } })).toEqual({ animationFiles: ['src/art/own.glb', { file: 'src/art/moves.glb', boneMap: library }] })
+    expect(props.animationFiles[1]).toEqual({ file: 'src/art/moves.glb', boneMap: 'library' })
+  })
+
+  it('keeps a name the registry does not have, and a boneMap that is not beside a file', () => {
+    expect(resolveProps(props, { components: {} })).toEqual(props)
+    expect(resolveProps({ boneMap: 'library' }, { components: {}, boneMaps: { library } })).toEqual({ boneMap: 'library' })
+  })
+})
+
 describe('loadScene replacing an already-loaded scene (CA-3)', () => {
   it('leaves exactly one Player and one Tilemap, dropping the outgoing scene', () => {
     const game = makeGame()

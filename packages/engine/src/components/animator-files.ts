@@ -1,26 +1,79 @@
 // The clips an Animator plays from other glb files (issue #441): animation
 // files made for the same skeleton, which is to say with bones of the same
-// names. They join the Model's own clips in one list; everything after that
-// (fades, blends, root motion) reads the list and never asks whose a clip is.
+// names, or for another one with a bone map that pairs them (issue #449). They
+// join the Model's own clips in one list; everything after that (fades, blends,
+// root motion) reads the list and never asks whose a clip is.
 import * as THREE from 'three/webgpu'
+import type { AssetLoader } from '../assets/asset-loader.js'
+import { boneMapOf, type BoneMap } from '../assets/glb-document.js'
 import type { ClipsHandle, ModelHandle } from '../assets/model-cache.js'
 import { reportRejection } from '../report-rejection.js'
 
-/** One animation file of an Animator: its url, and the clips the cache hands out for it. */
-export interface AnimationFile extends ClipsHandle {
+/** An entry of `Animator.animationFiles` whose clips were made for another skeleton (issue #449). */
+export interface MappedAnimationFile {
+  file: string
+  /** The name of one of the project's bone maps (`SceneRegistry.boneMaps`), or a map itself. */
+  boneMap: string | BoneMap
+}
+
+/** One entry of `animationFiles`, read. */
+export interface AnimationFileSource {
   readonly url: string
+  /** The bone map that turns its clips into the Model's, unchecked; undefined plays them as they are. */
+  readonly boneMap: Readonly<Record<string, unknown>> | undefined
+}
+
+/** One animation file of an Animator: its entry, and the clips the cache hands out for it. */
+export interface AnimationFile extends ClipsHandle, AnimationFileSource {}
+
+/** Warns once per key. */
+type Warn = (key: string, message: string) => void
+
+/** An entry's file and bone map as authored, whatever their types: text is a file with no map. */
+function authoredEntry(entry: unknown): { file?: unknown; boneMap?: unknown } {
+  if (typeof entry === 'string') return { file: entry }
+  return typeof entry === 'object' && entry !== null ? entry : {}
+}
+
+/** The bone map an entry asks for; one that is not there warns, and the file plays with none. */
+function readBoneMap(boneMap: unknown, maps: unknown, warn: Warn): AnimationFileSource['boneMap'] {
+  if (boneMap === undefined) return undefined
+  const map = boneMapOf(boneMap, maps)
+  if (!map) {
+    const name = JSON.stringify(boneMap)
+    warn(`boneMap:${name}`, `no bone map ${name}: it must be one of boneMaps in src/game.json, which src/main.ts passes on in its registry (boneMaps: settings.boneMaps); its file plays without one`)
+  }
+  return map
 }
 
 /**
- * The urls an authored `animationFiles` lists, in order. JSON props arrive
- * unchecked: a value that is not a list holds none, an entry that is empty or
- * not text is left out, and either way `onInvalid` runs.
+ * The files an authored `animationFiles` lists, in order, each with the bone
+ * map it names among `maps` (the registry's `boneMaps`). JSON props arrive
+ * unchecked: a value that is not a list holds none, and an entry that names no
+ * file is left out; either way it warns.
  */
-export function animationFileUrls(files: unknown, onInvalid: () => void): string[] {
+export function animationFileSources(files: unknown, maps: unknown, warn: Warn): AnimationFileSource[] {
   const entries: unknown[] = Array.isArray(files) ? files : []
-  const urls = entries.filter((file): file is string => typeof file === 'string' && file !== '')
-  if (!Array.isArray(files) || urls.length < entries.length) onInvalid()
-  return urls
+  const sources = entries.map(authoredEntry).flatMap(({ file, boneMap }) =>
+    typeof file === 'string' && file !== '' ? [{ url: file, boneMap: readBoneMap(boneMap, maps, warn) }] : [],
+  )
+  if (!Array.isArray(files) || sources.length < entries.length) {
+    warn('animationFiles', 'animationFiles must be a list of model files; anything else in it is ignored')
+  }
+  return sources
+}
+
+/** Whether two entries read are the same file through the same bone map, by its content: code may write an equal map again. */
+export function sameSource(a: AnimationFileSource, b: AnimationFileSource | undefined): boolean {
+  return a.url === b?.url && (a.boneMap === b.boneMap || JSON.stringify(a.boneMap) === JSON.stringify(b.boneMap))
+}
+
+/** The loaded file as the Model plays it: itself, or with its clips converted by its bone map (issue #449). */
+export function fileForModel(file: AnimationFile, model: string, { assets, warn }: { assets: Pick<AssetLoader, 'retargetedClips'>; warn: Warn }): AnimationFile {
+  if (!file.boneMap) return file
+  const { clips, issues } = assets.retargetedClips({ model, file: file.url, boneMap: file.boneMap })
+  for (const issue of issues) warn(`boneMap:${file.url}:${issue}`, `animation file "${file.url}": its bone map ${issue}`)
+  return { ...file, animations: clips }
 }
 
 /**

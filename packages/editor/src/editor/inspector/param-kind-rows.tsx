@@ -1,8 +1,9 @@
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { IMAGE_RE, importForPick, isPickableImage, isShippedArt, pickerLabel, type ArtItem, type DroppedFile, type ImportArt } from '../use-project-art'
+import { reportRejection } from '../../report-rejection'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
-import { modelFilesOf } from './component-meta'
+import { modelEntriesOf, type ModelListEntry } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 import { TexturePicker, TexturePreview } from './TextureControls'
 import { useTextureDrop, type TextureDropProps } from './use-texture-drop'
@@ -127,23 +128,46 @@ export function ModelParamRow({ name, value, onChange }: ParamKindRowProps) {
   )
 }
 
-/** `files` with the one at `index` and the next one swapped. */
-const swappedWithNext = (files: readonly string[], index: number): string[] => [
-  ...files.slice(0, index),
-  ...files.slice(index, index + 2).reverse(),
-  ...files.slice(index + 2),
+/** `entries` with the one at `index` and the next one swapped. */
+const swappedWithNext = (entries: readonly ModelListEntry[], index: number): ModelListEntry[] => [
+  ...entries.slice(0, index),
+  ...entries.slice(index, index + 2).reverse(),
+  ...entries.slice(index + 2),
 ]
+
+/** The project's bone maps as a select (issue #449); a name that is not among them, or anything else written there, stays, marked missing. */
+function BoneMapSelect({ boneMap, label, onChange }: { boneMap: unknown; label: string; onChange: (boneMap: string | undefined) => void }) {
+  const { names } = useContext(RefTargetsContext).boneMaps
+  const chosen = typeof boneMap === 'string' ? boneMap : (JSON.stringify(boneMap) ?? '')
+  const missing = chosen !== '' && !names.includes(chosen)
+  return (
+    <select aria-label={label} className={missingOptionClass(missing)} value={chosen} onChange={(e) => onChange(e.target.value || undefined)}>
+      <option value="">none</option>
+      {missing && <MissingOption value={chosen} />}
+      {names.map((each) => (
+        <option key={each} value={each}>
+          {each}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 /**
  * A `kind: 'models'` param (Animator.animationFiles): a select per file, in
  * list order, with buttons that move it up or down (the order can matter) or
- * remove it, and a select that adds one. Every change writes the whole list
- * once, without what the engine ignores in it.
+ * remove it and a select of its bone map, and a select that adds a file. Every
+ * change writes the whole list once, without what the engine ignores in it.
  */
 export function ModelListParamRow({ label, name, value, onChange }: ParamKindRowProps & { label: string }) {
-  const files = modelFilesOf(value)
+  const entries = modelEntriesOf(value)
+  const { refresh } = useContext(RefTargetsContext).boneMaps
+  // The bone maps are written by hand or by an agent, maybe since the project opened.
+  useEffect(() => reportRejection(refresh(), 'read the bone maps'), [refresh])
+  const write = (next: readonly ModelListEntry[]): void => onChange(next.map(({ file, boneMap }) => (boneMap === undefined ? file : { file, boneMap })))
+  const patch = (index: number, change: Partial<ModelListEntry>): void => write(entries.map((entry, at) => (at === index ? { ...entry, ...change } : entry)))
   const add = (uri: string): void => {
-    if (uri !== '') onChange([...files, uri])
+    if (uri !== '') write([...entries, { file: uri, boneMap: undefined }])
   }
   return (
     <div className="ed-param-block" role="group" aria-label={label}>
@@ -151,20 +175,24 @@ export function ModelListParamRow({ label, name, value, onChange }: ParamKindRow
         {name}
         <ModelSelect label={`Add to ${label}`} uri="" empty="add a file…" onChange={add} />
       </div>
-      {files.map((file, index) => {
+      {entries.map(({ file, boneMap }, index) => {
         const which = `${label} ${index + 1}`
         return (
           <div key={index} className="ed-row ed-row-model-file">
-            <ModelSelect label={which} uri={file} onChange={(uri) => onChange(files.map((each, at) => (at === index ? uri : each)))} />
-            <button className="ed-mini" type="button" aria-label={`Move ${which} up`} disabled={index === 0} onClick={() => onChange(swappedWithNext(files, index - 1))}>
+            <ModelSelect label={which} uri={file} onChange={(uri) => patch(index, { file: uri })} />
+            <button className="ed-mini" type="button" aria-label={`Move ${which} up`} disabled={index === 0} onClick={() => write(swappedWithNext(entries, index - 1))}>
               ↑
             </button>
-            <button className="ed-mini" type="button" aria-label={`Move ${which} down`} disabled={index === files.length - 1} onClick={() => onChange(swappedWithNext(files, index))}>
+            <button className="ed-mini" type="button" aria-label={`Move ${which} down`} disabled={index === entries.length - 1} onClick={() => write(swappedWithNext(entries, index))}>
               ↓
             </button>
-            <button className="ed-mini" type="button" aria-label={`Remove ${which}`} onClick={() => onChange(files.filter((_, at) => at !== index))}>
+            <button className="ed-mini" type="button" aria-label={`Remove ${which}`} onClick={() => write(entries.filter((_, at) => at !== index))}>
               ✕
             </button>
+            <div className="ed-model-bone-map">
+              <span>bone map</span>
+              <BoneMapSelect label={`Bone map of ${which}`} boneMap={boneMap} onChange={(next) => patch(index, { boneMap: next })} />
+            </div>
           </div>
         )
       })}

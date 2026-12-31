@@ -35,10 +35,14 @@ function scene3d(entity: SceneEntityJson): SceneJson {
   return { waicaScene: 3, render: { space: '3d' }, entities: [entity, { name: 'Box', position: [2, 0, 0] }] }
 }
 
+/** src/game.json with the given bone maps. */
+const gameJson = (boneMaps?: Record<string, unknown>): string =>
+  JSON.stringify({ waicaGame: 1, archetype: 'platformer', resolution: { mode: 'fill', width: 640, height: 360 }, pixelsPerUnit: 16, ...(boneMaps && { boneMaps }) })
+
 /** A 3D project whose main scene holds `entity`, with the rig fixture at src/art/rig.glb. */
-async function rigProject(entity: SceneEntityJson): Promise<MemFS> {
+async function rigProject(entity: SceneEntityJson, boneMaps?: Record<string, unknown>): Promise<MemFS> {
   const fs = new MemFS('glb-clips', {
-    'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer', resolution: { mode: 'fill', width: 640, height: 360 }, pixelsPerUnit: 16 }),
+    'src/game.json': gameJson(boneMaps),
     [MAIN]: JSON.stringify(scene3d(entity)),
   })
   await fs.writeFile('src/art/rig.glb', bytesOf(rig))
@@ -86,6 +90,47 @@ describe('glb clips in the Editor (issue #173 CA-5, CA-6)', () => {
 
     await vi.waitFor(async () => expect((await savedAnimator(fs))?.clips).toBeUndefined())
     expect(within(screen.getByRole('group', { name: 'Clip overrides' })).queryByRole('group', { name: 'walk' })).toBeNull()
+  })
+})
+
+const MIXAMO = { hips: 'root', bones: { 'mixamorig:Hips': 'root' } }
+const LIBRARY = { hips: 'root', bones: { pelvis: 'root' } }
+const boneMap = (): Promise<HTMLElement> => screen.findByRole('combobox', { name: 'Bone map of Animation files 1' })
+
+describe('Play and the bone maps of game.json (issue #449)', () => {
+  it('runs with the ones on disk, corrected while the entity was already selected', async () => {
+    const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: [{ file: 'src/art/rig.glb', boneMap: 'library' }] }), { library: MIXAMO })
+    const { user } = await openOnHero(fs)
+    await boneMap()
+    await fs.writeText('src/game.json', gameJson({ library: LIBRARY }))
+    await user.click(screen.getByRole('button', { name: '▶ Play' }))
+    await screen.findByText('viewport mode: play')
+
+    expect(screen.getByText(`viewport bone maps: ${JSON.stringify({ library: LIBRARY })}`)).toBeDefined()
+  })
+})
+
+describe('the bone maps of game.json in the Editor (issue #449)', () => {
+  it('are offered for an animation file, and reach the stage; the chosen one is written beside the file', async () => {
+    const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: ['src/art/rig.glb'] }), { mixamo: MIXAMO })
+    const { user } = await openOnHero(fs)
+    expect(optionsOf(await boneMap())).toEqual(['none', 'mixamo'])
+    expect(screen.getByText(`viewport bone maps: ${JSON.stringify({ mixamo: MIXAMO })}`)).toBeDefined()
+
+    await user.selectOptions(await boneMap(), 'mixamo')
+    await vi.waitFor(async () => expect((await savedAnimator(fs))?.animationFiles).toEqual([{ file: 'src/art/rig.glb', boneMap: 'mixamo' }]))
+  })
+
+  it('take one written to disk meanwhile when the entity is selected again, in the select and on the stage', async () => {
+    const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: ['src/art/rig.glb'] }), { mixamo: MIXAMO })
+    const { user } = await openOnHero(fs)
+    await boneMap()
+    await fs.writeText('src/game.json', gameJson({ mixamo: MIXAMO, library: LIBRARY }))
+    await user.click(screen.getByRole('button', { name: /Box$/ }))
+    await user.click(screen.getByRole('button', { name: /Hero$/ }))
+
+    await vi.waitFor(async () => expect(optionsOf(await boneMap())).toEqual(['none', 'mixamo', 'library']))
+    expect(screen.getByText(`viewport bone maps: ${JSON.stringify({ mixamo: MIXAMO, library: LIBRARY })}`)).toBeDefined()
   })
 })
 

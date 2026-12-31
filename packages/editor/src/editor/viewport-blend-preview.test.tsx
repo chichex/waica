@@ -158,6 +158,24 @@ describe('the stage previews a clip of an animation file just added (issue #441)
     expect(animatorOf(game, 'Hero').inspectState()).toMatchObject({ current: 'Wave', weights: { wave: 1 } })
     expect(new Set(hashes).size).toBe(6)
   })
+
+  it('blends the converted clips of a file with a bone map (issue #449)', async () => {
+    // The file calls the rig's left leg otherwise: only converted does its wave move the rig.
+    const wave = turning('wave', ['Bone_L', 'Base'])
+    serveRig({ '/moves.glb': clipsGlb([wave]) })
+    const blend = { param: 'speed', points: [{ clip: 'wave', at: 0 }], smoothing: 0 }
+    const hero: SceneEntityJson = { name: 'Hero', components: [{ type: 'Model', props: { src: RIG_URL } }, { type: 'Animator', props: { blends: { Wave: blend } } }] }
+    const registry = { ...REGISTRY, boneMaps: { foreign: { hips: 'root', bones: { Base: 'root', Bone_L: 'leg.L' } } } }
+    const { mounted, game } = await mountRigs({ scene: { ...SCENE, entities: [hero, rigged('Foe', 3)] }, registry })
+    const target = { entity: 'Hero', blend: 'Wave', param: 'speed', value: 0 }
+
+    mounted.handle().applyProp('Hero', 'Animator', 'animationFiles', [{ file: '/moves.glb', boneMap: 'foreign' }])
+    await vi.waitFor(() => expect(mounted.handle().previewBlend(target)).toBeNull(), { timeout: 5_000 })
+    const { Hero: hashes } = frames(game, ['Hero'], { count: 6 })
+
+    expect(animatorOf(game, 'Hero').inspectState()).toMatchObject({ current: 'Wave', weights: { wave: 1 } })
+    expect(new Set(hashes).size).toBe(6)
+  })
 })
 
 describe('the stage refuses or drops a blend preview (issue 205 CA-21)', () => {

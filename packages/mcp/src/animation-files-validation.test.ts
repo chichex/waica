@@ -97,7 +97,7 @@ describe('validate_project checks each animation file against the Model (issue #
 
     expect(found(result, [...FILE_CODES, ...NAME_CODES])).toEqual([{ severity: 'warning', code: 'animation-file-missing-bones', file: PREFAB, ref: FIELD }])
     expect(messages(result, 'animation-file-missing-bones')).toEqual([
-      `Animator on "characters/hero": animation file "${MOVES}" moves bones that "src/art/rig.glb" does not have: tail, wingL. These clips play only on the bones it has: "wag", "flap".`,
+      `Animator on "characters/hero": animation file "${MOVES}" moves bones with no counterpart in "src/art/rig.glb": tail, wingL. These clips play only on the rest: "wag", "flap".`,
     ])
   })
 })
@@ -114,7 +114,7 @@ describe('validate_project and an animation file that adds no clip (issue #441)'
       { severity: 'error', code: 'missing-clip', file: PREFAB, ref: 'Animator.initialClip' },
     ])
     expect(messages(result, 'animation-file-skeleton-mismatch')).toEqual([
-      `Animator on "characters/hero": animation file "${MOVES}" has no clip that moves a node of "src/art/rig.glb", so none of its clips plays. Use a file whose bones have the Model's names.`,
+      `Animator on "characters/hero": animation file "${MOVES}" has no clip that moves a node of "src/art/rig.glb", so none of its clips plays. Use a file whose bones have the Model's names, or say which bone is which in a map of boneMaps in src/game.json and name it in the entry: { "file": "${MOVES}", "boneMap": <name> }.`,
     ])
   })
 
@@ -166,6 +166,156 @@ describe('the clips of animation files wherever a clip is named (issue #441)', (
 
     expect(result.findings.filter(({ code }) => code.startsWith('root-motion')).map(({ code, ref }) => [code, ref])).toEqual([
       ['root-motion-without-root-track', 'characters/hero:Animator.clips.wave.rootMotion'],
+    ])
+  })
+})
+
+/** A file made for a skeleton that calls the rig's root `Base` and its left leg `Bone_L`. */
+const FOREIGN = animationFile({ wave: { Base: 'rotation', Bone_L: 'rotation' } })
+const PAIRS = { Base: 'root', Bone_L: 'leg.L' }
+const MAP_CODES = ['bone-map-unknown-bone', 'bone-map-duplicate-bone', 'missing-bone-map', 'invalid-animation-file', ...FILE_CODES, ...NAME_CODES]
+
+/** src/game.json with the given bone maps. */
+const gameOf = (boneMaps: unknown): string => JSON.stringify({ waicaGame: 1, archetype: 'platformer', boneMaps })
+
+/** The rig playing `file` (FOREIGN by default) through the bone map `library`, validated. */
+const mapped = (library: unknown, file = FOREIGN): Promise<ProjectValidationReport> =>
+  rigProject({ [MOVES]: file, [PREFAB]: heroOf({ animationFiles: [{ file: MOVES, boneMap: 'library' }], initialClip: 'wave' }), 'src/game.json': gameOf({ library }) })
+
+describe('validate_project and a bone map that names the wrong bones (issue #449)', () => {
+  it.each([
+    ['a pair in neither file', { hips: 'root', bones: { ...PAIRS, Nowhere: 'gone' } }, 'has pairs whose bones are in neither file: "Nowhere": "gone"'],
+    ['a pair that is not text', { hips: 'root', bones: { ...PAIRS, Bone_L: 3 } }, 'has pairs whose bones are in neither file: "Bone_L": ""'],
+    ['no hips', { bones: PAIRS }, 'names no "hips"'],
+    ['hips the Model lacks', { hips: 'pelvis', bones: PAIRS }, 'names the hips "pelvis", which is not a bone of "src/art/rig.glb"'],
+    ['every pair the other way round', { hips: 'root', bones: { root: 'Base', 'leg.L': 'Bone_L' } }, 'is written the other way round'],
+  ])('reports %s as an error', async (_case, library, message) => {
+    const result = await mapped(library)
+
+    expect(found(result, ['bone-map-unknown-bone'])).toEqual([{ severity: 'error', code: 'bone-map-unknown-bone', file: PREFAB, ref: FIELD }])
+    expect(messages(result, 'bone-map-unknown-bone')).toEqual([holding(`Animator on "characters/hero": bone map "library" of animation file "${MOVES}" ${message}`)])
+  })
+
+  it('reports a map the other way round though the two skeletons share a name', async () => {
+    const result = await mapped({ hips: 'root', bones: { root: 'root', 'leg.L': 'Bone_L' } }, animationFile({ wave: { root: 'rotation', Bone_L: 'rotation' } }))
+
+    expect(messages(result, 'bone-map-unknown-bone')).toEqual([holding('in neither file: "legL": "Bone_L"')])
+  })
+
+  it('reports two bones made the same one as an error, and the one the runtime then leaves out', async () => {
+    const result = await mapped({ hips: 'root', bones: { ...PAIRS, Bone_R: 'leg.L' } }, animationFile({ wave: { Base: 'rotation', Bone_L: 'rotation', Bone_R: 'rotation' } }))
+
+    expect(found(result, MAP_CODES)).toEqual([
+      { severity: 'error', code: 'bone-map-duplicate-bone', file: PREFAB, ref: FIELD },
+      { severity: 'warning', code: 'animation-file-missing-bones', file: PREFAB, ref: FIELD },
+    ])
+    expect(messages(result, 'bone-map-duplicate-bone')).toEqual([holding('"Bone_L" and "Bone_R" are both "legL"')])
+  })
+})
+
+describe('validate_project and a bone map shared by files that differ (issue #449)', () => {
+  it('only warns about a pair one of the two files lacks', async () => {
+    const result = await mapped({ hips: 'root', bones: { ...PAIRS, Bone_R: 'leg.R', Tail: 'tail' } }, animationFile({ wave: { Base: 'rotation', Bone_L: 'rotation' }, wag: { Tail: 'rotation', Base: 'rotation' } }))
+
+    expect(found(result, ['bone-map-unknown-bone'])).toEqual([{ severity: 'warning', code: 'bone-map-unknown-bone', file: PREFAB, ref: FIELD }])
+    expect(messages(result, 'bone-map-unknown-bone')).toEqual([holding(`"Bone_R" is not in "${MOVES}", "tail" is not a bone of "src/art/rig.glb"`)])
+    expect(messages(result, 'animation-file-missing-bones')).toEqual([holding('with no counterpart in "src/art/rig.glb": Tail. These clips play only on the rest: "wag".')])
+  })
+
+  it('warns about a bone named like one of the Model’s that the map gives another, which plays on none', async () => {
+    const result = await mapped({ hips: 'root', bones: PAIRS }, animationFile({ wave: { Base: 'rotation', Bone_L: 'rotation', 'leg.L': 'rotation' } }))
+
+    expect(found(result, MAP_CODES)).toEqual([{ severity: 'warning', code: 'animation-file-missing-bones', file: PREFAB, ref: FIELD }])
+    expect(messages(result, 'animation-file-missing-bones')).toEqual([holding(': legL. These')])
+  })
+
+  it('has nothing to say about a map that pairs every bone that differs', async () => {
+    expect(found(await mapped({ hips: 'root', bones: PAIRS }), MAP_CODES)).toEqual([])
+    // The same names, and maybe another rest: a map with nothing to pair.
+    expect(found(await mapped({ hips: 'root', bones: {} }, animationFile({ wave: { root: 'rotation', 'leg.L': 'rotation' } })), MAP_CODES)).toEqual([])
+  })
+})
+
+describe('validate_project and the entries of animationFiles (issue #449)', () => {
+  it.each([
+    ['that boneMaps does not have', { other: { hips: 'root', bones: {} } }],
+    ['that is null', { library: null }],
+    ['that is a list', { library: [] }],
+    ['with no boneMaps at all', undefined],
+  ])('reports a bone map %s as an error', async (_case, boneMaps) => {
+    const animator = { animationFiles: [{ file: MOVES, boneMap: 'library' }] }
+    const result = await rigProject({ [MOVES]: animationFile({ wave: { 'leg.L': 'rotation' } }), [PREFAB]: heroOf(animator), 'src/game.json': gameOf(boneMaps) })
+
+    expect(found(result, MAP_CODES)).toEqual([{ severity: 'error', code: 'missing-bone-map', file: PREFAB, ref: FIELD }])
+    expect(messages(result, 'missing-bone-map')).toEqual([holding('names the bone map "library"')])
+  })
+
+  it('reports each entry that names no file, or a map by something else than its name, as an error', async () => {
+    const animationFiles = [7, { boneMap: 'library' }, { file: MOVES, boneMap: { hips: 'root', bones: {} } }]
+    const result = await rigProject({ [MOVES]: animationFile({ wave: { 'leg.L': 'rotation' } }), [PREFAB]: heroOf({ animationFiles }), 'src/game.json': gameOf({ library: { hips: 'root', bones: {} } }) })
+
+    expect(found(result, MAP_CODES).map(({ severity, code }) => [severity, code])).toEqual([1, 2, 3].map(() => ['error', 'invalid-animation-file']))
+    expect(messages(result, 'invalid-animation-file')).toEqual([holding('the entry 7'), holding('it names no file'), holding('its boneMap is not the name of one')])
+  })
+
+  it('reports a file beside a bone map that the project does not have', async () => {
+    const result = await rigProject({ [PREFAB]: heroOf({ animationFiles: [{ file: 'src/art/gone.glb', boneMap: 'library' }] }), 'src/game.json': gameOf({ library: { hips: 'root', bones: PAIRS } }) })
+
+    expect(found(result, MAP_CODES)).toEqual([{ severity: 'error', code: 'missing-model', file: PREFAB, ref: 'Animator.animationFiles' }])
+    expect(messages(result, 'missing-model')).toEqual([holding('references missing model "src/art/gone.glb"')])
+  })
+})
+
+/** A Model whose hips hang from another root bone, with a skin and a mesh node that is no bone. */
+const ROOTED = JSON.stringify({
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0, 2] }],
+  nodes: [{ name: 'root', children: [1] }, { name: 'hips' }, { name: 'Body', mesh: 0, skin: 0 }],
+  meshes: [{ primitives: [] }],
+  skins: [{ joints: [0, 1] }],
+})
+
+/** That Model playing `walk` of `file` with root motion, through the bone map `library`: what is found of the map, the file and the root motion. */
+async function rooted(library: unknown, file: string) {
+  const components = [
+    { type: 'Model', props: { src: 'src/art/rooted.gltf' } },
+    { type: 'Animator', props: { animationFiles: [{ file: MOVES, boneMap: 'library' }], clips: { walk: { rootMotion: true } } } },
+  ]
+  const prefab = JSON.stringify({ waicaPrefab: 1, type: 'character', components })
+  const result = await rigProject({ 'src/art/rooted.gltf': ROOTED, [MOVES]: file, [PREFAB]: prefab, 'src/game.json': gameOf({ library }) })
+  return result.findings.filter(({ code }) => code.startsWith('root-motion') || MAP_CODES.includes(code))
+}
+
+describe('validate_project and the root motion of a converted clip (issue #449)', () => {
+  it('counts the travel of the hips as the root bone’s, where the runtime puts it', async () => {
+    expect(await rooted({ hips: 'hips', bones: { Hips: 'hips' } }, animationFile({ walk: { Hips: 'translation' } }))).toEqual([])
+  })
+
+  it('counts the travel of a bone the file’s hips hang from, though it has no pair', async () => {
+    const file = JSON.stringify({
+      asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ name: 'Base', children: [1] }, { name: 'Hips' }],
+      animations: [{ name: 'walk', channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }], samplers: [{ input: 0, output: 1 }] }],
+    })
+
+    expect(await rooted({ hips: 'hips', bones: { Hips: 'hips' } }, file)).toEqual([])
+  })
+
+  it('warns when the hips have no pair in the file, since the runtime then moves nothing in space', async () => {
+    const findings = await rooted({ hips: 'hips', bones: {} }, animationFile({ walk: { root: 'rotation', Hips: 'translation' } }))
+
+    expect(findings.map(({ severity, code }) => [severity, code])).toEqual([['warning', 'animation-file-missing-bones'], ['warning', 'root-motion-without-root-track']])
+  })
+})
+
+describe('validate_project and a bone map that names a node of the Model that is no bone (issue #449)', () => {
+  it('reports it as the hips and as a pair, which the runtime does not use', async () => {
+    const findings = await rooted({ hips: 'Body', bones: { Hips: 'hips', Extra: 'Body' } }, animationFile({ walk: { Hips: 'rotation', Extra: 'rotation' } }))
+
+    expect(findings.filter(({ code }) => code === 'bone-map-unknown-bone').map(({ severity, message }) => [severity, message])).toEqual([
+      ['error', holding('names the hips "Body", which is not a bone of "src/art/rooted.gltf"')],
+      ['warning', holding('"Body" is not a bone of "src/art/rooted.gltf"')],
     ])
   })
 })

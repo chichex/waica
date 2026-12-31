@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
-import { ModelCache, type ClipsHandle, type ModelHandle } from './model-cache.js'
+import type { RetargetedClips } from '../animation/retarget-clip.js'
+import { ModelCache, type ClipsHandle, type ModelHandle, type RetargetRequest } from './model-cache.js'
 import { ThreeTextureBackend, type TextureBackend } from './texture-backend.js'
 import { reportRejection } from '../report-rejection.js'
 
@@ -181,6 +182,15 @@ export class AssetLoader {
    */
   clips(url: string): ClipsHandle {
     return this.models.clips(url)
+  }
+
+  /**
+   * The clips of a loaded animation file turned into clips of a loaded Model's
+   * skeleton by a bone map (issue #449), for an Animator: converted once and
+   * shared by every character with the same Model, file and map.
+   */
+  retargetedClips(request: RetargetRequest): RetargetedClips {
+    return this.models.retargeted(request)
   }
 
   /**

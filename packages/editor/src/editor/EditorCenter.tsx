@@ -66,11 +66,11 @@ function useStageProps(core: EditorCore): StageProps {
   const [prefabLib] = core.library.prefabLib
   const [uiLib] = core.library.uiLib
   const { registry: projectRegistry } = core.code.editorArchetype
-  const { urlFor } = core.art
+  const { urlFor, boneMaps } = core.art
   const registry = useMemo(
     // urlFor resolves project-art paths (src/art/*.png) on top of waica:* assets.
-    () => ({ ...projectRegistry, prefabs: prefabLib, ui: uiLib, resolveAsset: urlFor }),
-    [projectRegistry, prefabLib, uiLib, urlFor],
+    () => ({ ...projectRegistry, prefabs: prefabLib, ui: uiLib, boneMaps, resolveAsset: urlFor }),
+    [projectRegistry, prefabLib, uiLib, boneMaps, urlFor],
   )
   return { registry, epoch: stageEpoch(core) }
 }

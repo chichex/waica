@@ -307,9 +307,7 @@ async function validationContext(
       file.slice(0, -'.ts'.length),
     ),
   )
-  const declaredStats = new Set(
-    Object.keys(objectRecord(objectRecord(fixed.get('src/stats.json')).stats)),
-  )
+  const declaredStats = new Set(Object.keys(objectRecord(objectRecord(fixed.get('src/stats.json')).stats)))
   // CA-13: every uri a `ref: 'sound'` param may validly name — the
   // archetype's own declared sound art plus whatever actually lives under
   // the project's src/art/ (see param-reference-resolution.ts).
@@ -328,6 +326,7 @@ async function validationContext(
     stateFiles,
     roleStateSources: sources.roleStateSources,
     bindings: controlBindings(fixed.get('src/controls.json')),
+    boneMaps: objectRecord(fixed.get('src/game.json')).boneMaps,
     ...artRefs,
     uiPieces: inputs.uiPieces,
     ...behaviorFacts(sources.behaviors.module),

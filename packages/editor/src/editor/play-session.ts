@@ -4,7 +4,7 @@ import { parseSceneJson } from '../scene/scene-file'
 import type { EditorCore } from './editor-commits'
 import { sceneLabel } from './icons'
 
-/** Starts Play on the open scene with the project's freshest code and scene catalog. */
+/** Starts Play on the open scene with the project's freshest code, bone maps and scene catalog. */
 export async function play(core: EditorCore): Promise<void> {
   const { openScenePath, scene, sceneSwitching } = core.scenes
   // Starting mid-switch would build the run from the outgoing scene and
@@ -19,6 +19,7 @@ export async function play(core: EditorCore): Promise<void> {
   // Project components, states and roles register before the Play game is
   // built, so the run uses the same extension layer as the shipped game.
   await core.code.run('play')
+  await core.art.refreshBoneMaps()
   const [, setSceneLibrary] = core.stage.sceneLibrary
   setSceneLibrary(await sceneCatalog(core, scene))
   core.bumpEpoch()

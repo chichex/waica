@@ -141,6 +141,20 @@ describe('Viewport imperative handle, asset paths (issue #441)', () => {
     expect(animator.animationFiles).toEqual(['blob:moves.glb', 'blob:fight.glb'])
     expect(animator.initialClip).toBe('wave')
   })
+
+  it('gives it the content of the bone map an entry names, of the registry as it is now (issue #449)', () => {
+    const scene: SceneJson = { waicaScene: 3, entities: [{ name: 'Hero', components: [{ type: 'Animator' }] }] }
+    const registry = { components: { Animator, StateMachine }, resolveAsset: (uri: string): string => uri.replace('src/art/', 'blob:') }
+    const mounted = mountViewport({ scene, registry })
+    const library = { hips: 'Hips', bones: { pelvis: 'Hips' } }
+    // Read from game.json after the stage loaded its scene.
+    mounted.rerender({ registry: { ...registry, boneMaps: { library } } })
+
+    mounted.handle().applyProp('Hero', 'Animator', 'animationFiles', [{ file: 'src/art/moves.glb', boneMap: 'library' }])
+
+    const animator = defined(defined(liveGame(mounted).find('Hero')).get(Animator))
+    expect(animator.animationFiles).toEqual([{ file: 'blob:moves.glb', boneMap: library }])
+  })
 })
 
 describe('Viewport imperative handle, moves keep z', () => {

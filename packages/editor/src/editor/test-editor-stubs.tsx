@@ -2,7 +2,7 @@
 // Monaco and the play runner (excluded from builds). It imports nothing from
 // the Editor, so vi.mock factories can load it without a module cycle.
 import { forwardRef, useImperativeHandle } from 'react'
-import type { SceneJson, TransformJson } from '@waica/engine'
+import type { SceneJson, SceneRegistry, TransformJson } from '@waica/engine'
 
 /**
  * What the stub viewport's handle was asked for: the blend previews and their
@@ -22,6 +22,7 @@ export const stubViewportHandle = {
 
 interface ViewportStubProps {
   scene: SceneJson
+  registry: Pick<SceneRegistry, 'boneMaps'>
   mode: 'edit' | 'play'
   onMoved: (name: string, position: [number, number]) => void
   onDropPrefab?: (data: string, world: [number, number]) => void
@@ -56,12 +57,13 @@ function stubHandle() {
 /** Module factory for './Viewport'. */
 export function viewportStubModule() {
   return {
-    Viewport: forwardRef<unknown, ViewportStubProps>(function ViewportStub({ scene, mode, onMoved, onDropPrefab, onTransformed }, ref) {
+    Viewport: forwardRef<unknown, ViewportStubProps>(function ViewportStub({ scene, registry, mode, onMoved, onDropPrefab, onTransformed }, ref) {
       useImperativeHandle(ref, stubHandle)
       return (
         <section aria-label="viewport">
           <p>{`viewport mode: ${mode}`}</p>
           <p>{`viewport space: ${scene.render?.space ?? '2d'}`}</p>
+          <p>{`viewport bone maps: ${JSON.stringify(registry.boneMaps)}`}</p>
           <ul aria-label="viewport entities">
             {scene.entities.map((entity) => (
               <li key={entity.name}>{entity.name}</li>
