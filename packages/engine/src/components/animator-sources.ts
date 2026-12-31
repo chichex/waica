@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { MixSource } from './animator-mix.js'
-import type { PlanarTravel, RootTrack } from './animator-root-motion.js'
+import type { RootTrack, RootTravel } from './animator-root-motion.js'
 
 /** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
 export interface AnimatorClipOverride {
@@ -80,14 +80,12 @@ export class ClipSource implements MixSource {
   }
 
   /** Its root's travel from where the step began to where the mixer left it, the loops it wrapped counted as three counts them. */
-  addTravel(weight: number, into: PlanarTravel): void {
+  addTravel(weight: number, into: RootTravel): void {
     const { root } = this
     if (!root) return
     const looping = this.action.loop !== THREE.LoopOnce && root.duration > 0
     const laps = looping ? Math.floor((this.from + this.advance) / root.duration) : 0
-    const travel = root.travel(this.from, this.action.time, laps)
-    into.x += weight * travel.x
-    into.z += weight * travel.z
+    root.addTravel(weight, into, root.travel(this.from, this.action.time, laps))
   }
 }
 
@@ -176,13 +174,12 @@ export class BlendSource implements MixSource {
   }
 
   /** Each root-motion point's travel over the phase the step advanced, by its share of the blend. */
-  addTravel(weight: number, into: PlanarTravel): void {
+  addTravel(weight: number, into: RootTravel): void {
     for (const [index, point] of this.points.entries()) {
       const share = weight * (this.shares[index] ?? 0)
       if (!point.root || share <= 0) continue
       const travel = point.root.travel(this.from * point.duration, this.phase * point.duration, this.laps)
-      into.x += share * travel.x
-      into.z += share * travel.z
+      point.root.addTravel(share, into, travel)
     }
   }
 

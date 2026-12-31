@@ -13,7 +13,7 @@ import { type AnimatorLayer, AnimatorLayers } from './animator-layers.js'
 export type { AnimatorLayer } from './animator-layers.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
-import { AnimatorTravel, buildRootMotion, NO_TRAVEL } from './animator-root-motion.js'
+import { AnimatorTravel, buildRootMotion } from './animator-root-motion.js'
 import { type AnimatorClipOverride, ClipSource, configured } from './animator-sources.js'
 export type { AnimatorClipOverride } from './animator-sources.js'
 import type { AnimatorState } from './animator-state.js'
@@ -250,7 +250,7 @@ export class Animator extends Component implements ClipTarget {
     if (this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
-    const local = !this.pending && this.rootTravel.canTravel ? this.mix.travel() : NO_TRAVEL
+    const local = !this.pending && this.rootTravel.canTravel ? this.mix.travel() : undefined
     this.rootTravel.sample(this.entity, local)
   }
 
@@ -455,11 +455,11 @@ export class Animator extends Component implements ClipTarget {
     this.dropMixer()
     const mixer = new THREE.AnimationMixer(handle.root)
     const warn = (key: string, message: string): void => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`)
-    const animations = joinClips(handle, files.map((file) => fileForModel(file, src, { assets: this.game.assets, warn })), (url) => {
+    const joined = joinClips(handle, files.map((file) => fileForModel(file, src, { assets: this.game.assets, warn })), (url) => {
       const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
       this.warnOnce(`file:${url}`, `[waica] "${this.entity.name}": animation file "${url}" ${why}`, 'error')
     })
-    const motion = buildRootMotion({ model: handle.root, animations, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
+    const motion = buildRootMotion({ model: handle.root, ...joined, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
     this.mixer = mixer
     this.skeleton.follow(handle.root)
     this.rootTravel.follow(motion)

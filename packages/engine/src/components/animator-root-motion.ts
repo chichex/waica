@@ -10,8 +10,11 @@ export interface PlanarTravel {
   z: number
 }
 
+/** Sum in each carrier joint's parent space; different carriers may have different axes. */
+export type RootTravel = Map<THREE.Bone, PlanarTravel>
+
 /** The travel of a step in which root motion moved nothing: shared, never written. */
-export const NO_TRAVEL: Readonly<PlanarTravel> = Object.freeze({ x: 0, z: 0 })
+const NO_TRAVEL: Readonly<PlanarTravel> = Object.freeze({ x: 0, z: 0 })
 
 /**
  * Where one root-motion clip's root bone is over the clip's time (issue #207,
@@ -33,6 +36,7 @@ export class RootTrack {
     track: THREE.KeyframeTrack,
     /** The clip's length in seconds. */
     readonly duration: number,
+    private readonly carrier: THREE.Bone,
   ) {
     // The probe answers to the node the track names, so the track binds to it.
     this.probe.name = THREE.PropertyBinding.parseTrackName(track.name).nodeName
@@ -60,6 +64,17 @@ export class RootTrack {
     const end = this.at(to)
     return { x: end.x - start.x + laps * this.lap.x, z: end.z - start.z + laps * this.lap.z }
   }
+
+  addTravel(weight: number, into: RootTravel, { x, z }: PlanarTravel): void {
+    if (x === 0 && z === 0) return
+    const sum = into.get(this.carrier)
+    if (sum) {
+      sum.x += weight * x
+      sum.z += weight * z
+    } else {
+      into.set(this.carrier, { x: weight * x, z: weight * z })
+    }
+  }
 }
 
 /** What building an Animator's root motion reads from it. */
@@ -68,6 +83,8 @@ export interface RootMotionSource {
   readonly model: THREE.Object3D
   /** The file's clips. */
   readonly animations: readonly THREE.AnimationClip[]
+  /** Converted clips whose bone map can hold planar travel above the hips. */
+  readonly mappedHips?: ReadonlyMap<string, string>
   /** The Animator's per-clip overrides and authored bone selection. */
   readonly clips: Readonly<Record<string, AnimatorClipOverride>>
   readonly rootBone: unknown
@@ -101,9 +118,14 @@ export function rootBoneOf(root: THREE.Object3D): THREE.Bone | null {
   root.traverse((object) => {
     if (isSkinnedMesh(object)) skinned.push(object)
   })
-  let bone = skinned[0]?.skeleton.bones[0] ?? null
-  while (bone?.parent instanceof THREE.Bone) bone = bone.parent
-  return bone
+  const first = skinned[0]?.skeleton.bones[0]
+  return first ? skeletonTop(first) : null
+}
+
+function skeletonTop(bone: THREE.Bone): THREE.Bone {
+  let top = bone
+  while (top.parent && isBone(top.parent)) top = top.parent
+  return top
 }
 
 /** The original name GLTFLoader keeps alongside its unique track binding name. */
@@ -176,6 +198,14 @@ function wantsRootMotion(name: string, override: AnimatorClipOverride | undefine
   return false
 }
 
+/** Bone-map conversion puts the hips' ground travel on the top joint when it differs from the hips. */
+function mappedTravelOf(clip: THREE.AnimationClip, bone: THREE.Bone, hips: string | undefined): { bone: THREE.Bone; track: THREE.KeyframeTrack } | undefined {
+  if (hips !== bone.name) return undefined
+  const top = skeletonTop(bone)
+  const track = top !== bone ? positionTrackOf(clip, top) : undefined
+  return track && { bone: top, track }
+}
+
 /** Prepares base clips and blends over the rest pose, keeping the original tracks for travel. */
 export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
   const { model, animations, clips, rootBone, layers, warn } = source
@@ -194,8 +224,14 @@ export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
       warn(`root:${clip.name}`, `clip "${clip.name}" has rootMotion but never moves the root bone "${rootBoneName(bone)}"; it plays in place`)
       return clip
     }
-    tracks.set(clip.name, new RootTrack(track, clip.duration))
-    return withTrack(clip, track, heldOnPlane(track, bone.position))
+    const mapped = mappedTravelOf(clip, bone, source.mappedHips?.get(clip.name))
+    const held = withTrack(clip, track, heldOnPlane(track, bone.position))
+    if (!mapped) {
+      tracks.set(clip.name, new RootTrack(track, clip.duration, bone))
+      return held
+    }
+    tracks.set(clip.name, new RootTrack(mapped.track, clip.duration, mapped.bone))
+    return withTrack(held, mapped.track, heldOnPlane(mapped.track, mapped.bone.position))
   })
   const layerAnimations = automatic && Object.keys(layers ?? {}).length > 0 ? animations.map((clip) => {
     const track = wanted.has(clip) ? positionTrackOf(clip, automatic) : undefined
@@ -251,7 +287,7 @@ function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: 
 export class AnimatorTravel {
   private bone: THREE.Bone | null = null
   private travel: Readonly<PlanarTravel> = NO_TRAVEL
-  private bodyPending = false
+  private pending: ReadonlyMap<THREE.Bone, PlanarTravel> | undefined
   canTravel = false
 
   constructor(private readonly warn: Warn) {}
@@ -260,34 +296,40 @@ export class AnimatorTravel {
     this.bone = build?.bone ?? null
     this.canTravel = (build?.tracks.size ?? 0) > 0
     this.travel = NO_TRAVEL
-    this.bodyPending = false
+    this.pending = undefined
   }
 
-  sample(entity: Entity, local: Readonly<PlanarTravel>): void {
-    this.travel = local
-    this.bodyPending = false
-    if (local.x === 0 && local.z === 0) return
-    this.bodyPending = rootMotionUsesBody(entity)
+  sample(entity: Entity, local: RootTravel | undefined): void {
+    this.travel = NO_TRAVEL
+    this.pending = undefined
+    if (!local?.size) return
+    if (rootMotionUsesBody(entity)) this.pending = local
     // Keep direct movement visible to later components that may clamp the position.
-    if (!this.bodyPending) this.apply(entity)
+    else this.apply(entity, local)
   }
 
   applyBody(entity: Entity): void {
-    if (!this.bodyPending) return
-    this.bodyPending = false
-    this.apply(entity)
+    const local = this.pending
+    if (!local) return
+    this.pending = undefined
+    this.apply(entity, local)
   }
 
   inspect(): { rootBone: string | null; rootMotion: PlanarTravel } {
     return {
       rootBone: this.bone ? rootBoneName(this.bone) : null,
-      rootMotion: { ...(this.bodyPending ? NO_TRAVEL : this.travel) },
+      rootMotion: { ...this.travel },
     }
   }
 
-  private apply(entity: Entity): void {
-    if (!this.bone) return
-    this.travel = travelOfEntity(this.bone, entity.node, this.travel)
-    moveByRootMotion(entity, this.travel, this.warn)
+  private apply(entity: Entity, local: ReadonlyMap<THREE.Bone, PlanarTravel>): void {
+    const sum = { x: 0, z: 0 }
+    for (const [carrier, delta] of local) {
+      const { x, z } = travelOfEntity(carrier, entity.node, delta)
+      sum.x += x
+      sum.z += z
+    }
+    this.travel = sum
+    moveByRootMotion(entity, sum, this.warn)
   }
 }
