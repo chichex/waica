@@ -111,6 +111,7 @@ it('RuntimeSnapshot.lighting (review): each light names its entity by the snapsh
   game.dispose()
 })
 
+// It serializes over 1 MiB many times to find the cut: about 1 s, but past the default 5 s on a busy CI runner.
 it('RuntimeSnapshot.lighting (review): thousands of lights are truncated from the end, with a marker, to fit 1 MiB', () => {
   const { game, bridge } = startedGame()
   loadScene(game, {
@@ -132,4 +133,4 @@ it('RuntimeSnapshot.lighting (review): thousands of lights are truncated from th
     omitted: 400 - snapshot.lighting.lights.length,
   })
   game.dispose()
-})
+}, 20_000)
