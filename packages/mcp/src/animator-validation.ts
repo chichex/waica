@@ -1,6 +1,7 @@
 import { gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
-import { animationFilesOf, joinedClips, validateAnimationFiles, type ModelFacts } from './animation-files-validation.js'
+import { joinedClips, validateAnimationFiles, type ModelFacts } from './animation-files-validation.js'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
+import { animationFilesOf, validateAnimationFileEntries, validateBoneMaps } from './bone-map-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { validateRootMotionClips, validateRootMotionValues } from './root-motion-validation.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
@@ -128,9 +129,9 @@ export function animatorPropsChanged(inline: readonly SceneComponentJson[], over
  * An Animator's clip references (issue #166 CA-9): its `initialClip` and
  * every key of its `clips` overrides must be clips of the file its Model
  * names, clips of its animation files or blends of its own (`missing-clip`,
- * errors: both are explicit names); its animation files (issue #441), its
- * per-clip fades, its blends (issue #205) and its root motion (issue #347)
- * are checked too. Checked on a prefab, and on a scene entity only when it
+ * errors: both are explicit names); its animation files (issue #441) and the
+ * bone maps they name (issue #449), its per-clip fades, its blends (issue
+ * #205) and its root motion (issue #347) are checked too. Checked on a prefab, and on a scene entity only when it
  * changes those clips (`changesAnimatorClips`), where the fades and the
  * `rootMotion` values rerun only for a changed `clips`, the blends' shapes
  * only for changed `blends`, the animation files only for a changed file, and
@@ -142,19 +143,28 @@ export function validateAnimatorClips(components: readonly SceneComponentJson[],
   if (!components.some((component) => component.type === 'Animator')) return
   const props = animatorProps(components)
   const changed = scope.changed ?? EVERY_PROP
+  validateOwnProps(props, changed, scope)
+  const src = modelSrcOf(components)
+  if (src === undefined) return
+  const files = animationFilesOf(props)
+  if (changed.files) {
+    validateBoneMaps(src, files, scope)
+    validateAnimationFiles(src, files, scope)
+  }
+  const joined = joinedClips(src, files, scope.context)
+  if (!joined) return
+  validateClipReferences(props, joined.clips, scope)
+  if (changed.clips || changed.files) validateRootMotionClips(props, { model: joined.rootMotion, clips: joined.clips }, scope)
+}
+
+/** What the Animator's props say on their own, whatever its Model: the ones a scene entity changes, or all of them on a prefab. */
+function validateOwnProps(props: Record<string, unknown>, changed: AnimatorPropsChanged, scope: AnimatorScope): void {
   if (changed.clips) {
     validateClipFades(props, scope)
     validateRootMotionValues(props, scope)
   }
   if (changed.blends) validateBlendShapes(props, scope)
-  const src = modelSrcOf(components)
-  if (src === undefined) return
-  const files = animationFilesOf(props)
-  if (changed.files) validateAnimationFiles(src, files, scope)
-  const joined = joinedClips(src, files, scope.context)
-  if (!joined) return
-  validateClipReferences(props, joined.clips, scope)
-  if (changed.clips || changed.files) validateRootMotionClips(props, { model: joined.rootMotion, clips: joined.clips }, scope)
+  if (changed.files) validateAnimationFileEntries(props, scope)
 }
 
 /** The Animator's names against the glbs' clips: its blends' points, its `initialClip` and its `clips` keys (`missing-clip`). */

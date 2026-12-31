@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { clone as cloneWithSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import { retargetClips, type RetargetedClips } from '../animation/retarget-clip.js'
 import type { LoadedModel, ModelBackend } from './model-backend.js'
 
 export type ModelOutcome = 'loaded' | 'failed'
@@ -20,6 +21,15 @@ export interface ClipsHandle {
  */
 export interface ModelHandle extends ClipsHandle {
   readonly root: THREE.Group
+}
+
+/** Which clips `game.assets.retargetedClips` converts: a file's, to the Model of another, by a bone map (unchecked JSON). */
+export interface RetargetRequest {
+  /** The Model's url. */
+  readonly model: string
+  /** The animation file's url. */
+  readonly file: string
+  readonly boneMap: Readonly<Record<string, unknown>>
 }
 
 interface ModelEntry {
@@ -71,6 +81,8 @@ function disposeScene(scene: THREE.Object3D): void {
  */
 export class ModelCache {
   private readonly entries = new Map<string, ModelEntry>()
+  /** The converted clips, by the two urls and the content of the bone map. */
+  private readonly retargets = new Map<string, RetargetedClips>()
   private pendingCount = 0
   private loadedCount = 0
   private failedCount = 0
@@ -108,6 +120,23 @@ export class ModelCache {
     return { animations, settled }
   }
 
+  /**
+   * The clips of a loaded file as clips of a loaded Model's skeleton (issue
+   * #449): converted once for the same two files and map, then shared like the
+   * file's own. None while either file is not loaded.
+   */
+  retargeted({ model, file, boneMap }: RetargetRequest): RetargetedClips {
+    const key = JSON.stringify([model, file, boneMap])
+    const existing = this.retargets.get(key)
+    if (existing) return existing
+    const target = this.entries.get(model)?.base
+    const source = this.entries.get(file)?.base
+    if (!target || !source) return { clips: [], issues: [] }
+    const converted = retargetClips({ model: target.scene, file: source.scene, clips: source.animations, boneMap })
+    this.retargets.set(key, converted)
+    return converted
+  }
+
   /** Requests `url` ahead of time; resolves with its outcome. */
   preload(url: string): Promise<ModelOutcome> {
     return this.request(url).settled
@@ -122,6 +151,7 @@ export class ModelCache {
   dispose(): void {
     for (const entry of this.entries.values()) if (entry.base) disposeScene(entry.base.scene)
     this.entries.clear()
+    this.retargets.clear()
     this.pendingCount = 0
     this.loadedCount = 0
     this.failedCount = 0

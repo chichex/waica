@@ -137,7 +137,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -221,6 +222,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }
@@ -843,7 +847,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -927,6 +932,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }
@@ -2098,7 +2106,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -2182,6 +2191,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }
@@ -3376,7 +3388,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -3460,6 +3473,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }
@@ -5168,7 +5184,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -5252,6 +5269,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }
@@ -5804,7 +5824,8 @@ Packages the game as an unsigned app for Linux, Windows and macOS, one folder an
     "width": 640,
     "height": 360
   },
-  "pixelsPerUnit": 16
+  "pixelsPerUnit": 16,
+  "boneMaps": {}
 }
 ",
   "src/main.ts": "import {
@@ -5888,6 +5909,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }

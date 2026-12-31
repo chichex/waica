@@ -14,7 +14,7 @@ export type {
 export { clipCoverage, directionGaps, drawnFacings, isPlayableClip, type DirectionGap, type FacingCoverage, type FacingCoverageKind } from '../animation/clip-coverage.js'
 export { isClipTarget, type ClipTarget } from '../animation/clip-target.js'
 export { Animator, DEFAULT_BLEND_SMOOTHING } from '../components/animator.js'
-export type { AnimatorBlend, AnimatorBlendPoint, AnimatorClipOverride, AnimatorState } from '../components/animator.js'
+export type { AnimatorBlend, AnimatorBlendPoint, AnimatorClipOverride, AnimatorState, MappedAnimationFile } from '../components/animator.js'
 export { poseHash } from '../animation/pose-hash.js'
 export { AnimatedSprite } from '../components/animated-sprite.js'
 export { ClipPlayer } from '../animation/clip-player.js'

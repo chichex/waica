@@ -279,12 +279,16 @@ A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `g
 _Avoid_: mesh, 3D sprite, object
 
 **Animator**:
-The component that plays a Model's glTF clips: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, and **Blend**s, virtual clips that mix several by a named parameter. The **Clip Target** of a 3D scene.
+The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, and **Blend**s, virtual clips that mix several by a named parameter. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)
 
 **Blend**:
 A virtual clip of an **Animator** that mixes some of the file's clips by a named parameter the game sets (the `character` role's planar speed): the two clips around its value weigh linearly, smoothed step by step, and every clip of it keeps one shared phase so the feet land together. A State Machine plays it by name like any clip; it never ends.
 _Avoid_: blend tree (one dimension, no nesting), blend space, animation layer
+
+**Bone Map**:
+Which bone is which between the skeleton an animation file was made for and a **Model**'s: the Model's hips and the pairs of bones whose names differ, written once in the Project's `src/game.json` and named by each **Animator** that plays such a file. Its clips are converted to the Model's skeleton when they load, so the limbs point where the clip means them to whatever the two rest poses and sizes. Nothing is guessed: a bone it does not name matches by its own name.
+_Avoid_: retarget profile, avatar, rig mapping, skeleton mapping
 
 **Root Motion**:
 A clip moving its entity by the travel its root bone makes on the ground plane, instead of playing in place: opted into per clip on an **Animator**, read step by step from the clip's own keys and weighed like the pose, the root held still over the entity while the entity travels. A kinematic **Rigid Body** travels through the character controller on top of its desired velocity, so walls and slopes stop it like a walk; the root's height and turn stay in the pose.

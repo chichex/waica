@@ -70,6 +70,44 @@ export function gltfNodeName(name: string): string {
   return name.replace(/\s/g, '_').replace(/[[\].:/]/g, '')
 }
 
+/**
+ * One entry of a project's `boneMaps` (issue #449): which bone is which between
+ * an animation file made for another skeleton and the Model that plays it. It is
+ * written once per pair of skeletons, with the names the glbs give their bones.
+ */
+export interface BoneMap {
+  /** The Model's hips: the one bone the clips move in space, and not only turn. */
+  hips: string
+  /** The Model's bone for each of the file's bones that has another name there; the rest keep matching by their own. */
+  bones: Record<string, string>
+}
+
+/**
+ * The bone map an animation file's `boneMap` stands for: a map by its name in
+ * `maps` (a project's `boneMaps`), or the map itself. Undefined when there is
+ * no such map or it is not an object, since both arrive as unchecked JSON.
+ */
+export function boneMapOf(boneMap: unknown, maps: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (isRecord(boneMap)) return boneMap
+  if (typeof boneMap !== 'string' || !isRecord(maps) || !Object.hasOwn(maps, boneMap)) return undefined
+  const map = maps[boneMap]
+  return isRecord(map) ? map : undefined
+}
+
+/** A bone map as read: every name as three's loader keeps it (see `gltfNodeName`), and `''`, which no bone is called, for one that is not text. */
+export interface BoneMapPairs {
+  readonly hips: string
+  /** Each of the file's bones the map names and the Model's bone it is, in the map's order. */
+  readonly bones: readonly { readonly file: string; readonly model: string }[]
+}
+
+/** Reads a bone map's content, whatever its JSON holds. */
+export function boneMapPairs(map: Readonly<Record<string, unknown>>): BoneMapPairs {
+  const nameOf = (value: unknown): string => (typeof value === 'string' ? gltfNodeName(value) : '')
+  const bones = isRecord(map.bones) ? Object.entries(map.bones) : []
+  return { hips: nameOf(map.hips), bones: bones.map(([file, model]) => ({ file: gltfNodeName(file), model: nameOf(model) })) }
+}
+
 /** The names of a glTF document's named nodes (bones among them), in file order, as three's loader keeps them (see `gltfNodeName`). */
 export function gltfNodeNames(document: Record<string, unknown>): string[] {
   const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []

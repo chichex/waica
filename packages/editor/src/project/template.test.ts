@@ -118,6 +118,13 @@ describe('projectFiles', () => {
     expect(game.archetype).toBe('platformer')
   })
 
+  it('starts with no bone map in game.json and passes the ones added there to the registry (issue #449)', () => {
+    const files = projectFiles('my-game', 'demo', 'third-person')
+
+    expect(JSON.parse(files['src/game.json'] ?? '')).toMatchObject({ boneMaps: {} })
+    expect(files['src/main.ts']).toMatch(/const registryBase = \{[^}]*\n {2}boneMaps: settings\.boneMaps,\n/)
+  })
+
   it('generates a main.ts consuming the standard ARCHETYPE export, free of platformer symbols', () => {
     const main = projectFiles('my-game', 'demo', 'platformer')['src/main.ts'] ?? ''
 

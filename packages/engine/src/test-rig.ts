@@ -69,11 +69,12 @@ class RigWithClips implements ModelBackend {
   }
 }
 
-/** What a rig Game adds to the rig: clips after each file's own, other files it may load, and components the scene may name besides Model, Animator and StateMachine. */
+/** What a rig Game adds to the rig: clips after each file's own, other files it may load, components the scene may name besides Model, Animator and StateMachine, and the registry's bone maps. */
 export interface RigGameOptions {
   clips?: readonly THREE.AnimationClip[]
   files?: ServedFiles
   components?: SceneRegistry['components']
+  boneMaps?: SceneRegistry['boneMaps']
 }
 
 /**
@@ -84,7 +85,7 @@ export interface RigGameOptions {
 export async function rigGame(entities: SceneEntityJson[] = [], options: RigGameOptions = {}): Promise<Game> {
   serveRig(options.files)
   const { game } = await ready3dGame(undefined, undefined, { models: new RigWithClips(options.clips ?? []) })
-  loadScene(game, scene3d(entities), registryOf({ Model, Animator, StateMachine, ...options.components }))
+  loadScene(game, scene3d(entities), { ...registryOf({ Model, Animator, StateMachine, ...options.components }), boneMaps: options.boneMaps })
   return game
 }
 

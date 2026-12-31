@@ -98,6 +98,40 @@ describe('the 3D animation release docs, layer 4 (issue #166 CA-20)', () => {
   })
 })
 
+describe('the docs of clips made for another skeleton (issue #449)', () => {
+  it('explains the bone map in ADR 0029, with why three’s own retargeting is not used, and stops leaving retargeting out', async () => {
+    const adr = await text('docs/adr/0029-models-animate-through-an-animator-the-simulation-steps.md')
+
+    expect(adr).toMatch(/retargeting has shipped/)
+    const section = adr.slice(adr.indexOf('## Clips made for another skeleton'))
+    for (const topic of [/bone map/, /`boneMaps`/, /`src\/game\.json`/, /`SkeletonUtils\.retargetClip`/, /even intervals/, /hips' heights/]) {
+      expect(section, String(topic)).toMatch(topic)
+    }
+    expect(await text('DESIGN.md')).not.toMatch(/#206 retargeting/)
+  })
+
+  it('defines Bone Map in the glossary and says the Animator plays through it', async () => {
+    const glossary = await text('CONTEXT.md')
+
+    expect(glossary).toMatch(glossaryEntry('Bone Map'))
+    expect(glossary).toMatch(/\*\*Animator\*\*:\n[^\n]*\*\*Bone Map\*\*/)
+  })
+
+  it('documents the entry and the map in the README’s Animator bullet, and what a project adds in the migration note', async () => {
+    const animator = await bulletOf('Animator')
+    for (const topic of [/`\{ file, boneMap \}`/, /`boneMaps` of `src\/game\.json`/, /`SceneRegistry\.boneMaps`/, /holds its pose while the files load/]) {
+      expect(animator, String(topic)).toMatch(topic)
+    }
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## Migrating to 0.35.0: clips made for another skeleton')
+    expect(start, 'the migration heading').toBeGreaterThan(0)
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/`boneMaps: settings\.boneMaps,`/, /`src\/main\.ts`/, /"hips"/, /empty `bones`/, /MappedAnimationFile/, /`clipsPending`/]) {
+      expect(note, String(topic)).toMatch(topic)
+    }
+  })
+})
+
 describe('the animation mixing docs (issue #205 CA-11)', () => {
   it('records the decision in ADR 0033: blends, setParam, the per-clip fade, fading from the current weight, the shared phase and weights', async () => {
     const adr = await text('docs/adr/0033-the-animator-mixes-clips-with-its-own-fades-and-1d-blends.md')

@@ -65,10 +65,12 @@ function BlendPreviewProvider({ core, viewport, children }: { core: EditorCore; 
   return <BlendPreviewContext.Provider value={useBlendPreview(core, viewport)}>{children}</BlendPreviewContext.Provider>
 }
 
-/** The project facts the Inspector's forms offer: stats, actions, code files and game settings. */
+/** The project facts the Inspector's forms offer: stats, actions, bone maps, code files and game settings. */
 function projectProps(core: EditorCore) {
-  const { settings, code } = core
+  const { settings, code, art } = core
   return {
+    boneMaps: art.boneMaps,
+    onRefreshBoneMaps: art.refreshBoneMaps,
     stats: settings.stats ?? EMPTY_STATS,
     actions: settings.controls ?? EMPTY_ACTIONS,
     pixelsPerUnit: settings.gameSettings?.pixelsPerUnit ?? DEFAULT_GAME_SETTINGS.pixelsPerUnit,

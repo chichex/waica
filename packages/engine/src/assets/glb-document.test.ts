@@ -121,6 +121,23 @@ describe('gltfNodeName and gltfNodeNames (issue #299)', () => {
   })
 })
 
+describe('boneMapOf and boneMapPairs (issue #449)', () => {
+  const MAP = { hips: 'Hips', bones: { 'upperarm.l': 'mixamorig:LeftArm' } }
+
+  it('take a map by its name or as it is, and nothing that is not an object', () => {
+    expect(engine.boneMapOf('library', { library: MAP })).toBe(MAP)
+    expect(engine.boneMapOf(MAP, undefined)).toBe(MAP)
+    for (const maps of [undefined, null, [], {}, { library: null }, { library: [] }, { library: 'Hips' }]) expect(engine.boneMapOf('library', maps)).toBeUndefined()
+    for (const boneMap of [undefined, null, 3, [], 'toString']) expect(engine.boneMapOf(boneMap, { library: MAP })).toBeUndefined()
+  })
+
+  it('read the names as three’s loader keeps them, and what is not text as no name', () => {
+    expect(engine.boneMapPairs(MAP)).toEqual({ hips: 'Hips', bones: [{ file: 'upperarml', model: 'mixamorigLeftArm' }] })
+    expect(engine.boneMapPairs({ bones: { spine: 3 } })).toEqual({ hips: '', bones: [{ file: 'spine', model: '' }] })
+    expect(engine.boneMapPairs({ hips: 'Hips', bones: 'spine' })).toEqual({ hips: 'Hips', bones: [] })
+  })
+})
+
 describe('gltfSceneNodes (issue #361)', () => {
   const leaf = (name: string) => ({ name, children: [] })
 

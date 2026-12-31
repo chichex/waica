@@ -13,7 +13,7 @@ import type { MachineProps } from '../../project/states'
 import type { ProjectStats } from '../../project/stats'
 import type { StateTarget } from '../StateMachinePanel'
 import type { TilemapBrushSelection } from '../tilemap-brush'
-import type { ArtItem, ImportArt } from '../use-project-art'
+import type { ArtItem, ImportArt, ProjectBoneMaps } from '../use-project-art'
 import type { ViewportComponentVisibility } from '../Viewport'
 
 /** One component property update in a multi-property inspector commit. */
@@ -61,6 +61,10 @@ export interface InspectorProps {
   uiPieces?: readonly string[]
   urlFor(uri: string): string
   onImportArt: ImportArt
+  /** The project's bone maps (src/game.json), offered for each animation file. */
+  boneMaps?: ProjectBoneMaps
+  /** Reads them from disk again. */
+  onRefreshBoneMaps?: () => void
   viewportVisibility: ViewportComponentVisibility
   onViewportVisibility(role: keyof ViewportComponentVisibility, visible: boolean): void
   onRename(from: string, to: string): void

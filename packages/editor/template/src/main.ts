@@ -79,6 +79,9 @@ const registryBase = {
   // resolving pieces that are nowhere in src/.
   prefabs,
   ui,
+  // Which bone is which, for animation files made for another skeleton: an
+  // Animator's animationFiles names these maps of src/game.json.
+  boneMaps: settings.boneMaps,
   resolveAsset: (uri: string) =>
     artUrls[uri] ?? ARCHETYPE.registry.resolveAsset?.(uri) ?? uri,
 }

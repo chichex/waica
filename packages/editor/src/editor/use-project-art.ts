@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { globsArtSubfolders, isBundledArtPath } from '@waica/engine'
+import { globsArtSubfolders, isBundledArtPath, type SceneRegistry } from '@waica/engine'
 import type { ProjectFS, TreeNode } from '../fs/project-fs'
+import { isJsonObject, readJsonObject } from '../json-object'
+import { GAME_PATH } from '../project/game'
 import { reportRejection } from '../report-rejection'
 
 export interface ArtItem {
@@ -44,8 +46,15 @@ export interface DroppedFile {
  */
 export type ImportArt = (files: DroppedFile[]) => Promise<ReadonlySet<string> | void>
 
+/** The project's bone maps by name (issue #449). */
+export type ProjectBoneMaps = NonNullable<SceneRegistry['boneMaps']>
+
 export interface ProjectArt {
   art: ArtItem[]
+  /** The bone maps of src/game.json, for the animation files among the art: the stage's registry and the Inspector read these. */
+  boneMaps: ProjectBoneMaps
+  /** Reads them from disk again: a person or an agent writes them while the editor is open. */
+  refreshBoneMaps: () => void
   /** How many scans have been committed: bumps each time `art` is replaced. */
   loads: number
   /** Re-scans src/art and public (after an import or delete). */
@@ -230,6 +239,42 @@ async function scanProjectArt(fs: ProjectFS): Promise<{ items: ArtItem[]; create
   return { items, created }
 }
 
+/** The bone maps src/game.json holds; none while the file is missing, unreadable or half written, or holds no object of them. */
+async function readBoneMaps(fs: ProjectFS): Promise<ProjectBoneMaps> {
+  // A failed read must not take the art scanned beside it down with it.
+  const text = await fs.readText(GAME_PATH).catch(() => null)
+  const maps = text === null ? null : readJsonObject(text)?.boneMaps
+  // What each map holds stays unchecked: the engine reads it as such, and validate_project reports it.
+  return isJsonObject(maps) ? (maps as ProjectBoneMaps) : {}
+}
+
+/** A callback that reads the bone maps again and hands them to `commit`; a read overtaken by another one, or by another project, is dropped. */
+function useBoneMapRefresh(fs: ProjectFS, commit: (boneMaps: ProjectBoneMaps) => void): () => void {
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (asked === 0) return
+    let cancelled = false
+    reportRejection(readBoneMaps(fs).then((boneMaps) => {
+      if (!cancelled) commit(boneMaps)
+    }), 'read the bone maps')
+    return () => {
+      cancelled = true
+    }
+  }, [fs, asked, commit])
+  return useCallback(() => setAsked((count) => count + 1), [])
+}
+
+interface ArtLibrary {
+  art: ArtItem[]
+  loads: number
+  boneMaps: ProjectBoneMaps
+}
+
+/** `library` with the bone maps just read; the same one when they did not change, so nothing renders again. */
+function withBoneMaps(library: ArtLibrary, boneMaps: ProjectBoneMaps): ArtLibrary {
+  return JSON.stringify(boneMaps) === JSON.stringify(library.boneMaps) ? library : { ...library, boneMaps }
+}
+
 /**
  * The project's image library, shared by the Explorer panel, the viewport
  * registry (texture resolution) and the animation editor.
@@ -238,7 +283,7 @@ export function useProjectArt(
   fs: ProjectFS,
   resolveArchetypeAsset: (uri: string) => string = (uri) => uri,
 ): ProjectArt {
-  const [library, setLibrary] = useState<{ art: ArtItem[]; loads: number }>({ art: [], loads: 0 })
+  const [library, setLibrary] = useState<ArtLibrary>({ art: [], loads: 0, boneMaps: {} })
   const art = library.art
   const [artEpoch, setArtEpoch] = useState(0)
   // Object URLs backing the current `art`: revoked only AFTER a fresh batch
@@ -247,14 +292,14 @@ export function useProjectArt(
 
   useEffect(() => {
     let cancelled = false
-    reportRejection(scanProjectArt(fs).then(({ items, created }) => {
+    reportRejection(Promise.all([scanProjectArt(fs), readBoneMaps(fs)]).then(([{ items, created }, boneMaps]) => {
       if (cancelled) {
         for (const url of created) URL.revokeObjectURL(url)
         return
       }
       for (const url of owned.current) URL.revokeObjectURL(url)
       owned.current = created
-      setLibrary((previous) => ({ art: items, loads: previous.loads + 1 }))
+      setLibrary((previous) => ({ ...withBoneMaps(previous, boneMaps), art: items, loads: previous.loads + 1 }))
     }), 'load project art')
     return () => {
       cancelled = true
@@ -270,13 +315,15 @@ export function useProjectArt(
 
   const refresh = useCallback((): void => setArtEpoch((e) => e + 1), [])
   const { importArt, importProgress } = useArtImport(fs, refresh)
+  const commitBoneMaps = useCallback((boneMaps: ProjectBoneMaps): void => setLibrary((previous) => withBoneMaps(previous, boneMaps)), [])
+  const refreshBoneMaps = useBoneMapRefresh(fs, commitBoneMaps)
 
   const urlFor = useCallback(
     (uri: string): string => art.find((a) => a.uri === uri)?.url ?? resolveArchetypeAsset(uri),
     [art, resolveArchetypeAsset],
   )
 
-  return { art, loads: library.loads, refresh, importArt, urlFor, importProgress }
+  return { art, loads: library.loads, refresh, importArt, urlFor, importProgress, boneMaps: library.boneMaps, refreshBoneMaps }
 }
 
 /** Writes dropped images, sounds and models to src/art, reporting progress, then re-scans. */

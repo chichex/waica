@@ -1,4 +1,5 @@
 import type { ClipDef, DirectionalAnimation, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
+import { isJsonObject } from '../../json-object'
 import type { ArchetypeManifest } from '../../project/archetype'
 import { missingDriver } from '../../project/chassis'
 import { clipShortfall, missingClipNames } from '../../project/clip-contract'
@@ -98,10 +99,24 @@ export function modelSrcOf(components: readonly SceneComponentJson[]): unknown {
   return components.find((c) => c.type === 'Model')?.props?.src
 }
 
-/** The files a `kind: 'models'` value lists, as the engine reads them: a value that is not a list has none, and what is not a file's text is left out. */
-export function modelFilesOf(value: unknown): string[] {
+/** One entry of a `kind: 'models'` value: its file and the bone map it names (issue #449), undefined for none. */
+export interface ModelListEntry {
+  readonly file: string
+  readonly boneMap: unknown
+}
+
+/** The entries a `kind: 'models'` value lists, as the engine reads them: a value that is not a list has none, and what names no file is left out. */
+export function modelEntriesOf(value: unknown): ModelListEntry[] {
   const entries: unknown[] = Array.isArray(value) ? value : []
-  return entries.filter((file): file is string => typeof file === 'string' && file !== '')
+  return entries.flatMap((entry) => {
+    const { file, boneMap } = isJsonObject(entry) ? entry : { file: entry, boneMap: undefined }
+    return typeof file === 'string' && file !== '' ? [{ file, boneMap }] : []
+  })
+}
+
+/** The files a `kind: 'models'` value lists. */
+export function modelFilesOf(value: unknown): string[] {
+  return modelEntriesOf(value).map(({ file }) => file)
 }
 
 /** The files whose clips the entity's Animator plays (issue #441): its Model's `src`, then its animation files, in order. */

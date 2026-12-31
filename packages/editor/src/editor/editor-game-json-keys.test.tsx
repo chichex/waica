@@ -50,6 +50,14 @@ describe("the editor's game.json saves keep what it does not edit", () => {
     await vi.waitFor(async () => expect(await savedGame(fs)).toEqual({ ...OPENED, pixelsPerUnit: 32, desktop: DESKTOP }))
   })
 
+  it('keeps a bone map written after the project opened (issue #449)', async () => {
+    const boneMaps = { library: { hips: 'root', bones: { pelvis: 'root' } } }
+    const { fs, user } = await openAtMainScene(project({ 'src/game.json': JSON.stringify({ ...OPENED, boneMaps: {} }) }))
+    await fs.writeText('src/game.json', JSON.stringify({ ...OPENED, boneMaps }))
+    await setArtScale(user, '32')
+    await vi.waitFor(async () => expect(await savedGame(fs)).toEqual({ ...OPENED, pixelsPerUnit: 32, boneMaps }))
+  })
+
   it('keeps them through undo', async () => {
     const { fs, user } = await openAtMainScene(project({ 'src/game.json': JSON.stringify(OPENED) }))
     await setArtScale(user, '32')

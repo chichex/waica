@@ -85,6 +85,43 @@ describe('what the animation files row shows (issue #441)', () => {
   })
 })
 
+describe('the bone map of each animation file (issue #449)', () => {
+  const BONE_MAPS = { mixamo: { hips: 'root', bones: {} }, library: { hips: 'root', bones: {} } }
+  const mapped = (animationFiles: unknown) =>
+    renderInspector({ kind: 'entity', sceneName: 'main', entity: animated(animationFiles) }, { art: ART, boneMaps: BONE_MAPS })
+  const boneMap = (index: number): HTMLSelectElement => within(files()).getByRole('combobox', { name: `Bone map of Animation files ${index}` })
+
+  it('is chosen among the project’s, writing it beside the file, and back to none, writing the file alone', () => {
+    const props = mapped([MOVES, { file: FIGHT, boneMap: 'mixamo' }])
+    expect(optionsOf(boneMap(1))).toEqual(['none', 'mixamo', 'library'])
+    expect([boneMap(1).value, boneMap(2).value]).toEqual(['', 'mixamo'])
+
+    fireEvent.change(boneMap(1), { target: { value: 'library' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'animationFiles', [{ file: MOVES, boneMap: 'library' }, { file: FIGHT, boneMap: 'mixamo' }])
+    fireEvent.change(boneMap(2), { target: { value: '' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'animationFiles', [MOVES, FIGHT])
+  })
+
+  it('goes with its file as files move, are added and are removed', () => {
+    const props = mapped([{ file: MOVES, boneMap: 'mixamo' }, FIGHT])
+    const written = (): unknown => props.onProp.mock.lastCall?.[3]
+
+    press('Move Animation files 1 down')
+    expect(written()).toEqual([FIGHT, { file: MOVES, boneMap: 'mixamo' }])
+    addFile(DANCE)
+    expect(written()).toEqual([{ file: MOVES, boneMap: 'mixamo' }, FIGHT, DANCE])
+    press('Remove Animation files 2')
+    expect(written()).toEqual([{ file: MOVES, boneMap: 'mixamo' }])
+  })
+
+  it('is marked missing when the project no longer has it', () => {
+    mapped([{ file: MOVES, boneMap: 'gone' }])
+
+    expect(boneMap(1).className).toContain('is-missing')
+    expect(optionsOf(boneMap(1))).toEqual(['none', 'gone — missing ⚠', 'mixamo', 'library'])
+  })
+})
+
 describe('the animation files of several entities at once (issue #441)', () => {
   it('writes the whole list to every selected entity, saying when they differ', () => {
     const props = renderInspector({ kind: 'multi', sceneName: 'main', entities: [animated([MOVES], 'A'), animated([MOVES], 'B')] }, { art: ART })
@@ -146,6 +183,12 @@ describe('the clips of the animation files in the Inspector (issue #441)', () =>
     expect(props.onProp).toHaveBeenCalledWith('Hero', 'Animator', 'initialClip', 'Dance')
     expect(screen.getByRole('group', { name: 'Fly' })).toBeDefined()
     expect(screen.queryByTitle(/has no clip named/)).toBeNull()
+  })
+
+  it('include the ones of a file with a bone map (issue #449)', async () => {
+    await inspectRig({ animationFiles: [{ file: MOVES, boneMap: 'mixamo' }] })
+
+    expect(optionsOf(screen.getByRole('combobox', { name: 'Initial clip' }))).toEqual(['(none)', ...CLIPS])
   })
 
   it('ignore an animationFiles that is not a list', async () => {

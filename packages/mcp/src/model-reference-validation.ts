@@ -80,10 +80,10 @@ export async function projectArtRefs(
   }
 }
 
-/** What a param of this kind names as models: its value for a `model`, each entry for a `models`, nothing for any other. */
+/** What a param of this kind names as models: its value for a `model`, each entry's file for a `models` (alone or beside a bone map), nothing for any other. */
 export function modelsNamed(kind: ParamSpec['kind'], value: unknown): unknown[] {
   if (kind === 'model') return [value]
-  return kind === 'models' ? listOf(value) : []
+  return kind === 'models' ? listOf(value).map((entry) => (typeof entry === 'string' ? entry : objectRecord(entry).file)) : []
 }
 
 /** One model a param of one component names (see modelsNamed), as the reference walk meets it. */
