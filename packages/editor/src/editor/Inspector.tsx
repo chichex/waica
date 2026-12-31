@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { resolveSceneSpace, type SceneRenderJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { countOverrides } from '../scene/ops'
 import { CameraInspector } from './inspector/CameraInspector'
@@ -8,6 +9,7 @@ import type { InspectorProps, InspectorSelection } from './inspector/inspector-p
 import { MultiInspector } from './inspector/MultiInspector'
 import { LightShadowContext, lightShadowContext } from './inspector/light-shadow-context'
 import { PrefabInspector } from './inspector/PrefabInspector'
+import { PlatformPathSpace } from './inspector/platform-path-space'
 import { RoRow } from './inspector/PropRow'
 import { RefTargetsContext, referenceContextFor } from './inspector/ref-targets-context'
 import { SceneInspector } from './inspector/SceneInspector'
@@ -147,6 +149,11 @@ function SelectionBody({
   }
 }
 
+function pathSpace(selection: InspectorSelection, render: SceneRenderJson | undefined) {
+  if (selection?.kind === 'prefab') return undefined
+  return (selection?.kind === 'entity' ? selection.space : undefined) ?? resolveSceneSpace(render)
+}
+
 export function Inspector(props: InspectorProps) {
   const archetype = useArchetype()
   const { selection } = props
@@ -171,7 +178,9 @@ export function Inspector(props: InspectorProps) {
               }
             />
             <LightShadowContext.Provider value={lightShadowContext(render, selection.kind === 'prefab', space)}>
-              <SelectionBody {...props} selection={selection} />
+              <PlatformPathSpace.Provider value={pathSpace(selection, render)}>
+                <SelectionBody {...props} selection={selection} />
+              </PlatformPathSpace.Provider>
             </LightShadowContext.Provider>
           </>
         )}

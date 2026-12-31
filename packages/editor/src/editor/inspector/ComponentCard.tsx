@@ -86,6 +86,7 @@ function ComponentRow({
     <Row
       label={propKey}
       spec={spec}
+      movingPlatformPath={comp.type === 'MovingPlatform' && propKey === 'path'}
       value={value}
       diagnostics={collisionParamDiagnostics(comp.type, propKey, value)}
       overridden={overridden}

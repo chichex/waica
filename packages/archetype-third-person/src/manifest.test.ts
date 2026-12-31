@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { CHARACTER_ROLE, ENEMY_ROLE } from '@waica/behaviors'
+import { CHARACTER_ROLE, ENEMY_ROLE, MovingPlatform } from '@waica/behaviors'
 import { authoringDefaults, isPerspectiveCameraJson, type ArchetypeManifest, type SceneJson } from '@waica/engine'
 import { defined } from '../../engine/src/test-support'
 import { ARCHETYPE } from './index'
@@ -69,6 +69,11 @@ it('registers the SpotLight next to the PointLight, with its own entity icon (is
   const names = Object.keys(THIRD_PERSON_REGISTRY_DATA.components)
   expect(names.indexOf('SpotLight')).toBe(names.indexOf('PointLight') + 1)
   expect(THIRD_PERSON_ENTITY_ICONS).toMatchObject({ PointLight: '🔥', SpotLight: '🔦' })
+})
+
+it('registers MovingPlatform with the shared authoring defaults', () => {
+  expect(THIRD_PERSON_REGISTRY_DATA.components.MovingPlatform).toBe(MovingPlatform)
+  expect(authoringDefaults(MovingPlatform)).toEqual({ path: [[4, 0]], speed: 2, pause: 0, loop: false })
 })
 
 it('registers the 3D particle emitter with the engine defaults, and not the 2D one (issue #440)', () => {

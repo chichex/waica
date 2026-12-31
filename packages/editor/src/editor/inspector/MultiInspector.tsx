@@ -20,7 +20,7 @@ type OnMultiProp = InspectorProps['onMultiProp']
 const PICKS_OWN_TEXTURE = new Set(['Sprite', 'AnimatedSprite', 'Tilemap'])
 
 /** The kinds of param with a row in bulk though their value is a list. */
-const BULK_KINDS = new Set<string | undefined>(['string-list', 'models', 'list', 'vector2'])
+const BULK_KINDS = new Set<string | undefined>(['string-list', 'models', 'list', 'vector2', 'vector2-list'])
 
 /** Whether a prop belongs to the animation editor or to a single entity's image picker. */
 function hidesInBulk(type: string, key: string, paramKind: string | undefined): boolean {
@@ -123,6 +123,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
             key={`multi.${names.length}.${type}.${key}`}
             label={key}
             spec={uniform ? spec : { ...spec, label: `${spec?.label ?? key} (mixed)` }}
+            movingPlatformPath={type === 'MovingPlatform' && key === 'path'}
             value={values[0] === undefined ? 0 : values[0]}
             diagnostics={multiCollisionDiagnostics(type, key, names, values)}
             onChange={(value) => onMultiProp(names, type, key, value)}

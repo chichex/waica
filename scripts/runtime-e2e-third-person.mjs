@@ -25,7 +25,7 @@ import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
-import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
+import { exerciseCameraCollision, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
 import { exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
@@ -299,6 +299,32 @@ async function assertPixels(context) {
   }
 }
 
+/** A temporary scene variant: the real third-person Player rides up four units to the lift's pause. */
+async function exerciseLift(context) {
+  const addLift = (scene) => {
+    const player = scene.entities.find((entity) => entity.name === 'Player')
+    player.position = [0, 2.22, 0]
+    scene.entities = [player, ...scene.entities.filter((entity) => entity.name === 'Sun'), {
+      name: 'Lift', position: [0, 2, 0], scale: [3, 0.4, 3], components: [
+        { type: 'Model', props: { shape: 'box' } },
+        { type: 'Collider' },
+        { type: 'MovingPlatform', props: { path: [[0, 4, 0]], speed: 4, pause: 1 } },
+      ],
+    }]
+  }
+  return withSession(context, addLift, async ({ control, look }) => {
+    const start = (await look('Player')).position
+    await control('step', { frames: 62 })
+    const lift = (await look('Lift')).position
+    const player = await look('Player')
+    assert.ok(Math.abs(lift.y - 6) < 0.001, `the lift must be at its top pause: ${JSON.stringify(lift)}`)
+    const rise = player.position.y - start.y
+    assert.ok(Math.abs(rise - 4) < 0.03, `the grounded Player must ride up four units: ${JSON.stringify({ start, end: player.position })}`)
+    assert.equal(player.body?.grounded, true)
+    return { rise }
+  })
+}
+
 /**
  * The demo booted and walked: the shipped frame and its pose hash, the
  * simulation, the pixels, the camera collision, a clip on part of the body
@@ -325,7 +351,8 @@ async function lookAround(context) {
     const layers = await exerciseLayers(looking)
     const interpolation = await exerciseInterpolation(looking)
     const compressed = await exerciseCompressed(looking)
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation, compressed }
+    const lift = await exerciseLift(looking)
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation, compressed, lift }
   } finally {
     await inspector.close()
   }

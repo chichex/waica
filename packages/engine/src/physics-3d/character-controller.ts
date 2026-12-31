@@ -114,6 +114,7 @@ export class CharacterMotion {
   private controller: RapierCharacterController | null = null
   private profile: Profile | null = null
   private readonly overlap: CharacterOverlap
+  private platforms: readonly RapierCollider[] = []
 
   constructor(
     private readonly R: RapierModule,
@@ -122,6 +123,11 @@ export class CharacterMotion {
     recordOf: (handle: number) => BodyRecord | undefined,
   ) {
     this.overlap = new CharacterOverlap(R, world, recordOf)
+  }
+
+  /** The platforms at their accepted poses, including those waiting at a point. */
+  setPlatforms(platforms: readonly RapierCollider[]): void {
+    this.platforms = platforms
   }
 
   /**
@@ -134,7 +140,7 @@ export class CharacterMotion {
   follow(records: Iterable<BodyRecord>): void {
     let teleported = false
     for (const record of records) {
-      if (record.kind !== 'kinematic' || !this.followEntity(record)) continue
+      if (record.kind !== 'kinematic' || record.platform || !this.followEntity(record)) continue
       teleported = true
       record.vy = 0
       record.grounded = false
@@ -193,7 +199,7 @@ export class CharacterMotion {
 
   /** Where the body ends a step whose move left it at `moved`: on its ground when it `snaps`. */
   private landed({ rigid, shape }: Character, moved: Translation, snaps: boolean): Landing {
-    const under = this.footingUnder(shape, moved, rigid)
+    const under = this.groundAt(shape, moved, rigid)
     return { moved, footing: snaps ? restedOn(under, moved, rigid.snapDistance) : under }
   }
 
@@ -274,8 +280,25 @@ export class CharacterMotion {
 
   /** Whether something facing up is within `FOOTING_REACH` under the body where `moved` leaves it. */
   private hasFooting(shape: RapierCollider, moved: Readonly<Translation>, rigid: RigidBody): boolean {
-    const footing = this.footingUnder(shape, moved, rigid)
+    const footing = this.groundAt(shape, moved, rigid)
     return footing !== null && footing.gap <= FOOTING_REACH
+  }
+
+  /** Read the translated decks directly: the broadphase may still describe their old bounds before Rapier integrates. */
+  private groundAt(shape: RapierCollider, moved: Readonly<Translation>, rigid: RigidBody): Footing | null {
+    const ground = this.footingUnder(shape, moved, rigid)
+    if (this.platforms.length === 0) return ground
+    const { x, y, z } = shape.translation()
+    const ray = new this.R.Ray({ x: x + moved.x, y: y + moved.y, z: z + moved.z }, DOWN)
+    const below = reachAlong(this.R, shape, DOWN)
+    let closest = ground
+    for (const solid of this.platforms) {
+      const hit = solid.castRayAndGetNormal(ray, below + Math.max(FOOTING_REACH, rigid.snapDistance + REST_GAP), true)
+      if (!hit || hit.timeOfImpact <= 0) continue
+      const footing = footingOn({ gap: hit.timeOfImpact - below, normalY: hit.normal.y, solid }, rigid)
+      if (footing && (!closest || footing.gap < closest.gap)) closest = footing
+    }
+    return closest
   }
 
   /**

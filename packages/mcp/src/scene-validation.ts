@@ -22,6 +22,7 @@ import { checkHeightmaps } from './heightmap-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
 import { namesModels } from './model-reference-validation.js'
 import { checkChangedVersions } from './model-versions-validation.js'
+import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
@@ -139,18 +140,13 @@ function validateSceneEntity(
   const entityRef =
     typeof entity.name === 'string' && entity.name ? entity.name : `entity[${index}]`
   const inline = componentList(entity.components)
-  for (const component of inline) {
-    checkComponent(component, file, entityRef, context)
-    checkComponentParams(component, { file, ref: entityRef }, context)
-  }
-  context.findings.push(...overrideParamFindings(entity.overrides, file, entityRef))
+  const site = { file, ref: entityRef, space }
+  validateLocalParams({ inline, overrides: entity.overrides }, site, context)
   context.findings.push(
     ...validateEntitySceneTransition(entity, entityRef, file, scope.prefabs, scope.knownScenes),
   )
   const prefab = validatePrefabReference(entity, entityRef, scope)
-  if (prefab && typeof entity.prefab === 'string') {
-    validateInstanceChildren({ entity, entityRef, prefab, prefabRef: entity.prefab, file }, { space, knownScenes: scope.knownScenes, context })
-  }
+  if (prefab) validateInheritedParams({ entity, prefab }, site, scope)
   validateEntitySpace({ entity, ref: entityRef, prefab }, space, scope)
   const composition = entityComposition(entity, entityRef, prefab)
   checkHeightmaps(effectiveComponents(composition), { file, ref: entityRef, space, transform: entity }, context)
@@ -177,6 +173,30 @@ function validateSceneEntity(
       ),
     )
     validateComponentUpdateSchedule(composition.effective(), file, entityRef, context, inheritedIssues)
+  }
+}
+
+interface SceneEntitySite {
+  file: string
+  ref: string
+  space: SceneSpace
+}
+
+function validateLocalParams({ inline, overrides }: { inline: SceneComponentJson[]; overrides: unknown }, site: SceneEntitySite, context: ValidationContext): void {
+  for (const component of inline) {
+    checkComponent(component, site.file, site.ref, context)
+    checkComponentParams(component, site, context)
+  }
+  context.findings.push(...overrideParamFindings(overrides, site))
+}
+
+function validateInheritedParams({ entity, prefab }: { entity: LooseSceneEntity; prefab: PrefabJson }, site: SceneEntitySite, scope: SceneScope): void {
+  const { context, knownScenes } = scope
+  const { file, ref, space } = site
+  const platform = componentList(prefab.components).find(({ type }) => type === 'MovingPlatform')
+  context.findings.push(...inheritedPlatformPathFindings(platform?.props, objectRecord(entity.overrides).MovingPlatform, site))
+  if (typeof entity.prefab === 'string') {
+    validateInstanceChildren({ entity, entityRef: ref, prefab, prefabRef: entity.prefab, file }, { space, knownScenes, context })
   }
 }
 

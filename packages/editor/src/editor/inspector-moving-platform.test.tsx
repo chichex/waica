@@ -73,4 +73,37 @@ it('shows a prefab instance its prefab’s path and overrides it there', () => {
   expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Path 1 y' }).value).toBe('4')
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Path 1 y' }), { target: { value: '5' } })
   expect(props.onProp).toHaveBeenLastCalledWith('Lift 1', 'MovingPlatform', 'path', [[0, 5]])
+  cleanup()
+  const overridden = renderInspector({ kind: 'entity', sceneName: 'main', entity: {
+    name: 'Lift 1', prefab: 'tiles/lift', overrides: { MovingPlatform: { path: [[0, 5]] } },
+  } }, { prefabs: { 'tiles/lift': lift } })
+  fireEvent.click(screen.getByTitle("Reset to the prefab's value"))
+  expect(overridden.onResetProp).toHaveBeenCalledWith('Lift 1', 'MovingPlatform', 'path')
+  expect(screen.queryByRole('spinbutton', { name: 'Path 1 z' })).toBeNull()
+})
+
+it('writes XYZ from the default in a 3D scene and exposes reset on an instance override', async () => {
+  const user = userEvent.setup()
+  const lift: PrefabJson = { waicaPrefab: 1, type: 'tile', components: [{ type: 'Collider' }, { type: 'MovingPlatform' }] }
+  const entity = { name: 'Lift', prefab: 'tiles/lift' }
+  const options = { prefabs: { 'tiles/lift': lift } }
+  const selection = { kind: 'entity', space: '3d', sceneName: 'main' } as const
+  const props = renderInspector({ ...selection, entity }, options, 'third-person')
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Path 1 z' }).value).toBe('0')
+  await user.click(screen.getByRole('button', { name: '+ point' }))
+  expect(props.onProp).toHaveBeenLastCalledWith('Lift', 'MovingPlatform', 'path', [[4, 0, 0], [5, 0, 0]])
+  cleanup()
+  const overrides = { MovingPlatform: { path: [[2, 3, 4]] } }
+  const instance = renderInspector({ ...selection, entity: { ...entity, overrides } }, options, 'third-person')
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Path 1 z' }), { target: { value: '5' } })
+  expect(instance.onProp).toHaveBeenLastCalledWith('Lift', 'MovingPlatform', 'path', [[2, 3, 5]])
+  await user.click(screen.getByTitle("Reset to the prefab's value"))
+  expect(instance.onResetProp).toHaveBeenCalledWith('Lift', 'MovingPlatform', 'path')
+})
+
+it('retains the authored arity when editing a prefab definition outside a scene', () => {
+  const prefab: PrefabJson = { waicaPrefab: 1, type: 'tile', components: [{ type: 'MovingPlatform', props: { path: [[1, 2, 3]] } }] }
+  const props = renderInspector({ kind: 'prefab', ref: 'tiles/lift', prefab })
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Path 1 z' }), { target: { value: '-1' } })
+  expect(props.onPrefabProp).toHaveBeenLastCalledWith('tiles/lift', 'MovingPlatform', 'path', [[1, 2, -1]])
 })

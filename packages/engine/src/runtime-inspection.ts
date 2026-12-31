@@ -11,6 +11,7 @@ import type { RuntimeMetadata } from './runtime-bridge.js'
 import type { StatValue } from './stats.js'
 import { anchoredPiecesOf } from './ui.js'
 import { componentClassOf } from './component-registry.js'
+import { platformInspectorOf } from './physics-3d/platform-move.js'
 import {
   capLights,
   lightingSnapshot,
@@ -354,9 +355,10 @@ function componentState(
   path: string,
   context: ProjectionContext,
 ): ProjectedValue {
-  if (typeof component.inspectState === 'function') {
+  const platformInspect = platformInspectorOf(component)
+  if (platformInspect || typeof component.inspectState === 'function') {
     try {
-      return projectValue(component.inspectState(), path, context)
+      return projectValue(platformInspect ? platformInspect() : component.inspectState?.(), path, context)
     } catch (error) {
       return marker(context, path, 'error', { message: errorMessage(error) })
     }

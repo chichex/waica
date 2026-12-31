@@ -53,8 +53,8 @@ const expectAt = ([x, y]: [number, number], expected: [number, number]): void =>
 }
 
 describe('MovingPlatform: the component', () => {
-  it('is a 2D component with its documented defaults: four units right and back at 2 units a second', () => {
-    expect(componentSpaceOf(MovingPlatform)).toBe('2d')
+  it('works in both spaces and retains the authored XY defaults', () => {
+    expect(componentSpaceOf(MovingPlatform)).toBe('both')
     expect(authoringDefaults(MovingPlatform)).toEqual({ path: [[4, 0]], speed: 2, pause: 0, loop: false })
   })
 
