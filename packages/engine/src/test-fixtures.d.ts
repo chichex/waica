@@ -24,6 +24,17 @@ declare module '*.wasm?url&inline' {
   export default dataUri
 }
 
+// Test-only: three's own count of who uses each shader program, for
+// test-pipelines.ts. three does not export it, and its types leave it out.
+declare module 'three/src/renderers/common/Pipelines.js' {
+  export default class Pipelines {
+    constructor(backend: object, nodes: object | null, info: object)
+    readonly caches: ReadonlyMap<string, { readonly usedTimes: number }>
+    getForRender(renderObject: object): unknown
+    delete(renderObject: object): unknown
+  }
+}
+
 // Test-only: a checked-in glTF fixture read as its JSON text with `?raw`.
 declare module '*.gltf?raw' {
   const json: string

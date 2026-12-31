@@ -92,6 +92,8 @@ export class FrameComposer {
   private readonly viewport = new THREE.Vector4()
   /** Settles, never rejecting, once every prepare() so far did. */
   private prepared: Promise<void> = Promise.resolve()
+  /** How many prepare() calls did not settle yet. */
+  private preparing = 0
   private disposed = false
   private close: () => void = () => {}
   /** Resolves on dispose(). */
@@ -113,9 +115,20 @@ export class FrameComposer {
   prepare(key: SpriteBatchKey): Promise<void> {
     if (this.disposed) return Promise.resolve()
     const batch = this.surface.spriteBatches.prepare(key)
-    const done = this.prepared.then(() => this.prepareBatch(batch)).finally(() => batch.done())
+    this.preparing += 1
+    const done = this.prepared.then(() => this.prepareBatch(batch)).finally(() => {
+      this.preparing -= 1
+      batch.done()
+    })
     this.prepared = done.catch(() => {})
     return done
+  }
+
+  /** Starts `compile` in this very call, and the next prepare() waits for it; does nothing while one is under way, since a compile cannot start before another settles. */
+  compileNow(compile: () => Promise<void>): void {
+    if (this.preparing > 0) return
+    // A disposed renderer may never settle it.
+    this.prepared = Promise.race([compile(), this.closed]).catch(() => {})
   }
 
   draw(): void {
