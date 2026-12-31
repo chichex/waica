@@ -137,11 +137,11 @@ export class GameLighting {
 
   /**
    * Takes the fog away with null, or changes it field by field over the current
-   * one, clamped; an unreadable field is ignored. Without a current one, or with
-   * another `kind`, the fields left out take their defaults. Any 3D scene can
-   * have it, also one that declares none; a 2D one ignores it, with one warning
-   * per scene. Going on or off and another `kind` compile the scene's materials
-   * again; the other fields do not.
+   * one, clamped; an unreadable field is ignored. Without a current one the
+   * fields left out take their defaults; with another `kind` only the numbers
+   * do, and the color stays. Any 3D scene can have it, also one that declares
+   * none; a 2D one ignores it, with one warning per scene. Going on or off and
+   * another `kind` compile the scene's materials again; the other fields do not.
    */
   set fog(value: FogInput | null) {
     const state = stateOf(this)

@@ -340,10 +340,10 @@ function fogIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]
     issues.push({ field, message: `${field} must be 'linear' or 'exponential'; got ${shown(kind)}.` })
   }
   colorIssue('render.lighting.fog.color', fog.color, issues)
-  const before = issues.length
   fogNumberIssues(fog, kind, issues)
-  // One issue per field: a number already reported is not compared with the other.
-  if (issues.length === before) fogReachIssue(fog, issues)
+  // One issue per field: a distance already reported is not compared with the other.
+  const isDistanceReported = issues.some(({ field }) => field === 'render.lighting.fog.near' || field === 'render.lighting.fog.far')
+  if (!isDistanceReported) fogReachIssue(fog, issues)
 }
 
 function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {

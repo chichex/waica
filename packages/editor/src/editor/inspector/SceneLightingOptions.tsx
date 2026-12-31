@@ -123,7 +123,7 @@ function FogColor({ fog, setFog }: FogBlockProps) {
   )
 }
 
-/** The fog switch of a 3D scene (issue #476) and, while on, its kind, the numbers of that kind and its color. Another kind starts from its defaults. */
+/** The fog switch of a 3D scene (issue #476) and, while on, its kind, the numbers of that kind and its color. Another kind starts from its default numbers and keeps the color. */
 function FogOptions({ lighting, setLighting }: LightingBlockProps) {
   const fog = lighting?.fog
   const setFog = (next: SceneFogJson | undefined): void => setLighting({ ...lighting, fog: next })

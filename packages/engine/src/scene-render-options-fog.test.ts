@@ -40,11 +40,11 @@ describe('resolveFog', () => {
   })
 })
 
-describe('sceneRenderIssues: render.lighting.fog', () => {
-  /** What is reported of this fog, as `field: message` without the block's name repeated. */
-  const reported = (fog: unknown): Record<string, string> =>
-    Object.fromEntries(sceneRenderIssues({ lighting: { fog } }).map(({ field, message }) => [field, message.replace(`${field} `, '')]))
+/** What is reported of this fog, as `field: message` without the field's name repeated. */
+const reported = (fog: unknown): Record<string, string> =>
+  Object.fromEntries(sceneRenderIssues({ lighting: { fog } }).map(({ field, message }) => [field, message.replace(`${field} `, '')]))
 
+describe('sceneRenderIssues: render.lighting.fog', () => {
   it.each([
     {}, { near: 0, far: 0.5 }, { kind: 'linear', color: '#102030', near: 5, far: 9000 },
     { kind: 'exponential' }, { kind: 'exponential', density: 0 }, { kind: 'exponential', color: '#AABBCC', density: 1 },
@@ -75,12 +75,22 @@ describe('sceneRenderIssues: render.lighting.fog', () => {
       'render.lighting.fog.far': "is for a fog of kind 'linear'; this one is 'exponential'.",
     })
   })
+})
 
+describe('sceneRenderIssues: the reach of render.lighting.fog', () => {
   it.each([
     { fog: { near: 30, far: 30 }, got: 'far 30 and near 30' },
     { fog: { near: 150 }, got: 'far 100 (the default) and near 150' },
     { fog: { far: 10 }, got: 'far 10 and near 20 (the default)' },
   ])('reports a fog that is full before it starts, the defaults included: $fog', ({ fog, got }) => {
     expect(reported(fog)).toEqual({ 'render.lighting.fog.far': `must be greater than near; got ${got}.` })
+  })
+
+  it('reports it beside a density that does not belong there, and not over a distance already reported', () => {
+    expect(reported({ near: 150, density: 0.1 })).toEqual({
+      'render.lighting.fog.density': "is for a fog of kind 'exponential'; this one is 'linear'.",
+      'render.lighting.fog.far': 'must be greater than near; got far 100 (the default) and near 150.',
+    })
+    expect(reported({ near: 150, far: -1 })).toEqual({ 'render.lighting.fog.far': 'must be a number of 0 or more; got -1.' })
   })
 })
