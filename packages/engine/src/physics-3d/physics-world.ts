@@ -11,6 +11,16 @@ import type { RapierModule, RapierWorld } from './rapier-module.js'
 
 const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
 
+type LevelPose = { descs: BodyRecord['descs']; pose: string }
+
+/** The effective pose and enabled shapes, not the entity's possibly visual-only transform. */
+function levelPose(record: BodyRecord): LevelPose {
+  const { x, y, z } = record.body.translation()
+  const q = record.body.rotation()
+  const enabled = record.shapes.map((shape) => shape.isEnabled())
+  return { descs: record.descs, pose: [x, y, z, q.x, q.y, q.z, q.w, ...enabled].join(',') }
+}
+
 /**
  * One Rapier world and the bodies of the live 3D scene (ADR 0028): created
  * with the scene, stepped once per Simulation Step, freed with the scene. It
@@ -37,6 +47,7 @@ export class PhysicsWorld {
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
+  private level = { poses: new Map<Entity, LevelPose>(), revision: {} }
 
   constructor(
     /** The Rapier module the world was made with, for the shapes and rays its queries build. */
@@ -134,6 +145,7 @@ export class PhysicsWorld {
   inOrderOf(entities: readonly Entity[]): PhysicsWorld {
     const world = new PhysicsWorld(this.R, this.gravity)
     world.warned = this.warned
+    world.level = this.level
     for (const record of this.bodiesOf(entities)) world.keep(copyBody(world.raw, record))
     for (const [entity, gap] of this.gaps) world.gaps.set(entity, gap)
     for (const entity of this.orphans) world.orphans.add(entity)
@@ -184,10 +196,11 @@ export class PhysicsWorld {
    * character controller, Rapier steps, then moving bodies write their pose to
    * their entities.
    */
-  step(): void {
+  step(prepareRoutes?: () => void): void {
     this.stepped = true
     this.warnOrphans()
     this.followParents()
+    prepareRoutes?.()
     this.characters.follow(this.records.values())
     for (const record of this.records.values()) {
       if (record.kind !== 'kinematic') continue
@@ -197,6 +210,25 @@ export class PhysicsWorld {
     this.raw.step()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
+  }
+
+  /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */
+  navigationLevel(): object {
+    const poses = new Map<Entity, LevelPose>()
+    for (const record of this.records.values()) {
+      if (record.kind !== 'fixed' || record.sensor || !record.body.isEnabled()) continue
+      poses.set(record.entity, levelPose(record))
+    }
+    const changed = poses.size !== this.level.poses.size || [...poses].some(([entity, { descs, pose }]) => {
+      const previous = this.level.poses.get(entity)
+      return previous?.descs !== descs || previous.pose !== pose
+    })
+    if (changed) {
+      this.level = { poses, revision: {} }
+      // The next cast must see changes such as a Rapier shape being disabled.
+      this.queriesStale = true
+    }
+    return this.level.revision
   }
 
   /**

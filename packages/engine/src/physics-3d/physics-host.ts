@@ -1,5 +1,6 @@
 import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
+import type { GameOptions } from '../game-options.js'
 import { activeRuntimeBridgeHook } from '../runtime-bridge.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { DEFAULT_GRAVITY, type ResolvedSceneSimulation } from '../scene-simulation.js'
@@ -7,6 +8,7 @@ import type { SceneSpace } from '../scene-space.js'
 import { bodyVelocity, type BodyRecord } from './body-sync.js'
 import { loadRapier, RAPIER_PACKAGE, type PhysicsBackend, type RapierModule } from './rapier-module.js'
 import { PhysicsWorld } from './physics-world.js'
+import { RouteSearches } from './route-searches.js'
 
 /** `loading` until the Rapier module arrives, `ready` once the live 3D scene has its world, `failed` for good if the load failed. */
 export type PhysicsState = 'loading' | 'ready' | 'failed'
@@ -25,11 +27,16 @@ export class PhysicsHost {
   private gravity: Vec3Json = [...DEFAULT_GRAVITY]
   private live: PhysicsWorld | null = null
   private disposed = false
+  /** @internal The Chaser and Patrol search budget and current step's route intents. */
+  readonly routes: RouteSearches
 
   constructor(
     private readonly game: Game,
     private readonly backend?: PhysicsBackend,
-  ) {}
+    navigation?: GameOptions['navigation3d'],
+  ) {
+    this.routes = new RouteSearches(navigation)
+  }
 
   /** The live 3D scene's world; null for a 2D scene, while the module loads and after it failed. */
   get world(): PhysicsWorld | null {
@@ -67,6 +74,7 @@ export class PhysicsHost {
 
   /** Frees the world after the scene's entities are destroyed; the module stays. */
   unloadScene(): void {
+    this.routes.end()
     this.live?.free()
     this.live = null
     this.gravity = [...DEFAULT_GRAVITY]
@@ -94,8 +102,9 @@ export class PhysicsHost {
    */
   step(): PhysicsWorld | null {
     if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
-    this.live?.step()
-    return this.live
+    const world = this.live
+    world?.step(() => this.routes.resolve(world, this.game.entities))
+    return world
   }
 
   attach(entity: Entity): void {

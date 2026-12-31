@@ -48,7 +48,7 @@ import { SceneSurroundings3d } from './scene-surroundings-3d.js'
 import { SceneAmbientLight3d } from './scene-lights-3d.js'
 import { resolveRenderPolicy, type SceneSpace } from './scene-space.js'
 import { GameLighting } from './scene-lighting.js'
-import { runSimulationPhases } from './simulation-phases.js'
+import { runSimulationStep } from './simulation-phases.js'
 import { SolidIndex } from './solid-index.js'
 import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
@@ -226,7 +226,7 @@ export class Game {
     const { textures: backend, models } = options
     this.assets = new AssetLoader({ backend, models, sprites: this.spriteArt, resolveAsset: this.resolveSessionAsset, renderer: () => this.readiness.promise.then(() => this.renderer, () => null) })
     this.spriteBatches = createSpriteBatches(this, this.assets, this.programs)
-    this.physics = new PhysicsHost(this, options.physics)
+    this.physics = new PhysicsHost(this, options.physics, options.navigation3d)
     this.platform = options.platform ?? defaultPlatformBackend()
     this.saves = new Saves(this, options.saves)
     this.cameraEffects = new CameraEffects({
@@ -793,12 +793,7 @@ export class Game {
     // Existing drains advance before entity updates, so one detached during
     // this step begins on the next Simulation Step (ADR 0022).
     sceneDrainsOf(this).advance(SIMULATION_STEP)
-    for (const entity of [...this.entities]) {
-      const schedule = this.updateSchedules.of(entity, this.registry?.components)
-      if (!schedule) continue
-      for (const component of schedule) component.onUpdate?.(SIMULATION_STEP)
-    }
-    runSimulationPhases(this)
+    runSimulationStep(this, this.updateSchedules, this.registry?.components)
     this.updateSceneCamera(SIMULATION_STEP)
     this.interpolation?.cameraStepped()
     advanceCameraEffects(this.cameraEffects)

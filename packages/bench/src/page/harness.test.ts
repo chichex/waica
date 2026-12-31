@@ -25,6 +25,8 @@ vi.mock('three/webgpu', async (importOriginal) => {
 import { fakeRendering, lastFakeRenderer } from '../../../engine/src/test-renderer.js'
 import { use3dTestEnvironment } from '../../../engine/src/test-game-3d.js'
 import { RUNTIME_BRIDGE_SYMBOL, THREE, type RuntimeBridge, type RuntimeBridgeActivation } from '@waica/engine'
+import { Route3d } from '@waica/behaviors'
+import * as navigation from '../../../behaviors/src/navigation-grid-3d.js'
 import { runScenario } from './harness.ts'
 
 use3dTestEnvironment()
@@ -112,6 +114,31 @@ it('starts a real paused Game before reading its bridge and always disposes it a
   expect(report.counters.meshes).toBe(200)
   expect(lastFakeRenderer().disposed).toBe(true)
   expect(Reflect.has(globalThis, RUNTIME_BRIDGE_SYMBOL)).toBe(false)
+})
+
+it('wakes all twenty 3D Route followers on measured step one and includes their whole first batch', async () => {
+  const bridge = observeBridge()
+  const followers = vi.spyOn(Route3d.prototype, 'follow')
+  const searches = vi.spyOn(navigation, 'buildNavigationGrid3d')
+  const requested = new Set<string>()
+  const counts: number[] = []
+  gpu.onSync = () => {
+    if (bridge().metadata().frame === 1) {
+      for (const [entity] of followers.mock.calls) requested.add(entity.name)
+    }
+    if (bridge().metadata().frame > 0) counts.push(searches.mock.calls.length)
+  }
+  try {
+    const report = await runScenario('navigation-movers-20')
+    expect(report.frameMs).toHaveLength(20)
+    expect(bridge().metadata().frame).toBe(20)
+    expect([...requested].filter((name) => name.startsWith('Chaser-'))).toHaveLength(10)
+    expect([...requested].filter((name) => name.startsWith('Patrol-'))).toHaveLength(10)
+    expect(counts).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+  } finally {
+    followers.mockRestore()
+    searches.mockRestore()
+  }
 })
 
 it('runs the measured steps for a capture too, and leaves the Game alive and paused on the last one', async () => {

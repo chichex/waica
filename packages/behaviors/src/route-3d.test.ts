@@ -8,58 +8,23 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { Component, installArchetype, RigidBody, StateMachine, type Game, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
+import { installArchetype, RigidBody, type Game, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
+import type { PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
-import { Chaser } from './chaser.js'
 import { buildNavigationGrid3d, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
-import { Patrol } from './patrol.js'
 import { lineIsClear, planRoute3d, Route3d } from './route-3d.js'
+import { box, prey, scheduledArena, walker } from './test-route-3d.js'
 
 // Issue #208: how a 3D Chaser or Patrol walks to its goal around the fixed level.
 
 use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: { description: 'The prey Chaser looks for.', states: {} } } }))
 
-/** Steps the entity's Patrol or Chaser every Simulation Step, as their roles' states do. */
-class Driver extends Component {
-  static override componentName = 'Driver'
-  override onUpdate(dt: number): void {
-    this.entity.get(Patrol)?.step(dt)
-    this.entity.get(Chaser)?.step(dt)
-  }
-}
-
 const AGENT: NavigationAgent3d = { radius: 0.4, height: 1.8, feet: -0.9, stepHeight: 0.3, maxSlope: 45 }
 
-/** A fixed box of `size` standing on the floor at x, z. */
-function box(name: string, [x, z]: [number, number], size: [number, number, number]): SceneEntityJson {
-  return { name, position: [x, size[1] / 2, z], components: [{ type: 'Collider', props: { size } }] }
-}
-
-function walker(name: string, at: [number, number], driver: SceneComponentJson): SceneEntityJson {
-  return {
-    name,
-    position: [at[0], 0.9, at[1]],
-    components: [
-      { type: 'Collider', props: { shape: 'capsule', radius: 0.4, height: 1.8 } },
-      { type: 'RigidBody', props: { type: 'kinematic' } },
-      driver,
-      { type: 'Driver' },
-    ],
-  }
-}
-
-/** A player by role, which is how Chaser finds its prey; standing at `y`. */
-const prey = (at: [number, number], y = 0.9): SceneEntityJson => ({
-  name: 'Player',
-  position: [at[0], y, at[1]],
-  components: [{ type: 'StateMachine', props: { role: 'player', states: { idle: {} } } }],
-})
-
 async function arena(entities: SceneEntityJson[]): Promise<PhysicsFixture> {
-  const fixture = await physicsFixture([FLOOR, ...entities], { components: { Patrol, Chaser, Driver, StateMachine } })
+  const fixture = await scheduledArena(entities)
   fixture.step(1)
   return fixture
 }
@@ -239,8 +204,10 @@ describe('a Patrol on its Route (issue #208)', () => {
 
     const seen = track(fixture, 'Rat', 90)
 
-    expect(seen.every(({ x, z }) => Math.abs(x - 0.25) < 1e-3 && Math.abs(z - 0.25) < 1e-3)).toBe(true)
-    // It plans both ends once, then rests a second before asking again: two plans of a handful of cells, not ninety.
+    // It may first walk straight into the gap while its first plan is made.
+    const at = defined(seen[0])
+    expect(seen.every(({ x, z }) => Math.hypot(x - at.x, z - at.z) < 1e-3)).toBe(true)
+    // It remembers both failed approaches for a second: a handful of cells per search, not searches in all ninety steps.
     expect(cast.mock.calls.length).toBeLessThan(200)
   })
 })

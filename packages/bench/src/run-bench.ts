@@ -156,6 +156,9 @@ async function runEachScenario(browser: Browser, url: string, provenance: Proven
     backend ??= report.backend
     const result = parseScenarioResult(resultFromReport(report, provenance, trace))
     results.push(result)
+    if (scenario === 'navigation-movers-20') {
+      process.stderr.write(`bench: ${scenario} (${report.backend}): worst activation frame ${Math.max(...report.frameMs).toFixed(2)} ms\n`)
+    }
     // The whole of it, loading and warmup included: what SCENARIO_TIMEOUT_MS limits and the frame times do not show.
     process.stderr.write(`bench: ${scenario} took ${((performance.now() - started) / 1000).toFixed(1)} s\n`)
   }

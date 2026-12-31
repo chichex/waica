@@ -1,16 +1,18 @@
 import { dispatchCollisions as dispatchHitboxCollisions } from './collision-dispatch.js'
+import type { EntityUpdateSchedules } from './entity-update-schedules.js'
+import { SIMULATION_STEP } from './fixed-step.js'
 import type { Game } from './game.js'
 import { dispatchBodyContacts } from './physics-3d/body-contacts.js'
 import { dispatchSensorCollisions } from './physics-3d/sensor-dispatch.js'
+import type { SceneRegistry } from './scene.js'
 import { resolveTransforms } from './transform-resolve.js'
 
 /**
- * What a Simulation Step does after every component's `onUpdate` (issue #159
- * CA-10), in this order: the children are placed where their parents' updates
- * left them (ADR 0050), the 3D physics step (one `world.step()` of the live
- * scene's Rapier world, a no-op in a 2D scene or while the module loads) and
- * the children placed again where it left their parents, the solid contacts
- * it produced, the 2D Hitbox triggers, and the 3D sensor triggers. Kept out of
+ * After every component's `onUpdate`, places the children where their parents' updates
+ * left them (ADR 0050), runs the 3D physics step (one `world.step()` of the live
+ * scene's Rapier world, a no-op in a 2D scene or while the module loads),
+ * places the children again, and dispatches solid contacts, 2D Hitbox triggers,
+ * and 3D sensor triggers. Kept out of
  * `game.ts`, which is at the file-size tier.
  */
 export function runSimulationPhases(game: Game): void {
@@ -22,4 +24,17 @@ export function runSimulationPhases(game: Game): void {
   }
   dispatchHitboxCollisions(game)
   if (world && game.physics.world === world) dispatchSensorCollisions(game, world)
+}
+
+/** Only these component updates can submit Route intents for the imminent physics step. */
+export function runSimulationStep(game: Game, schedules: EntityUpdateSchedules, components?: SceneRegistry['components']): void {
+  if (game.physics.world) game.physics.routes.begin()
+  try {
+    for (const entity of [...game.entities]) {
+      for (const component of schedules.of(entity, components) ?? []) component.onUpdate?.(SIMULATION_STEP)
+    }
+    runSimulationPhases(game)
+  } finally {
+    game.physics.routes.end()
+  }
 }

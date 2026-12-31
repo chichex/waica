@@ -21,6 +21,8 @@ const REFERENCE_SCENES = {
   'night-forest-1': { kind: 'night-forest', n: 1 },
 }
 
+const ROOM_WORKLOADS = { ...REFERENCE_SCENES, 'navigation-movers-20': { kind: 'navigation-movers', n: 20 } }
+
 describe('SWEEP', () => {
   it('lists every scenario id with its kind and size', () => {
     expect(SWEEP).toEqual({
@@ -49,14 +51,14 @@ describe('SWEEP', () => {
       'shadows-four-point-on-50': { kind: 'shadows-four-point-on', n: 50 }, 'shadows-four-point-on-200': { kind: 'shadows-four-point-on', n: 200 },
       ...SPOT_PAIR,
       'blended-characters-50': { kind: 'blended-characters', n: 50 },
-      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS, ...REFERENCE_SCENES,
+      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS, ...ROOM_WORKLOADS,
     })
   })
 
   it('runs the scenarios in sweep order, and every one has a plan', () => {
     expect(SCENARIOS).toEqual(Object.keys(SWEEP))
-    expect(SCENARIOS).toHaveLength(39)
-    expect(new Set(SCENARIOS).size).toBe(39)
+    expect(SCENARIOS).toHaveLength(40)
+    expect(new Set(SCENARIOS).size).toBe(40)
     // Issue #204 CA-17: the spot pair follows the twelve Sun/Point shadow scenarios.
     expect(SCENARIOS.slice(29, 33)).toEqual(['shadows-spot-off-50', 'shadows-spot-off-200', 'shadows-spot-on-50', 'shadows-spot-on-200'])
     // Issue #205 CA-25: the blended pair comes after the seventeen historical, the twelve shadow and the four spot scenarios.
@@ -72,8 +74,8 @@ describe('the Solid movers (issue #397)', () => {
 })
 
 describe('the reference scenes (issues #435 and #475)', () => {
-  it('close the sweep, the indoor room and then the night forest', () => {
-    expect(SCENARIOS.slice(37)).toEqual(Object.keys(REFERENCE_SCENES))
+  it('keep their sweep positions, the indoor room and then the night forest', () => {
+    expect(SCENARIOS.slice(37, 39)).toEqual(Object.keys(REFERENCE_SCENES))
   })
 
   it('are what --capture photographs', () => {

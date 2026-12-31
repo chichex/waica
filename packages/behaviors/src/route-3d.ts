@@ -1,13 +1,11 @@
-import { SIMULATION_STEP, type Entity, type Point3d } from '@waica/engine'
+import { SIMULATION_STEP, type Entity, type Point3d, type RouteSearch } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
 import type { GridCell, GridPoint } from './navigation-grid.js'
-import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationGrid3d } from './navigation-grid-3d.js'
+import { buildNavigationGrid3d, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
 import { walksOnto, walkToward } from './pathfinding.js'
 
 /** Simulation Steps between two plans of a Route that reaches its goal: a quarter second. */
 const REPLAN_STEPS = 15
-/** Simulation Steps between two plans of a Route that only gets as near as it can, which keeps giving the same answer. */
-const NEAREST_REPLAN_STEPS = 60
 /** How far the goal may move from where the last plan took it before the Route plans again at once. */
 const REPLAN_DRIFT = 1
 /** Within this of a waypoint, the Route turns toward the next one. */
@@ -130,44 +128,64 @@ function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity |
   return away <= arrival ? null : { x: (to.x - at.x) / away, z: (to.y - at.y) / away }
 }
 
-/**
- * The way a 3D mover walks to a goal around the fixed level (issue #208, ADR
- * 0038): `Chaser` and `Patrol` each keep one. It plans over a fresh 3D
- * Navigation Grid every quarter second (every second while it can only get
- * near the goal), and at once when the goal moves more than a unit or when
- * its mover comes back to it after steps away; between plans it walks
- * straight at the goal or from waypoint to waypoint. Plain state counted in
- * Simulation Steps, so a run replays exactly.
- */
+interface RouteGoal {
+  to: GridPoint
+  height: number
+  arrival: number
+}
+
+/** One update's direction and intent, separate from the search the physics phase may run. */
+export interface RouteFollow {
+  way: PlanarVelocity | null
+  pending: boolean
+  prepare: (level: object) => RouteSearch | undefined
+  canWalk: () => boolean
+}
+
+/** A 3D Route's waypoints, waiting age, and Simulation Step cadence (ADR 0038). */
 export class Route3d {
   private plan: RoutePlan = STRAIGHT
-  /** Where the goal was (on xz) when the plan was made; null before any plan, or after `reset`. */
   private plannedFor: GridPoint | null = null
-  private sincePlan = 0
-  /** The Simulation Step of the last `next`: a Route not followed every step plans afresh. */
+  private plannedAt = -Infinity
+  private failedLevel: object | null = null
+  private waitingSince: number | undefined
   private lastStep = -Infinity
 
-  /** Forgets the plan: the next step plans afresh. */
+  /** Cancels the turn and makes a successful plan due again, without forgetting an unreachable goal. */
   reset(): void {
-    this.plannedFor = null
+    this.waitingSince = undefined
+    if (this.failedLevel === null) this.plannedFor = null
   }
 
-  /**
-   * Where `entity` walks this step on its way to `goal`, the feet of the
-   * point it heads for (see `feetOf`): a unit direction on xz, or null once
-   * nothing is left to walk (within ROUTE_ARRIVAL of the goal, or half its
-   * `stride` when that is longer, or at the nearest point it can reach when
-   * the goal is out of reach). `stride` is how far it walks in one step: a
-   * goal nearer than half of it is reached, as one more step would only carry
-   * it past.
-   */
+  /** Immediately plans if due, for callers managing their own Route outside the Chaser/Patrol scheduler. */
   next(entity: Entity, goal: Point3d, stride = 0): PlanarVelocity | null {
-    const to = { x: goal.x, y: goal.z }
-    this.followEvery(entity)
-    if (this.due(to)) this.replan(entity, goal)
-    this.sincePlan += 1
+    const follow = this.follow(entity, goal, stride)
+    const world = entity.game.physics.world
+    if (world) follow.prepare(world.navigationLevel())?.run()
+    return this.direction(entity, routeGoal(goal, stride))
+  }
+
+  /** Follow the last plan this update; present `prepare` to the scheduler for any new search. */
+  follow(entity: Entity, goal: Point3d, stride = 0): RouteFollow {
+    const step = Math.round(entity.game.time.now / SIMULATION_STEP)
+    if (step - this.lastStep > 1) this.reset()
+    this.lastStep = step
+    const aim = routeGoal(goal, stride)
+    const routes = entity.game.physics.routes
+    const agent = navigationAgentOf(entity)
+    const pending = agent !== null && this.due(aim.to, routes.level, routes.retrySteps)
+    return {
+      way: this.direction(entity, aim),
+      pending,
+      prepare: (level) => agent && this.due(aim.to, level, routes.retrySteps)
+        ? { since: this.waitingSince ??= step, run: () => { this.replan(entity, aim, { agent, level }); return undefined } }
+        : undefined,
+      canWalk: () => this.direction(entity, aim) !== null,
+    }
+  }
+
+  private direction(entity: Entity, { to, arrival }: RouteGoal): PlanarVelocity | null {
     const at = { x: entity.position.x, y: entity.position.z }
-    const arrival = Math.max(ROUTE_ARRIVAL, stride / 2)
     if (this.plan.kind === 'straight') return toward(at, to, arrival)
     const { waypoints, reaches } = this.plan
     while (waypoints.length > 1 && distance(at, waypoints[0] ?? at) <= WAYPOINT_REACHED) waypoints.shift()
@@ -179,30 +197,24 @@ export class Route3d {
     return toward(at, to, arrival)
   }
 
-  /** Forgets the plan when the last `next` was steps ago: a hurt, a strike or a chase may have moved the mover off it meanwhile. */
-  private followEvery(entity: Entity): void {
-    const step = Math.round(entity.game.time.now / SIMULATION_STEP)
-    if (step - this.lastStep > 1) this.reset()
-    this.lastStep = step
+  private due(to: GridPoint, level: object, retrySteps: number): boolean {
+    if (!this.plannedFor || distance(this.plannedFor, to) > REPLAN_DRIFT) return true
+    const elapsed = this.lastStep - this.plannedAt
+    return this.failedLevel === null ? elapsed >= REPLAN_STEPS : elapsed >= retrySteps || this.failedLevel !== level
   }
 
-  private due(to: GridPoint): boolean {
-    if (!this.plannedFor) return true
-    const interval = this.plan.kind === 'waypoints' && !this.plan.reaches ? NEAREST_REPLAN_STEPS : REPLAN_STEPS
-    return this.sincePlan >= interval || distance(this.plannedFor, to) > REPLAN_DRIFT
-  }
-
-  private replan(entity: Entity, goal: Point3d): void {
-    this.plannedFor = { x: goal.x, y: goal.z }
-    this.sincePlan = 0
-    const agent = navigationAgentOf(entity)
-    if (!agent) {
-      this.plan = STRAIGHT
-      return
-    }
+  private replan(entity: Entity, { to, height }: RouteGoal, { agent, level }: { agent: NavigationAgent3d; level: object }): void {
     const { x, y, z } = entity.position
     const feet = y + agent.feet
-    const grid = buildNavigationGrid3d(entity.game, { from: { x, y: feet, z }, to: goal }, agent)
-    this.plan = planRoute3d(grid, { x, y: z, feet }, { x: goal.x, y: goal.z })
+    const grid = buildNavigationGrid3d(entity.game, { from: { x, y: feet, z }, to: { x: to.x, y: height, z: to.y } }, agent)
+    this.plan = planRoute3d(grid, { x, y: z, feet }, to)
+    this.plannedFor = to
+    this.plannedAt = this.lastStep
+    this.waitingSince = undefined
+    this.failedLevel = this.plan.kind === 'waypoints' && !this.plan.reaches ? level : null
   }
+}
+
+function routeGoal(goal: Point3d, stride: number): RouteGoal {
+  return { to: { x: goal.x, y: goal.z }, height: goal.y, arrival: Math.max(ROUTE_ARRIVAL, stride / 2) }
 }

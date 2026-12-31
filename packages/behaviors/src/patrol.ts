@@ -12,7 +12,7 @@ import { facingForInput } from './facing.js'
 import { knockbackVelocity, type PlanarVelocity } from './knockback-3d.js'
 import { drive3d } from './mover-3d.js'
 import { feetOf } from './navigation-grid-3d.js'
-import { Route3d } from './route-3d.js'
+import { Route3d, type RouteFollow } from './route-3d.js'
 
 export type PatrolAxis = 'horizontal' | 'vertical'
 
@@ -22,8 +22,6 @@ const HURT_SECONDS = 0.25
 const DEATH_SECONDS = 0.5
 /** Below this fraction of its speed, a 3D Patrol that asked to walk went nowhere: something blocks its rail. */
 const BLOCKED_RATIO = 0.1
-/** Simulation Steps a 3D Patrol stands before trying again when neither end of its rail leaves it anywhere to walk. */
-const REST_STEPS = 60
 
 /**
  * Rail patrol: back and forth `distance` units from the starting
@@ -50,7 +48,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
     distance: { label: 'Distance', min: 0.5, max: 20, step: 0.5 },
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
   }
-  static override transient = ['originX', 'originY', 'originZ', 'dir', 'asked', 'route', 'resting']
+  static override transient = ['originX', 'originY', 'originZ', 'dir', 'asked', 'east', 'west']
 
   axis: PatrolAxis = 'horizontal'
   distance = 3
@@ -63,10 +61,9 @@ export class Patrol extends Component implements AnimationFacingProvider {
   private dir = 1
   /** The way the last 3D step asked the body to walk; null before any, when it stood, or when a knockback drove it instead. */
   private asked: PlanarVelocity | null = null
-  /** How a 3D Patrol walks to its rail's ends (issue #208). */
-  private readonly route = new Route3d()
-  /** Simulation Steps left to stand before a 3D Patrol with nowhere to walk tries again. */
-  private resting = 0
+  /** Each end remembers its own attempts, even while the other is being followed. */
+  private readonly east = new Route3d()
+  private readonly west = new Route3d()
 
   override onReady(): void {
     this.originX = this.entity.position.x
@@ -111,47 +108,60 @@ export class Patrol extends Component implements AnimationFacingProvider {
     if (!vertical && !installedDirectionalAnimation()) this.entity.scale.x = this.dir
   }
 
-  /**
-   * 3D pacing (D-2): `horizontal` is x and `vertical` is z, between origin ±
-   * distance, along its Route to the end it heads for. Nothing left to walk
-   * toward that end (it is there, or as near as it can get) or a blocked step
-   * turns it toward the other; when that one leaves it nowhere to walk
-   * either, it stands a second before trying again.
-   */
   private step3d(dt: number): void {
-    let way: PlanarVelocity | null = null
-    if (this.resting > 0) this.resting -= 1
-    else way = this.wayAlongRail(this.speed * dt)
-    this.asked = way && !knockbackVelocity(this.entity) ? way : null
+    const { way, pending } = this.wayAlongRail(this.speed * dt)
+    // A blocked provisional direction says nothing about the route we are waiting for.
+    this.asked = !pending && way && !knockbackVelocity(this.entity) ? way : null
     drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
   }
 
-  /**
-   * The unit way its Route walks this step, `stride` long, turning toward the
-   * other end when this one leaves it nowhere to walk, and resting when
-   * neither does.
-   */
-  private wayAlongRail(stride: number): PlanarVelocity | null {
+  private wayAlongRail(stride: number): RouteFollow {
     if (this.blocked()) this.turnAround()
-    const way = this.route.next(this.entity, this.railEnd(), stride)
-    if (way) return way
+    const { dir } = this
+    const forward = this.followEnd(dir, stride)
+    if (forward.way || forward.pending) {
+      this.queue(forward, () => this.followEnd(-dir, stride))
+      return forward
+    }
+    const back = this.followEnd(-dir, stride)
+    if (!back.way && !back.pending) {
+      this.queue(forward, () => back)
+      return forward
+    }
     this.turnAround()
-    const back = this.route.next(this.entity, this.railEnd(), stride)
-    if (!back) this.resting = REST_STEPS
+    this.queue(back, () => forward)
     return back
   }
 
-  /** The end of the rail it heads for, at the height its feet started. */
-  private railEnd(): { x: number; y: number; z: number } {
-    const reach = this.dir * this.distance
+  /** A first search that finds nowhere to go can spend a separate turn on the other end. */
+  private queue(primary: RouteFollow, other: () => RouteFollow): void {
+    this.game.physics.routes.request(this.entity, (level) => {
+      const search = primary.prepare(level)
+      const tryOther = () => primary.canWalk() ? undefined : other().prepare(level)
+      if (!search) return tryOther()
+      return { since: search.since, run: () => { search.run(); return tryOther() } }
+    })
+  }
+
+  private routeAt(dir: number): Route3d {
+    return dir > 0 ? this.east : this.west
+  }
+
+  private followEnd(dir: number, stride: number): RouteFollow {
+    return this.routeAt(dir).follow(this.entity, this.railEnd(dir), stride)
+  }
+
+  /** An end of the rail, at the height its feet started. */
+  private railEnd(dir: number): { x: number; y: number; z: number } {
+    const reach = dir * this.distance
     const vertical = this.axis === 'vertical'
     const feet = this.originY + feetOf(this.entity).y - this.entity.position.y
     return { x: this.originX + (vertical ? 0 : reach), y: feet, z: this.originZ + (vertical ? reach : 0) }
   }
 
   private turnAround(): void {
+    this.routeAt(this.dir).reset()
     this.dir = -this.dir
-    this.route.reset()
   }
 
   /** Did the last step's walk on the ground go (almost) nowhere the way it asked? A wall, a crate or a body in the way. */

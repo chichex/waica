@@ -142,6 +142,22 @@ now default to active shadows. Historical falling-boxes/skinned-characters fixtu
 explicitly use Off to preserve their physics/animation-only intent; public scenes
 are not disabled to preserve a benchmark.
 
+### Navigation movers (issue #500)
+
+`navigation-movers-20` wakes ten Chasers and ten Patrols together in a room where
+partitions force detours. Five render-only warmup frames precede the fixed window
+of 20 measured frames, starting on the step all 20 first request Routes. The runner
+prints the **worst activation frame** in milliseconds. Compare that maximum before
+and after scheduling on the same host, Render Backend, and window. This is one GPU-
+synchronized Simulation Step per frame, not a bound on a game frame that runs up
+to six steps. A frame in which the batch drops to two followers can also run the
+remaining eligible searches together in one of those steps.
+
+Before marking the PR ready, record the same workload's before/after maxima here
+and add the WebGL2 and WebGPU counter baselines from Chrome. Keep existing baselines
+and reference captures unchanged. Verify the complete matrix with
+`pnpm bench --backend=both --check`.
+
 ## Evidence and baseline identity
 
 Baselines are keyed by **backend and scenario**; a WebGPU run never overwrites or
