@@ -367,7 +367,8 @@ the sky has at the horizon, and a sky (issue #481): the stars and the moon that 
 draws from a fixed seed, as a PNG of 8 bits per channel. Measured side by side with the commit
 that added the forest (`fe9e69f3`), on the integrated AMD GPU at 1920×1080 and with other work
 running on the host, a frame went from 73 to 37 ms on WebGPU and from 73 to 40 ms on WebGL2 with
-everything that stage added. Its target of 16.7 ms is not met.
+everything that stage added. Its target of 16.7 ms is not met. The sky is one draw call more, 180,
+on both backends: `webgpu--night-forest-1` was recorded then, on the NVIDIA RTX 5070 Ti.
 
 ### Recorded WebGL2 run
 
