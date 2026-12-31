@@ -140,6 +140,23 @@ const SKELETON: PrefabJson = {
   children: SKELETON_SWORD,
 }
 
+/** The torch's flame, at the tip of its model: small additive particles brighter than white, so the scene's bloom makes them glow. */
+const TORCH_FLAME: PrefabChildJson = {
+  name: 'Flame',
+  position: [0, 0.62, 0.4],
+  components: [
+    {
+      type: 'ParticleEmitter3D',
+      props: {
+        rate: 30, lifetime: 0.55, capacity: 32,
+        positionSpread: [0.08, 0.03, 0.08], velocity: [0, 0.9, 0], velocitySpread: [0.15, 0.25, 0.15],
+        width: 0.22, height: 0.22, startScale: 1, endScale: 0.1, startColor: 0xffb040, endColor: 0xff3000, startAlpha: 0.9, endAlpha: 0,
+        intensity: 3, blend: 'additive',
+      },
+    },
+  ],
+}
+
 /**
  * How deep a checkpoint banner's origin sits inside the wall it hangs on: the
  * banner is modelled to hang on a wall, its cloth's back 0.378 in front of
@@ -200,5 +217,6 @@ export const THIRD_PERSON_PREFABS: Record<string, PrefabJson> = {
       fixedBox([0.6, 1.1, 0.7], [0, 0.15, 0.3]),
       { type: 'PointLight', props: { color: '#ffb060', intensity: 14, distance: 9, offsetY: 0.6, offsetZ: 0.6, castShadows: true } },
     ],
+    children: [TORCH_FLAME],
   },
 }

@@ -299,7 +299,7 @@ function renamedClip(clip: THREE.AnimationClip, pairs: Pairs): THREE.AnimationCl
 function hipsIssue(name: string, bone: THREE.Object3D | undefined, pairs: Pairs): string | undefined {
   if (bone && pairs.has(bone)) return undefined
   const why = bone ? `pairs no bone of the file with its hips "${name}"` : `names the hips "${name}", which is not a bone of the Model`
-  return `${why}; its clips turn the bones and do not move them in space`
+  return `${name === '' ? 'has no hips' : why}; its clips turn the bones and do not move them in space`
 }
 
 /**

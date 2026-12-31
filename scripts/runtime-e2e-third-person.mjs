@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
+import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
@@ -352,7 +353,8 @@ async function lookAround(context) {
     assert.match(poseHashAt.hash ?? '', /^[0-9a-f]{8}$/, `the snapshot at frame ${FRAME} must carry the Player's pose hash; ${JSON.stringify(poseHashAt)}`)
     const idleDuration = await clipDuration(path.join(project, 'src/art/knight.glb'), CLIPS.idle)
     const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, keep, idleDuration })
-    const pixels = await assertPixels(looking, shipped)
+    await drawPlainly(project, shipped.snapshot)
+    const pixels = await assertPixels(looking, await capture(looking, () => {}))
     const camera = await exerciseCameraCollision(looking)
     return { animation: { ...play.animation, poseHashAt }, play, pixels, camera }
   } finally {

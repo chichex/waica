@@ -158,11 +158,10 @@ in the recording, with other work on the host, and 282 ms in the check. Read the
 order of magnitude. If a run ever nears the five-minute limit per scenario, shorten the
 reach of the lights.
 
-Its WebGPU baseline is not recorded yet: #432 records it when the stage closes, with
-`pnpm bench --backend=webgpu --gpu --update-baseline`. Until then
-`pnpm bench --backend=both --check`, half of the WebGPU Release Gate, fails with
-`no baseline for webgpu--indoor-room-1`, and a release before that has to record it
-first.
+Its WebGPU baseline was recorded when #432's first stage closed, on `chichex-linux` with
+`pnpm bench --backend=webgpu --gpu --update-baseline` (NVIDIA RTX 5070 Ti), restoring
+the other baselines from git; `pnpm bench --backend=both --gpu --check` then matched
+every scenario.
 
 ### Recorded WebGL2 run
 

@@ -1,0 +1,34 @@
+{
+  "scenario": "indoor-room-1",
+  "commit": "fde2d708",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 658,
+    "meshes": 122,
+    "visibleMeshes": 122,
+    "geometries": 26,
+    "materials": 16,
+    "textures": 8,
+    "textureSources": 8,
+    "entitiesSpawned": 92,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 16,
+    "geometriesCreated": 26
+  },
+  "timings": {
+    "frames": 60,
+    "medianMs": 5.099999904632568,
+    "p95Ms": 6.799999952316284,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 3,
+      "totalMs": 1.46
+    }
+  }
+}

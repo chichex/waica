@@ -238,12 +238,12 @@ function assertKnightPixels({ model, light, helpers, grid, orbit, preview, blade
   assert.ok(blade.count >= MIN_BLADE_PIXELS, `the skeleton's blade must be drawn on its stage: ${blade.count} pixels`)
 }
 
-/** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon shown. */
+/** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon and its flame's shown. */
 async function torchStage(page, helpers, label) {
   const torch = await openStage(page, 'torch')
   assert.deepEqual(torch.lights, ['PointLight'], 'the torch brings its own PointLight')
   assert.equal(torch.keyLight, false, 'the stage leaves a prefab with a light to its own light')
-  assert.equal(torch.icons, 1, "the torch's PointLight shows its icon on the stage")
+  assert.equal(torch.icons, 2, "the torch's PointLight and its flame show their icons on the stage")
   await helpers.keepScreenshot(`${label}-prefab-stage-torch.png`, await canvasShot(page))
   return torch
 }
@@ -275,7 +275,8 @@ async function skeletonStage({ page, inspector, helpers, label }) {
   const before = await readText(page, SKELETON_PREFAB_PATH)
   const skeleton = await openStage(page, 'skeleton')
   assert.deepEqual(skeleton.entities, ['skeleton', 'Sword', 'Blade', 'Guard'], 'the stage shows the prefab with the children it holds')
-  const rows = await page.locator('button.ed-x-item.is-prefab-child').allTextContents()
+  // The four torches of the scene list their flame too, above the swords.
+  const rows = (await page.locator('button.ed-x-item.is-prefab-child').allTextContents()).filter((row) => row !== '◇Flame')
   assert.deepEqual(rows.slice(0, 3), ['🦴Swordhandslot.r', '◇Blade', '◇Guard'], `the Explorer must list the children under the open prefab; ${JSON.stringify(rows)}`)
   const group = await page.evaluate(skeletonGroupInPage)
   assert.deepEqual(group.hangs, [true, true, true], 'the Sword must hang from the skeleton, and the Blade and the Guard from the Sword')

@@ -38,5 +38,50 @@
         "castShadows": true
       }
     }
+  ],
+  "children": [
+    {
+      "name": "Flame",
+      "position": [
+        0,
+        0.62,
+        0.4
+      ],
+      "components": [
+        {
+          "type": "ParticleEmitter3D",
+          "props": {
+            "rate": 30,
+            "lifetime": 0.55,
+            "capacity": 32,
+            "positionSpread": [
+              0.08,
+              0.03,
+              0.08
+            ],
+            "velocity": [
+              0,
+              0.9,
+              0
+            ],
+            "velocitySpread": [
+              0.15,
+              0.25,
+              0.15
+            ],
+            "width": 0.22,
+            "height": 0.22,
+            "startScale": 1,
+            "endScale": 0.1,
+            "startColor": 16756800,
+            "endColor": 16723968,
+            "startAlpha": 0.9,
+            "endAlpha": 0,
+            "intensity": 3,
+            "blend": "additive"
+          }
+        }
+      ]
+    }
   ]
 }

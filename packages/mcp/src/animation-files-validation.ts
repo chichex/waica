@@ -14,18 +14,22 @@ export interface ClipTracks {
   readonly nodes: ReadonlySet<string>
   /** Those of them it has a position track on. */
   readonly translated: ReadonlySet<string>
+  /** Those of them it has a rotation track on. */
+  readonly turned: ReadonlySet<string>
 }
 
 function clipTracks(animation: unknown, nameOf: (node: number) => string): ClipTracks {
   const nodes = new Set<string>()
   const translated = new Set<string>()
+  const turned = new Set<string>()
   for (const channel of listOf(objectRecord(animation).channels)) {
     const { node, path } = objectRecord(objectRecord(channel).target)
     if (!isIndex(node)) continue
     nodes.add(nameOf(node))
     if (path === 'translation') translated.add(nameOf(node))
+    if (path === 'rotation') turned.add(nameOf(node))
   }
-  return { nodes, translated }
+  return { nodes, translated, turned }
 }
 
 /** The tracks of each clip of one glTF document, by clip name; the first of two clips with one name is the one an animation file plays. */
@@ -94,13 +98,16 @@ interface Conversion {
   readonly reaching: ReadonlySet<string>
   /** Whether the hips have a pair: every clip that plays then has a position track on the Model's root bone. */
   readonly movesHips: boolean
+  /** Whether it takes the turns alone, as for a Model of rigid pieces, which has no skeleton. */
+  readonly turnsOnly: boolean
 }
 
 function conversionOf(map: BoneMapPairs, { src, file }: { src: string; file: string }, facts: ModelFacts): Conversion {
   const roots = facts.modelNodes.get(file) ?? []
   const pairs = pairBones(map, pairableNodes(src, facts), new Set(nodeNames(roots)))
   const paired = new Set(pairs.values())
-  return { reaching: facts.modelBones.get(src)?.size ? drivingNodes(roots, paired) : paired, movesHips: pairs.has(map.hips) }
+  const turnsOnly = !facts.modelBones.get(src)?.size
+  return { reaching: turnsOnly ? paired : drivingNodes(roots, paired), movesHips: !turnsOnly && pairs.has(map.hips), turnsOnly }
 }
 
 function judgeFiles(src: string, files: readonly AnimationFileEntry[], facts: ModelFacts): JudgedFile[] {
@@ -113,8 +120,9 @@ function judgeFiles(src: string, files: readonly AnimationFileEntry[], facts: Mo
     if (!loaded) return []
     const map = boneMapOf(boneMap, facts.boneMaps)
     const conversion = map && conversionOf(boneMapPairs(map), { src, file }, facts)
-    const fitted = [...loaded].map(([clip, { nodes, translated }]): [string, FittedClip] => {
-      const missing = [...nodes].filter((node) => !(conversion?.reaching ?? bones).has(node))
+    const fitted = [...loaded].map(([clip, { nodes, translated, turned }]): [string, FittedClip] => {
+      const reaches = (node: string): boolean => (conversion?.reaching ?? bones).has(node) && (!conversion?.turnsOnly || turned.has(node))
+      const missing = [...nodes].filter((node) => !reaches(node))
       const plays = missing.length < nodes.size
       return [clip, { fits: plays, missing, travels: conversion ? plays && conversion.movesHips : root !== undefined && translated.has(root) }]
     })

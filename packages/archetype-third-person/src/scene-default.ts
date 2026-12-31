@@ -18,13 +18,18 @@ function orbitCamera(): PerspectiveSceneCameraJson {
   }
 }
 
-/** What every scene shares: 3D, a cool ambient light, Rapier gravity, the orbit camera and the HUD. */
+/**
+ * What every scene shares: 3D, a cool ambient light, high dynamic range with bloom (issue #432), Rapier gravity, the
+ * orbit camera and the HUD. Ambient occlusion and an environment stay off: the first costs about a quarter of a frame
+ * on an integrated GPU, and the stock art has no metal to reflect the second.
+ */
 function threeDScene(entities: SceneEntityJson[]): SceneJson {
   return {
     waicaScene: 3,
     render: {
       space: '3d',
-      lighting: { ambient: { color: '#b8c8ff', intensity: 0.55 } },
+      lighting: { ambient: { color: '#b8c8ff', intensity: 0.9 } },
+      post: { hdr: true, bloom: {} },
       shadows: { quality: 'medium', maxDistance: 40 },
     },
     simulation: { gravity: [0, -9.81, 0] },
