@@ -2,7 +2,8 @@
 // repeats them up to about 2.6 million triangles. The places come from a fixed seed,
 // so the same script always writes the same forest.
 //
-//   pnpm --filter @waica/bench forest-art     writes night-forest/src/art/*.glb and
+//   pnpm --filter @waica/bench forest-art     writes night-forest/src/art/*.glb, its sky
+//                                             (art/night-sky.png) and
 //                                             night-forest/src/scenes/main.scene.json
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -10,8 +11,13 @@ import type { LighterVersion, ModelWind, SceneComponentJson, SceneEntityJson, Sc
 // By its path: Node runs this script, and cannot follow the imports of the engine's entry. This module has none.
 import { writeModelCopies } from '../../engine/src/model-copies.ts'
 import { GRASS_PATCH_SIDE, OLD_TREE_FAR, OLD_TREE_LIGHT, grassFarGlb, grassGlb, oldTreeGlb, rockGlb, seededRandom, treeFarGlb, treeGlb, type Random } from './forest-art.ts'
+import { nightSkyPng } from './night-sky.ts'
 
 const FOREST_SOURCES = new URL('../night-forest/src/', import.meta.url)
+/** The sky behind the forest (issue #481), which night-sky.ts draws. */
+const SKY_FILE = 'night-sky.png'
+/** The far trees fade into the color the sky has at the horizon (issue #476), so the wood has no edge. */
+const FOG = { color: '#1a243e', near: 25, far: 120 }
 
 /** Every file of night-forest/src/art/, by name. */
 export function forestArt(): Map<string, Uint8Array> {
@@ -178,7 +184,7 @@ export function forestScene(): SceneJson {
     waicaScene: 3,
     render: {
       space: '3d',
-      lighting: { ambient: { color: '#7f95d1', intensity: 0.3 } },
+      lighting: { ambient: { color: '#7f95d1', intensity: 0.3 }, fog: FOG, sky: { image: `src/art/${SKY_FILE}` } },
       // The Sun is outside this limit (ADR 0067): with one lantern, two lights cast shadows.
       shadows: { quality: 'medium', maxDistance: 40, maxLights: 1 },
     },
@@ -203,6 +209,7 @@ export function sceneText({ entities, ...head }: SceneJson): string {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = new Map<string, Uint8Array | string>([
     ...[...forestArt()].map(([file, bytes]) => [`art/${file}`, bytes] as const),
+    [`art/${SKY_FILE}`, nightSkyPng()],
     ['scenes/main.scene.json', sceneText(forestScene())],
   ])
   for (const [file, content] of files) {

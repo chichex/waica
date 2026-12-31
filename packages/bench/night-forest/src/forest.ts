@@ -11,8 +11,8 @@ if (!mainScene) throw new Error('night-forest: src/scenes/main.scene.json is mis
 
 export const FOREST_SCENE: SceneJson = mainScene
 
-const artFiles = import.meta.glob<string>('./art/*.glb', { eager: true, query: '?url', import: 'default' })
-/** A Model's src stores the project path: './art/rock.glb' -> 'src/art/rock.glb'. */
+const artFiles = import.meta.glob<string>('./art/*.{glb,png}', { eager: true, query: '?url', import: 'default' })
+/** A Model's src and the sky's image store the project path: './art/rock.glb' -> 'src/art/rock.glb'. */
 const artUrls: Record<string, string> = Object.fromEntries(
   Object.entries(artFiles).map(([path, url]) => [`src/${path.slice('./'.length)}`, url]),
 )

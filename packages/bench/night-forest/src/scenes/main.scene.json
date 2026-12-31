@@ -6,6 +6,14 @@
       "ambient": {
         "color": "#7f95d1",
         "intensity": 0.3
+      },
+      "fog": {
+        "color": "#1a243e",
+        "near": 25,
+        "far": 120
+      },
+      "sky": {
+        "image": "src/art/night-sky.png"
       }
     },
     "shadows": {

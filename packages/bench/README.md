@@ -362,6 +362,13 @@ reference scenes). Record whether the gain survives the cutoff and whether the n
 path is faster in those edge cases. Shader and pixel checks for the room itself are in the
 `shadows` group, with `--webgpu-shadows` required on WebGPU.
 
+Since the close of that stage it has a fog (issue #476), which takes its far trees into the color
+the sky has at the horizon, and a sky (issue #481): the stars and the moon that `src/night-sky.ts`
+draws from a fixed seed, as a PNG of 8 bits per channel. Measured side by side with the commit
+that added the forest (`fe9e69f3`), on the integrated AMD GPU at 1920×1080 and with other work
+running on the host, a frame went from 73 to 37 ms on WebGPU and from 73 to 40 ms on WebGL2 with
+everything that stage added. Its target of 16.7 ms is not met.
+
 ### Recorded WebGL2 run
 
 At `dd8cf9e`, Linux `chichex-linux`, eight CPUs, Chrome 150.0.7871.186,
