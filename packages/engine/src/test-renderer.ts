@@ -118,12 +118,14 @@ export class FakeWebGPURenderer {
   highPrecision = false
   /** three's default output: sRGB, through an intermediate linear target. */
   outputColorSpace = 'srgb'
-  /** The renderer-wide context three merges into every material build. */
-  readonly contextNode = { value: {} as Record<string, unknown> }
+  /** The renderer-wide context three merges into every material build; another one makes three build them again. */
+  contextNode = { value: {} as Record<string, unknown> }
   /** three's switch for clearing before every render. */
   autoClear = true
   /** The bound render target; null draws to the canvas. */
   renderTarget: unknown = null
+  /** What setRenderObjectFunction last received: what three calls for each object of a render instead of renderObject. */
+  renderObjectFunction: ((...draw: unknown[]) => void) | null = null
   /** What setClearColor last received, and its alpha. */
   clearColor: unknown = 0x000000
   clearAlpha = 1
@@ -204,6 +206,16 @@ export class FakeWebGPURenderer {
     return this.renderTarget
   }
 
+  setRenderObjectFunction(draw: ((...draw: unknown[]) => void) | null): void {
+    this.renderObjectFunction = draw
+  }
+
+  getRenderObjectFunction(): ((...draw: unknown[]) => void) | null {
+    return this.renderObjectFunction
+  }
+
+  renderObject(): void {}
+
   getClearColor<T extends { set(value: unknown): T }>(target: T): T {
     return target.set(this.clearColor)
   }
@@ -217,6 +229,11 @@ export class FakeWebGPURenderer {
   setViewport(...rect: [x: number, y: number, width: number, height: number]): void {
     const [x, y, width, height] = rect
     this.viewport = { x, y, width, height }
+  }
+
+  getViewport<T extends { set(x: number, y: number, z: number, w: number): T }>(target: T): T {
+    const { x, y, width, height } = this.viewport ?? { x: 0, y: 0, width: 0, height: 0 }
+    return target.set(x, y, width, height)
   }
 
   setScissor(): void {}

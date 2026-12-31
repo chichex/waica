@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { brightness, maxChannelDifference, POST_TOLERANCE } from './runtime-e2e-lighting.mjs'
 
 /** Issue #440: a still, opaque particle above the walls, where only the sky is behind it, and a second one that COVER hides from the first camera. */
-const PARTICLE = { position: [0, 6, 0], width: 2, height: 1, color: 0x408020 }
+export const PARTICLE = { position: [0, 6, 0], width: 2, height: 1, color: 0x408020 }
 const COVERED_PARTICLE = [3, 6, 0]
 const COVER = { name: 'Cover', position: [2, 6, 2], components: [{ type: 'Model', props: { shape: 'box', color: 0xff0000, size: 1 } }] }
 /** Two cameras a quarter turn apart, each with the world direction of its right. */
 const PARTICLE_VIEWS = { front: { camera: [0, 6, 6], right: [1, 0, 0] }, side: { camera: [-6, 6, 0], right: [0, 0, 1] } }
 const PARTICLE_SIDES = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] }
-const PARTICLE_TOLERANCE = 4
+export const PARTICLE_TOLERANCE = 4
 /**
  * Issue #453: a small additive particle where PARTICLE stands, eight times brighter than white by its intensity alone:
  * its dark grey (a fifth of white) leaves the sky behind it under the bloom's threshold, where a white one would not.
@@ -23,9 +23,10 @@ const GLOW_POINTS = { beside: [0.4, 0], far: [5, 2.5] }
 const MIN_GLOW = 200
 
 /** What a particle color looks like on the canvas: like a 2D emitter's, it is written as a linear value, which the output encodes to sRGB. */
-const particlePixel = (color) => [color >> 16, (color >> 8) & 0xff, color & 0xff].map((byte) => Math.round(255 * (1.055 * (byte / 255) ** (1 / 2.4) - 0.055)))
+export const particlePixel = (color) => [color >> 16, (color >> 8) & 0xff, color & 0xff].map((byte) => Math.round(255 * (1.055 * (byte / 255) ** (1 / 2.4) - 0.055)))
 
-const particleAt = (name, position, look = {}) => {
+/** An emitter of one still, opaque particle at `position`. */
+export const particleAt = (name, position, look = {}) => {
   const { width, height, color } = PARTICLE
   const props = { rate: 60, capacity: 1, overflow: 'drop-new', lifetime: 60, width, height, startColor: color, endColor: color, endAlpha: 1, ...look }
   return { name, position, components: [{ type: 'ParticleEmitter3D', props }] }

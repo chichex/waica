@@ -1,10 +1,12 @@
 import {
+  resolveAmbientOcclusion,
   resolveBloom,
   resolveColorGrade,
   resolveExposure,
   resolveGamma,
   resolvePostEffects,
   resolveVignette,
+  type AmbientOcclusionEffect,
   type BloomEffect,
   type ColorGradeEffect,
   type PostEffectsState,
@@ -15,17 +17,20 @@ import type { SceneRenderJson } from './scene.js'
 
 /**
  * `game.post` (issue #78): the live scene's Post Effects — a vignette, a
- * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range
- * and the bloom that needs it — each off unless its scene declares it or a
- * game turns it on; high dynamic range only its scene can. With any on, the
- * frame renders through a render target and one full-screen pass; with all
- * off, it draws straight to the canvas. Camera Effects (ADR 0020) sit
- * above and are never altered. They die with their scene.
+ * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range,
+ * the bloom that needs it and an ambient occlusion — each off unless its
+ * scene declares it or a game turns it on; high dynamic range only its scene
+ * can. With any on but the ambient occlusion, which the materials apply as
+ * they are drawn, the frame renders through a render target and one
+ * full-screen pass; with all off, it draws straight to the canvas. Camera
+ * Effects (ADR 0020) sit above and are never altered. They die with their scene.
  */
 export class GamePost {
   private state: PostEffectsState = resolvePostEffects(undefined)
-  /** Whether this scene's bloom without high dynamic range was already reported. */
-  private bloomRefused = false
+  /** Whether the live scene is a 3D one. */
+  private threeD = false
+  /** The effects this scene cannot have that were already reported. */
+  private readonly refused = new Set<string>()
 
   /** The vignette now, a copy; null when off. */
   get vignette(): VignetteEffect | null {
@@ -79,14 +84,33 @@ export class GamePost {
    */
   set bloom(value: Partial<BloomEffect> | null) {
     const bloom = value ? resolveBloom({ ...this.state.bloom, ...value }) : null
-    if (bloom && !this.state.hdr) this.refuseBloom()
+    if (bloom && !this.state.hdr) this.refuse('bloom', 'a 3D scene that declares render.post.hdr: true')
     else this.state = { ...this.state, bloom }
   }
 
-  private refuseBloom(): void {
-    if (this.bloomRefused) return
-    this.bloomRefused = true
-    console.warn('[waica] post.bloom needs a 3D scene that declares render.post.hdr: true; it is ignored')
+  /** The ambient occlusion now, a copy; null when off. */
+  get ambientOcclusion(): AmbientOcclusionEffect | null {
+    const { ambientOcclusion } = this.state
+    return ambientOcclusion ? { ...ambientOcclusion } : null
+  }
+
+  /**
+   * Turns the ambient occlusion off with null, or changes it field by field
+   * over the current one (absent fields take their defaults when it was off),
+   * clamped. Going on or off, an intensity or a radius of 0 included,
+   * compiles the scene's materials again. A 2D scene has none: it stays off,
+   * with one warning per scene.
+   */
+  set ambientOcclusion(value: Partial<AmbientOcclusionEffect> | null) {
+    const ambientOcclusion = value ? resolveAmbientOcclusion({ ...this.state.ambientOcclusion, ...value }) : null
+    if (ambientOcclusion && !this.threeD) this.refuse('ambientOcclusion', 'a 3D scene')
+    else this.state = { ...this.state, ambientOcclusion }
+  }
+
+  private refuse(effect: string, needs: string): void {
+    if (this.refused.has(effect)) return
+    this.refused.add(effect)
+    console.warn(`[waica] post.${effect} needs ${needs}; it is ignored`)
   }
 
   /** The multiplier of the frame's light: 1 leaves it unchanged. */
@@ -109,7 +133,7 @@ export class GamePost {
     this.state = { ...this.state, gamma: resolveGamma(value) }
   }
 
-  /** Whether any Post Effect is on. */
+  /** Whether any Post Effect that needs the finished frame is on: every one but the ambient occlusion. */
   get active(): boolean {
     const { vignette, colorGrade, hdr, exposure, gamma } = this.state
     return vignette !== null || colorGrade !== null || hdr || exposure !== 1 || gamma !== 1
@@ -118,9 +142,11 @@ export class GamePost {
   /** Adopts a scene's `render.post`, replacing whatever the previous scene left. Called by Game. */
   loadScene(render: SceneRenderJson | undefined): void {
     const declared = resolvePostEffects(render?.post)
-    this.state = { ...declared, hdr: declared.hdr && resolveSceneSpace(render) === '3d', bloom: null }
-    this.bloomRefused = false
+    this.threeD = resolveSceneSpace(render) === '3d'
+    this.state = { ...declared, hdr: declared.hdr && this.threeD, bloom: null, ambientOcclusion: null }
+    this.refused.clear()
     this.bloom = declared.bloom
+    this.ambientOcclusion = declared.ambientOcclusion
   }
 
   /** Every effect off again. */

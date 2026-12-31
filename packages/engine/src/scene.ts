@@ -89,6 +89,12 @@ export interface ScenePostJson {
    * how far it spreads. Absent fields: threshold 1, intensity 0.5 and radius 0.5.
    */
   bloom?: { intensity?: number; radius?: number; threshold?: number }
+  /**
+   * Ambient occlusion, a 3D option: the Ambient Light gets darker in corners and where objects touch, and no other
+   * light does. `intensity` 0..2 is how much and `radius` 0..10 how far around a point, in world units, an object
+   * counts. Absent fields: intensity 1 and radius 0.5.
+   */
+  ambientOcclusion?: { intensity?: number; radius?: number }
   /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
   exposure?: number
   /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */
@@ -115,7 +121,7 @@ export interface SceneRenderJson {
   lighting?: SceneLightingJson
   /** 3D shadow quality and coverage, independent of Ambient Light. */
   shadows?: SceneShadowsJson
-  /** The Post Effects; with any on, the frame renders through a render target. */
+  /** The Post Effects; any of them but the ambient occlusion makes the frame render through a render target. */
   post?: ScenePostJson
   /**
    * 'y' orders same-layer sprites by their render-space Y — lower Y renders

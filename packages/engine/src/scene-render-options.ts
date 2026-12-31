@@ -42,6 +42,16 @@ export interface BloomEffect {
 /** What a bloom takes for the fields it leaves out: light above white glows, an ordinary lit wall does not. */
 export const BLOOM_DEFAULTS: Readonly<BloomEffect> = { intensity: 0.5, radius: 0.5, threshold: 1 }
 
+export interface AmbientOcclusionEffect {
+  /** How dark the Ambient Light gets in corners and contacts: 0 none, 1 as computed, 2 twice as much. */
+  intensity: number
+  /** How far around a point, in world units, an object takes Ambient Light from it. */
+  radius: number
+}
+
+/** What an ambient occlusion takes for the fields it leaves out: it shows at the scale of a character. */
+export const AMBIENT_OCCLUSION_DEFAULTS: Readonly<AmbientOcclusionEffect> = { intensity: 1, radius: 0.5 }
+
 /** The scene's Post Effects; null, false or a neutral 1 is an effect that is off. */
 export interface PostEffectsState {
   vignette: VignetteEffect | null
@@ -50,6 +60,8 @@ export interface PostEffectsState {
   hdr: boolean
   /** The halo of light above its threshold; only a scene in high dynamic range has it. */
   bloom: BloomEffect | null
+  /** The shade of corners and contacts in the Ambient Light; only a 3D scene has it. */
+  ambientOcclusion: AmbientOcclusionEffect | null
   /** A multiplier of the frame's light: 1 leaves it unchanged. */
   exposure: number
   /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
@@ -76,6 +88,8 @@ const RANGES = {
   'render.post.bloom.intensity': [0, 4],
   'render.post.bloom.radius': [0, 1],
   'render.post.bloom.threshold': [0, Number.POSITIVE_INFINITY],
+  'render.post.ambientOcclusion.intensity': [0, 2],
+  'render.post.ambientOcclusion.radius': [0, 10],
   'render.post.exposure': [0, 8],
   'render.post.gamma': [0, 4],
 } as const satisfies Record<string, readonly [number, number]>
@@ -160,6 +174,15 @@ export function resolveBloom(value: unknown): BloomEffect | null {
   }
 }
 
+/** An ambient occlusion as the runtime applies it, clamped, absent fields at their defaults; null when the scene has none. */
+export function resolveAmbientOcclusion(value: unknown): AmbientOcclusionEffect | null {
+  if (!isRecord(value)) return null
+  return {
+    intensity: rangedOr(value.intensity, 'render.post.ambientOcclusion.intensity', AMBIENT_OCCLUSION_DEFAULTS.intensity),
+    radius: rangedOr(value.radius, 'render.post.ambientOcclusion.radius', AMBIENT_OCCLUSION_DEFAULTS.radius),
+  }
+}
+
 /** An exposure as the runtime applies it, clamped; anything unreadable is the neutral 1. */
 export function resolveExposure(value: unknown): number {
   return rangedOr(value, 'render.post.exposure', 1)
@@ -178,6 +201,7 @@ export function resolvePostEffects(json: ScenePostJson | undefined): PostEffects
     colorGrade: resolveColorGrade(post.colorGrade),
     hdr: post.hdr === true,
     bloom: resolveBloom(post.bloom),
+    ambientOcclusion: resolveAmbientOcclusion(post.ambientOcclusion),
     exposure: resolveExposure(post.exposure),
     gamma: resolveGamma(post.gamma),
   }
@@ -244,11 +268,21 @@ function bloomIssues(post: Record<string, unknown>, issues: SceneRenderIssue[]):
   }
 }
 
+/** The ambient occlusion's out-of-range fields; an absent one takes its default. */
+function ambientOcclusionIssues(post: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const occlusion = block(post, 'render.post.ambientOcclusion', issues)
+  if (!occlusion) return
+  for (const name of ['intensity', 'radius'] as const) {
+    if (occlusion[name] !== undefined) rangeIssue(`render.post.ambientOcclusion.${name}`, occlusion[name], issues)
+  }
+}
+
 function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const post = block(render, 'render.post', issues)
   if (!post) return
   switchIssue('render.post.hdr', post.hdr, issues)
   bloomIssues(post, issues)
+  ambientOcclusionIssues(post, issues)
   if (post.exposure !== undefined) rangeIssue('render.post.exposure', post.exposure, issues)
   if (post.gamma !== undefined) rangeIssue('render.post.gamma', post.gamma, issues)
   const vignette = block(post, 'render.post.vignette', issues)
