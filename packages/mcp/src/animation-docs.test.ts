@@ -166,6 +166,40 @@ describe('the docs of the Animator’s layers (issue #460)', () => {
   })
 })
 
+describe('the docs of the additive layers (issue #465)', () => {
+  const file = '0073-an-additive-layer-adds-its-clip-over-the-pose-below.md'
+
+  it('records the decision in ADR 0073, with the reference, the weight, the order and what #461 left open, and ADR 0068 cites it', async () => {
+    const adr = await text(`docs/adr/${file}`)
+
+    expect(adr).toMatch(/^# An additive layer adds its clip over the pose below/)
+    for (const topic of [/`setLayerWeight\(layer, weight\)`/, /`reference`/, /makeClipAdditive`/, /order of declaration/, /bit for bit/, /Root motion comes from the base/, /#461/, /ADR 0060/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    const layers = await text('docs/adr/0068-an-animator-plays-clips-on-layers-over-the-base.md')
+    expect(layers).toContain(`[ADR 0073](./${file})`)
+    expect(layers).not.toMatch(/plays a layer's one-shot again/)
+  })
+
+  it('says in the glossary that an Animator Layer can add its clip, and that the Animator does', async () => {
+    const glossary = await text('CONTEXT.md')
+
+    expect(glossary).toMatch(/\*\*Animator Layer\*\*:\n[^\n]*additive/)
+    expect(glossary).toMatch(/\*\*Animator\*\*:\n[^\n]*add one to the pose below/)
+  })
+
+  it('documents the mode, the reference and the weight in the README’s Animator bullet, the 0.36.0 note and the MCP’s checks', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## Migrating to 0.36.0: clips on part of the body')
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/additive/, /`reference`/, /`setLayerWeight\(layer, weight\)`/, /ADR 0073/]) {
+      expect(await bulletOf('Animator'), String(topic)).toMatch(topic)
+      expect(note, String(topic)).toMatch(topic)
+    }
+    expect(await text('packages/mcp/README.md')).toMatch(/`invalid-layer`[^\n]*ADR 0073[^\n]*`reference`/)
+  })
+})
+
 describe('the animation mixing docs (issue #205 CA-11)', () => {
   it('records the decision in ADR 0033: blends, setParam, the per-clip fade, fading from the current weight, the shared phase and weights', async () => {
     const adr = await text('docs/adr/0033-the-animator-mixes-clips-with-its-own-fades-and-1d-blends.md')

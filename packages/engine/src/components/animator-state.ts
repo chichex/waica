@@ -1,12 +1,25 @@
 import type { PlanarTravel } from './animator-root-motion.js'
 
-/** What `inspect_runtime` shows of one layer of an Animator (issue #460, ADR 0068). */
-export interface AnimatorLayerState {
+/** What a layer plays, whatever its mode. */
+interface LayerPlay {
   /** The clip it plays; null while its bones follow the body, or are on their way back to it. */
   current: string | null
   /** The weight of each of its clips over the body, only those above 0, the ones fading out included. */
   weights: Record<string, number>
 }
+
+interface ReplacingLayerState extends LayerPlay {
+  mode?: undefined
+}
+
+interface AdditiveLayerState extends LayerPlay {
+  mode: 'additive'
+  /** How much of what its clips add the pose takes, as `setLayerWeight` left it: `weights` are the fades alone, before it. */
+  weight: number
+}
+
+/** What `inspect_runtime` shows of one layer of an Animator (issue #460, ADR 0068); an additive one adds its mode and its weight (issue #465, ADR 0073). */
+export type AnimatorLayerState = ReplacingLayerState | AdditiveLayerState
 
 /** What `inspect_runtime` shows of an Animator. */
 export interface AnimatorState {

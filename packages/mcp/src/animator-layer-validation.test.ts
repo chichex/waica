@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, makeProject } from './test-helpers.js'
 import { validateProject, type ProjectValidationReport } from './validation.js'
 
-// Issue #460, ADR 0068: an Animator's layers, checked on their own and against
-// the bones and the clips of its glbs.
+// Issues #460 and #465, ADR 0068 and ADR 0073: an Animator's layers, checked on
+// their own and against the bones and the clips of its glbs.
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 // The engine's rig: bones root, leg.L and leg.R; clips idle, walk and jump.
 const RIG = path.resolve(here, '../../engine/fixtures/rig.glb')
 const MOVES = 'src/art/moves.gltf'
+const TWINS = 'src/art/twins.gltf'
 const PREFAB = 'src/characters/hero.character.json'
 const SCENE = 'src/scenes/main.scene.json'
 
@@ -26,6 +27,14 @@ const WAVE = JSON.stringify({
   animations: [{ name: 'wave', channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: 0, output: 1 }] }],
 })
 
+/** A Model whose one bone has the name of a node before it, so three's loader calls it `handr_1`. */
+const TWO_HANDS = JSON.stringify({
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0, 1] }],
+  nodes: [{ name: 'hand.r' }, { name: 'hand.r' }],
+  skins: [{ joints: [1] }],
+})
+
 /** Validates a project whose hero prefab has an Animator of the given props, with an instance in the scene for each set of overrides. */
 async function validate(animator: Record<string, unknown>, instances: readonly Record<string, unknown>[] = [], src = 'src/art/rig.glb'): Promise<ProjectValidationReport> {
   const components = [{ type: 'Model', props: { src } }, { type: 'Animator', props: animator }]
@@ -33,6 +42,7 @@ async function validate(animator: Record<string, unknown>, instances: readonly R
   const project = await makeProject({
     'src/art/rig.glb': new Uint8Array(await readFile(RIG)),
     [MOVES]: WAVE,
+    [TWINS]: TWO_HANDS,
     [PREFAB]: JSON.stringify({ waicaPrefab: 1, type: 'character', components }),
     [SCENE]: JSON.stringify({ waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective' }, entities }),
   })
@@ -102,6 +112,50 @@ describe('validate_project checks an Animator’s layers against its glbs (issue
     const result = await validate({ layers: { arms: { bones: ['spine'], clip: 'wave' } } }, [], 'src/art/gone.glb')
 
     expect(found(result)).toEqual([])
+  })
+})
+
+describe('validate_project checks the shape of an additive layer (issue #465)', () => {
+  it('lets it leave its bones out, and only it, and reads a reference on it alone', async () => {
+    const layers = {
+      Whole: { mode: 'additive' },
+      Part: { mode: 'additive', bones: ['leg.L'], clip: 'walk', reference: 'idle' },
+      Unset: { mode: 'additive', clip: 'walk', reference: '' },
+      Replaces: { bones: ['leg.L'], clip: 'walk', reference: 5 },
+      Bare: { mode: 'additive', bones: [] },
+      Text: { mode: 'additive', bones: 'leg.L' },
+      Mode: { mode: 'Additive', bones: ['leg.L'] },
+      NoMode: { mode: null, bones: ['leg.L'] },
+      Reference: { mode: 'additive', reference: 5 },
+    }
+    const result = await validate({ layers })
+
+    expect(found(result)).toEqual(['Bare', 'Text', 'Mode', 'NoMode', 'Reference'].map((name) => ({ severity: 'error', code: 'invalid-layer', file: PREFAB, ref: `Animator.layers.${name}` })))
+    expect(messages(result).slice(2)).toEqual([
+      'Animator layer "Mode" is malformed: its mode is not "additive", the only one there is. It does not play.',
+      'Animator layer "NoMode" is malformed: its mode is not "additive", the only one there is. It does not play.',
+      'Animator layer "Reference" is malformed: its reference is not the name of a clip. It does not play.',
+    ])
+  })
+})
+
+describe('validate_project checks the names of a layer against its glbs (issue #465)', () => {
+  it('reports the reference of an additive one that none of its files has, and not the one of a layer that replaces', async () => {
+    const layers = {
+      hit: { mode: 'additive', clip: 'wave', reference: 'nope' },
+      lean: { mode: 'additive', clip: 'wave', reference: 'idle' },
+      arms: { bones: ['leg.L'], clip: 'walk', reference: 'nope' },
+    }
+    const result = await validate({ animationFiles: [MOVES], layers })
+
+    expect(found(result)).toEqual([{ severity: 'error', code: 'missing-clip', file: PREFAB, ref: 'Animator.layers.hit.reference' }])
+    expect(messages(result)).toEqual(['Animator layer "hit" names missing animation clip "nope" as its reference.'])
+  })
+
+  it('accepts the glb’s name of a bone that repeats another’s', async () => {
+    const result = await validate({ layers: { hand: { bones: ['hand.r'] }, other: { bones: ['hand.l'] } } }, [], TWINS)
+
+    expect(found(result)).toEqual([{ severity: 'error', code: 'missing-layer-bone', file: PREFAB, ref: 'Animator.layers.other.bones.0' }])
   })
 })
 

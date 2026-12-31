@@ -35,9 +35,10 @@ import { Model } from './model.js'
  * body through the character controller. The clips of its `animationFiles`
  * (issue #441) play as the Model's own do, the ones made for another skeleton
  * once a bone map converts them (issue #449). A layer of `layers` plays a clip
- * on part of the skeleton over all that (issue #460, ADR 0068), at the game's
- * request: the StateMachine drives the rest of the body and never a layer. In a
- * 2D scene it creates nothing.
+ * on part of the skeleton over all that (issue #460, ADR 0068), or adds it to
+ * the pose below (issue #465, ADR 0073), at the game's request: the
+ * StateMachine drives the rest of the body and never a layer. In a 2D scene it
+ * creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -73,7 +74,10 @@ export class Animator extends Component implements ClipTarget {
    * Parts of the skeleton that can play a clip of their own over the rest of
    * the body, by name (`AnimatorLayer`, authored in JSON like `blends`): see
    * `playLayer`. A bone two of them take is the last one's, even while that one
-   * is silent. Read when the actions are built, as the model settles.
+   * is silent. One with `mode: 'additive'` takes no bone: it adds its clip to
+   * the pose that the base and the layers declared before it give, on its bones
+   * or, without `bones`, on the whole body, and a later layer that replaces
+   * covers it. Read when the actions are built, as the model settles.
    */
   layers: Record<string, AnimatorLayer> = {}
   /**
@@ -187,7 +191,8 @@ export class Animator extends Component implements ClipTarget {
    * does, with the clip's own `clips[clip]`; a one-shot gives the bones back to
    * the body when it ends, over `fade`. It is a clip of the files, never a
    * blend, and its root motion moves nothing. Asked for while clips are pending,
-   * it plays once they are there.
+   * it plays once they are there. On an additive layer (issue #465, ADR 0073)
+   * what plays is how far the clip goes from its reference pose.
    */
   playLayer(layer: string, clip: string): void {
     if (this.game.space === '3d') this.layerMix.request(layer, clip, this.clipsPending)
@@ -199,9 +204,23 @@ export class Animator extends Component implements ClipTarget {
   }
 
   /**
+   * How much of what an additive layer adds the pose takes (issue #465, ADR
+   * 0073), from the next step on: 0 leaves exactly the pose below and 1, where
+   * every layer starts, adds it whole; a value outside is brought to the nearest
+   * of the two. The layer's fades are multiplied by it, and it holds through
+   * them, `stopLayer`, another clip and a rebuilt Model. On a layer that
+   * replaces, or for a value that is not a finite number, it warns once and
+   * changes nothing.
+   */
+  setLayerWeight(layer: string, weight: number): void {
+    if (this.game.space === '3d') this.layerMix.setWeight(layer, weight)
+  }
+
+  /**
    * Whether the clip last asked of the layer was a one-shot (`loop: false`)
    * that reached its end: true from that step until the next `playLayer` or
-   * `stopLayer` on it. `clipFinished` speaks for the rest of the body alone.
+   * `stopLayer` on it, a rebuilt Model included, which does not play it again.
+   * `clipFinished` speaks for the rest of the body alone.
    */
   layerFinished(layer: string): boolean {
     return !this.clipsPending && this.layerMix.finished(layer)
