@@ -1,0 +1,35 @@
+{
+  "scenario": "navigation-movers-20",
+  "commit": "cbdd4eb3",
+  "backend": "webgl2",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "ANGLE (NVIDIA, Vulkan 1.4.351 (NVIDIA NVIDIA GeForce RTX 5070 Ti (0x00002C05)), NVIDIA)"
+  },
+  "counters": {
+    "drawCalls": 27,
+    "meshes": 27,
+    "visibleMeshes": 27,
+    "geometries": 27,
+    "materials": 27,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 29,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 27,
+    "geometriesCreated": 27
+  },
+  "triangles": 324,
+  "timings": {
+    "frames": 20,
+    "medianMs": 3.0000001192092896,
+    "p95Ms": 6.300000190734863,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 7,
+      "totalMs": 3.313
+    }
+  }
+}

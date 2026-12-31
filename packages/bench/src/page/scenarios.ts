@@ -7,6 +7,7 @@ import { fallingBoxes } from './falling-boxes.ts'
 import { indoorRoom } from './indoor-room.ts'
 import { lightsOcclusion } from './lights-occlusion.ts'
 import { nightForest } from './night-forest.ts'
+import { navigationMovers } from './navigation-movers.ts'
 import { skinnedCharacters } from './skinned-characters.ts'
 import { shadowScene } from './shadow-scenes.ts'
 import { solidMovers } from './solid-movers.ts'
@@ -22,6 +23,8 @@ export interface ScenarioPlan {
   /** Render-only warmup, outside measured Simulation Steps. */
   warmupFrames?: number
   shadow?: ShadowWorkloadInfo
+  /** Installs the workload's state code before the harness loads its scene. */
+  installRoles?: () => void
   /** Runs inside every Simulation Step (game.onUpdate), `step` counting from 1. */
   perStep?: (game: Game, step: number) => void
 }
@@ -130,6 +133,7 @@ export const PLAN_BY_KIND: Record<ScenarioKind, (n: number) => ScenarioPlan> = {
   'solid-movers': (n) => solidMovers(n, squareTexture(), REGISTRY_COMPONENTS),
   'indoor-room': indoorRoom,
   'night-forest': nightForest,
+  'navigation-movers': navigationMovers,
 }
 
 /** Builds the plan of one sweep entry; art is generated here, in the page. */
