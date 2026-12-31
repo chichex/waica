@@ -52,13 +52,15 @@ it('wants many restarts to leave no more alive than one, by a count that sees th
   expect(alive({ unloaded: once })).toMatchObject(failure('unloadScene() must free geometries'))
 })
 
-it('wants each part to compile when it first loads and never again', () => {
+it('wants each part to compile a shader of its own when it first loads, and nothing again', () => {
   const parts = (costs: object, change: object = {}): unknown =>
     evaluate(`restart.assertParts(${JSON.stringify({ backend: 'webgl2', failed: 0, costs, ...change })})`)
-  const good = { first: WORK, replaced: NONE }
+  const good = { first: WORK, own: 2, replaced: NONE }
   expect(parts({ glb: good, fog: good })).toEqual({})
   expect(parts({ glb: good, fog: { ...good, replaced: { ...NONE, links: 1 } } })).toMatchObject(failure('fog: the scene that takes its place must have no links'))
   expect(parts({ glb: { ...good, first: NONE }, fog: good })).toMatchObject(failure('glb: its first load must have compiles'))
+  // The floor and the box of its scene compile all the same when the part itself is not drawn.
+  expect(parts({ glb: good, fog: { ...good, own: 0 } })).toMatchObject(failure('fog: its first load must compile a shader that no part before it did'))
   expect(parts({ glb: good }, { failed: 1 })).toMatchObject(failure('every file must load'))
 })
 

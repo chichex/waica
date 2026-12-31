@@ -55,7 +55,7 @@ function isDrawnWith({ pipeline }: Hold): boolean {
  * 0080). three shares a program among all that needs the same shaders and
  * frees it with the last object drawn with it, so a restart would compile the
  * scene again. This adds one use to each, however many objects share it, and
- * takes it back when a whole scene went by without it: see sweep().
+ * takes it back when nothing used it from one sweep() to the next.
  *
  * It holds no object, geometry or texture. With a three whose internals are
  * others it holds nothing, and a restart compiles.
@@ -80,9 +80,10 @@ export class ScenePrograms {
 
   /**
    * A scene took the place of another, or failed to: frees each program that
-   * nothing uses now nor has used since the last sweep. So what a scene alone
-   * used waits for one more replacement, and what it destroyed, or the next
-   * one has not shown yet, is still compiled when it is seen.
+   * nothing uses now nor has used since the last sweep. So what a scene used
+   * after its own sweep, destroyed since or not, waits for one more
+   * replacement, and is still compiled if the next one shows it late. What it
+   * used only before that sweep goes at the next, unless it has shown by then.
    */
   sweep(): void {
     for (const hold of this.holds.values()) {

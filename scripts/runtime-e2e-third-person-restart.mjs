@@ -5,7 +5,9 @@
 // replaced scene left; its first load is the control. After many restarts no more geometries,
 // textures and programs are alive than after the first. Then a small scene for each part of a
 // 3D scene that has shaders restarts too, and one gives way to another with the same lights,
-// shapes and glb. The page opens the Project without the Runtime Bridge, as a player does.
+// shapes and glb. Every scene has a floor and a box, so each part must first compile a shader
+// that no part before it did: that shows it was drawn. The page opens the Project without the
+// Runtime Bridge, as a player does.
 import assert from 'node:assert/strict'
 import { countGpuCalls, inFreshPage, serveProject } from './runtime-e2e-asset-prepare.mjs'
 import { columnsPng } from './runtime-e2e-png.mjs'
@@ -25,13 +27,12 @@ const COSTS = ['compiles', 'links']
 
 const entity = (name, position, component) => ({ name, position, components: [component] })
 const model = (props) => ({ type: 'Model', props })
-const lamp = (intensity) => ({ type: 'PointLight', props: { intensity, distance: 12 } })
 const box = (name, position, color) => entity(name, position, model({ shape: 'box', color }))
 const knight = (position) => entity('Knight', position, model({ src: 'src/art/knight.glb' }))
 /** One light of each kind: the Sun, a lamp and a spot. */
 const lights = (intensity, x) => [
   entity('Sun', [0, 0, 0], { type: 'Sun', props: { direction: [-0.5, -1, -0.35], intensity } }),
-  entity('Lamp', [x, 3, 2], lamp(10 * intensity)),
+  entity('Lamp', [x, 3, 2], { type: 'PointLight', props: { intensity: 10 * intensity, distance: 12 } }),
   entity('Spot', [-x, 5, 0], { type: 'SpotLight', props: { intensity: 30 * intensity, distance: 12, angle: 35, direction: [0, -1, 0] } }),
 ]
 const sparks = (name, x, blend) =>
@@ -52,20 +53,25 @@ const sceneOf = (entities, { lighting, ...render } = {}) => ({
 const COPIES = [-3, -1.5, 1.5, 3].map((x) => `${x} 0.5 1 0 0 0 1 1 1`).join(';')
 const SKY = `data:image/png;base64,${columnsPng({ width: 64, height: 32 }, (x) => [2 * x, 80, 160]).toString('base64')}`
 
-/** Every part, with the scene that loads first and, where it is not the same again, the one that takes its place. */
+/**
+ * Every part, with the scene that loads first and, where it is not the same again, the one that takes its place. In this
+ * order each one compiles a shader of its own: `shadows` has the lights of `lights`, and `maxLights` those of `shadows`.
+ * `post` leaves out hdr and bloom, whose pass lives as long as the Game: the demo compiled it as it started, and its own
+ * restart covers it.
+ */
 const PARTS = {
   shapes: { scene: sceneOf([]) },
   glb: { scene: sceneOf([knight([2, 0, 0]), entity('Wall', [0, 0, -3], model({ src: 'src/art/dungeon-wall.glb' }))]) },
   copies: { scene: sceneOf([entity('Copies', [0, 0, 0], model({ shape: 'box', color: 0xc08040, copies: COPIES }))]) },
   lights: { scene: sceneOf(lights(1, -2)) },
   shadows: { scene: sceneOf(lights(1, -2), { shadows: { quality: 'medium' } }) },
-  maxLights: { scene: sceneOf([...lights(1, -2), entity('Second Lamp', [3, 3, 2], lamp(5))], { shadows: { quality: 'medium', maxLights: 1 } }) },
+  maxLights: { scene: sceneOf(lights(1, -2), { shadows: { quality: 'medium', maxLights: 1 } }) },
   particles: { scene: sceneOf([sparks('Dust', -1, 'normal'), sparks('Sparks', 1, 'additive')]) },
   environment: { scene: sceneOf([], { lighting: { environment: {} } }) },
   sky: { scene: sceneOf([], { lighting: { sky: { image: SKY } } }) },
   fog: { scene: sceneOf([], { lighting: { fog: { near: 5, far: 30 } } }) },
   occlusion: { scene: sceneOf([], { post: { ambientOcclusion: {} } }) },
-  post: { scene: sceneOf([], { post: { hdr: true, bloom: {}, vignette: { intensity: 0.5, radius: 0.5 } } }) },
+  post: { scene: sceneOf([], { post: { vignette: { intensity: 0.5, radius: 0.5 } } }) },
   'another scene': {
     scene: sceneOf([knight([2, 0, 0]), ...lights(1, -2)], { shadows: { quality: 'medium' } }),
     next: sceneOf([box('Crate', [-2, 0.5, 1], 0xc04040), knight([-3, 0, 1]), ...lights(0.5, 3)], { shadows: { quality: 'medium' } }),
@@ -74,6 +80,17 @@ const PARTS = {
 
 // The functions down to `restartParts` run in the page, serialized by Playwright: each reads
 // only its argument and the globals the init scripts and the Project's main.ts set.
+
+/** Before the page's own scripts: `__shaders`, the source of each shader compiled so far. */
+function recordShaders() {
+  const prototype = globalThis.WebGL2RenderingContext.prototype
+  const original = prototype.shaderSource
+  globalThis.__shaders = []
+  prototype.shaderSource = function recorded(shader, source) {
+    globalThis.__shaders.push(source)
+    return original.call(this, shader, source)
+  }
+}
 
 /** Before the page's own scripts: `__play`, how the runs below wait for the Project's Game. */
 function installPlay() {
@@ -144,9 +161,9 @@ async function restartMany({ scene, restarts, steps }) {
   return { backend: game.backend, once, many, unloaded: alive() }
 }
 
-/** For each part, the calls of its first load, with nothing left of the part before, and those of the load that replaces it. */
+/** For each part, the calls of its first load, with nothing left of the part before, how many of its shaders no part before it compiled, and the calls of the load that replaces it. */
 async function restartParts({ parts, warm, steps }) {
-  const { __gpuCalls: calls, __play: play, __waica: { game } } = globalThis
+  const { __gpuCalls: calls, __play: play, __shaders: shaders, __waica: { game } } = globalThis
   await play.stepped(game, 2)
   const { registry } = game
   const load = async (name, played) => {
@@ -159,10 +176,15 @@ async function restartParts({ parts, warm, steps }) {
     return calls.take()
   }
   const costs = {}
+  const seen = new Set()
   for (const [part, { scene, next = scene }] of Object.entries(parts)) {
     game.unloadScene()
     game.registerSceneCatalog({ scenes: { scene, next }, registry })
-    costs[part] = { first: await load('scene', warm), replaced: await load('next', steps) }
+    shaders.length = 0
+    const first = await load('scene', warm)
+    const before = seen.size
+    for (const source of shaders) seen.add(source)
+    costs[part] = { first, own: seen.size - before, replaced: await load('next', steps) }
   }
   return { backend: game.backend, failed: game.assets.status.failed, costs }
 }
@@ -193,13 +215,14 @@ export function assertNothingGrows(result) {
   }
 }
 
-/** Each part compiles when it first loads, and nothing when a scene with the same takes its place. */
+/** Each part compiles when it first loads, a shader of its own included, and nothing when a scene with the same takes its place. */
 export function assertParts(result) {
   const { backend, failed, costs } = result
   const detail = JSON.stringify(result)
   assert.equal(backend, 'webgl2', `parts: the counts are of WebGL2 calls; ${detail}`)
   assert.equal(failed, 0, `parts: every file must load; ${detail}`)
-  for (const [part, { first, replaced }] of Object.entries(costs)) {
+  for (const [part, { first, own, replaced }] of Object.entries(costs)) {
+    assert.ok(own > 0, `${part}: its first load must compile a shader that no part before it did, or nothing shows that it was drawn; ${detail}`)
     for (const cost of COSTS) {
       assert.ok(first[cost] > 0, `${part}: its first load must have ${cost}, or the count proves nothing; ${detail}`)
       assert.equal(replaced[cost], 0, `${part}: the scene that takes its place must have no ${cost}; ${detail}`)
@@ -214,7 +237,7 @@ async function restartInBrowser({ playwright, chrome, renderLeg, url }) {
     const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    for (const script of [countGpuCalls, installPlay]) await page.addInitScript(script)
+    for (const script of [countGpuCalls, recordShaders, installPlay]) await page.addInitScript(script)
     // Vite may reload the page the first time, once it finds what the Project imports late.
     await page.goto(url)
     await page.waitForFunction(() => globalThis.__waica?.game.time.now > 0, null, { timeout: TIMEOUT_MS })
