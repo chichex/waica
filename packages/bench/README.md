@@ -310,6 +310,48 @@ Since issue #487 it has the lighter pieces above: 179 draw calls. Measured side 
 same GPU and size and with other work running on the host, a frame went from 78.3 to 59.6 ms
 on WebGPU and from 77.9 to 61.2 ms on WebGL2.
 
+### Local light range (issue #491, pending the close of this stage of #432)
+
+On the same GPU and at the same resolution, run the following at the base and the new
+revision. Compare `night-forest-1` and `indoor-room-1` median and p95 by backend, not the
+counter verdict. Do not update a baseline as part of the comparison.
+
+```sh
+pnpm bench --backend=both --gpu --check
+```
+
+In a separate observation run, inspect `renderObject.pipeline.fragmentProgram.code` in
+`renderer.backend.draw`, as the shadow fixture does. Check for `waicaLocalLightRange` in
+a lit surface draw in the forest and for its absence in the indoor room. Ignore shadow
+map and fullscreen draws. For the two reference scenes the Vite commands are above; for
+the timed benchmark the renderer is already captured by `src/draw-counter.ts`.
+
+The hand test in the forest on integrated AMD at 1920×1080 (point light distance only)
+went from 60 to 37 ms on WebGPU and from 62 to 38 ms on WebGL2 in the same run. About 200
+of two million pixels differed by more than 1%. That is not a measurement of the shipped
+shader or the cutoff.
+
+**Check the cutoff and scaling separately.** In a throwaway third-person Project, use
+`localRangeRoom({ post: false, count, overlapping })` and
+`writeShadowFixture(project, scene, nativeRange)` from
+[`runtime-e2e-shadows-fixtures.mjs`](../../scripts/runtime-e2e-shadows-fixtures.mjs).
+Each control is a fresh load; `nativeRange: true` leaves the light list and picture alone
+and forces the native shader. The two nearby local lights and the shadowed light are
+unchanged as `count` goes from 2 to 30. For this comparison aim the same tight camera at
+the central floor so only that fixed region fills the viewport, and use that camera in
+every run. Repeat with `overlapping: true`: the extra Spot Lights' ranges overlap that
+region but their cones point away. Do not move the nearby lights. Compare GPU-synchronized
+median and p95 (see `syncGpu` in `src/draw-counter.ts`) after warmup, both backends. Use a
+working marginal-cost criterion of no more than 10% or 0.2 ms (whichever is greater) for
+each statistic from 2 to 30; if it fails, revisit grouped light rejection rather than
+calling the per-light branch constant-cost.
+
+Repeat the native/automatic pair at 9, 10 and 11 eligible lights. At 10, also measure with
+most lamps dark or unlimited (edit the fixture lights' `intensity` or `distance`, not the
+reference scenes). Record whether the gain survives the cutoff and whether the normal
+path is faster in those edge cases. Shader and pixel checks for the room itself are in the
+`shadows` group, with `--webgpu-shadows` required on WebGPU.
+
 ### Recorded WebGL2 run
 
 At `dd8cf9e`, Linux `chichex-linux`, eight CPUs, Chrome 150.0.7871.186,

@@ -1,5 +1,5 @@
 // Issue #488, ADR 0080: what it takes to load a 3D scene again, in the third-person leg's
-// own Project and on WebGL2 alone, with the counters of runtime-e2e-asset-prepare.mjs. The
+// own Project. The demo and its individual render features use the WebGL2 counters. The
 // demo restarts after every skeleton was destroyed, which are all that shows their glb, and
 // compiles no shader and links no program, up to and past the moment the engine frees what a
 // replaced scene left; its first load is the control. After many restarts no more geometries,
@@ -7,12 +7,13 @@
 // 3D scene that has shaders restarts too, and one gives way to another with the same lights,
 // shapes and glb. Every scene has a floor and a box, so each part must first compile a shader
 // that no part before it did: that shows it was drawn. The page opens the Project without the
-// Runtime Bridge, as a player does.
+// Runtime Bridge, as a player does. The many-light case (#491) also runs on WebGPU.
 import assert from 'node:assert/strict'
 import { countGpuCalls, inFreshPage, serveProject } from './runtime-e2e-asset-prepare.mjs'
 import { columnsPng } from './runtime-e2e-png.mjs'
 import { exposeGame } from './runtime-e2e-third-person-interpolation.mjs'
 import { SCENE } from './runtime-e2e-third-person-play.mjs'
+import { assertManyLights, countWebGpuCalls, restartManyLights } from './runtime-e2e-third-person-restart-lights.mjs'
 
 const VIEWPORT = { width: 320, height: 180 }
 /** Simulation Steps a scene plays before it counts as settled: past the 60 after which the engine frees what the one before left. */
@@ -49,6 +50,12 @@ const sceneOf = (entities, { lighting, ...render } = {}) => ({
     ...entities,
   ],
 })
+
+const localLamp = (index) => entity(`Local ${index}`, [index - 5, 2, 0], { type: 'PointLight', props: { intensity: 8, distance: 4 } })
+const RANGE_SCENES = {
+  scene: sceneOf(Array.from({ length: 10 }, (_, i) => localLamp(i))),
+  next: sceneOf(Array.from({ length: 10 }, (_, i) => ({ ...localLamp(i), position: [i - 3, 2, -1] }))),
+}
 
 const COPIES = [-3, -1.5, 1.5, 3].map((x) => `${x} 0.5 1 0 0 0 1 1 1`).join(';')
 const SKY = `data:image/png;base64,${columnsPng({ width: 64, height: 32 }, (x) => [2 * x, 80, 160]).toString('base64')}`
@@ -106,6 +113,18 @@ function installPlay() {
         resolve()
       })
     }),
+    watchLights(renderer, readFloor) {
+      const backend = renderer.backend
+      const draw = backend.draw
+      const variants = new Set()
+      backend.draw = function observed(object, info) {
+        if (object.object.parent === readFloor()) {
+          variants.add(object.pipeline.fragmentProgram.code.includes('waicaLocalLightRange') ? 'range' : 'native')
+        }
+        return draw.call(this, object, info)
+      }
+      return () => { const result = [...variants]; variants.clear(); return result }
+    },
     /** The milliseconds that `work` and the two frames drawn after it take. */
     async twoFrames(game, work) {
       const from = globalThis.performance.now()
@@ -241,27 +260,38 @@ async function restartInBrowser({ playwright, chrome, renderLeg, url }) {
     const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    for (const script of [countGpuCalls, recordShaders, installPlay]) await page.addInitScript(script)
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /shader|pipeline/i.test(message.text())) pageErrors.push(message.text())
+    })
+    const backend = renderLeg?.backend ?? 'webgl2'
+    const scripts = backend === 'webgpu' ? [countWebGpuCalls] : [countGpuCalls, recordShaders]
+    for (const script of [...scripts, installPlay]) await page.addInitScript(script)
     // Vite may reload the page the first time, once it finds what the Project imports late.
     await page.goto(url)
     await page.waitForFunction(() => globalThis.__waica?.game.time.now > 0, null, { timeout: TIMEOUT_MS })
     const inPage = (run, argument) => inFreshPage({ page, url, timeoutMs: TIMEOUT_MS }, run, argument)
-    const demo = await inPage(restartDemo, { scene: SCENE, steps: SETTLE_STEPS })
-    assertDemo(demo)
-    const alive = await inPage(restartMany, { scene: SCENE, restarts: RESTARTS, steps: SETTLE_STEPS })
-    assertNothingGrows(alive)
-    const parts = await inPage(restartParts, { parts: PARTS, warm: WARM_STEPS, steps: SETTLE_STEPS })
-    assertParts(parts)
+    const manyLights = await inPage(restartManyLights, { scenes: RANGE_SCENES, lamp: localLamp(9), steps: SETTLE_STEPS })
+    assertManyLights(manyLights, backend)
+    const legacy = backend === 'webgl2' ? await restartLegacy(inPage) : {}
     assert.deepEqual(pageErrors, [], 'the page must raise no error')
-    return { demo, alive, parts: parts.costs }
+    return { ...legacy, manyLights }
   } finally {
     await browser.close()
   }
 }
 
+async function restartLegacy(inPage) {
+  const demo = await inPage(restartDemo, { scene: SCENE, steps: SETTLE_STEPS })
+  assertDemo(demo)
+  const alive = await inPage(restartMany, { scene: SCENE, restarts: RESTARTS, steps: SETTLE_STEPS })
+  assertNothingGrows(alive)
+  const parts = await inPage(restartParts, { parts: PARTS, warm: WARM_STEPS, steps: SETTLE_STEPS })
+  assertParts(parts)
+  return { demo, alive, parts: parts.costs }
+}
+
 /** The whole check, on the third-person leg's own Project, whose files it leaves as they were. */
 export async function exerciseRestart({ project, viteBin, chrome, playwright, renderLeg }) {
-  if (renderLeg && renderLeg.backend !== 'webgl2') return `skipped on ${renderLeg.backend}: it counts WebGL2 calls`
   const restore = await exposeGame(project)
   try {
     const server = await serveProject(project, viteBin)
