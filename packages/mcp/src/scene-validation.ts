@@ -19,6 +19,8 @@ import {
 } from './component-validation.js'
 import { entityWiringFindings } from './behavior-wiring-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
+import { namesModels } from './model-reference-validation.js'
+import { checkChangedVersions } from './model-versions-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
@@ -176,12 +178,13 @@ function validateSceneEntity(
   }
 }
 
-/** What a 3D scene asks of an entity's composition: its physics bodies, its Animator's Model and, when it changes them, its Model's copies and its Animator's clips. */
+/** What a 3D scene asks of an entity's composition: its physics bodies, its Animator's Model and, when it changes them, its Model's copies and lighter versions and its Animator's clips. */
 function validateEntity3dComposition(composition: EntityComposition, { file, context }: SceneScope): void {
   const { ref, inline, overrides } = composition
   context.findings.push(...physicsCompositionFindings(effectiveComponents(composition), file, ref))
   context.findings.push(...animatorCompositionFindings(effectiveComponents(composition), file, ref))
   checkOverriddenCopies(composition, { file, ref }, context)
+  checkChangedVersions(composition, { file, ref }, context)
   // The prefab already checked its Animator's clips; only an entity that changes them is checked again.
   if (changesAnimatorClips(inline, overrides)) {
     validateAnimatorClips(composition.effective(), { file, ref, context, changed: animatorPropsChanged(inline, overrides) })
@@ -306,7 +309,7 @@ function scopeOverriddenReferences(
     const changedRefParams = new Set(
       Object.keys(patch).filter((param) => {
         const spec = Object.hasOwn(params, param) ? params[param] : undefined
-        if (spec?.kind === 'model' || spec?.kind === 'models' || holdsTexture(type, param, spec)) return true
+        if ((spec && namesModels(spec)) || holdsTexture(type, param, spec)) return true
         return spec?.ref !== undefined && spec.options === undefined
       }),
     )

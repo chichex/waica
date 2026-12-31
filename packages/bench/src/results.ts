@@ -65,6 +65,8 @@ export interface ScenarioResult {
   backend: RenderBackend
   host: BenchHost
   counters: ScenarioCounters
+  /** Of the last frame, its shadow maps included, as three counts them: information, never compared, and absent from the baselines recorded before it. */
+  triangles?: number
   timings: ScenarioTimings
   shadow?: ShadowWorkloadInfo
 }
@@ -76,6 +78,7 @@ export interface PageScenarioReport {
   backend: RenderBackend
   renderer: string
   counters: ScenarioCounters
+  triangles?: number
   frameMs: number[]
   shadow?: ShadowWorkloadInfo
   /** Only with `--shadow-lights`, which records no result. */
@@ -93,6 +96,7 @@ export function resultFromReport(report: PageScenarioReport, provenance: ResultP
   return {
     scenario: report.scenario, commit: provenance.commit, backend: report.backend,
     host: { ...provenance.host, renderer: report.renderer }, counters: report.counters,
+    ...(report.triangles !== undefined ? { triangles: report.triangles } : {}),
     timings: {
       ...frames, overBudget: isOverBudget(frames.p95Ms),
       gcPauses: gcPausesFromTrace(trace, { start: LOOP_START_MARK, end: LOOP_END_MARK }),

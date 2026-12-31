@@ -87,6 +87,9 @@ export type FindingCode =
   | 'model-shape-ignored'
   | 'invalid-model-copies'
   | 'skinned-model-copies'
+  | 'invalid-model-versions'
+  | 'animated-model-versions'
+  | 'model-versions-ignored'
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
   | 'unknown-achievement-id'
@@ -148,7 +151,7 @@ export interface ValidationContext {
   artFiles: ProjectArtFiles
   /** What a texture param may validly name — see projectTextureRefs. */
   textureRefs: TextureRefs
-  /** Every uri a `kind: 'model'` param (Model.src), or an entry of a `kind: 'models'` one, may validly name — see projectModelRefs. */
+  /** Every uri a `kind: 'model'` param (Model.src, or a field of a `kind: 'list'` one's items), or an entry of a `kind: 'models'` one, may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
   /** The glTF extensions each readable model file under src/art requires and the engine does not support, by its project path, and of the archetype's own, by uri. */
   modelUnsupportedExtensions: ReadonlyMap<string, readonly string[]>

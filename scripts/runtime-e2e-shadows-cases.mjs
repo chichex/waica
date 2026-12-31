@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
-import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES } from './runtime-e2e-shadows-fixtures.mjs'
+import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
@@ -194,6 +194,31 @@ export async function copiesMatchModels(context) {
   const compared = await context.inspector.evaluate(pixelsApart, { left: copies.image, right: models.image, apart: SAME.apart })
   assert.ok(compared.count <= SAME.pixels, `copies must look like the same Models one by one; ${JSON.stringify({ ...compared, copies: copies.samples, models: models.samples })}`)
   return { offscreen: offscreen.darkening, lampDarkening, compared, screenshots: [copies.filename, models.filename, off.filename] }
+}
+
+/**
+ * Issue #487: a near and a far copy of one file draw different versions of it,
+ * a Model with no copies draws the lighter one too, and a copy past the draw
+ * distance is not there. The picture is the one of a Model for each piece, of
+ * the file it has to draw, and not the one of the same scene with no versions.
+ * Each casts the shadow of what it draws.
+ */
+export async function versionsByDistance(context) {
+  const art = path.join(context.root, 'packages/bench/night-forest/src/art')
+  await copyFile(path.join(art, 'tree.glb'), path.join(context.project, TWO_MATERIALS))
+  await copyFile(path.join(art, 'rock.glb'), path.join(context.project, LIGHTER_FILE))
+  const points = VERSION_POINTS
+  const { on: [versions], off: [off] } = await capturePair(context, { scene: versionsScene('versions'), points, variant: 'versions' })
+  const [expected] = await captureShadow(context, { scene: versionsScene('expected'), points, variant: 'versions-one-by-one' })
+  const [whole] = await captureShadow(context, { scene: versionsScene('whole'), points, variant: 'versions-none' })
+  const drawnBy = (name) => versions.snapshot.entities.find((entity) => entity.name === name).components[0].state.drawnVersion
+  assert.deepEqual([drawnBy('Copies'), drawnBy('Alone')], [{ versions: [1, 1], none: 1 }, 1], 'each piece must have the version of its distance')
+  const darkening = Object.fromEntries(['near', 'far', 'alone'].map((name) => [name, assertReceiverPair(versions, off, name).darkening]))
+  const apartFrom = (other) => context.inspector.evaluate(pixelsApart, { left: versions.image, right: other.image, apart: SAME.apart })
+  const [same, changed] = [await apartFrom(expected), await apartFrom(whole)]
+  assert.ok(same.count <= SAME.pixels, `each piece must look like a Model of the file it draws; ${JSON.stringify(same)}`)
+  assert.ok(changed.count >= 3 * SAME.pixels, `the far pieces must not look like the whole file; ${JSON.stringify(changed)}`)
+  return { darkening, same, changed, screenshots: [versions.filename, expected.filename, whole.filename, off.filename] }
 }
 
 export async function staticGltf(context) {

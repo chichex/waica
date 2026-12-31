@@ -1,7 +1,8 @@
 // How the tests of the reference scenes read what a scene holds and count what it draws.
 import { readFileSync } from 'node:fs'
 import { THIRD_PERSON_ART } from '@waica/archetype-third-person'
-import { parseGlbDocument, readModelCopies, type SceneJson } from '@waica/engine'
+import { parseGlbDocument, readLighterVersions, readModelCopies, type SceneEntityJson, type SceneJson } from '@waica/engine'
+import { versionAt } from '../../../engine/src/model-versions.ts'
 
 const ARCHETYPE_ASSETS = new URL('../../../archetype-third-person/assets/', import.meta.url)
 
@@ -40,6 +41,24 @@ const BOX_TRIANGLES = 12
 /** How many times a Model with these props draws its piece. */
 export function timesDrawn({ copies = '' }: Record<string, unknown>): number {
   return copies === '' ? 1 : readModelCopies(copies).places.length
+}
+
+type Point = readonly [number, number, number]
+
+const apart = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/** The same Models as each is drawn from `eye` (issue #487): one for each copy, with the file of the version it has at its distance. The entities that hold them are neither turned nor scaled, or have no copies. */
+export function modelsAsDrawn(entities: readonly SceneEntityJson[], eye: Point): Record<string, unknown>[] {
+  return entities.flatMap(({ position = [0, 0, 0], components = [] }) => components.filter(({ type }) => type === 'Model').flatMap(({ props = {} }) => {
+    const { lighter = [], copies = '', ...own } = props
+    const { versions } = readLighterVersions(lighter)
+    const [x, y, z = 0] = position
+    const places: Point[] = copies === '' ? [[0, 0, 0]] : readModelCopies(copies).places.map((place) => place.position)
+    return places.map((place) => {
+      const version = versionAt(apart(eye, [x + place[0], y + place[1], z + place[2]]), { starts: versions.map(({ from }) => from), end: Infinity })
+      return version === null || version === 0 ? own : { ...own, src: versions[version - 1]?.src }
+    })
+  }))
 }
 
 /** The triangles that Models with these props draw, all together and with nothing out of view; `read` gives the glb of a src. */

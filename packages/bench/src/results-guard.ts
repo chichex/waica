@@ -133,6 +133,7 @@ export function parseScenarioResult(value: unknown): ScenarioResult {
     backend: backendAt(fields),
     host: parseHost(fields.host),
     counters: parseCounters(fields.counters),
+    ...(fields.triangles !== undefined ? { triangles: numberAt(fields, 'triangles', 'result') } : {}),
     timings: parseTimings(fields.timings),
     ...(fields.shadow !== undefined ? { shadow: parseShadow(fields.shadow) } : {}),
     ...(fields.resources !== undefined ? { resources: parseResources(fields.resources, backendAt(fields)) } : {}),

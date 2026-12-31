@@ -5,6 +5,7 @@ import { objectRecord } from './component-metadata.js'
 import { checkComponentParams, overrideParamFindings } from './component-param-findings.js'
 import { checkComponent, componentList, validateComponentUpdateSchedule, validateParamReferences } from './component-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
+import { checkChangedVersions, checkModelVersions } from './model-versions-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
@@ -66,6 +67,7 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  checkModelVersions(components, { file, ref }, context)
   validateParamReferences(components.map((component) => ({ component })), components, file, context)
   validateAnimatorClips(components, { file, ref, context })
   validateStateMachines(components, file, ref, context)
@@ -137,7 +139,7 @@ function mergedComponents(child: PrefabChildJson, patches: Record<string, unknow
 /**
  * What a child override changes on one child, checked as a scene entity's
  * overrides are: the props against their params and the refs they name, a
- * component the child lacks, and the copies, the clips, the state machine, the
+ * component the child lacks, and the copies, the lighter versions, the clips, the state machine, the
  * wiring and the SceneTransition it changes. A plain child keeps its prefab's findings.
  */
 function validateOverriddenChild(subject: InstanceSubject, { child, patches, merged }: InstanceChild, scope: InstanceScope): void {
@@ -154,7 +156,11 @@ function validateOverriddenChild(subject: InstanceSubject, { child, patches, mer
   context.findings.push(...entityWiringFindings({ inline: [], overrides: patches, effective: () => merged }, { file, ref, space }, context))
   context.findings.push(...sceneTransitionOverrideFindings(patches.SceneTransition, merged, { ref, file, knownScenes: scope.knownScenes }))
   if (changesStateBehavior([], patches)) validateStateMachines(merged, file, ref, context)
-  if (space === '3d') checkOverriddenCopies({ overrides: patches, effective: () => merged }, { file, ref }, context)
+  if (space === '3d') {
+    const instance = { inline: [], overrides: patches, effective: () => merged }
+    checkOverriddenCopies(instance, { file, ref }, context)
+    checkChangedVersions(instance, { file, ref }, context)
+  }
   if (space === '3d' && changesAnimatorClips([], patches)) validateAnimatorClips(merged, { file, ref, context, changed: animatorPropsChanged([], patches) })
 }
 
