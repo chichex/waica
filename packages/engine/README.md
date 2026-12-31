@@ -50,7 +50,7 @@ What changes in a scene that does not use them:
 
 - **The reach of a `Door`** whose Collider is a capsule or a sphere, on an entity with an uneven `scale`, is now as round as the body the engine builds: a sphere's radius takes the largest of the three scales, and a capsule's the larger of x and z. Before, each axis took its own scale, so the reach was narrower than the body.
 - **The feet of a body** whose Collider is a `mesh` or a `hull`, on an entity with a negative `scale.y`, are where its bottom is. A Route to it or for it was planned from the wrong height.
-- **The warning of a `mesh` or a `hull` with no body** says why: the file failed to load, has no triangles or is damaged and how, or the hull has no volume.
+- **The warning of a `mesh` or a `hull` with no body** says why: the file failed to load, has no triangles or is damaged and how, or the hull has no volume or cannot be made.
 - **`authoringDefaults`** of the `Collider` gains `shapes: []`, so a test pinning its defaults adds it.
 - **`ParamSpec.kind`** gains `'list'`, a list of objects whose fields the new `item` describes, which the editor edits item by item. **New exports**: `colliderShapes(collider)`, the shapes of a Collider at its entity's scale, and the types `ExtraColliderShape`, `PlacedColliderShape` and `ListItemSpec`. `ModelGeometry` gains `problem`, why a file has no triangles.
 
@@ -102,6 +102,7 @@ The third-person demo and new third-person projects set `interpolate: true`. A p
 `render.shadows.maxLights` limits how many PointLights and SpotLights of a 3D scene cast a shadow at once, from 0 to 4 (issue #458, ADR 0067; see **Limit of lights** in [Lighting and Post Effects](#lighting-and-post-effects)). A scene without the field has no limit, as before.
 
 - **The Runtime Snapshot** adds `maxLights` to `lighting.shadows`, and `casting` to the `shadows` of each light: whether it casts now, where `enabled` says that it may.
+- **The shadow of a PointLight that moves** follows it on what stands still too. A wall could keep the shadow of where the light had been, with a limit or without one.
 - **The third-person demo and new third-person projects** set `maxLights: 2`. A project created earlier does not change: to take it, add the field to `render.shadows` in its scene.
 
 ## Migrating to 0.36.0: a kinematic body gets out of a wall

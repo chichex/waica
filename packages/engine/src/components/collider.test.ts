@@ -199,6 +199,13 @@ describe('Collider params the runtime refuses (PR #161 review)', () => {
 })
 
 describe('a Collider and its extra shapes (issue #472)', () => {
+  it('gives a new extra shape what a new Collider has', () => {
+    const { rotation, ...value } = Collider.params.shapes.item.value
+
+    expect(authoringDefaults(Collider)).toMatchObject(value)
+    expect(rotation).toEqual([0, 0, 0])
+  })
+
   it('with none is one Rapier collider, with all the mass', async () => {
     const { game } = await physicsFixture([
       { name: 'Crate', scale: [2, 3, 4], components: [{ type: 'Collider', props: { size: [1, 1, 0.5], offset: [0, 1, 0] } }, { type: 'RigidBody', props: { mass: 6 } }] },
