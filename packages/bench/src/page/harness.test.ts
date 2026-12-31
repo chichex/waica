@@ -10,7 +10,7 @@ vi.mock('three/webgpu', async (importOriginal) => {
   const fake = await import('../../../engine/src/test-renderer.js')
   class BenchmarkRenderer extends fake.FakeWebGPURenderer {
     override init(): Promise<this> {
-      Object.assign(this.info, { autoReset: gpu.autoReset })
+      Object.assign(this.info, { autoReset: gpu.autoReset, createProgram: () => {} })
       Object.assign(this.backend.gl, {
         RGBA: 0x1908, UNSIGNED_BYTE: 0x1401, RENDERER: 1,
         readPixels: () => gpu.onSync?.(), getExtension: () => null,
@@ -143,6 +143,33 @@ it('propagates draw failures and still releases the counters, Game and public br
   expect(lastFakeRenderer().disposed).toBe(true)
   expect(bridge().inspect().entities).toEqual([])
   expect(Reflect.has(globalThis, RUNTIME_BRIDGE_SYMBOL)).toBe(false)
+})
+
+it('measures the same Game again under --shadow-lights, passes a turn, and leaves the plan and its report alone (issue #458)', async () => {
+  await serveRig()
+  const plain = await runScenario('shadows-four-point-on-50')
+  // The hook goes with the run it was installed for.
+  const bridge = observeBridge()
+  const report = await runScenario('shadows-four-point-on-50', { shadowLights: 2 })
+
+  expect(plain).not.toHaveProperty('shadowLights')
+  expect({ ...report, shadowLights: undefined, frameMs: [] }).toEqual({ ...plain, shadowLights: undefined, frameMs: [] })
+  expect(report.shadowLights).toMatchObject({ maxLights: 2, turn: { programsBuilt: 0 } })
+  expect(report.shadowLights?.frameMs).toHaveLength(60)
+  expect(report.shadowLights?.turn?.frameMs).toHaveLength(40)
+  // 60 steps, one to set the limit, 60 under it and 40 for the turn.
+  expect(bridge().metadata()).toMatchObject({ frame: 161 })
+  expect((await runScenario('shadows-four-point-on-50', { shadowLights: 4 })).shadowLights?.turn).toBeNull()
+})
+
+it('counts under --shadow-lights the programs built while the turn passes, and none from before it', async () => {
+  await serveRig()
+  // One program in every draw, from the first warmup frame on.
+  fakeRendering.onRender = () => { (lastFakeRenderer().info as unknown as { createProgram(): void }).createProgram() }
+  const { shadowLights } = await runScenario('shadows-four-point-on-50', { shadowLights: 2 })
+
+  expect(shadowLights?.turn?.frameMs).toHaveLength(40)
+  expect(shadowLights?.turn?.programsBuilt).toBe(40)
 })
 
 it('rejects a bridge resumed before the actual shadow warmup render', async () => {

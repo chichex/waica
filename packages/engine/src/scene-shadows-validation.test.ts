@@ -41,6 +41,20 @@ it('reports malformed shadow blocks and every invalid scene field without changi
   expect(sceneShadowIssues({ space: '3d', shadows: { quality: 'high', maxDistance: 1000 } })).toEqual([])
 })
 
+it('reports a limit of lights that is not a whole number from 0 to 4 (issue #458)', () => {
+  for (const maxLights of [undefined, 0, 1, 4]) {
+    expect(sceneShadowIssues({ space: '3d', shadows: { maxLights } })).toEqual([])
+  }
+  for (const maxLights of [null, -1, 1.5, 5, '2', Number.NaN, Infinity, true, [2]]) {
+    expect(sceneShadowIssues({ space: '3d', shadows: { maxLights } })).toEqual([
+      { field: 'render.shadows.maxLights', message: messageContaining('a whole number from 0 to 4; got ') },
+    ])
+  }
+  expect(sceneShadowIssues({ space: '3d', shadows: { quality: 'bad', maxDistance: 0, maxLights: 9 } }).map(({ field }) => field)).toEqual([
+    'render.shadows.quality', 'render.shadows.maxDistance', 'render.shadows.maxLights',
+  ])
+})
+
 it('validates independent Model flags, accepts nullable light inheritance, and never truthy-coerces boolean data', () => {
   expect(shadowComponentIssues('Model', { castShadows: null, receiveShadows: 'false', shadowBias: 'ignored' })).toEqual([
     { field: 'castShadows', message: 'castShadows must be a boolean; got null.' },

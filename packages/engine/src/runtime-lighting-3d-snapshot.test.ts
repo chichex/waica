@@ -14,7 +14,7 @@ use3dTestEnvironment()
 
 const REGISTRY = registryOf({ Sun, PointLight })
 const DEFAULT_SHADOWS = {
-  enabled: true, mapSize: 2048, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
+  enabled: true, casting: true, mapSize: 2048, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
   requested: {
     castShadows: true, shadowMapSize: null, shadowMaxDistance: null, shadowBias: null, shadowNormalBias: null, shadowRadius: null,
   },

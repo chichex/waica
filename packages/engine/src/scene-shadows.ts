@@ -8,7 +8,15 @@ export type { SceneShadowsJson, ShadowQuality } from './scene.js'
 export interface ResolvedSceneShadows {
   quality: ShadowQuality
   maxDistance: number
+  /** How many lights cast at once, the Sun apart; absent without a limit. */
+  maxLights?: number
 }
+
+/**
+ * The highest `maxLights`. A limit keeps that many maps per kind of light, so at most 4 for PointLights, 4 for
+ * SpotLights and the Sun's: 9 of the 16 textures WebGL2 gives a material, which has 7 left for its own.
+ */
+export const MAX_SHADOW_LIGHTS = 4
 
 export const SHADOW_QUALITIES: readonly ShadowQuality[] = ['off', 'low', 'medium', 'high']
 export const SHADOW_MAP_SIZES: readonly number[] = [256, 512, 1024, 2048, 4096]
@@ -84,12 +92,13 @@ export function normalizeShadowOverride(name: ShadowOverrideName, value: unknown
   return clamp(value, min, max)
 }
 
-/** Resolves the shadows block itself, independently of lighting or GPU state. */
+/** Resolves the shadows block itself, independently of lighting or GPU state. An absent or unreadable `maxLights` is no limit. */
 export function resolveSceneShadows(value: unknown): ResolvedSceneShadows {
   const block = isRecord(value) ? value : {}
   return {
     quality: isQuality(block.quality) ? block.quality : SHADOW_DEFAULTS.quality,
     maxDistance: normalizeShadowOverride('shadowMaxDistance', block.maxDistance) ?? SHADOW_DEFAULTS.maxDistance,
+    ...(isFiniteNumber(block.maxLights) ? { maxLights: clamp(Math.round(block.maxLights), 0, MAX_SHADOW_LIGHTS) } : {}),
   }
 }
 
@@ -131,6 +140,12 @@ function numericIssue(name: ShadowOverrideName, value: unknown, field: string): 
   return { field, message: `${field} must be ${range}; got ${shown(value)}.` }
 }
 
+function maxLightsIssue(value: unknown): SceneFieldIssue | null {
+  if (value === undefined || (Number.isInteger(value) && resolveSceneShadows({ maxLights: value }).maxLights === value)) return null
+  const field = 'render.shadows.maxLights'
+  return { field, message: `${field} must be a whole number from 0 to ${MAX_SHADOW_LIGHTS}; got ${shown(value)}.` }
+}
+
 /** Diagnoses authored values, not their runtime-normalized replacements. */
 export function sceneShadowIssues(render: unknown): SceneFieldIssue[] {
   if (!isRecord(render) || render.shadows === undefined) return []
@@ -153,6 +168,8 @@ export function sceneShadowIssues(render: unknown): SceneFieldIssue[] {
     const issue = numericIssue('shadowMaxDistance', shadows.maxDistance, 'render.shadows.maxDistance')
     if (issue) issues.push(issue)
   }
+  const limitIssue = maxLightsIssue(shadows.maxLights)
+  if (limitIssue) issues.push(limitIssue)
   return issues
 }
 

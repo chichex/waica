@@ -2,7 +2,8 @@
 // headless Chrome page, prints the results line (RESULTS_MARKER) on stdout
 // and a summary on stderr. --check compares counters with baselines/;
 // --update-baseline rewrites them. --capture=<folder> measures nothing: it saves
-// a screenshot of the indoor room. Refuses macOS unless --local.
+// a screenshot of the indoor room. --shadow-lights=<n> measures that room alone,
+// with and without a limit of lights with shadows. Refuses macOS unless --local.
 import { execFileSync } from 'node:child_process'
 import { cpus, platform } from 'node:os'
 import { join } from 'node:path'
@@ -24,6 +25,7 @@ import {
   type ScenarioName,
   type ScenarioResult,
 } from './results.ts'
+import { SHADOW_LIGHTS_VIEW, shadowLightsSummary } from './shadow-lights.ts'
 import { frameVerdict } from './timings.ts'
 import { parseScenarioResult } from './results-guard.ts'
 
@@ -32,8 +34,9 @@ const packageRoot = fileURLToPath(new URL('../', import.meta.url))
 const TRACE_CATEGORIES = ['devtools.timeline', 'v8', 'disabled-by-default-v8.gc', 'blink.user_timing']
 /** Playwright's evaluate never times out; a scenario that hangs fails the run instead. */
 const SCENARIO_TIMEOUT_MS = 5 * 60 * 1000
-/** What --capture photographs: the indoor reference scene (issue #435). */
-const CAPTURE_SCENARIO: ScenarioName = 'indoor-room-1'
+/** What --capture photographs and --shadow-lights measures: the indoor reference scene (issue #435). */
+const ROOM_SCENARIO: ScenarioName = 'indoor-room-1'
+const SCENARIO_VIEW = { width: 1280, height: 720 }
 
 /**
  * Rejects after `ms` unless `work` settles first. The race alone does not
@@ -68,9 +71,14 @@ function serverUrl(server: PreviewServer): string {
   return url
 }
 
+interface ScenarioPage {
+  scenario: ScenarioName
+  viewport?: { width: number; height: number }
+}
+
 /** Gives `use` a fresh page and the errors it reports while open, then closes it. */
-async function withScenarioPage<T>(browser: Browser, scenario: ScenarioName, use: (page: Page, errors: string[]) => Promise<T>): Promise<T> {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+async function withScenarioPage<T>(browser: Browser, { scenario, viewport = SCENARIO_VIEW }: ScenarioPage, use: (page: Page, errors: string[]) => Promise<T>): Promise<T> {
+  const page = await browser.newPage({ viewport })
   const errors: string[] = []
   const recordError = (message: string): void => {
     errors.push(message)
@@ -107,7 +115,7 @@ async function pageReport(page: Page, address: string, scenario: ScenarioName): 
 }
 
 function runInPage(browser: Browser, url: string, scenario: ScenarioName): Promise<{ report: PageScenarioReport; trace: string; errors: string[] }> {
-  return withScenarioPage(browser, scenario, async (page, errors) => {
+  return withScenarioPage(browser, { scenario }, async (page, errors) => {
     await browser.startTracing(page, { categories: TRACE_CATEGORIES })
     let report: PageScenarioReport
     let trace: string
@@ -185,9 +193,9 @@ function runScenarios(host: NodeHost, executablePath: string, args: BenchArgs): 
 
 /** Saves the indoor room's last measured frame, once the report proves the page drew it on `backend` without errors. */
 function captureInPage(browser: Browser, url: string, { backend, directory }: { backend: BrowserLeg['backend']; directory: string }): Promise<void> {
-  return withScenarioPage(browser, CAPTURE_SCENARIO, async (page, errors) => {
-    const report = await pageReport(page, `${url}?scenario=${CAPTURE_SCENARIO}&capture`, CAPTURE_SCENARIO)
-    assertPageReport(report, { scenario: CAPTURE_SCENARIO, backend, errors, gpu: false })
+  return withScenarioPage(browser, { scenario: ROOM_SCENARIO }, async (page, errors) => {
+    const report = await pageReport(page, `${url}?scenario=${ROOM_SCENARIO}&capture`, ROOM_SCENARIO)
+    assertPageReport(report, { scenario: ROOM_SCENARIO, backend, errors, gpu: false })
     const file = join(directory, `indoor-room-${report.backend}.png`)
     await page.screenshot({ path: file })
     process.stdout.write(`bench: saved ${file} (${report.renderer})\n`)
@@ -198,6 +206,20 @@ function captureRoom(executablePath: string, directory: string, selection: Bench
   return withPageServer(async (url) => {
     for (const backend of backendLegs(selection)) {
       await withBrowser({ executablePath, backend, gpu: false }, (browser) => captureInPage(browser, url, { backend, directory }))
+    }
+  })
+}
+
+/** Measures the indoor room without a limit of lights with shadows and with `lights`, on one page per backend, and prints both. */
+function measureShadowLights(executablePath: string, lights: number, { backend: selection, gpu }: BenchArgs): Promise<void> {
+  return withPageServer(async (url) => {
+    for (const backend of backendLegs(selection)) {
+      await withBrowser({ executablePath, backend, gpu }, (browser) =>
+        withScenarioPage(browser, { scenario: ROOM_SCENARIO, viewport: SHADOW_LIGHTS_VIEW }, async (page, errors) => {
+          const report = await pageReport(page, `${url}?scenario=${ROOM_SCENARIO}&shadow-lights=${lights}`, ROOM_SCENARIO)
+          assertPageReport(report, { scenario: ROOM_SCENARIO, backend, errors, gpu })
+          process.stdout.write(`${shadowLightsSummary(report).join('\n')}\n`)
+        }))
     }
   })
 }
@@ -218,6 +240,10 @@ async function main(): Promise<void> {
   const chrome = discoverChrome()
   if (args.capture !== undefined) {
     await captureRoom(chrome.executablePath, captureDirectory(args.capture, process.env, process.cwd()), args.backend)
+    return
+  }
+  if (args.shadowLights !== undefined) {
+    await measureShadowLights(chrome.executablePath, args.shadowLights, args)
     return
   }
   const host: NodeHost = { platform: platform(), cpus: cpus().length, chrome: chrome.version }

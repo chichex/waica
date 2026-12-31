@@ -104,10 +104,15 @@ export interface ScenePostJson {
 
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high'
 
-/** Scene-wide 3D shadow policy; absent fields use Medium and 40 world units. */
+/** Scene-wide 3D shadow policy; absent fields use Medium, 40 world units and no limit of lights. */
 export interface SceneShadowsJson {
   quality?: ShadowQuality
   maxDistance?: number
+  /**
+   * How many PointLights and SpotLights cast a shadow at once, a whole number from 0 to 4 (ADR 0067): the ones that
+   * matter most to what the camera looks at. The others still light the scene, and the Sun always casts and never counts.
+   */
+  maxLights?: number
 }
 
 /** Scene-wide render options (v3). */

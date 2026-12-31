@@ -6,8 +6,8 @@ import { ARCHETYPE } from './manifest'
 it.each([
   ['Node demo', ARCHETYPE.scene],
   ['Node blank', ARCHETYPE.blankScene],
-])('publishes explicit Medium/40 shadows in the %s start', (_name, scene) => {
-  expect(scene.render?.shadows).toEqual({ quality: 'medium', maxDistance: 40 })
+])('publishes explicit Medium/40 shadows, for two lights at once, in the %s start', (_name, scene) => {
+  expect(scene.render?.shadows).toEqual({ quality: 'medium', maxDistance: 40, maxLights: 2 })
 })
 
 it.each([

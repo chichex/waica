@@ -57,6 +57,7 @@ describe('the indoor reference scene (issue #435)', () => {
     expect(lights).toHaveLength(4)
     for (const light of lights) expect(light).toMatchObject({ color: '#ffb060', castShadows: true })
     expect([...propsOfAll('Sun'), ...propsOfAll('SpotLight')]).toEqual([])
+    // No limit of lights with shadows: `--shadow-lights` sets one live, so the room stays comparable with every measurement of #432.
     expect(ROOM_SCENE.render?.shadows).toEqual({ quality: 'medium', maxDistance: 40 })
   })
 

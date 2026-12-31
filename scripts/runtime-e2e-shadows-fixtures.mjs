@@ -70,6 +70,33 @@ export function shadowScene(kind = 'sun') {
   }
 }
 
+/**
+ * Issue #458. Two equal PointLights 6 apart, each with a Caster of its own at
+ * the place `shadowScene('point')` gives it, and neither reaching the other's:
+ * their `distance` is 5. The camera looks nearer to the first. `control` and
+ * `farControl` are lit in every case.
+ */
+export const LIMITED_POINTS = { near: [0, 0, 0], control: [0.5, 0, 0.5], far: [6, 0, 0], farControl: [6.5, 0, 0.5] }
+
+export function limitedScene(shadows = {}) {
+  const lamp = (name, x) => ({ name, position: [x, 1, -1], components: [{
+    type: 'PointLight', props: { castShadows: true, intensity: 15, distance: 5, shadowMaxDistance: 2 },
+  }] })
+  return {
+    waicaScene: 3,
+    render: { space: '3d', shadows: { quality: 'medium', ...shadows }, lighting: { ambient: { intensity: 0.15 } } },
+    camera: { kind: 'perspective', position: [1, 6, 8], target: [1, 0, 0], fov: 55 },
+    entities: [
+      { name: 'Diagnostics', components: [{ type: 'ShadowDiagnostics' }] },
+      model('Ground', [0, 0, 0], { shape: 'plane', size: 30, castShadows: false }),
+      model('Caster', [-0.5, 0.5, -0.5], { shape: 'box', size: 0.5 }),
+      model('Far Caster', [5.5, 0.5, -0.5], { shape: 'box', size: 0.5 }),
+      // The far light first, so the scene's order never decides for the near one.
+      lamp('Far Light', 5), lamp('Light', -1),
+    ],
+  }
+}
+
 export function propsOf(scene, name, type = 'Model') {
   return scene.entities.find((entity) => entity.name === name).components.find((component) => component.type === type).props
 }
@@ -99,6 +126,10 @@ class ShadowMover extends Component {
   static componentName = 'ShadowMover'
   onUpdate(dt) { this.entity.position.x += 4 * dt }
 }
+class ShadowLimit extends Component {
+  static componentName = 'ShadowLimit'
+  onUpdate() { this.game.shadows.maxLights ??= 1 }
+}
 class ShadowTeleport extends Component {
   static componentName = 'ShadowTeleport'
   onUpdate() { this.entity.position.set(500, 0, 500) }
@@ -110,7 +141,7 @@ const game = new Game({ canvas, resolution: { width: 640, height: 360 }, backgro
 game.registerSceneCatalog({
   scenes: { main: scene },
   registry: {
-    components: { Animator, Model, PointLight, SpotLight, StateMachine, Sun, ShadowMover, ShadowTeleport, ShadowDiagnostics },
+    components: { Animator, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowMover, ShadowTeleport, ShadowDiagnostics },
     resolveAsset: (uri) => uri.startsWith('src/') ? '/' + uri : uri,
   },
 })

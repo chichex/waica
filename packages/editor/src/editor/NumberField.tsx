@@ -6,8 +6,11 @@ type NumberFieldProps = Omit<
 > & {
   /** The committed value; '' renders empty (pair with a placeholder). */
   value: number | string
-  /** Raw text per keystroke — parse/clamp/commit at the call site. */
-  onChange(text: string): void
+  /**
+   * Raw text per keystroke — parse/clamp/commit at the call site. The browser gives '' for a draft that is not a number
+   * yet, such as a lone "-"; `badInput` tells it from an emptied field.
+   */
+  onChange(text: string, badInput: boolean): void
 }
 
 /**
@@ -38,7 +41,7 @@ export function NumberField({ value, onChange, onBlur, ...rest }: NumberFieldPro
       }}
       onChange={(e) => {
         setText(e.target.value)
-        onChange(e.target.value)
+        onChange(e.target.value, e.target.validity.badInput)
       }}
       onBlur={(e) => {
         setText(null)

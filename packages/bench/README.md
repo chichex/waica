@@ -47,6 +47,75 @@ the software renderer and does not combine with `--check`, `--update-baseline` o
 `--gpu`, which turns off the compositing a screenshot goes through. macOS needs
 `--local`. `bench:remote` rejects it: the image would stay on the host.
 
+## Limit the lights with shadows (issue #458)
+
+```sh
+pnpm bench --shadow-lights=2 --backend=webgpu --gpu
+```
+
+This measures no sweep and records nothing. It draws the [indoor room](#indoor-room-issue-435)
+on a 1920×1080 canvas and prints the median and p95 of the same frames twice, on one page:
+without a limit, and with `game.shadows.maxLights` set live to the number given (0 to 4).
+The room's scene is not touched, so it stays comparable with every other measurement of
+#432. Then it makes a light without a shadow win a turn and prints the longest frame of the
+change and how many shader programs three built during it, counting one that is freed and
+built again: 0 means that a turn builds no shader. Each frame is timed until the GPU has
+finished it.
+
+The first line names the device that drew: check it before you read the times. Without
+`--gpu` it is SwiftShader. On a host with two GPUs, `VK_DRIVER_FILES` picks one, for example
+`VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json` for an AMD one. It does not combine
+with `--check`, `--update-baseline` or `--capture`, and `bench:remote` rejects it.
+[ADR 0067](../../docs/adr/0067-a-3d-scene-caps-how-many-lights-cast-shadows.md) has the
+times the limit was decided with, the room's and the demo's.
+
+### The third-person demo
+
+The demo is a game, not a scenario, so it is measured in its own page. Start it with
+`pnpm dev:third-person` and open the URL it prints in a Chrome of its own, without vsync, which
+would hide any time below the screen's refresh:
+
+```sh
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json google-chrome-stable \
+  --user-data-dir=/tmp/waica-demo --enable-unsafe-webgpu --enable-features=Vulkan \
+  --ignore-gpu-blocklist --disable-frame-rate-limit --disable-gpu-vsync \
+  --force-device-scale-factor=1 <the URL>
+```
+
+Once the courtyard shows, paste this in its console and leave the window in front. It pauses
+the game, so every run draws the same picture from the first camera, and prints the median of
+300 frames without a limit, with 2 lights and with 1, twice:
+
+```js
+{
+  const { game } = window.__waica
+  if (game.backend !== 'webgpu') throw new Error(`drawn on ${game.backend}`)
+  const canvas = document.querySelector('#game')
+  Object.assign(canvas.style, { width: '1920px', height: '1080px' })
+  game.simulate = false
+  const frame = () => new Promise(requestAnimationFrame)
+  const median = async () => {
+    for (let warmup = 0; warmup < 120; warmup += 1) await frame()
+    const times = []
+    let last = performance.now()
+    for (let count = 0; count < 300; count += 1) {
+      await frame()
+      const now = performance.now()
+      times.push(now - last)
+      last = now
+    }
+    return times.sort((a, b) => a - b)[150]
+  }
+  for (const run of [1, 2]) {
+    for (const lights of [null, 2, 1]) {
+      game.shadows.maxLights = lights
+      const ms = await median()
+      console.log(`run ${run}, maxLights ${lights}: ${ms.toFixed(2)} ms at ${canvas.width}x${canvas.height}`)
+    }
+  }
+}
+```
+
 ## Shadow workloads
 
 The historical 17 workloads remain, plus sixteen paired shadow cases: 50/200 casters,
@@ -58,7 +127,8 @@ an animated glTF. Medium/40 is the active configuration; Sun maps 2048², Spot 1
 quality, lights and casters. Pair timing deltas are informational.
 
 PointLight may render six shadow views. Four points plus Sun can add 25 in a public
-scene; there are no automatic light caps or FPS-based degradation. Shadow reach is
+scene that sets no `render.shadows.maxLights`; nothing caps them by itself, and there is
+no FPS-based degradation. Shadow reach is
 finite and radial for points, without truncating illumination. Existing 3D scenes
 now default to active shadows. Historical falling-boxes/skinned-characters fixtures
 explicitly use Off to preserve their physics/animation-only intent; public scenes

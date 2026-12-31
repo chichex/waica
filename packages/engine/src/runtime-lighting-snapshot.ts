@@ -4,11 +4,11 @@ import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
-import type { ShadowCaster } from './game-shadows.js'
 import type { ProjectionIssue } from './runtime-inspection.js'
 import type { Vec3Json } from './scene-camera-3d.js'
 import type { AmbientLight, EnvironmentLight, PostEffectsState } from './scene-render-options.js'
 import type { LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows } from './scene-shadows.js'
+import type { ShadowCaster } from './shadow-casters.js'
 
 /** One live Light as a Runtime Snapshot reports it: its entity's name, logical position and params. */
 export interface RuntimeSnapshotLight {
@@ -29,6 +29,11 @@ export interface RuntimeSnapshotLight {
 
 /** Effective shadow configuration, independent of GPU allocation, with the light's nullable authoring overrides. */
 export interface RuntimeSnapshotLightShadows extends ResolvedLightShadow {
+  /**
+   * Whether it casts a shadow now. `enabled` says that it may; under the scene's `maxLights` only the lights that have a
+   * turn do, one that fades out included.
+   */
+  casting: boolean
   requested: Required<LightShadowOverrides>
 }
 
@@ -128,6 +133,7 @@ function spotLightSnapshot(game: Game, component: SpotLight, light: THREE.SpotLi
 function lightShadowsSnapshot(game: Game, light: ShadowCaster): RuntimeSnapshotLightShadows {
   return {
     ...game.shadows.resolve(light),
+    casting: game.shadows.isCasting(light),
     requested: {
       castShadows: light.castShadows,
       shadowMapSize: light.shadowMapSize,
@@ -166,8 +172,7 @@ function lights3dSnapshot(game: Game, idFor: (entity: Entity) => string): Requir
       }
     }
   }
-  const { quality, maxDistance } = game.shadows.policy
-  return { sun, pointLights, spotLights, shadows: { quality, maxDistance } }
+  return { sun, pointLights, spotLights, shadows: game.shadows.policy }
 }
 
 export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string): RuntimeSnapshotLighting {
