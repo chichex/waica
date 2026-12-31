@@ -41,6 +41,17 @@ it('reports malformed shadow blocks and every invalid scene field without changi
   expect(sceneShadowIssues({ space: '3d', shadows: { quality: 'high', maxDistance: 1000 } })).toEqual([])
 })
 
+it('validates the authored shadow filter even when shadows are off', () => {
+  for (const filter of [undefined, 'soft', 'fast']) {
+    expect(sceneShadowIssues({ space: '3d', shadows: { filter } })).toEqual([])
+  }
+  for (const filter of ['unknown', null, 1]) {
+    expect(sceneShadowIssues({ space: '3d', shadows: { quality: 'off', filter } })).toEqual([
+      { field: 'render.shadows.filter', message: `render.shadows.filter must be soft or fast; got ${JSON.stringify(filter)}.` },
+    ])
+  }
+})
+
 it('reports a limit of lights that is not a whole number from 0 to 4 (issue #458)', () => {
   for (const maxLights of [undefined, 0, 1, 4]) {
     expect(sceneShadowIssues({ space: '3d', shadows: { maxLights } })).toEqual([])

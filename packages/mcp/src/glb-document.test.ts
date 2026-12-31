@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { readModelDocument, skinsOf } from './glb-document.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bindingNames, readModelDocument, skinsOf } from './glb-document.js'
 
 /** A glb holding `json` as its JSON chunk and a BIN chunk of `binaryBytes` zeros (none by default), the way the generator scripts write one. */
 function glbOf(json: unknown, magic = 'glTF', binaryBytes = 0): Uint8Array {
@@ -31,6 +31,22 @@ const DOCUMENT = {
 
 const roots: string[] = []
 afterEach(async () => Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))))
+
+it('visits shared skin joints once, when the first node requests the skin', () => {
+  const readJoints = vi.fn(() => [3])
+  const sharedSkin = { get joints() { return readJoints() } }
+  const document = {
+    scenes: [{ nodes: [0, 1] }, { nodes: [2] }],
+    nodes: [{ skin: 0 }, { skin: 0, name: 'Hip.01' }, { skin: 0 }, { name: 'Hip01' }],
+    skins: [sharedSkin],
+  }
+
+  const names = bindingNames(document)
+
+  expect(readJoints).toHaveBeenCalledTimes(1)
+  expect(names.get(3)).toBe('Hip01')
+  expect(names.get(1)).toBe('Hip01_1')
+})
 
 describe('skinsOf (issue #166 CA-9)', () => {
   it('lists the skins with their joint counts', () => {

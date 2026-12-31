@@ -71,7 +71,7 @@ it('keeps every shadow, each on its own map, in a scene without the limit', asyn
   const game = await rowOfLights({})
   expectOwnMaps(allLights(game))
   expect(game.shadows.maxLights).toBeNull()
-  expect(game.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   for (const name of NAMES) {
     const entity = defined(game.find(name))
     expect(game.shadows.isCasting(defined(entity.get(PointLight) ?? entity.get(SpotLight)))).toBe(true)
@@ -86,7 +86,7 @@ it('sets, changes and clears the limit live, and tells three each time to build 
 
   game.shadows.maxLights = 2
   renderFrame(game)
-  expect(game.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40, maxLights: 2 })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40, maxLights: 2 })
   expect(told).toHaveBeenCalledTimes(5)
   const two = nodesOf(lights)
   expect(two.size).toBe(4)

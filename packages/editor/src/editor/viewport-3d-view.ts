@@ -60,6 +60,7 @@ function cameraSession(game: Game, editor: EditorCamera, host: EditView3dHost) {
   const memory = scenePoseMemory(editor, host)
   /** The scene path the pose was seeded for; undefined while the live scene is 2D. */
   let seededFor: string | null | undefined
+  const lookDistance = (): number => editor.camera.position.distanceTo(editor.controls.target)
   return (): void => {
     const threeD = game.space === '3d'
     editor.controls.enabled = threeD
@@ -72,7 +73,7 @@ function cameraSession(game: Game, editor: EditorCamera, host: EditView3dHost) {
       memory.seed()
       seededFor = path
     }
-    if (game.camera !== editor.camera) game.cameraRig.setViewCamera(editor.camera)
+    if (game.camera !== editor.camera) game.cameraRig.setViewCamera(editor.camera, lookDistance)
   }
 }
 

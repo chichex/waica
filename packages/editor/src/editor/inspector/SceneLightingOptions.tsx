@@ -2,6 +2,7 @@ import {
   AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, FOG_DEFAULTS, resolveSceneSpace,
   type FogKind, type SceneFogJson, type SceneJson, type SceneLightingJson, type ScenePostJson,
 } from '@waica/engine'
+import { DepthOfFieldOptions } from './SceneDepthOfFieldOptions'
 import { TextureParamRow } from './param-kind-rows'
 import { ColorRow, NumberRow, Switch } from './render-option-rows'
 import { SkyOptions } from './SceneSkyOptions'
@@ -306,10 +307,7 @@ function AmbientOcclusionOptions({ post, setPost }: { post: ScenePostJson | unde
   )
 }
 
-/**
- * The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range, bloom and
- * ambient occlusion are for 3D scenes.
- */
+/** The scene's Post Effects (issue #78), written to render.post; none left removes it. */
 export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const post = scene.render?.post
   const threeD = resolveSceneSpace(scene.render) === '3d'
@@ -318,6 +316,7 @@ export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRende
     <>
       {threeD && <HighRangeOptions post={post} setPost={setPost} />}
       {threeD && <AmbientOcclusionOptions post={post} setPost={setPost} />}
+      {threeD && <DepthOfFieldOptions effect={post?.depthOfField} onChange={(depthOfField) => setPost({ ...post, depthOfField })} />}
       <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />

@@ -124,6 +124,26 @@ the game, so every run draws the same picture from the first camera, and prints 
 }
 ```
 
+## Depth of field (issue #507)
+
+Pending the close of this stage of #432. Measure `indoor-room-1` on an integrated GPU,
+at an effective 1920×1080, using two runs from the same commit:
+
+```sh
+pnpm bench --backend=both --gpu --shadow-lights=1
+```
+
+Run it first unchanged. For the second run, add only `game.post.depthOfField = {}`
+for `indoor-room-1` in [`src/page/harness.ts`](src/page/harness.ts), after
+`prepareScenarioGame` and before the first `game.start()` in `runScenario`. Compare
+only the initial, unlimited-shadow measurement window, not the later light-limit
+probe. For each backend, record the GPU and effective resolution, median and p95 in ms
+for the same frames, and the differences (on minus off). Confirm both backends use the
+integrated GPU, not a discrete GPU or SwiftShader. Do not update the counter baselines.
+The comparison measures the net cost of enabling the effect, including any loss of MSAA
+where the backend cannot resolve multisampled depth. If it is expensive, report the
+measured cost and recommend suitable hardware or selective use, such as cut-scenes.
+
 ## Shadow workloads
 
 The historical 17 workloads remain, plus sixteen paired shadow cases: 50/200 casters,
@@ -339,6 +359,25 @@ no draw call, mesh or material more, since a material that moves takes the place
 baseline is the same. Side by side with the commit before, on the integrated AMD GPU at 1920×1080
 and with other work running on the host, a frame took the same with the wind as without it: 59.9
 against 60.4 ms on WebGPU and 62.8 against 61.9 ms on WebGL2, which is within what two runs differ by.
+
+### Fast shadow filter (issue #501)
+
+The night forest sets `render.shadows.filter` to `fast`: the moon and the lantern's shared
+map each take one depth comparison instead of five per receiving pixel. The shadow quality,
+map sizes, and limit of one lantern are unchanged.
+
+Measured for the pull request on an integrated AMD GPU (RADV), Chrome 157, at 1920×1080,
+with the forest's own page and the filter switched while it runs (`game.shadows.filter`):
+the mean of 40 frames paced by `requestAnimationFrame`, two runs each.
+
+| Render Backend | `soft` | `fast` |
+|---|---|---|
+| WebGPU | 36.6 to 37.0 ms | 31.3 to 31.5 ms |
+| WebGL2 | 37.8 to 38.3 ms | 32.1 to 32.3 ms |
+
+Draw calls (360 a frame) and triangles are the same with both, so the baselines do not
+change. The full sweep (`pnpm bench --backend=both --gpu --check`) runs at the close of
+this stage of #432.
 
 ### Local light range (issue #491, pending the close of this stage of #432)
 

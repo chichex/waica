@@ -1,15 +1,22 @@
 import type { ParamSpec } from './component.js'
 import type { SceneFieldIssue } from './scene-camera-3d.js'
-import type { ShadowQuality } from './scene.js'
+import type { ShadowFilter, ShadowQuality } from './scene.js'
 import { resolveSceneSpace } from './scene-space.js'
 
-export type { SceneShadowsJson, ShadowQuality } from './scene.js'
+export type { SceneShadowsJson, ShadowFilter, ShadowQuality } from './scene.js'
 
 export interface ResolvedSceneShadows {
   quality: ShadowQuality
+  /** Omit to use Soft. Resolved runtime policies always include the effective value. */
+  filter?: ShadowFilter
   maxDistance: number
   /** How many lights cast at once, the Sun apart; absent without a limit. */
   maxLights?: number
+}
+
+/** A policy after the scene-wide filter default has been applied. */
+export interface EffectiveSceneShadows extends ResolvedSceneShadows {
+  filter: ShadowFilter
 }
 
 /**
@@ -45,8 +52,8 @@ export interface ResolvedLightShadow {
 }
 
 export const SHADOW_DEFAULTS = {
-  quality: 'medium', maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
-} as const satisfies ResolvedSceneShadows & Pick<ResolvedLightShadow, 'bias' | 'normalBias' | 'radius'>
+  quality: 'medium', filter: 'soft', maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
+} as const satisfies EffectiveSceneShadows & Pick<ResolvedLightShadow, 'bias' | 'normalBias' | 'radius'>
 
 const PROFILE_MAP_SIZES = {
   sun: { low: 1024, medium: 2048, high: 4096 },
@@ -71,6 +78,10 @@ function isQuality(value: unknown): value is ShadowQuality {
   return SHADOW_QUALITIES.some((quality) => quality === value)
 }
 
+function isFilter(value: unknown): value is ShadowFilter {
+  return value === 'soft' || value === 'fast'
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -93,10 +104,11 @@ export function normalizeShadowOverride(name: ShadowOverrideName, value: unknown
 }
 
 /** Resolves the shadows block itself, independently of lighting or GPU state. An absent or unreadable `maxLights` is no limit. */
-export function resolveSceneShadows(value: unknown): ResolvedSceneShadows {
+export function resolveSceneShadows(value: unknown): EffectiveSceneShadows {
   const block = isRecord(value) ? value : {}
   return {
     quality: isQuality(block.quality) ? block.quality : SHADOW_DEFAULTS.quality,
+    filter: isFilter(block.filter) ? block.filter : SHADOW_DEFAULTS.filter,
     maxDistance: normalizeShadowOverride('shadowMaxDistance', block.maxDistance) ?? SHADOW_DEFAULTS.maxDistance,
     ...(isFiniteNumber(block.maxLights) ? { maxLights: clamp(Math.round(block.maxLights), 0, MAX_SHADOW_LIGHTS) } : {}),
   }
@@ -146,6 +158,23 @@ function maxLightsIssue(value: unknown): SceneFieldIssue | null {
   return { field, message: `${field} must be a whole number from 0 to ${MAX_SHADOW_LIGHTS}; got ${shown(value)}.` }
 }
 
+function shadowChoiceIssues(shadows: Record<string, unknown>): SceneFieldIssue[] {
+  const issues: SceneFieldIssue[] = []
+  if (shadows.quality !== undefined && !isQuality(shadows.quality)) {
+    issues.push({
+      field: 'render.shadows.quality',
+      message: `render.shadows.quality must be off, low, medium or high; got ${shown(shadows.quality)}.`,
+    })
+  }
+  if (shadows.filter !== undefined && !isFilter(shadows.filter)) {
+    issues.push({
+      field: 'render.shadows.filter',
+      message: `render.shadows.filter must be soft or fast; got ${shown(shadows.filter)}.`,
+    })
+  }
+  return issues
+}
+
 /** Diagnoses authored values, not their runtime-normalized replacements. */
 export function sceneShadowIssues(render: unknown): SceneFieldIssue[] {
   if (!isRecord(render) || render.shadows === undefined) return []
@@ -158,12 +187,7 @@ export function sceneShadowIssues(render: unknown): SceneFieldIssue[] {
     issues.push({ field: 'render.shadows', message: `render.shadows must be an object; got ${shown(shadows)}.` })
     return issues
   }
-  if (shadows.quality !== undefined && !isQuality(shadows.quality)) {
-    issues.push({
-      field: 'render.shadows.quality',
-      message: `render.shadows.quality must be off, low, medium or high; got ${shown(shadows.quality)}.`,
-    })
-  }
+  issues.push(...shadowChoiceIssues(shadows))
   if (shadows.maxDistance !== undefined) {
     const issue = numericIssue('shadowMaxDistance', shadows.maxDistance, 'render.shadows.maxDistance')
     if (issue) issues.push(issue)

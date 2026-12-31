@@ -167,6 +167,30 @@ describe('pairBones (issue #449)', () => {
   })
 })
 
+describe('gltfSceneJointNames', () => {
+  it('offers original joint names in the loaded scene, never auxiliary nodes or joints in another scene', () => {
+    const document = {
+      scene: 1,
+      scenes: [{ nodes: [0] }, { nodes: [1, 2, 3, 4] }],
+      nodes: [{ name: 'Other' }, { name: 'Hip.01' }, { name: 'Hip01' }, { name: 'leg.L' }, { name: 'leg.L' }],
+      skins: [{ joints: [0, 2, 3, 4] }],
+    }
+    expect(engine.gltfSceneJointNames(document)).toEqual(['Hip01', 'leg.L'])
+    expect([...engine.gltfJoints(document).values()]).toEqual(['Other', 'Hip01', 'leg.L', 'leg.L'])
+  })
+
+  it('walks a deep and wide scene once, skipping repeated, cyclic and invalid references', () => {
+    const depth = 20_000
+    const nodes = Array.from({ length: depth + 1 }, (_, id) => ({ name: `node-${id}`, children: [id + 1] }))
+    // Wide enough that pushing all child indices as arguments would exceed the JS argument limit.
+    nodes[0] = { name: 'root', children: Array.from({ length: 150_000 }, () => 1) }
+    nodes[depth] = { name: 'last', children: [0, depth, -1, 1.25, depth + 1] }
+    const document = { scenes: [{ nodes: [0, 0] }], nodes, skins: [{ joints: [depth, 0, 1.5, depth + 1] }] }
+    expect(engine.gltfSceneJointNames(document)).toEqual(['root', 'last'])
+    expect([...engine.gltfSceneNodeIndices(document)]).toHaveLength(depth + 1)
+  })
+})
+
 describe('gltfSceneNodes (issue #361)', () => {
   const leaf = (name: string) => ({ name, children: [] })
 

@@ -125,6 +125,8 @@ export interface ScenePostJson {
    * counts. Absent fields: intensity 1 and radius 0.5.
    */
   ambientOcclusion?: { intensity?: number; radius?: number }
+  /** 3D only. Omit the positive world-unit focus distance to follow the camera's aim. The radius is 0..12 internal pixels (default 6). */
+  depthOfField?: { focusDistance?: number; maxRadius?: number }
   /** Multiplies the frame's light, from 0 (none) to 8, before the color grade: 1 leaves it unchanged, 2 doubles it. */
   exposure?: number
   /** Brightens the midtones above 1 and darkens them below it, from 0 to 4, leaving black and white in place. */
@@ -132,10 +134,13 @@ export interface ScenePostJson {
 }
 
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high'
+export type ShadowFilter = 'soft' | 'fast'
 
-/** Scene-wide 3D shadow policy; absent fields use Medium, 40 world units and no limit of lights. */
+/** Scene-wide 3D shadow policy; defaults to Medium, Soft, 40 world units and no limit of lights. */
 export interface SceneShadowsJson {
   quality?: ShadowQuality
+  /** Soft reads each shadow map five times. Fast reads it once and ignores per-light `shadowRadius`. */
+  filter?: ShadowFilter
   maxDistance?: number
   /**
    * How many PointLights and SpotLights cast a shadow at once, a whole number from 0 to 4 (ADR 0067): the ones that
@@ -154,7 +159,7 @@ export interface SceneRenderJson {
   space?: SceneSpace
   /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light, fog and sky too. */
   lighting?: SceneLightingJson
-  /** 3D shadow quality and coverage, independent of Ambient Light. */
+  /** 3D shadow policy, independent of Ambient Light. */
   shadows?: SceneShadowsJson
   /** The Post Effects; any of them but the ambient occlusion makes the frame render through a render target. */
   post?: ScenePostJson

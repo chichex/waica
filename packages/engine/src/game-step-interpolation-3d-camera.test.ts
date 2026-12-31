@@ -8,7 +8,9 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import type { SceneCameraJson } from './camera.js'
 import { Component } from './component.js'
+import { Collider } from './components/collider.js'
 import type { Entity } from './entity.js'
+import { FrameDepthOfField } from './frame-depth-of-field.js'
 import type { Game } from './game.js'
 import type { SceneEntityJson } from './scene.js'
 import { registryOf, scene3d } from './test-game-3d.js'
@@ -75,6 +77,26 @@ describe('a camera on the character it follows', () => {
       expect(gap(poseIn(drawn, 'camera'), { position, quaternion })).toBeLessThan(EXACT)
     }
   })
+})
+
+it('focuses on the aim as drawn when an orbit shortens against a wall between steps', async () => {
+  const wall: SceneEntityJson = {
+    name: 'Wall', position: [3, 1, 3.25], components: [{ type: 'Collider', props: { size: [3, 6, 0.5] } }],
+  }
+  const camera: SceneCameraJson = { ...ORBIT, yaw: 0, pitch: 0, distance: 6, lookHeight: 1 }
+  const { game, frames } = await play3d({ entities: [HERO, wall], camera }, { Collider, Once })
+  game.post.depthOfField = {}
+  const adopt = vi.spyOn(FrameDepthOfField.prototype, 'adopt')
+  const samples = Array.from({ length: 35 }, () => {
+    const { drawn, fraction } = defined(frames(1)[0])
+    const { position, quaternion } = poseIn(drawn, 'camera')
+    const look = poseIn(drawn, 'Hero').position.clone().add(new THREE.Vector3(0, 1, 0))
+    const expected = look.sub(position).dot(new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion))
+    return { fraction, expected, last: game.cameraRig.lookDistance, filter: adopt.mock.lastCall?.[0].distance }
+  })
+  adopt.mockRestore()
+  const midway = defined(samples.find(({ fraction, expected, last }) => last < 6 && fraction > 0 && fraction < 1 && expected - last > 0.2))
+  expect(midway.filter).toBeCloseTo(midway.expected, 6)
 })
 
 /** Moves and turns the scene's camera itself, past a quarter turn. */

@@ -1,5 +1,5 @@
 // Issue #203 CA-17/18, issue #204 CA-15 and issues #458, #482, #487, #490 and #491. No blank-frame exception: each backend owes positive pixels.
-import { copiesMatchModels, disabledFlags, farCamera, heightmapShadows, independentReceivers, isolatedLight, limitedLights, localLightRange, movingCaster, spotWideRange, staticGltf, versionsByDistance, windyPosts } from './runtime-e2e-shadows-cases.mjs'
+import { copiesMatchModels, disabledFlags, farCamera, heightmapShadows, independentReceivers, isolatedLight, limitedLights, liveSunFilter, localLightRange, movingCaster, spotWideRange, staticGltf, versionsByDistance, windyPosts } from './runtime-e2e-shadows-cases.mjs'
 import { animatedGltf } from './runtime-e2e-shadows-animation.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -9,6 +9,9 @@ async function runCases(context) {
   const failures = []
   const cases = [
     ['sun', () => isolatedLight(context, 'sun')], ['point', () => isolatedLight(context, 'point')], ['spot', () => isolatedLight(context, 'spot')],
+    ['sunFilterLive', () => liveSunFilter(context)],
+    ['pointFast', () => isolatedLight(context, 'point', { filter: 'fast' })],
+    ['spotFastShared', () => isolatedLight(context, 'spot', { filter: 'fast', maxLights: 1 })],
     ['sunFlags', () => disabledFlags(context, 'sun')], ['pointFlags', () => disabledFlags(context, 'point')], ['spotFlags', () => disabledFlags(context, 'spot')],
     ['spotWideRange', () => spotWideRange(context)], ['limitedLights', () => limitedLights(context)],
     ['receivers', () => independentReceivers(context)], ['moving', () => movingCaster(context)],
