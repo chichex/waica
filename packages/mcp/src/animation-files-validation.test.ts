@@ -320,6 +320,25 @@ describe('validate_project and a bone map that names a node of the Model that is
   })
 })
 
+describe('validate_project and a bone map on a Model of rigid pieces (issue #449)', () => {
+  it('counts only the turns of a clip, as the runtime does', async () => {
+    const pieces = JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ name: 'Door', mesh: 0 }], meshes: [{ primitives: [] }] })
+    const components = [
+      { type: 'Model', props: { src: 'src/art/pieces.gltf' } },
+      { type: 'Animator', props: { animationFiles: [{ file: MOVES, boneMap: 'library' }, { file: MORE, boneMap: 'library' }] } },
+    ]
+    const result = await rigProject({
+      'src/art/pieces.gltf': pieces,
+      [MOVES]: animationFile({ slide: { Hinge: 'translation' } }),
+      [MORE]: animationFile({ swing: { Hinge: 'rotation' } }),
+      [PREFAB]: JSON.stringify({ waicaPrefab: 1, type: 'character', components }),
+      'src/game.json': gameOf({ library: { hips: 'Door', bones: { Hinge: 'Door' } } }),
+    })
+
+    expect(messages(result, 'animation-file-skeleton-mismatch')).toEqual([holding(`"${MOVES}"`)])
+  })
+})
+
 describe('animation files on a scene instance (issue #441)', () => {
   // wave and walk (shadowed) in one file; another with a clip of a bone the rig lacks.
   const files = {

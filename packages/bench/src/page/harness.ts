@@ -72,6 +72,8 @@ async function prepareScenarioGame(game: Game, plan: ScenarioPlan): Promise<void
   game.onUpdate(() => plan.perStep?.(game, ++step))
   loadScene(game, plan.scene, plan.registry)
   await game.assets.ready()
+  const { failed } = game.assets.status
+  if (failed > 0) throw new Error(`bench: ${failed} of the scenario's files did not load`)
 }
 
 /** Releases the counters, the Game and the bridge hook, each even when the one before it throws. */

@@ -279,7 +279,7 @@ The editor's view of one prefab alone, where an edit reaches every instance. It 
 _Avoid_: prefab mode, prefab editor, prefab preview, prefab view
 
 **Model**:
-A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `game.assets`, or a primitive shape (box, sphere, plane) with a color and a size. The entity's position, rotation and scale place it, a click can pick it, and an **Animator** beside it plays the file's clips.
+A 3D thing an entity draws in a 3D scene: a glTF/glb file loaded once through `game.assets`, or a primitive shape (box, sphere, plane) with a color and a size. The entity's position, rotation and scale place it, a click can pick it, and an **Animator** beside it plays the file's clips, and those of its **Animation File**s.
 _Avoid_: mesh, 3D sprite, object
 
 **Animator**:
@@ -287,8 +287,12 @@ The component that plays a Model's glTF clips, and those of other files made for
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)
 
 **Blend**:
-A virtual clip of an **Animator** that mixes some of the file's clips by a named parameter the game sets (the `character` role's planar speed): the two clips around its value weigh linearly, smoothed step by step, and every clip of it keeps one shared phase so the feet land together. A State Machine plays it by name like any clip; it never ends.
+A virtual clip of an **Animator** that mixes some of the clips it plays, whichever file they come from, by a named parameter the game sets (the `character` role's planar speed): the two clips around its value weigh linearly, smoothed step by step, and every clip of it keeps one shared phase so the feet land together. A State Machine plays it by name like any clip; it never ends.
 _Avoid_: blend tree (one dimension, no nesting), blend space, animation layer
+
+**Animation File**:
+A glb whose clips an **Animator** plays on its Model besides the Model's own, loaded once however many characters share it. Its bones have the names of the Model's, or a **Bone Map** pairs them.
+_Avoid_: animation library, clip pack
 
 **Bone Map**:
 Which bone is which between the skeleton an animation file was made for and a **Model**'s: the Model's hips and the pairs of bones whose names differ, written once in the Project's `src/game.json` and named by each **Animator** that plays such a file. Its clips are converted to the Model's skeleton when they load, so the limbs point where the clip means them to whatever the two rest poses and sizes. Nothing is guessed: a bone it does not name matches by its own name.

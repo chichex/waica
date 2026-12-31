@@ -111,7 +111,7 @@ function alpha(value: number, fallback: number): number {
 /** The most a particle's color is multiplied by: a much greater one overflows the half-float frame it is drawn into. */
 export const MAX_INTENSITY = 100
 
-function lightOf(intensity = 1): number {
+function intensityOf(intensity = 1): number {
   return Math.min(MAX_INTENSITY, finiteNonNegative(intensity, 1))
 }
 
@@ -267,7 +267,7 @@ export class ParticlePool {
     arrays.endColor[slot] = color(config.endColor)
     arrays.startAlpha[slot] = alpha(config.startAlpha, 1)
     arrays.endAlpha[slot] = alpha(config.endAlpha, 0)
-    arrays.intensity[slot] = lightOf(config.intensity)
+    arrays.intensity[slot] = intensityOf(config.intensity)
     arrays.local[slot] = local ? 1 : 0
     arrays.ordinal[slot] = this.nextOrdinal
     this.nextOrdinal += 1

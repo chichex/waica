@@ -249,7 +249,7 @@ describe('the movement in space of a converted clip (issue #449)', () => {
 
 describe('a bone map whose hips cannot be used (issue #449)', () => {
   it.each([
-    ['is missing', { bones: TO_OPEN_ARMED.bones }, 'names the hips "", which is not a bone of the Model'],
+    ['is missing', { bones: TO_OPEN_ARMED.bones }, 'has no hips'],
     ['is not a bone of the Model', { ...TO_OPEN_ARMED, hips: 'Pelvis' }, 'names the hips "Pelvis", which is not a bone of the Model'],
     ['has no pair in the file', { hips: 'Hips', bones: { ...TO_OPEN_ARMED.bones, pelvis: 'Nowhere' } }, 'pairs no bone of the file with its hips "Hips"'],
   ])('turns the bones and moves none when it %s, and says so', (_case, boneMap, issue) => {

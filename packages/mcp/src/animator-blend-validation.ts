@@ -104,7 +104,7 @@ export function validateBlendClips(props: Record<string, unknown>, glb: Readonly
   const blends = objectRecord(props.blends)
   for (const [name, blend] of Object.entries(blends)) {
     const ref = `Animator.blends.${name}`
-    if (glb.has(name)) add(context, 'error', 'blend-name-collides-with-clip', `Animator blend "${name}" has the name of a clip of the glb; the clip plays and the blend never does.`, file, ref)
+    if (glb.has(name)) add(context, 'error', 'blend-name-collides-with-clip', `Animator blend "${name}" has the name of a clip of its Model or animation files; the clip plays and the blend never does.`, file, ref)
     else validateBlendOverride(name, objectRecord(overrides[name]), scope)
     for (const [index, point] of pointsOf(objectRecord(blend)).entries()) {
       const clip = objectRecord(point).clip

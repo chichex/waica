@@ -101,7 +101,7 @@ describe('an entry of animationFiles that cannot be used whole (issue #449)', ()
     ['a null map', { file: MOVES, boneMap: null }, 'no bone map null'],
     ['a list for a map', { file: MOVES, boneMap: [] }, 'no bone map []'],
     ['a pair that is not text', { file: MOVES, boneMap: { hips: 'root', bones: { Base: 'root', Bone_L: 3 } } }, 'its bone map pairs "Bone_L" with something that is not a bone'],
-    ['a map with no hips', { file: MOVES, boneMap: { bones: FOREIGN_MAP.bones } }, 'its bone map names the hips "", which is not a bone of the Model'],
+    ['a map with no hips', { file: MOVES, boneMap: { bones: FOREIGN_MAP.bones } }, 'its bone map has no hips'],
     ['no file', { boneMap: 'foreign' }, 'animationFiles must be a list of model files'],
   ])('warns once with %s, and the Model’s own clips play', async (_case, entry, message) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

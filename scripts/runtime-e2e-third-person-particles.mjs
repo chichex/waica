@@ -10,8 +10,8 @@ const PARTICLE_VIEWS = { front: { camera: [0, 6, 6], right: [1, 0, 0] }, side: {
 const PARTICLE_SIDES = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] }
 export const PARTICLE_TOLERANCE = 4
 /**
- * Issue #453: a small additive particle where PARTICLE stands, eight times brighter than white by its intensity alone:
- * its dark grey (a fifth of white) leaves the sky behind it under the bloom's threshold, where a white one would not.
+ * Issue #453: a small additive particle where PARTICLE stands. Its color is a dark grey, which at an intensity of 1
+ * stays under the bloom's threshold: only the intensity of 40, eight times white, makes it glow.
  */
 const GLOWING = { width: 0.3, height: 0.3, startColor: 0x333333, endColor: 0x333333, blend: 'additive', intensity: 40 }
 /** From its centre, in world units across and up: the sky just past its edge, and the sky by the corner of the frame. */
