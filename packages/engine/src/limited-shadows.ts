@@ -3,6 +3,7 @@ import { isPerspectiveCamera } from './camera-projection.js'
 import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import type { Game } from './game.js'
+import { frustumOf, isShown } from './in-view.js'
 import { SharedShadows, type SharedShadowOwner, type SharingLight } from './shared-shadows.js'
 import { ShadowTurns, type ShadowCandidate, type ShadowView } from './shadow-turns.js'
 
@@ -11,12 +12,6 @@ export type LimitedLight = PointLight | SpotLight
 
 function isLimitedLight(component: unknown): component is LimitedLight {
   return component instanceof PointLight || component instanceof SpotLight
-}
-
-/** Whether three draws the object: neither it nor what it hangs from is hidden. */
-function isShown(object: THREE.Object3D): boolean {
-  for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false
-  return true
 }
 
 /** The sphere around all that a shadow of `range` can fall on: a PointLight's ball, or the one that holds a SpotLight's cone. */
@@ -138,7 +133,6 @@ export class LimitedShadows {
     if (!isPerspectiveCamera(camera)) return null
     camera.updateMatrixWorld()
     const focus = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(lookDistance).add(camera.position)
-    const seen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    return { focus, frustum: new THREE.Frustum().setFromProjectionMatrix(seen, camera.coordinateSystem, camera.reversedDepth) }
+    return { focus, frustum: frustumOf(camera) }
   }
 }

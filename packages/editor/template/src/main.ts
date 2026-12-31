@@ -116,6 +116,7 @@ async function main(canvas: HTMLCanvasElement): Promise<void> {
     canvas,
     background: 0x1a1a2e,
     resolution: settings.resolution.mode === 'fixed' ? settings.resolution : undefined,
+    __INTERPOLATE__,
     bindings: controls.bindings,
     stats: stats.stats,
     // Saves (ADR 0037): the namespace keeps this game's saves apart from

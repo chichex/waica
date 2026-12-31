@@ -237,7 +237,8 @@ describe('what hangs from a bone', () => {
     return show
   }
 
-  it('is drawn on the bone, which has the pose of the last step', async () => {
+  // The pose is the last step's here, as three has not drawn the Model; game-step-interpolation-skeleton.test.ts has the ones in between.
+  it('is drawn on the bone', async () => {
     const { game, frames } = await booted({ initialClip: 'walk' })
     const [bone, boot] = [defined(bonesOf(defined(game.find('Rig')))[1]), defined(game.find('Boot'))]
     const apart: number[] = []

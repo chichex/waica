@@ -1,5 +1,7 @@
 # A 3D scene is drawn between its last two steps, positions and rotations
 
+> Amended by [ADR 0074](./0074-a-skeleton-is-drawn-between-its-last-two-poses.md): the skeleton of an animated Model in view is drawn between its last two poses too, and the third-person demo and new third-person projects turn the option on.
+
 With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simulation Steps (issue #411, [ADR 0014](./0014-simulation-advances-in-fixed-steps-and-drops-lost-time.md)), and a 3D one always on the last. On a 144 Hz display a 3D character and its camera moved in visible jumps (issue #464, first half of item B4 of #432). The same option now covers 3D scenes, by the same rules: it is off by default, only the picture changes, and what is seen is up to one step late.
 
 **It is the 2D circuit with more to measure.** Each step measures how far every entity and the scene camera moved. A draw takes back the part of that motion its frame has not reached, then puts the exact numbers back. In 3D the motion has z and a turn too. A 2D scene keeps measuring x and y alone. What cuts in 2D cuts in 3D by the same path: `entity.markTeleport()`, a respawn, a scene load, a restored Save, a new entity and `game.placeSceneCamera()`.
@@ -24,7 +26,7 @@ With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simula
 
 ## Accepted risks
 
-- **Skeletons keep the pose of the last step.** The entity moves in each frame and its pose changes 60 times a second. What hangs from a bone uses that same pose, so it does not shake against the hand. The second half of item B4 draws the poses in between, and decides whether the third-person demo and new projects turn the option on: today none does.
+- **Skeletons kept the pose of the last step** until ADR 0074, which draws the poses in between. Those of a character out of the view still do.
 - **The camera goes straight between two places of its orbit.** At 10 degrees in one step, which is a very fast turn, it comes 0.4 % of its distance closer, and the character moves about half a pixel in a view 360 pixels high.
 - **A limit of lights set while the game is paused** makes its first choice from the drawn places, less than a step away. The next steps choose from the exact ones.
 - **What is attached with `keep: 'world'` to a bone whose Model is still loading** can slide for one step when the bone appears.

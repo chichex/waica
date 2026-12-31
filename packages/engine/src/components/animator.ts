@@ -3,6 +3,7 @@ import type { ModelHandle } from '../assets/model-cache.js'
 import type { ClipTarget } from '../animation/clip-target.js'
 import { poseHash } from '../animation/pose-hash.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
+import { SkeletonMotion } from '../skeleton-motion.js'
 import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord, buildBlendSources } from './animator-blends.js'
 export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
@@ -22,8 +23,9 @@ import { Model } from './model.js'
 /**
  * Plays the glTF clips of the Model beside it (issue #166, ADR 0029; mixing,
  * issue #205, ADR 0033): the 3D Clip Target. One AnimationMixer over the Model's own clone, one action
- * per clip, advanced by the Simulation Step in onUpdate — nothing runs per
- * render frame, so the pose is deterministic and visible step by step. A
+ * per clip, advanced by the Simulation Step in onUpdate and never by a render
+ * frame, so the pose is deterministic and visible step by step; with
+ * `GameOptions.interpolate` only the picture goes between two of them (ADR 0074). A
  * StateMachine finds it like it finds an AnimatedSprite and plays the clip of
  * each state; `clip:end` fires when a `loop: false` clip finishes. A `play`
  * before the model loaded is remembered and applied when it settles;
@@ -50,7 +52,7 @@ export class Animator extends Component implements ClipTarget {
     animationFiles: { label: 'Animation files', kind: 'models' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'root', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel', 'layerMix',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootBone', 'travel', 'layerMix', 'skeleton',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -95,6 +97,9 @@ export class Animator extends Component implements ClipTarget {
   /** The clip playing now; undefined before the first play, and while clips are pending. */
   current: string | undefined
 
+  /** @internal The clone the mixer poses, and what the last Simulation Step moved of it; read by a frame drawn between two steps. */
+  readonly skeleton = new SkeletonMotion()
+
   private mixer: THREE.AnimationMixer | null = null
   /** What `play` accepts, by name, for the current build: the files' clips, then the blends. */
   private readonly sources = new Map<string, MixSource>()
@@ -108,7 +113,6 @@ export class Animator extends Component implements ClipTarget {
   private requested: string | undefined
   /** The clip that played when the pending build was asked for: it goes on when that build has no clip of the name requested. */
   private replaced: string | undefined
-  private root: THREE.Object3D | null = null
   private readonly warned = new Set<string>()
   private attached = false
   /** The Model handle the mixer was built over, or is waiting on: a Model rebuild replaces it (review of PR #168). */
@@ -293,7 +297,7 @@ export class Animator extends Component implements ClipTarget {
       current: this.current ?? null,
       time: target?.time ?? 0,
       playing: !pending && (target?.playing ?? false),
-      poseHash: this.root ? poseHash(this.root) : '',
+      poseHash: this.skeleton.root ? poseHash(this.skeleton.root) : '',
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
       rootMotion: { ...this.travel },
@@ -319,6 +323,7 @@ export class Animator extends Component implements ClipTarget {
     this.mix.step(dt)
     this.layerMix.step(dt)
     this.mixer.update(dt)
+    if (this.mix.hasCut || this.layerMix.hasCut) this.skeleton.cut()
     this.layerMix.settle()
   }
 
@@ -438,13 +443,13 @@ export class Animator extends Component implements ClipTarget {
     this.mix.clear()
     this.layerMix.clear()
     this.mixer?.stopAllAction()
-    if (this.mixer && this.root) this.mixer.uncacheRoot(this.root)
+    if (this.mixer && this.skeleton.root) this.mixer.uncacheRoot(this.skeleton.root)
     this.mixer = null
     this.current = undefined
     this.sources.clear()
     this.built = null
     this.names = []
-    this.root = null
+    this.skeleton.follow(null)
     this.rootBone = null
     this.travel = NO_TRAVEL
   }
@@ -460,7 +465,7 @@ export class Animator extends Component implements ClipTarget {
     })
     const motion = buildRootMotion({ model: handle.root, animations, clips: this.clips, warn })
     this.mixer = mixer
-    this.root = handle.root
+    this.skeleton.follow(handle.root)
     this.rootBone = motion.bone
     for (const clip of motion.animations) {
       this.sources.set(clip.name, new ClipSource(clip.name, configured(mixer.clipAction(clip), this.clips[clip.name]), motion.tracks.get(clip.name)))

@@ -106,6 +106,11 @@ class PlayingLayer {
     this.mix.enter(this.body, 0)
   }
 
+  /** Whether its last step went to another pose at once. */
+  get hasCut(): boolean {
+    return this.mix.hasCut
+  }
+
   /** The share of its bones that its fades leave to the pose below it. */
   get bodyShare(): number {
     return this.body.weight
@@ -184,6 +189,11 @@ export class AnimatorLayers {
   private playing: ReadonlyMap<string, PlayingLayer> = new Map()
 
   constructor(private readonly host: LayerHost) {}
+
+  /** Whether some layer went to another pose at once in the last step. */
+  get hasCut(): boolean {
+    return [...this.playing.values()].some((layer) => layer.hasCut)
+  }
 
   /** Asks a layer for a clip or, with null, for the body. While the clips are pending the next build answers. */
   request(name: string, clip: string | null, pending: boolean): void {
