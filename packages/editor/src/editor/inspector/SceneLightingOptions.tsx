@@ -1,4 +1,4 @@
-import { BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
+import { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
 
 type RenderProp = (key: string, value: unknown) => void
 
@@ -205,16 +205,47 @@ function HighRangeOptions({ post, setPost }: { post: ScenePostJson | undefined; 
   )
 }
 
-/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range and bloom are for 3D scenes. */
+/**
+ * The ambient occlusion switch of a 3D scene and, while on, its intensity and radius (issue #451). A field the scene
+ * leaves out shows the engine's default.
+ */
+function AmbientOcclusionOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  const occlusion = post?.ambientOcclusion && { ...AMBIENT_OCCLUSION_DEFAULTS, ...post.ambientOcclusion }
+  return (
+    <>
+      <Switch
+        label="Ambient occlusion"
+        checked={occlusion !== undefined}
+        onToggle={(on) => setPost({ ...post, ambientOcclusion: on ? { ...AMBIENT_OCCLUSION_DEFAULTS } : undefined })}
+        hint="Darkens the Ambient Light in corners and where objects touch. The radius is in world units"
+      />
+      {occlusion && (
+        <>
+          <NumberRow label="Occlusion intensity" value={occlusion.intensity} min={0} max={2} step={0.05}
+            onValue={(intensity) => setPost({ ...post, ambientOcclusion: { ...occlusion, intensity } })} />
+          <NumberRow label="Occlusion radius" value={occlusion.radius} min={0} max={10} step={0.05}
+            onValue={(radius) => setPost({ ...post, ambientOcclusion: { ...occlusion, radius } })} />
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range, bloom and
+ * ambient occlusion are for 3D scenes.
+ */
 export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const post = scene.render?.post
+  const threeD = resolveSceneSpace(scene.render) === '3d'
   const setPost: PostSetter = (next) => {
     const kept = Object.fromEntries(Object.entries(next).filter(([, effect]) => effect !== undefined))
     onRenderProp('post', Object.keys(kept).length > 0 ? kept : undefined)
   }
   return (
     <>
-      {resolveSceneSpace(scene.render) === '3d' && <HighRangeOptions post={post} setPost={setPost} />}
+      {threeD && <HighRangeOptions post={post} setPost={setPost} />}
+      {threeD && <AmbientOcclusionOptions post={post} setPost={setPost} />}
       <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />

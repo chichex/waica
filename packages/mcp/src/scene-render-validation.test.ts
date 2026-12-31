@@ -119,6 +119,30 @@ it('validate_project accepts a bloom in a 3D scene in high dynamic range (issue 
   expect(await renderFindings({ space: '3d', post: { hdr: true, bloom: { radius: 0.2, threshold: 0 } } })).toEqual([])
 })
 
+it.each([
+  {
+    wrong: 'an out-of-range field of an ambient occlusion',
+    render: { space: '3d', post: { ambientOcclusion: { radius: -1 } } },
+    ref: 'render.post.ambientOcclusion.radius',
+    message: 'render.post.ambientOcclusion.radius must be a number from 0 to 10; got -1.',
+  },
+  {
+    wrong: 'an ambient occlusion in a 2D scene',
+    render: { post: { ambientOcclusion: {} } },
+    ref: 'render.post.ambientOcclusion',
+    message: 'render.post.ambientOcclusion is a 3D option and has no meaning in a 2d scene.',
+  },
+])('validate_project rejects $wrong (issue #451)', async ({ render, ref, message }) => {
+  expect(await renderFindings(render)).toEqual([
+    { severity: 'error', code: 'invalid-scene-render', message, file: 'src/scenes/main.scene.json', ref },
+  ])
+})
+
+it('validate_project accepts an ambient occlusion in a 3D scene, empty or whole (issue #451)', async () => {
+  expect(await renderFindings({ space: '3d', post: { ambientOcclusion: {} } })).toEqual([])
+  expect(await renderFindings({ space: '3d', post: { ambientOcclusion: { intensity: 2, radius: 0.25 } } })).toEqual([])
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {

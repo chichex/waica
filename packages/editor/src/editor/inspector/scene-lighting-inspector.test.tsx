@@ -159,6 +159,33 @@ it('post effects (issue #442): a partial bloom shows the engine defaults it take
   expect(postOf(scenes)).toEqual({ hdr: true })
 })
 
+it('post effects (issue #451): ambient occlusion is a switch of 3D scenes only, which turns on with the engine defaults and edits each field', async () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'Ambient occlusion' })).toBeNull()
+  cleanup()
+
+  const scenes = mount({ ...BARE, render: { space: '3d', post: { exposure: 2 } } })
+  const user = userEvent.setup()
+  expect(checkbox('Ambient occlusion').checked).toBe(false)
+  expect(screen.queryByLabelText('Occlusion radius')).toBeNull()
+  await user.click(checkbox('Ambient occlusion'))
+  expect(postOf(scenes)).toEqual({ exposure: 2, ambientOcclusion: { intensity: 1, radius: 0.5 } })
+
+  fireEvent.change(field('Occlusion intensity'), { target: { value: '9' } })
+  fireEvent.change(field('Occlusion radius'), { target: { value: '0.8' } })
+  expect(postOf(scenes)?.ambientOcclusion).toEqual({ intensity: 2, radius: 0.8 })
+  fireEvent.change(field('Occlusion radius'), { target: { value: '-1' } })
+  expect(postOf(scenes)?.ambientOcclusion).toEqual({ intensity: 2, radius: 0 })
+
+  await user.click(checkbox('Ambient occlusion'))
+  expect(postOf(scenes)).toEqual({ exposure: 2 })
+})
+
+it('post effects (issue #451): a partial ambient occlusion shows the engine defaults it takes', () => {
+  mount({ ...BARE, render: { space: '3d', post: { ambientOcclusion: { radius: 2 } } } })
+  expect([field('Occlusion intensity').value, field('Occlusion radius').value]).toEqual(['1', '2'])
+})
+
 it('post effects (CA-13): a color grade edits tint, contrast and saturation, and the last effect off removes post', async () => {
   const scenes = mount({ ...BARE, render: { post: { vignette: { intensity: 0.5, radius: 0.5 } } } })
   const user = userEvent.setup()

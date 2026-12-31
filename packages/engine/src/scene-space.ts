@@ -71,7 +71,7 @@ function recordOf(value: unknown): Record<string, unknown> {
 const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as const
 
 /** Fields of `render.post` that only mean something in a 3D scene. */
-const THREE_D_POST_FIELDS = ['hdr', 'bloom'] as const
+const THREE_D_POST_FIELDS = ['hdr', 'bloom', 'ambientOcclusion'] as const
 
 /** The Post Effects the scene's space rules out, and in 3d a bloom without the high dynamic range it reads. */
 function postSpaceIssues(space: SceneSpace, post: Record<string, unknown>, issues: SceneFieldIssue[]): void {
@@ -105,9 +105,9 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * render options a 3d scene cannot use: a space outside `'2d' | '3d'`, a
  * camera that does not match the space, a perspective camera out of range,
  * `render.sort`, `render.projection`, `render.batch` or
- * `render.pixelPerfect` under 3d, `render.post.hdr` or `render.post.bloom`
- * under 2d, and a `render.post.bloom` without `hdr: true` under 3d. Other
- * render fields are `sceneRenderIssues`'s.
+ * `render.pixelPerfect` under 3d, `render.post.hdr`, `render.post.bloom` or
+ * `render.post.ambientOcclusion` under 2d, and a `render.post.bloom` without
+ * `hdr: true` under 3d. Other render fields are `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
   const block = recordOf(render)

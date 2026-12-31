@@ -115,6 +115,16 @@ describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
   })
 })
 
+describe('render.post.ambientOcclusion is a 3d option (issue #451)', () => {
+  it('is one issue in a 2d scene, and legal in a 3d one with or without hdr', () => {
+    const message = 'render.post.ambientOcclusion is a 3D option and has no meaning in a 2d scene.'
+    expect(sceneSpaceIssues({ post: { ambientOcclusion: {} } }, undefined)).toEqual([{ field: 'render.post.ambientOcclusion', message }])
+    for (const post of [{ ambientOcclusion: {} }, { hdr: true, ambientOcclusion: { radius: 1 } }]) {
+      expect(sceneSpaceIssues({ space: '3d', post }, { kind: 'perspective' })).toEqual([])
+    }
+  })
+})
+
 describe('render.pixelPerfect is a 2d option (ADR 0040)', () => {
   const fields = (render: unknown, camera?: unknown): string[] => sceneSpaceIssues(render, camera).map((issue) => issue.field)
 

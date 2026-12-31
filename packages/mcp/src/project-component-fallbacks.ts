@@ -95,7 +95,7 @@ async function compileSourceFallbacks(packagesRoot: string): Promise<Record<stri
   }
 }
 
-/** Every specifier the engine imports three with: the builds (ADR 0025), the addons its glTF loading uses (ADR 0027) and its bloom's. */
+/** Every specifier the engine imports three with: the builds (ADR 0025), the addons its glTF loading uses (ADR 0027) and those of its bloom and its ambient occlusion. */
 export const THREE_SPECIFIERS = [
   'three',
   'three/webgpu',
@@ -103,6 +103,7 @@ export const THREE_SPECIFIERS = [
   'three/addons/loaders/GLTFLoader.js',
   'three/addons/utils/SkeletonUtils.js',
   'three/addons/tsl/display/BloomNode.js',
+  'three/addons/tsl/display/SSAONode.js',
 ]
 
 /** The engine's own copy of three, by every specifier the engine imports it with. */

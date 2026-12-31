@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Tilemap } from './components/tilemap.js'
 import type { Entity } from './entity.js'
+import { FrameOcclusion } from './frame-occlusion.js'
 import type { Game } from './game.js'
 import type { GameResolution } from './game-options.js'
 import { LightMap } from './light-map.js'
@@ -66,7 +67,9 @@ export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
  * fixed resolution (ADR 0040) takes that same way through a target of the
  * resolution's size without MSAA, so the pass scales the low-resolution
  * frame onto the canvas's whole-scale viewport. A 3D scene in high dynamic
- * range (issue #434) takes it through a half-float target.
+ * range (issue #434) takes it through a half-float target. One with an ambient
+ * occlusion (issue #451) computes it right before it is drawn, wherever that
+ * is, and needs no target or pass for the frame itself.
  *
  * It also readies a Sprite Batch before its first frame (`prepare()`, issue
  * #409), because it knows every target a frame may go through: it builds the
@@ -80,6 +83,8 @@ export class FrameComposer {
   private pixelPass: PostPass | null = null
   /** The pass of a 3D scene in high dynamic range, over a half-float target. */
   private hdrPass: PostPass | null = null
+  /** What shades the corners of a 3D scene, built the first time a frame has an ambient occlusion. */
+  private occlusion: FrameOcclusion | null = null
   private readonly size = new THREE.Vector2()
   /** Settles, never rejecting, once every prepare() so far did. */
   private prepared: Promise<void> = Promise.resolve()
@@ -136,6 +141,8 @@ export class FrameComposer {
     this.close()
     this.lightMap?.dispose()
     this.lightMap = null
+    this.occlusion?.dispose()
+    this.occlusion = null
     for (const pass of [this.postPass, this.pixelPass, this.hdrPass]) pass?.dispose()
     this.postPass = null
     this.pixelPass = null
@@ -213,12 +220,27 @@ export class FrameComposer {
   private drawScene(): void {
     const { spriteBatches, renderer } = this.surface
     const { scene, camera, space } = this.surface.game
+    const render = (): void => renderer.render(scene, camera)
     // A 3D scene has no sprites to batch: it draws straight, the depth buffer ordering it.
-    if (space === '3d') {
-      renderer.render(scene, camera)
+    if (space === '3d') this.drawOccluded(render)
+    else spriteBatches.drawFrame(scene, camera, render)
+  }
+
+  /**
+   * Runs `render`, the scene's, with its ambient occlusion computed first, if it has one that shows. The letterbox bars
+   * are already clear by then, with the canvas still bound (`clearLetterbox`): `overLetterbox` would not do for the
+   * scene itself, whose own background would fill them.
+   */
+  private drawOccluded(render: () => void): void {
+    const { renderer, game } = this.surface
+    const effect = game.post.ambientOcclusion
+    if (!effect || effect.intensity === 0 || effect.radius === 0) {
+      render()
       return
     }
-    spriteBatches.drawFrame(scene, camera, () => renderer.render(scene, camera))
+    this.occlusion ??= new FrameOcclusion(renderer)
+    this.occlusion.compute({ scene: game.scene, camera: game.camera, ...this.frameSize() }, effect)
+    this.occlusion.shade(render)
   }
 
   /** The scene for one layer mask, restoring the camera's own mask after. */

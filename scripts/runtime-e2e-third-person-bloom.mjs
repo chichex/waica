@@ -52,6 +52,6 @@ export async function assertBloom(hdr, capture) {
   assert.ok(measured.blueLead >= MIN_BLUE_LEAD, `a pure blue above white must glow blue; ${detail}`)
   assert.ok(brightness(blinding.samples.overBoard) >= brightness(white.samples.overBoard), `a light past a half-float's range must glow, not leave a black hole; ${detail}`)
   assert.ok(measured.unexposedDifference <= POST_TOLERANCE, `the bloom must be added before exposure, tone mapping, color grade and vignette; ${detail}`)
-  assert.deepEqual(white.snapshot.post, { vignette: null, colorGrade: null, hdr: true, bloom: DEFAULTS, exposure: 1, gamma: 1 })
+  assert.deepEqual(white.snapshot.post, { vignette: null, colorGrade: null, hdr: true, bloom: DEFAULTS, ambientOcclusion: null, exposure: 1, gamma: 1 })
   return measured
 }
