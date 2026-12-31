@@ -8,7 +8,7 @@
 // and the Animator, the camera-relative walk, the camera pulled in by a wall, a
 // fight with a roll through a strike, and a respawn at a checkpoint.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
@@ -334,6 +334,23 @@ async function assertPixels(context, shipped) {
 }
 
 /**
+ * Draws the Project's courtyard plainly from now on: no Post Effects, no flames and the ambient light the pixel
+ * thresholds were set under, so they measure the lights and not the bloom around the torches.
+ */
+async function drawPlainly(project) {
+  const files = [
+    [`src/scenes/${SCENE}.scene.json`, (scene) => { scene.render = { ...scene.render, post: undefined, lighting: { ambient: { color: '#b8c8ff', intensity: 0.55 } } } }],
+    ['src/tiles/torch.tile.json', (torch) => { delete torch.children }],
+  ]
+  for (const [name, edit] of files) {
+    const file = path.join(project, name)
+    const json = JSON.parse(await readFile(file, 'utf8'))
+    edit(json)
+    await writeFile(file, JSON.stringify(json))
+  }
+}
+
+/**
  * The demo booted and walked: the shipped frame and its pose hash, the
  * simulation, the pixels and the camera collision. The only part that reads
  * the scene and decodes pixels, so the only one that opens the PNG inspector.
@@ -348,11 +365,14 @@ async function lookAround(context) {
     await keep('shipped', shipped.image)
     assertGlbLoaded(shipped.assets)
     assertSnapshot(shipped.snapshot, scene)
+    assert.ok(shipped.snapshot.post.hdr && shipped.snapshot.post.bloom, `the demo ships high dynamic range and bloom; ${JSON.stringify(shipped.snapshot.post)}`)
+    await drawPlainly(project)
+    const plain = await capture(looking, () => {})
     const poseHashAt = { frame: FRAME, hash: poseHashOf(shipped.snapshot) }
     assert.match(poseHashAt.hash ?? '', /^[0-9a-f]{8}$/, `the snapshot at frame ${FRAME} must carry the Player's pose hash; ${JSON.stringify(poseHashAt)}`)
     const idleDuration = await clipDuration(path.join(project, 'src/art/knight.glb'), CLIPS.idle)
     const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, keep, idleDuration })
-    const pixels = await assertPixels(looking, shipped)
+    const pixels = await assertPixels(looking, plain)
     const camera = await exerciseCameraCollision(looking)
     return { animation: { ...play.animation, poseHashAt }, play, pixels, camera }
   } finally {
