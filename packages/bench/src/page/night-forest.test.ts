@@ -1,0 +1,95 @@
+import { AssetLoader } from '@waica/engine'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FOREST_REGISTRY, FOREST_SCENE } from '../../night-forest/src/forest.ts'
+import { OLD_TREE_FULL, oldTreeGlb } from '../forest-art.ts'
+import { nightForest } from './night-forest.ts'
+import { modelTriangles, propsOfAll as propsIn, readModel } from './test-scene-triangles.ts'
+
+const PROJECT = new URL('../../night-forest/', import.meta.url)
+const OLD_TREE = 'src/art/old-tree.glb'
+const fullOldTree = oldTreeGlb(OLD_TREE_FULL)
+
+const propsOfAll = (type: string) => propsIn(FOREST_SCENE, type)
+/** The glb the scene draws for a src: the old tree is the full one, not its file. */
+const drawnModel = (src: string): Uint8Array => (src === OLD_TREE ? fullOldTree : readModel(src, PROJECT))
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('the outdoor reference scene (issue #475)', () => {
+  it('draws about 2,600,000 triangles, about 634,000 of them grass', () => {
+    const models = propsOfAll('Model')
+    const total = modelTriangles(models, drawnModel)
+    const grass = modelTriangles(models.filter(({ src }) => src === 'src/art/grass.glb'), drawnModel)
+
+    expect(total).toBeGreaterThan(2_600_000 * 0.95)
+    expect(total).toBeLessThan(2_600_000 * 1.05)
+    expect(grass).toBeGreaterThan(634_000 * 0.95)
+    expect(grass).toBeLessThan(634_000 * 1.05)
+  })
+
+  it('is lit by a moon and eleven lanterns, and only the moon and one lantern cast shadows', () => {
+    // A light casts a shadow unless it says `false`.
+    const casting = (type: string) => propsOfAll(type).filter(({ castShadows }) => castShadows !== false)
+
+    expect(propsOfAll('Sun')).toHaveLength(1)
+    expect(propsOfAll('PointLight')).toHaveLength(11)
+    expect(propsOfAll('SpotLight')).toEqual([])
+    expect(casting('Sun')).toHaveLength(1)
+    expect(casting('PointLight')).toHaveLength(1)
+    // The Sun does not count for the limit (ADR 0067).
+    expect(FOREST_SCENE.render?.shadows?.maxLights).toBe(1)
+  })
+
+  it('is dark where no light reaches', () => {
+    // Without it, the Ambient Light of a 3D scene is full white.
+    expect(FOREST_SCENE.render?.lighting?.ambient?.intensity).toBeLessThanOrEqual(0.3)
+  })
+
+  it('has one animated character, seen by a fixed camera', () => {
+    expect(propsOfAll('Animator')).toEqual([{ initialClip: 'Idle' }])
+    expect(FOREST_SCENE.camera?.kind).toBe('perspective')
+    expect(FOREST_SCENE.camera?.follow).toBeUndefined()
+  })
+})
+
+describe('the art the scene loads', () => {
+  it('has the full old tree in place of its light file, built once', async () => {
+    const url = FOREST_REGISTRY.resolveAsset?.(OLD_TREE) ?? ''
+    const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer())
+
+    expect(url).toMatch(/^blob:/)
+    expect(FOREST_REGISTRY.resolveAsset?.(OLD_TREE)).toBe(url)
+    expect(Buffer.compare(bytes, fullOldTree)).toBe(0)
+    expect(readModel(OLD_TREE, PROJECT).byteLength).toBeLessThan(bytes.byteLength / 10)
+  })
+
+  it("comes through the engine's own model loader, from a URL with no extension", async () => {
+    // three reports the progress of a load with it, and Node has none.
+    vi.stubGlobal('ProgressEvent', Event)
+    const { root, settled } = new AssetLoader().model(FOREST_REGISTRY.resolveAsset?.(OLD_TREE) ?? '')
+
+    expect(await settled).toBe('loaded')
+    const meshes: string[] = []
+    root.traverse((object) => { if ('isMesh' in object) meshes.push(object.type) })
+    expect(meshes).toEqual(['Mesh', 'Mesh'])
+  })
+
+  it('has a URL for every model', () => {
+    const sources = new Set(propsOfAll('Model').flatMap(({ src }) => (typeof src === 'string' ? [src] : [])))
+
+    expect(sources.size).toBe(6)
+    // An unknown uri comes back as it went in: nothing would serve it.
+    for (const src of sources) expect(FOREST_REGISTRY.resolveAsset?.(src), src).not.toBe(src)
+  })
+})
+
+describe('the night-forest scenario', () => {
+  it("measures the Project's own scene and registry, whole, for a few frames", () => {
+    const plan = nightForest()
+
+    expect(plan.scene).toBe(FOREST_SCENE)
+    expect(plan.registry).toBe(FOREST_REGISTRY)
+    expect(plan).toMatchObject({ warmupFrames: 1, steps: 8, preload: [] })
+    expect(plan.perStep).toBeUndefined()
+  })
+})

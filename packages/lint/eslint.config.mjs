@@ -12,7 +12,7 @@ import tseslint from 'typescript-eslint'
 
 const repoRoot = new URL('../../', import.meta.url).pathname
 
-const SOURCE_TS = ['packages/*/src/**/*.{ts,tsx}', 'packages/bench/indoor-room/src/**/*.ts', 'examples/*/src/**/*.ts']
+const SOURCE_TS = ['packages/*/src/**/*.{ts,tsx}', 'packages/bench/{indoor-room,night-forest}/src/**/*.ts', 'examples/*/src/**/*.ts']
 const SCRIPTS = ['scripts/**/*.mjs']
 // Test code: unit tests, their `test-*.ts` support modules (excluded from
 // builds), and the two scripted harnesses behind `pnpm test:e2e` and

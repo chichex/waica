@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLAN_BY_KIND } from './page/scenarios.ts'
 import { SCENARIOS } from './results.ts'
-import { SWEEP, cellSize } from './sweep.ts'
+import { CAPTURE_SCENARIOS, SWEEP, cellSize } from './sweep.ts'
 
 /** Issue #204 CA-17: the spot pair, with the same 50 and 200 casters as the Sun and Point pairs. */
 const SPOT_PAIR = {
@@ -13,6 +13,12 @@ const SPOT_PAIR = {
 const SOLID_MOVERS = {
   'solid-movers-10': { kind: 'solid-movers', n: 10 },
   'solid-movers-500': { kind: 'solid-movers', n: 500 },
+}
+
+/** Issues #435 and #475: the reference scenes of #432, each with one animated character. */
+const REFERENCE_SCENES = {
+  'indoor-room-1': { kind: 'indoor-room', n: 1 },
+  'night-forest-1': { kind: 'night-forest', n: 1 },
 }
 
 describe('SWEEP', () => {
@@ -43,14 +49,14 @@ describe('SWEEP', () => {
       'shadows-four-point-on-50': { kind: 'shadows-four-point-on', n: 50 }, 'shadows-four-point-on-200': { kind: 'shadows-four-point-on', n: 200 },
       ...SPOT_PAIR,
       'blended-characters-50': { kind: 'blended-characters', n: 50 },
-      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS, 'indoor-room-1': { kind: 'indoor-room', n: 1 },
+      'blended-characters-200': { kind: 'blended-characters', n: 200 }, ...SOLID_MOVERS, ...REFERENCE_SCENES,
     })
   })
 
   it('runs the scenarios in sweep order, and every one has a plan', () => {
     expect(SCENARIOS).toEqual(Object.keys(SWEEP))
-    expect(SCENARIOS).toHaveLength(38)
-    expect(new Set(SCENARIOS).size).toBe(38)
+    expect(SCENARIOS).toHaveLength(39)
+    expect(new Set(SCENARIOS).size).toBe(39)
     // Issue #204 CA-17: the spot pair follows the twelve Sun/Point shadow scenarios.
     expect(SCENARIOS.slice(29, 33)).toEqual(['shadows-spot-off-50', 'shadows-spot-off-200', 'shadows-spot-on-50', 'shadows-spot-on-200'])
     // Issue #205 CA-25: the blended pair comes after the seventeen historical, the twelve shadow and the four spot scenarios.
@@ -65,9 +71,13 @@ describe('the Solid movers (issue #397)', () => {
   })
 })
 
-describe('the indoor room (issue #435)', () => {
-  it('closes the sweep, after the 37 scenarios it found', () => {
-    expect(SCENARIOS.slice(37)).toEqual(['indoor-room-1'])
+describe('the reference scenes (issues #435 and #475)', () => {
+  it('close the sweep, the indoor room and then the night forest', () => {
+    expect(SCENARIOS.slice(37)).toEqual(Object.keys(REFERENCE_SCENES))
+  })
+
+  it('are what --capture photographs', () => {
+    expect(CAPTURE_SCENARIOS).toEqual(['indoor-room-1', 'night-forest-1'])
   })
 })
 

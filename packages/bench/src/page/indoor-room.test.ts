@@ -1,51 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { THIRD_PERSON_ART } from '@waica/archetype-third-person'
-import { parseGlbDocument, type SceneComponentJson } from '@waica/engine'
 import { describe, expect, it } from 'vitest'
 import { ROOM_REGISTRY, ROOM_SCENE } from '../../indoor-room/src/room.ts'
 import { indoorRoom } from './indoor-room.ts'
+import { modelTriangles, propsOfAll as propsIn, readModel } from './test-scene-triangles.ts'
 
 const PROJECT = new URL('../../indoor-room/', import.meta.url)
-const ARCHETYPE_ASSETS = new URL('../../../archetype-third-person/assets/', import.meta.url)
-
-const components: SceneComponentJson[] = ROOM_SCENE.entities.flatMap((entity) => entity.components ?? [])
-const propsOfAll = (type: string): Record<string, unknown>[] =>
-  components.flatMap((component) => (component.type === type ? [component.props ?? {}] : []))
-
-/** The glb a Model's src names: the archetype's for a `waica:` uri, else the Project's own. */
-function modelFile(src: string): URL {
-  const art = THIRD_PERSON_ART.find(({ uri }) => uri === src)
-  return art ? new URL(art.file, ARCHETYPE_ASSETS) : new URL(src, PROJECT)
-}
-
-interface GltfMeshes {
-  nodes: { mesh?: number }[]
-  meshes: { primitives: { indices: number }[] }[]
-  accessors: { count: number }[]
-}
-
-/** The triangles a glb draws: those of the mesh of each node. */
-function glbTriangles(src: string): number {
-  const document = parseGlbDocument(readFileSync(modelFile(src)))
-  if (!document) throw new Error(`${src} is not a glb`)
-  const { nodes, meshes, accessors } = document as unknown as GltfMeshes
-  const indices = nodes
-    .flatMap(({ mesh }) => (mesh === undefined ? [] : (meshes[mesh]?.primitives ?? [])))
-    .map((primitive) => accessors[primitive.indices]?.count ?? 0)
-  return indices.reduce((sum, count) => sum + count, 0) / 3
-}
-
-const BOX_TRIANGLES = 12
-
-function modelTriangles({ src, shape }: Record<string, unknown>): number {
-  if (typeof src === 'string') return glbTriangles(src)
-  if (shape !== 'box') throw new Error(`count the triangles of the shape ${String(shape)} here`)
-  return BOX_TRIANGLES
-}
+const propsOfAll = (type: string) => propsIn(ROOM_SCENE, type)
 
 describe('the indoor reference scene (issue #435)', () => {
   it('draws about 225,000 triangles, from the glbs it repeats', () => {
-    const total = propsOfAll('Model').reduce((sum, props) => sum + modelTriangles(props), 0)
+    const total = modelTriangles(propsOfAll('Model'), (src) => readModel(src, PROJECT))
 
     expect(total).toBeGreaterThan(225_000 * 0.95)
     expect(total).toBeLessThan(225_000 * 1.05)

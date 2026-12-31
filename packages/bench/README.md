@@ -29,15 +29,20 @@ WAICA_BENCH_HOST=chichex-linux pnpm bench:remote --backend=webgl2 --check
 Remote execution requires a pushed SHA, unattended SSH and its dedicated clone;
 it never modifies another remote checkout. An inaccessible host is not a pass.
 
-## Capture the indoor room
+A run prints how many seconds each scenario took, loading and warmup included: that whole
+time is what the five-minute limit per scenario counts, and the frame times do not show it.
+
+## Capture the reference scenes
 
 ```sh
 pnpm bench --capture=before --backend=webgl2
 ```
 
-This measures no sweep: it saves `before/indoor-room-webgl2.png`, a 1280×720 image of
-the [indoor room](#indoor-room-issue-435), and prints its path. `--backend=webgpu` and
-`--backend=both` name the file after the backend that drew it. The page runs the frames
+This measures no sweep: it saves `before/indoor-room-webgl2.png` and
+`before/night-forest-webgl2.png`, a 1280×720 image of the
+[indoor room](#indoor-room-issue-435) and one of the
+[night forest](#night-forest-issue-475), and prints their paths. `--backend=webgpu` and
+`--backend=both` name the files after the backend that drew them. The page runs the frames
 a measurement runs and stops on the last one, so the camera and the Knight's pose are
 the same every time: capture once before a change to the picture and once after, each
 in its own folder. A relative folder starts where you call pnpm.
@@ -232,6 +237,47 @@ Its WebGPU baseline was recorded when #432's first stage closed, on `chichex-lin
 `pnpm bench --backend=webgpu --gpu --update-baseline` (NVIDIA RTX 5070 Ti), restoring
 the other baselines from git; `pnpm bench --backend=both --gpu --check` then matched
 every scenario.
+
+### Night forest (issue #475)
+
+`night-forest-1` is the outdoor reference scene of #432, the "before" and "after" of
+instancing, level of detail, compression and fog: 2,597,662 triangles, 633,600 of them
+grass, under a moon and eleven lanterns, with one animated Knight. The moon and the
+lantern beside the Knight cast shadows. `render.shadows.maxLights` is 1 because the Sun
+does not count for it (ADR 0067). The scene is a Waica Project,
+[`night-forest/`](./night-forest), and the scenario measures that Project's own scene and
+registry, whole. With it the sweep has 39 scenarios. To open the forest in a browser:
+
+```sh
+pnpm --filter @waica/bench exec vite night-forest
+```
+
+It repeats four pieces that `src/forest-art.ts` builds
+([`ATTRIBUTION.md`](./night-forest/ATTRIBUTION.md)):
+
+| Piece | Triangles | Copies |
+|---|---|---|
+| `old-tree.glb`, built at full detail when the scene loads | 164,960 | 6 |
+| `tree.glb` | 7,308 | 113 |
+| `rock.glb` | 2,000 | 70 |
+| `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 |
+
+`pnpm --filter @waica/bench forest-art` writes the four files and the scene, whose places
+come from a fixed seed. To swap a piece for a lighter, compressed or instanced one, change
+what builds it in `src/forest-art.ts` or how it is placed in `src/generate-forest.ts`, and
+run it again. `src/page/night-forest.test.ts` keeps the total within 5% of 2,600,000 and
+the grass within 5% of 634,000.
+
+Its frames are few, one of warmup and eight measured, because each one is slow without a
+GPU: the scenario takes about 40 seconds on the software renderer of the Linux host.
+If a run nears the five-minute limit, first shorten the reach of the lantern with a shadow.
+A scenario that drew only part of the scene would change its capture too, since
+`--capture` opens the same scenario.
+
+First measurement, at `fe9e69f3`, before any of block C of #432: 927 draw calls and 473
+meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median frame took
+48.3 ms on WebGPU and 55.2 ms on WebGL2, over eight frames and with other work running on
+the host. The target of that stage is 16.7 ms.
 
 ### Recorded WebGL2 run
 
