@@ -1,4 +1,4 @@
-import type { ClipDef, ColliderShape, DirectionalAnimation, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
+import { Collider, type ClipDef, type ColliderShape, type DirectionalAnimation, type ListItemSpec, type PrefabJson, type SceneComponentJson, type SceneEntityJson, type StateJson } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
 import type { ArchetypeManifest } from '../../project/archetype'
 import { missingDriver } from '../../project/chassis'
@@ -52,8 +52,13 @@ const isColliderShape = (value: unknown): value is ColliderShape => typeof value
  * does not read: it has no row, and its value stays for when the shape reads
  * it again. With a shape nobody knows, every size shows.
  */
-export function isUnreadSize(shape: unknown, key: string): boolean {
+function isUnreadSize(shape: unknown, key: string): boolean {
   return COLLIDER_SIZE_KEYS.has(key) && isColliderShape(shape) && !COLLIDER_SIZES[shape].includes(key)
+}
+
+/** `isUnreadSize` for the fields of a `kind: 'list'` param's items: only a Collider's extra shapes hide any, whatever another component calls its fields. */
+export function isUnusedItemSize(item: ListItemSpec, shape: unknown, key: string): boolean {
+  return item === Collider.params.shapes.item && isUnreadSize(shape, key)
 }
 
 /** `isUnreadSize` for the params of a component. */

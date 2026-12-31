@@ -27,9 +27,11 @@ An entity had one `Collider` and one shape (ADR 0028), so a table took one entit
 
 **A kinematic body walks with its Collider's own shape alone.** That shape stops at walls, climbs steps, stands on the ground and gets out of a wall (ADR 0069), exactly as in a body without extra shapes, and the Navigation Grid measures the walker by it. The extra ones go with the body, solid or sensor to everything else, and never stop its walk: they pass through walls and sink into the floor. Rapier's character controller moves one collider. Moving each shape by what the one before it allowed was planned first, and dropped for this: every step would cost one more sweep per shape, and the ground, the snap and the way out of a wall would each need a rule to choose among them.
 
-**The scale of the entity** multiplies an extra shape's `offset` along the entity's axes, and its sizes along its own, by the rules of the Collider's own. A turned shape is never sheared, which Rapier could not simulate. The editor draws what the engine builds.
+**The scale of the entity** multiplies an extra shape's `offset` along the entity's axes, and its sizes along its own, by the rules of the Collider's own. A turned shape is never sheared, which Rapier could not simulate. The editor draws an extra shape as the engine builds it.
 
-`ParamSpec.kind` gains `list`: a list of objects, whose fields `item` describes with a `ParamSpec` each. The inspector draws them with the rows it has for those kinds. `colliderShapes(collider)` gives the shapes checked and at scale to whoever builds, measures or draws them, so the rule of the scale is written once.
+`ParamSpec.kind` gains `list`: a list of objects, whose fields `item` describes with a `ParamSpec` each. The inspector draws them with the rows it has for those kinds. `colliderShapes(collider)` gives the shapes at the scale of their entity, the extra ones already checked, to the engine that builds them, the `Door` that is reached around them and the editor that draws the extra ones.
+
+The rule of the scale is in `sizesAt`, behind that function, and two copies of it stay for the Collider's own shape, which change with it: `sizedExtent` in `navigation-grid-3d.ts`, which measures a walker, and `roundingOf` in `viewport-3d-helpers.ts`, which keeps the wire of a cylinder round.
 
 **Known limits**, accepted rather than given a mechanism:
 

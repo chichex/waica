@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { SceneEntityJson } from '@waica/engine'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ParamSpec, SceneEntityJson } from '@waica/engine'
 import { defined } from '../../../engine/src/test-support'
 import { renderInspector } from './inspector-test-support'
+import { PropRow } from './inspector/PropRow'
 
 // Issue #472: the rows of a `kind: 'list'` param, a Collider's extra shapes.
 
@@ -88,6 +90,17 @@ describe('the rows of an extra shape', () => {
     expect(screen.queryByRole('group', { name: 'shapes[0]' })).toBeNull()
     expect(addButton()).toBeDefined()
   })
+})
+
+it('a list of another component shows every field of its items, though they are named as those of a shape', () => {
+  const spec: ParamSpec = {
+    kind: 'list',
+    item: { params: { shape: { label: 'Shape', options: ['box', 'sphere'] }, radius: { label: 'Radius' }, height: { label: 'Height' } }, value: { shape: 'box', radius: 1, height: 2 } },
+  }
+  render(createElement(PropRow, { label: 'shapes', value: [{}, { shape: 'sphere' }], spec, onChange: vi.fn() }))
+
+  expect(rowsOf(0)).toEqual(['Shape', 'Radius', 'Height'])
+  expect(rowsOf(1)).toEqual(['Shape', 'Radius', 'Height'])
 })
 
 describe('the extra shapes beside the other params', () => {

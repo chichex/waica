@@ -1,6 +1,6 @@
 import type { ListItemSpec, ParamSpec } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
-import { isUnreadSize } from './component-meta'
+import { isUnusedItemSize } from './component-meta'
 
 /** The row of one field, `PropRow`: a prop, since `PropRow` draws this list. */
 type FieldRow = React.ComponentType<{ label: string; value: unknown; spec: ParamSpec; onChange: (value: unknown) => void }>
@@ -24,7 +24,7 @@ function ItemRows({ place, value, item, Field, onChange, onRemove }: {
           ✕
         </button>
       </div>
-      {Object.entries(item.params).filter(([key]) => !isUnreadSize(shown.shape, key)).map(([key, spec]) => (
+      {Object.entries(item.params).filter(([key]) => !isUnusedItemSize(item, shown.shape, key)).map(([key, spec]) => (
         <Field key={key} label={key} spec={spec} value={shown[key]} onChange={(next) => onChange({ ...written, [key]: next })} />
       ))}
     </div>

@@ -113,7 +113,9 @@ export function extraShapesProblem({ shapes }: { readonly shapes: unknown }): st
  * box's size and a capsule's or cylinder's height scale per axis, a sphere's
  * radius by the largest axis, a capsule's or cylinder's by the larger of x
  * and z. The axes are the shape's own: one that is turned is never sheared
- * (ADR 0072). Null for a shape taken from a Model.
+ * (ADR 0072). Null for a shape taken from a Model. Two places repeat this rule
+ * for a Collider's own shape and change with it: `sizedExtent`, which measures
+ * a walker for the Navigation Grid, and `roundingOf`, in the editor's wires.
  */
 function sizesAt({ shape, size, radius, height }: Pick<Collider, 'shape' | 'size' | 'radius' | 'height'>, scale: THREE.Vector3): Sizes | null {
   const [sx, sy, sz] = [Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)]
@@ -133,15 +135,17 @@ function sizesAt({ shape, size, radius, height }: Pick<Collider, 'shape' | 'size
 
 function placed(shape: Pick<Collider, 'shape' | 'size' | 'radius' | 'height' | 'offset'>, scale: THREE.Vector3, rotation = new THREE.Quaternion()): PlacedColliderShape | null {
   const sizes = sizesAt(shape, scale)
+  if (!sizes || !isVec3(shape.offset)) return null
   const [x, y, z] = shape.offset
-  return sizes && { ...sizes, offset: [x * scale.x, y * scale.y, z * scale.z], rotation }
+  return { ...sizes, offset: [x * scale.x, y * scale.y, z * scale.z], rotation }
 }
 
 /**
  * The shapes of a Collider at its entity's current scale, as the engine builds
- * them: `own`, the one its fields say, or null when it is taken from a Model;
- * and `extras`, the ones of its `shapes`, without those that are no shape (the
- * engine builds no body with one of them, and `validate_project` names it).
+ * them: `own`, the one its fields say, or null when it is taken from a Model or
+ * its `offset` is not three finite numbers; and `extras`, the ones of its
+ * `shapes`, without those that are no shape. The engine builds no body with a
+ * bad one, and `validate_project` names it. The sizes of `own` come unchecked.
  */
 export function colliderShapes(collider: Collider): { own: PlacedColliderShape | null; extras: PlacedColliderShape[] } {
   const { scale } = collider.entity

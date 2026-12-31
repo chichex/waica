@@ -24,6 +24,7 @@ import { reachArea3d } from './door-reach.js'
 use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: CHARACTER_ROLE } }))
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -151,11 +152,13 @@ it('reaches around a hull and its extra shapes (issue #472)', async () => {
 })
 
 it.each([
-  ['capsule', { x: 4.04, y: 2.04, z: 4.04 }],
-  ['sphere', { x: 4.04, y: 4.04, z: 4.04 }],
-] as const)('reaches around a %s as round as the engine builds it, by its largest scale (issue #472)', async (shape, { x, y, z }) => {
+  // Its radius takes the larger of x and z, and y only its height.
+  ['capsule', { x: 4.04, y: 12.04, z: 4.04 }],
+  // Its radius takes the largest of the three.
+  ['sphere', { x: 6.04, y: 6.04, z: 6.04 }],
+] as const)('reaches around a %s as round as the engine builds it (issue #472)', async (shape, { x, y, z }) => {
   const near = (value: number): number => expect.closeTo(value, 5) as number
-  const { game } = await physicsFixture([{ name: 'Post', scale: [1, 0.5, 2], components: [{ type: 'Collider', props: { shape, radius: 1, height: 4 } }] }])
+  const { game } = await physicsFixture([{ name: 'Post', scale: [1, 3, 2], components: [{ type: 'Collider', props: { shape, radius: 1, height: 4 } }] }])
 
   expect(reachArea3d(defined(game.find('Post')), 0)).toMatchObject({ size: { x: near(x), y: near(y), z: near(z) } })
 })
@@ -166,6 +169,18 @@ it('reaches no one while the Model its Collider takes its shape from loads (issu
   const { game } = await modelledFixture([modelled('Gate', '/gate.glb', { shape: 'hull' })], { models, settle: false })
 
   expect(reachArea3d(defined(game.find('Gate')), 0.25)).toBeNull()
+})
+
+it.each([[null], [5], [{ x: 0, y: 1, z: 0 }]])('does not throw for an offset that is %j, which gives the door no body (issue #472)', async (offset) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const models = new ShapedModels({ '/gate.glb': () => [boxMesh([2, 3, 0.4])] })
+  const box: SceneEntityJson = { name: 'Box', components: [{ type: 'Collider', props: { offset } }, { type: 'Door' }] }
+  const fixture = await modelledFixture([box, modelled('Hull', '/gate.glb', { shape: 'hull', offset, extra: [{ type: 'Door' }] })], { models, components: { Door } })
+
+  expect(reachArea3d(defined(fixture.game.find('Box')), 0.25)).toBeNull()
+  expect(() => reachArea3d(defined(fixture.game.find('Hull')), 0.25)).not.toThrow()
+  fixture.step(2)
+  expect(fixture.game.entities.map(({ name }) => name)).toEqual(['Box', 'Hull'])
 })
 
 it('reaches no one without a solid Collider: a sensor blocks nothing', async () => {
