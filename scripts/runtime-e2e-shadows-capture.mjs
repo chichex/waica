@@ -12,7 +12,7 @@ function assertNoBrowserErrors(snapshot) {
 
 async function captureFrame(context, options) {
   const { helpers, client, project, inspector, label, renderBackend } = context
-  const { variant, frame, points } = options
+  const { variant, frame, points, minSpread } = options
   const shot = helpers.assertScreenshot(await helpers.call(client, 'capture_screenshot', { project_path: project }), 'paused', CANVAS)
   assert.equal(shot.metadata.frame, frame, 'a capture must not advance the fixed frame')
   const filename = `${label}-${renderBackend}-shadows-${variant}-f${frame}.png`
@@ -25,7 +25,7 @@ async function captureFrame(context, options) {
   assert.equal(snapshot.space, '3d')
   const range = await inspector.range(shot.image)
   const spread = Math.max(...[0, 1, 2].map((channel) => range.max[channel] - range.min[channel]))
-  assert.ok(spread >= 60, `${variant}: blank/flat frames fail on every backend: ${JSON.stringify(range)}`)
+  assert.ok(spread >= minSpread, `${variant}: expected a color spread of at least ${minSpread}, got ${JSON.stringify(range)}`)
   const pixels = await projectPoints(snapshot.view, points)
   const samples = await inspector.evaluate(receiverSamples, { image: shot.image, points: pixels })
   assertNoBrowserErrors(snapshot)
@@ -33,7 +33,7 @@ async function captureFrame(context, options) {
 }
 
 /** Every variant gets its own real Run Session, including each On/Off control. */
-export async function captureShadow(context, { scene, points, variant, frames = [FRAME], nativeRange = false }) {
+export async function captureShadow(context, { scene, points, variant, frames = [FRAME], nativeRange = false, minSpread = 60 }) {
   const { helpers, client, project, chrome } = context
   await writeShadowFixture(project, scene, nativeRange)
   const start = await helpers.call(client, 'start_project', { project_path: project, browser_executable_path: chrome.executablePath, timeout_ms: 30_000 })
@@ -51,7 +51,7 @@ export async function captureShadow(context, { scene, points, variant, frames = 
       const stepped = await helpers.call(client, 'control_runtime', { project_path: project, operation: 'step', frames: frame - previous })
       assert.equal(stepped.isError, undefined, `shadow step failed: ${JSON.stringify(stepped)}`)
       assert.equal(stepped.structuredContent.frame, frame)
-      captures.push({ ...await captureFrame(context, { variant, frame, points }), initialView: start.structuredContent.initialSnapshot.view })
+      captures.push({ ...await captureFrame(context, { variant, frame, points, minSpread }), initialView: start.structuredContent.initialSnapshot.view })
       previous = frame
     }
     return captures

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { Component, ComponentClass } from './component.js'
+import { Model } from './components/model.js'
 import { ShadowLight } from './components/shadow-light.js'
 import {
   attachEntity,
@@ -12,6 +13,7 @@ import {
   type LocalTransform,
 } from './entity-hierarchy.js'
 import type { Game } from './game.js'
+import { heightmapModelProps } from './model-heightmap.js'
 import { StepMotion } from './step-motion.js'
 
 export type { EntityAttachOptions, LocalTransform } from './entity-hierarchy.js'
@@ -118,7 +120,7 @@ export class Entity {
     const component = new Class()
     component.entity = this
     component.game = this.game
-    if (props) Object.assign(component, props)
+    if (props) Object.assign(component, component instanceof Model ? heightmapModelProps(props, this.name) : props)
     this.game.applyParamOverrides(this, component)
     if (component instanceof ShadowLight) this.game.shadows.validateAddition(component)
     this.components.push(component)

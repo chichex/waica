@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { assetName } from './asset-names.js'
+import type { HeightmapImage } from './heightmap-png.js'
+import { heightmapRequest } from './heightmap-source.js'
 import type { ReadyRenderer } from './glb-decoders.js'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
 import type { RetargetedClips } from '../animation/retarget-clip.js'
@@ -163,8 +165,8 @@ export class AssetLoader {
    * clone is the caller's alone, to filter, repeat, offset and dispose: drawn,
    * it uploads the image again, apart from what the components share.
    */
-  texture(url: string): TextureHandle {
-    const entry = this.request(url)
+  texture(url: string, diagnosticLabel?: string): TextureHandle {
+    const entry = this.request(url, diagnosticLabel)
     const texture = cloneOf(entry.base)
     entry.clones += 1
     const onDispose = (): void => {
@@ -191,6 +193,16 @@ export class AssetLoader {
    */
   model(url: string): ModelHandle {
     return this.models.handle(url)
+  }
+
+  /** @internal The decoded source for a Model with a heightmap; its mesh is fitted by the instance. */
+  heightmap(ref: string, resolve = this.resolveAsset): Promise<HeightmapImage | null> {
+    return this.models.heightmap(heightmapRequest(ref, resolve))
+  }
+
+  /** Preload heightmap PNGs through the registered scene catalog, without creating their meshes. */
+  async preloadHeightmaps(refs: readonly string[]): Promise<void> {
+    await Promise.all(refs.map((ref) => this.heightmap(ref)))
   }
 
   /**
@@ -351,7 +363,7 @@ export class AssetLoader {
     if (entry.outcome === null) this.pendingCount -= 1
   }
 
-  private request(url: string): CacheEntry {
+  private request(url: string, label?: string): CacheEntry {
     const existing = this.entries.get(url)
     if (existing) return existing
     const base = new THREE.Texture()
@@ -362,11 +374,11 @@ export class AssetLoader {
     // throws synchronously still settles this very entry.
     this.entries.set(url, entry)
     this.pendingCount += 1
-    entry.settled = this.load(url, entry)
+    entry.settled = this.load(url, entry, label)
     return entry
   }
 
-  private async load(url: string, entry: CacheEntry): Promise<TextureOutcome> {
+  private async load(url: string, entry: CacheEntry, label?: string): Promise<TextureOutcome> {
     const attempt = await this.attempt(url)
     // A release() or dispose() in flight already forgot this entry and
     // disposed its base: nothing to write, warn about or count. Only the
@@ -379,7 +391,8 @@ export class AssetLoader {
       entry.base.needsUpdate = true
       this.loadedCount += 1
     } else {
-      console.warn(failedImage(url), attempt.error)
+      if (label === undefined) console.warn(failedImage(url), attempt.error)
+      else console.warn(`[waica] assets: failed to load ground texture "${label}"`)
       this.failedCount += 1
     }
     entry.outcome = attempt.outcome

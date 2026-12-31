@@ -2,6 +2,8 @@ import { rememberAssetUri } from './assets/asset-names.js'
 import { boneMapOf, type BoneMap } from './assets/glb-document.js'
 import type { SceneCameraJson } from './camera.js'
 import type { Component, ComponentClass } from './component.js'
+import { Model } from './components/model.js'
+import { hasHeightmap } from './model-heightmap.js'
 import type { Entity } from './entity.js'
 import { applyTransformJson, type PositionJson, type TransformJson } from './entity-transform.js'
 import type { Game } from './game.js'
@@ -338,9 +340,15 @@ function placeSceneEntity(game: Game, json: SceneEntityJson | PrefabChildJson, p
   return entity
 }
 
+/** Keep the ground's authored asset references; its loader resolves them. */
+function authoredGroundProps(Class: ComponentClass, props: SceneComponentJson['props']): SceneComponentJson['props'] {
+  return Class === Model && props && Object.hasOwn(props, 'heightmap') ? props : undefined
+}
+
 /** Adds a scene entity's components (its prefab's, then its own) to a spawned entity. */
 function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: SceneRegistry): Entity {
-  for (const comp of resolveEntityComponents(json, registry.prefabs)) {
+  const components = resolveEntityComponents(json, registry.prefabs)
+  for (const comp of components) {
     const Class = registryEntry(registry.components, comp.type)
     if (!Class) {
       console.warn(`[waica] unknown component in scene: "${comp.type}" (${json.name})`)
@@ -350,7 +358,10 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
     // code. A throwing constructor or onReady costs that one component —
     // never the rest of the scene, and never the editor hosting it.
     try {
-      entity.add(Class, sceneProps(resolveProps(comp.props, registry), comp.type, json.name))
+      const ground = authoredGroundProps(Class, comp.props)
+      if (ground && entity.components.some(hasHeightmap)) continue
+      const props = ground ?? resolveProps(comp.props, registry)
+      entity.add(Class, sceneProps(props, comp.type, json.name))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       console.error(`[waica] component "${comp.type}" failed on "${json.name}": ${message}`)

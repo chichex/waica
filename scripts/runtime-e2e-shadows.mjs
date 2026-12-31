@@ -1,5 +1,5 @@
 // Issue #203 CA-17/18, issue #204 CA-15 and issues #458, #482, #487, #490 and #491. No blank-frame exception: each backend owes positive pixels.
-import { copiesMatchModels, disabledFlags, farCamera, independentReceivers, isolatedLight, limitedLights, liveSunFilter, localLightRange, movingCaster, spotWideRange, staticGltf, versionsByDistance, windyPosts } from './runtime-e2e-shadows-cases.mjs'
+import { copiesMatchModels, disabledFlags, farCamera, heightmapShadows, independentReceivers, isolatedLight, limitedLights, liveSunFilter, localLightRange, movingCaster, spotWideRange, staticGltf, versionsByDistance, windyPosts } from './runtime-e2e-shadows-cases.mjs'
 import { animatedGltf } from './runtime-e2e-shadows-animation.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -19,8 +19,11 @@ async function runCases(context) {
     ['copies', () => copiesMatchModels(context)], ['versions', () => versionsByDistance(context)],
     ['wind', () => windyPosts(context)],
     ['localLightRange', () => localLightRange(context)],
+    ['heightmap', () => heightmapShadows(context)],
   ]
   for (const [name, exercise] of cases) {
+    // Without a requested backend, the preceding cases detect it on their first start.
+    if (name === 'heightmap' && context.renderBackend !== 'webgl2') continue
     try { results[name] = await exercise() } catch (error) {
       failures.push(new Error(`${name}: ${error.message}`, { cause: error }))
     }
