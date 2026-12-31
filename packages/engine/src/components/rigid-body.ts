@@ -26,7 +26,9 @@ const ZERO: Readonly<BodyVector> = { x: 0, y: 0, z: 0 }
  * `desiredVelocity` on x and z and its own vertical velocity under gravity,
  * stopping at walls, climbing steps up to `stepHeight` and slopes up to
  * `maxSlope`, sticking to the ground within `snapDistance`, and pushing
- * dynamic bodies it walks into. A param outside its range (`type` unknown,
+ * dynamic bodies it walks into. While it stands still inside a wall (a spawn,
+ * a teleport or a save put it there) it gets out by the shortest level way,
+ * or stays put when there is none (ADR 0069). A param outside its range (`type` unknown,
  * `mass` under the minimum, a `velocity` that is not three numbers) creates
  * no body and warns once; `validate_project` reports it as
  * `invalid-rigid-body-param`. A RigidBody in a 2D scene creates nothing.

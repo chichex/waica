@@ -1,6 +1,7 @@
 import type { RigidBody } from '../components/rigid-body.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
+import { CharacterOverlap, reachAlong, type Character } from './character-overlap.js'
 import type { RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Translation {
@@ -15,6 +16,14 @@ interface Footing {
   gap: number
   /** Whether it is ground the body may stand on: within `maxSlope` of up. */
   ground: boolean
+  /** Whose surface it is. */
+  solid: RapierCollider
+}
+
+/** Where a move leaves a body, and what holds it up there. */
+interface Landing {
+  moved: Translation
+  footing: Footing | null
 }
 
 /** The gap Rapier's controller keeps between the character and what it touches. */
@@ -44,18 +53,18 @@ const PROBE_LIFT = 0.25
 const NO_MOVE = 1e-5
 /** The least upward lean of a surface's normal that faces up (about 89.94° from up): Rapier's own test for a contact that holds a character. */
 const FACING_UP = 1e-3
-/** Farther than any collider reaches from its centre: how far a ray from inside one may go to leave it. */
-const FAR = 1e4
 const DOWN = { x: 0, y: -1, z: 0 }
 const UP = { x: 0, y: 1, z: 0 }
 const STILL: Readonly<Translation> = { x: 0, y: 0, z: 0 }
 
 const DEGREES = Math.PI / 180
 
+const isCharacter = (record: BodyRecord): record is Character => record.rigid !== null
+
 /** What holds a body up, `gap` above a surface whose normal leans `normalY` toward up: nothing when the surface does not face up. */
-function footingOn(gap: number, normalY: number, rigid: RigidBody): Footing | null {
+function footingOn({ gap, normalY, solid }: Omit<Footing, 'ground'> & { normalY: number }, rigid: RigidBody): Footing | null {
   if (normalY < FACING_UP) return null
-  return { gap, ground: normalY >= Math.cos(rigid.maxSlope * DEGREES) }
+  return { gap, ground: normalY >= Math.cos(rigid.maxSlope * DEGREES), solid }
 }
 
 /**
@@ -76,7 +85,7 @@ function standsOn(footing: Footing | null, rising: boolean): boolean {
 function restedOn(footing: Footing | null, moved: Translation, snapDistance: number): Footing | null {
   if (footing === null || footing.gap - REST_GAP > snapDistance) return footing
   moved.y += REST_GAP - footing.gap
-  return { gap: REST_GAP, ground: footing.ground }
+  return { ...footing, gap: REST_GAP }
 }
 
 /** The controller profile a RigidBody asks for, so the WASM calls that set it are skipped while it repeats. */
@@ -91,16 +100,22 @@ const profileOf = (rigid: RigidBody): Profile => `${rigid.stepHeight}/${rigid.ma
  * integrates each body's vertical velocity here (inference 19, issue #159).
  * The engine also finds each body's ground and snaps it there (ADR 0057):
  * Rapier's own snap, and its depenetration of a body that asks for no move,
- * misread a large box under a capsule and sank it (issue #336).
+ * misread a large box under a capsule and sank it (issue #336). A body that
+ * asks for no walk and is inside a wall gets out of it here too (ADR 0069).
  */
 export class CharacterMotion {
   private controller: RapierCharacterController | null = null
   private profile: Profile | null = null
+  private readonly overlap: CharacterOverlap
 
   constructor(
     private readonly R: RapierModule,
     private readonly world: RapierWorld,
-  ) {}
+    /** The record that owns a Rapier collider handle. */
+    recordOf: (handle: number) => BodyRecord | undefined,
+  ) {
+    this.overlap = new CharacterOverlap(R, world, recordOf)
+  }
 
   /**
    * Puts every kinematic body where game code moved its entity since the last
@@ -124,33 +139,29 @@ export class CharacterMotion {
   /**
    * Moves one kinematic body for this Simulation Step by its desired velocity,
    * the displacement asked for since the last step (issue #207) and its own
-   * vertical velocity, then onto its ground; Rapier applies the new position
-   * at `world.step()`.
+   * vertical velocity, then onto its ground, or out of the wall it stands
+   * still in; Rapier applies the new position at `world.step()`.
    */
   move(record: BodyRecord): void {
-    const { rigid, body } = record
-    if (!rigid) return
-    // A body standing on the ground feels no gravity: pulling it into the floor every step makes it sink.
-    if (!(record.grounded && record.vy <= 0)) record.vy += this.world.gravity.y * rigid.gravityScale * SIMULATION_STEP
-    const { displacement } = record
-    const desired = {
-      x: rigid.desiredVelocity.x * SIMULATION_STEP + displacement.x,
-      y: record.vy * SIMULATION_STEP,
-      z: rigid.desiredVelocity.z * SIMULATION_STEP + displacement.z,
-    }
-    record.displacement = { x: 0, z: 0 }
+    if (!isCharacter(record)) return
+    const { body } = record
+    const desired = this.asked(record)
     const rising = desired.y > 0
-    const hadFooting = record.footing ?? this.hasFooting(record.shape, STILL, rigid)
-    const moved = this.swept(record, rigid, desired)
-    const under = this.footingUnder(record.shape, moved, rigid)
     // It snaps when it had footing as the step began and does not rise.
-    const footing = hadFooting && !rising ? restedOn(under, moved, rigid.snapDistance) : under
+    const snaps = (record.footing ?? this.hasFooting(record.shape, STILL, record.rigid)) && !rising
+    const landing = this.landed(record, this.swept(record, desired), snaps)
+    const idle = !rising && Math.hypot(desired.x, desired.z) <= NO_MOVE
+    const freed = idle ? this.freed(record, landing, snaps) : null
+    const { moved, footing } = freed ?? landing
     const at = body.translation()
     body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z })
     record.footing = footing !== null && footing.gap <= FOOTING_REACH
     record.grounded = standsOn(footing, rising)
-    record.velocity = { x: moved.x / SIMULATION_STEP, y: moved.y / SIMULATION_STEP, z: moved.z / SIMULATION_STEP }
-    this.settleVertical(record, desired.y, moved.y)
+    // The way out of a wall is a correction, not a walk: nothing that reads the velocity sees it.
+    const walked = freed ? STILL : moved
+    record.velocity = { x: walked.x / SIMULATION_STEP, y: moved.y / SIMULATION_STEP, z: walked.z / SIMULATION_STEP }
+    if (freed) record.vy = 0
+    else this.settleVertical(record, desired.y, moved.y)
   }
 
   /** Releases the controller; the world is freed right after. */
@@ -160,17 +171,86 @@ export class CharacterMotion {
     this.profile = null
   }
 
+  /** The move the body asks for this step, once gravity has changed its vertical velocity; the displacement in it is used up. */
+  private asked(record: Character): Translation {
+    const { rigid, displacement } = record
+    // A body standing on the ground feels no gravity: pulling it into the floor every step makes it sink.
+    if (!(record.grounded && record.vy <= 0)) record.vy += this.world.gravity.y * rigid.gravityScale * SIMULATION_STEP
+    record.displacement = { x: 0, z: 0 }
+    return {
+      x: rigid.desiredVelocity.x * SIMULATION_STEP + displacement.x,
+      y: record.vy * SIMULATION_STEP,
+      z: rigid.desiredVelocity.z * SIMULATION_STEP + displacement.z,
+    }
+  }
+
+  /** Where the body ends a step whose move left it at `moved`: on its ground when it `snaps`. */
+  private landed({ rigid, shape }: Character, moved: Translation, snaps: boolean): Landing {
+    const under = this.footingUnder(shape, moved, rigid)
+    return { moved, footing: snaps ? restedOn(under, moved, rigid.snapDistance) : under }
+  }
+
+  /**
+   * Where a body that asks for no walk goes instead of `landing` when it is
+   * inside a wall (ADR 0069), or null when it is in none: out of it by the
+   * first way that leaves it in no wall, or nowhere, neither falling nor
+   * snapping, when no way does. The walls are read from where the snap lifted
+   * it out of its ground, unless what the snap climbs is itself a wall.
+   */
+  private freed(record: Character, landing: Landing, snaps: boolean): Landing | null {
+    const lift = Math.max(0, landing.moved.y)
+    const climbs = lift > SKIN && landing.footing !== null && this.isLowWall(record, landing.footing.solid)
+    const lifted = climbs ? 0 : lift
+    const overlap = this.overlap.read(record, { x: 0, y: lifted, z: 0 })
+    if (overlap.walls.length === 0) return null
+    const left = new Set(overlap.walls.map(({ solid }) => solid.handle))
+    // From its resting height at least: closer to the floor, the controller's casts hit it.
+    const y = Math.max(lifted, REST_GAP - this.gapUnder(record, left))
+    for (const { x, z } of this.overlap.waysOut(overlap, SKIN)) {
+      const moved = this.swept(record, { x, y, z }, left)
+      if (this.overlap.read(record, moved).walls.length === 0) return this.landed(record, moved, snaps)
+    }
+    return { moved: { ...STILL }, footing: this.footingUnder(record.shape, STILL, record.rigid) }
+  }
+
+  /**
+   * Whether a solid the body is sunk into is a wall lower than its head, and
+   * not its ground: it gets out of it sideways, and its feet stand on
+   * something else. A floor laid in tiles has nothing else under the feet of
+   * a body sunk into it beside a joint.
+   */
+  private isLowWall(record: Character, solid: RapierCollider): boolean {
+    return this.overlap.isWall(record, solid) && Math.abs(this.gapUnder(record, new Set([solid.handle]))) < PROBE_LIFT
+  }
+
+  /**
+   * How far above what is under its centre the body is where it is now,
+   * negative when sunk into it, by a ray that skips the solids of those
+   * handles: Infinity when nothing is within `FOOTING_REACH`.
+   */
+  private gapUnder({ shape }: Character, skipped: ReadonlySet<number>): number {
+    const below = reachAlong(this.R, shape, DOWN)
+    const ray = new this.R.Ray(shape.translation(), DOWN)
+    const counts = ({ handle }: RapierCollider): boolean => !skipped.has(handle)
+    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
+    const ground = this.world.castRay(ray, below + FOOTING_REACH, true, flags, undefined, shape, undefined, counts)
+    return ground ? ground.timeOfImpact - below : Infinity
+  }
+
   /**
    * The move Rapier's controller allows toward `desired`: walls, steps and
    * slopes. A body that asks for no move does not ask the controller: with no
    * move it pushes the body out of whatever it overlaps, and beside a large
    * box it reads overlap where there is a hair of gap and pushes it a quarter
-   * of its height into the floor (issue #336).
+   * of its height into the floor (issue #336). `left` are the handles of the
+   * walls it is getting out of, which do not stop it: the controller takes a
+   * move along one it is inside of for a move into it now and then.
    */
-  private swept(record: BodyRecord, rigid: RigidBody, desired: Translation): Translation {
+  private swept(record: Character, desired: Translation, left?: ReadonlySet<number>): Translation {
     if (Math.hypot(desired.x, desired.y, desired.z) <= NO_MOVE) return { x: 0, y: 0, z: 0 }
-    const controller = this.tuned(rigid)
-    controller.computeColliderMovement(record.shape, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS)
+    const controller = this.tuned(record.rigid)
+    const stops = left && (({ handle }: RapierCollider): boolean => !left.has(handle))
+    controller.computeColliderMovement(record.shape, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, stops)
     const { x, y, z } = controller.computedMovement()
     return { x, y, z }
   }
@@ -198,11 +278,13 @@ export class CharacterMotion {
     const reach = Math.max(FOOTING_REACH, rigid.snapDistance + REST_GAP)
     const lifted = this.castDown(shape, { ...next, y: next.y + PROBE_LIFT }, PROBE_LIFT + reach)
     // A hit at the very start is the lifted collider overlapping something, which a cast misreads (issue #336).
-    if (lifted !== null && lifted.time_of_impact > SKIN) return footingOn(lifted.time_of_impact - PROBE_LIFT, lifted.normal1.y, rigid)
+    if (lifted !== null && lifted.time_of_impact > SKIN) {
+      return footingOn({ gap: lifted.time_of_impact - PROBE_LIFT, normalY: lifted.normal1.y, solid: lifted.collider }, rigid)
+    }
     const sunk = this.sunkInto(shape, next, rigid)
     if (sunk !== null || lifted === null) return sunk
     const unlifted = this.castDown(shape, next, reach)
-    return unlifted && footingOn(unlifted.time_of_impact, unlifted.normal1.y, rigid)
+    return unlifted && footingOn({ gap: unlifted.time_of_impact, normalY: unlifted.normal1.y, solid: unlifted.collider }, rigid)
   }
 
   /**
@@ -217,14 +299,14 @@ export class CharacterMotion {
    */
   private sunkInto(shape: RapierCollider, next: Translation, rigid: RigidBody): Footing | null {
     // From inside its own collider, a ray down leaves it at its bottom.
-    const below = shape.castRay(new this.R.Ray(shape.translation(), DOWN), FAR, false)
+    const below = reachAlong(this.R, shape, DOWN)
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
     const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, shape)
     if (down === null) return null
-    if (down.timeOfImpact > 0) return footingOn(down.timeOfImpact - below, down.normal.y, rigid)
+    if (down.timeOfImpact > 0) return footingOn({ gap: down.timeOfImpact - below, normalY: down.normal.y, solid: down.collider }, rigid)
     // The centre is inside the ground. A ray leaving a solid has the normal of the face it leaves by, turned inward.
     const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, shape)
-    return up && footingOn(-(below + up.timeOfImpact), -up.normal.y, rigid)
+    return up && footingOn({ gap: -(below + up.timeOfImpact), normalY: -up.normal.y, solid: up.collider }, rigid)
   }
 
   /**

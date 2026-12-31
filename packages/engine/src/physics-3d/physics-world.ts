@@ -37,7 +37,7 @@ export class PhysicsWorld {
   ) {
     this.raw = new R.World({ x: gravity[0], y: gravity[1], z: gravity[2] })
     this.raw.timestep = SIMULATION_STEP
-    this.characters = new CharacterMotion(R, this.raw)
+    this.characters = new CharacterMotion(R, this.raw, (handle) => this.recordOfCollider(handle))
   }
 
   /** Whether any body has a sensor Collider, so the sensor dispatch can be skipped when none does. */
