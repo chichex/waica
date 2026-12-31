@@ -1,5 +1,7 @@
+import gltfLoader from 'three/addons/loaders/GLTFLoader.js?raw'
 import { describe, expect, it } from 'vitest'
 import * as engine from '../index.js'
+import { SUPPORTED_GLTF_EXTENSIONS } from './glb-document.js'
 
 const { GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, parseGlbDocument, parseGltfDocument } = engine
 
@@ -103,6 +105,23 @@ describe('parseGltfDocument and gltfClipNames (issue #212)', () => {
     expect(gltfClipNames({ animations: [{ name: 'run' }, {}, null, { name: 3 }] })).toEqual(['run', 'animation_1', 'animation_2', 'animation_3'])
     expect(gltfClipNames({ animations: 'run' })).toEqual([])
     expect(gltfClipNames({})).toEqual([])
+  })
+})
+
+describe('unsupportedGltfExtensions (issue #477)', () => {
+  it('supports what the installed GLTFLoader reads, but the container of glTF 1 and KTX2 textures', () => {
+    const table = /^const EXTENSIONS = \{([^}]*)\}/m.exec(gltfLoader)?.[1] ?? ''
+    const named = [...table.matchAll(/'(\w+)'/g)].map((match) => match[1])
+
+    expect(named).toContain('KHR_texture_basisu')
+    expect([...SUPPORTED_GLTF_EXTENSIONS].sort()).toEqual(named.filter((name) => name !== 'KHR_binary_glTF' && name !== 'KHR_texture_basisu').sort())
+  })
+
+  it('gives the required ones it lacks, in file order, and tolerates a list of the wrong shape', () => {
+    const document = { extensionsUsed: ['ACME_moss', 'ACME_fur'], extensionsRequired: ['ACME_fur', 'KHR_draco_mesh_compression', 3, 'KHR_texture_basisu'] }
+    expect(engine.unsupportedGltfExtensions(document)).toEqual(['ACME_fur', 'KHR_texture_basisu'])
+    expect(engine.unsupportedGltfExtensions({ extensionsUsed: ['ACME_moss'] })).toEqual([])
+    expect(engine.unsupportedGltfExtensions({ extensionsRequired: 'ACME_moss' })).toEqual([])
   })
 })
 

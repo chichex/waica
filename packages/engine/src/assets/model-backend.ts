@@ -1,5 +1,8 @@
-import type * as THREE from 'three/webgpu'
+import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { assetName } from './asset-names.js'
+import { addDecoders } from './glb-decoders.js'
+import { parseGlbDocument, parseGltfDocument, unsupportedGltfExtensions } from './glb-document.js'
 
 /** What a model backend hands the cache: the glTF's scene graph and its animation clips. */
 export interface LoadedModel {
@@ -21,25 +24,45 @@ export interface ModelBackend {
 /** What a loader reports (an `ErrorEvent`, a string, an `Error`) as an `Error` naming the file. */
 function asError(error: unknown, url: string): Error {
   if (error instanceof Error) return error
-  return new Error(`failed to load "${url}"`, { cause: error })
+  return new Error(`failed to load "${assetName(url)}"`, { cause: error })
 }
 
-/** The real implementation: one `GLTFLoader` per Game, wrapped in a promise. */
+/** The JSON of a glTF file, binary or text; null for a file that is neither, which is left for three's loader to refuse. */
+function documentOf(data: string | ArrayBuffer): Record<string, unknown> | null {
+  if (typeof data === 'string') return parseGltfDocument(data)
+  const bytes = new Uint8Array(data)
+  return parseGlbDocument(bytes) ?? parseGltfDocument(new TextDecoder().decode(bytes))
+}
+
+/** Throws, naming the file and the extensions, for a document that requires any the engine does not support. */
+function refuseUnsupported(document: Record<string, unknown>, url: string): void {
+  const unsupported = unsupportedGltfExtensions(document)
+  if (unsupported.length === 0) return
+  const names = unsupported.map((name) => `"${name}"`).join(', ')
+  throw new Error(`"${assetName(url)}" requires ${unsupported.length === 1 ? 'a glTF extension' : 'glTF extensions'} the engine does not support: ${names}`)
+}
+
+/**
+ * The real implementation: one `GLTFLoader` per Game. It reads the file's JSON
+ * before parsing it, to refuse what it cannot draw and to load only the
+ * decoders the file needs (ADR 0076).
+ */
 export class GltfModelBackend implements ModelBackend {
+  private readonly files = new THREE.FileLoader().setResponseType('arraybuffer')
   private readonly loader = new GLTFLoader()
 
-  load(url: string): Promise<LoadedModel> {
-    return new Promise((resolve, reject) => {
-      try {
-        this.loader.load(
-          url,
-          (gltf) => resolve({ scene: gltf.scene, animations: gltf.animations }),
-          undefined,
-          (error) => reject(asError(error, url)),
-        )
-      } catch (error: unknown) {
-        reject(asError(error, url))
+  async load(url: string): Promise<LoadedModel> {
+    try {
+      const data = await this.files.loadAsync(url)
+      const document = documentOf(data)
+      if (document) {
+        refuseUnsupported(document, url)
+        await addDecoders(this.loader, document)
       }
-    })
+      const { scene, animations } = await this.loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url))
+      return { scene, animations }
+    } catch (error: unknown) {
+      throw asError(error, url)
+    }
   }
 }

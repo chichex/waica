@@ -7,7 +7,8 @@
 // warm pool, depth order and a 3D particle), then plays the demo: the physics
 // and the Animator, the camera-relative walk, the camera pulled in by a wall, a
 // fight with a roll through a strike, and a respawn at a checkpoint. After the
-// camera it walks the demo drawn between two steps, in a page of its own.
+// camera it walks the demo drawn between two steps, in a page of its own, and
+// in another draws glbs compressed with Draco and with Meshopt (issue #477).
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -16,6 +17,7 @@ import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewrit
 import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { exerciseCompressed } from './runtime-e2e-third-person-compressed.mjs'
 import { assertFog } from './runtime-e2e-third-person-fog.mjs'
 import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
@@ -319,7 +321,8 @@ async function lookAround(context) {
     const camera = await exerciseCameraCollision(looking)
     const layers = await exerciseLayers(looking)
     const interpolation = await exerciseInterpolation(looking)
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation }
+    const compressed = await exerciseCompressed(looking)
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation, compressed }
   } finally {
     await inspector.close()
   }

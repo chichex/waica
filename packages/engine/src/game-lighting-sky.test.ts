@@ -75,6 +75,26 @@ it.each<SceneSkyJson>([{ image: 'night.png', rotation: 30 }, { faces: FACES, int
   game.dispose()
 })
 
+it('changes to the other picture from a copy of the sky it read', () => {
+  const game = makeGame()
+  loadScene(game, under({ image: 'night.png', rotation: 30 }), REGISTRY)
+  game.lighting.sky = { ...game.lighting.sky, faces: FACES }
+  expect(game.lighting.sky).toEqual({ image: null, faces: FACES, rotation: 30, intensity: 1 })
+  game.lighting.sky = { ...game.lighting.sky, image: 'day.png' }
+  expect(game.lighting.sky).toEqual({ image: 'day.png', faces: null, rotation: 30, intensity: 1 })
+  game.dispose()
+})
+
+it('ignores six faces with some never set', () => {
+  const game = makeGame()
+  loadScene(game, under({ image: 'night.png' }), REGISTRY)
+  const faces = new Array<string>(6)
+  faces[0] = 'px.png'
+  game.lighting.sky = { faces }
+  expect(game.lighting.sky).toEqual(NIGHT)
+  game.dispose()
+})
+
 it('is the one of each scene: the next scene has what it declares, and an unload leaves none', () => {
   const game = makeGame()
   loadScene(game, under({ image: 'night.png' }), REGISTRY)

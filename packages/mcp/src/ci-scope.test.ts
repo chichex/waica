@@ -31,7 +31,7 @@ const CASES: ReadonlyArray<readonly [string, readonly string[], object]> = [
   ['the editor', ['packages/editor/src/editor/Viewport.tsx'], editor],
   ['an example', ['examples/third-person/src/main.ts'], editor],
   ['a 2D archetype only the core group plays', ['packages/archetype-topdown/src/manifest.ts'], { ...editor, e2e: ['core', 'editor'] }],
-  ['the desktop smoke', ['scripts/runtime-e2e-desktop.mjs'], { ...checks, desktop: true }],
+  ['the desktop smoke', ['scripts/runtime-e2e-desktop.mjs', 'scripts/runtime-e2e-desktop-compressed.mjs'], { ...checks, desktop: true }],
   ['a browser e2e script', ['scripts/runtime-e2e-lighting.mjs'], { ...everything, desktop: false }],
   ['a doc beside code: the whole suite covers its readers', ['CONTEXT.md', 'packages/lint/src/ratchet.ts'], checks],
   ['two parts: the union', ['packages/editor/src/styles.css', 'scripts/runtime-e2e-desktop-saves.mjs'], { ...editor, desktop: true }],

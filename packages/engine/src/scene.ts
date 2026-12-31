@@ -1,3 +1,4 @@
+import { rememberAssetUri } from './assets/asset-names.js'
 import { boneMapOf, type BoneMap } from './assets/glb-document.js'
 import type { SceneCameraJson } from './camera.js'
 import type { Component, ComponentClass } from './component.js'
@@ -247,7 +248,7 @@ export function resolveProps(
   if (!props) return {}
   const resolve = registry.resolveAsset ?? ((uri: string) => uri)
   const walk = (value: unknown): unknown => {
-    if (typeof value === 'string') return resolve(value)
+    if (typeof value === 'string') return rememberAssetUri(resolve(value), value)
     if (Array.isArray(value)) return value.map(walk)
     if (value && typeof value === 'object' && value.constructor === Object) {
       const out: Record<string, unknown> = {}

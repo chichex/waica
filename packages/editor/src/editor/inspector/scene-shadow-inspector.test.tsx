@@ -43,7 +43,7 @@ it('CA-11: a missing 3D shadows block shows Medium/40 without authoring defaults
   expect(distance().value).toBe('40')
   expect(distance().min).toBe('0.01')
   expect(distance().max).toBe('1000')
-  expect(screen.getAllByRole<HTMLOptionElement>('option').map((option) => [option.textContent, option.value])).toEqual([
+  expect([...quality().options].map((option) => [option.textContent, option.value])).toEqual([
     ['Off', 'off'], ['Low', 'low'], ['Medium', 'medium'], ['High', 'high'],
   ])
   expect(scenes).toEqual([])

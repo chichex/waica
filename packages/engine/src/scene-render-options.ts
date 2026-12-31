@@ -159,12 +159,14 @@ export function resolveEnvironmentLight(json: SceneLightingJson | undefined): En
 
 /** Six images, one for each side of a cube map: with a side still missing they are none. */
 function isCubeMap(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length === 6 && value.every(isImagePath)
+  // Array.from: every() skips the holes of a list with some sides never set.
+  return Array.isArray(value) && value.length === 6 && Array.from(value).every(isImagePath)
 }
 
 /**
  * A sky as the runtime applies it, clamped; null when `value` is none. What `value` leaves out, or cannot be read, stays
- * as `current` has it. An `image` takes the place of the `faces` and the other way round; with both, the `image` stays.
+ * as `current` has it. An `image` takes the place of the `faces` and the other way round. With both, the `image` stays,
+ * unless it is the one `current` has: a copy of that sky with other `faces` brings it along.
  */
 export function resolveSky(value: unknown, current: SceneSky | null = null): SceneSky | null {
   if (!isRecord(value)) return null
@@ -172,8 +174,9 @@ export function resolveSky(value: unknown, current: SceneSky | null = null): Sce
   const { image, faces } = value
   const rotation = isFiniteNumber(value.rotation) ? value.rotation : from.rotation
   const intensity = rangedOr(value.intensity, 'render.lighting.sky.intensity', from.intensity)
-  if (isImagePath(image)) return { image, faces: null, rotation, intensity }
-  if (isCubeMap(faces)) return { image: null, faces: [...faces], rotation, intensity }
+  const cubeMap = isCubeMap(faces)
+  if (isImagePath(image) && !(cubeMap && image === from.image)) return { image, faces: null, rotation, intensity }
+  if (cubeMap) return { image: null, faces: [...faces], rotation, intensity }
   return { ...from, rotation, intensity }
 }
 
