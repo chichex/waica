@@ -24,20 +24,19 @@ function gridIndices({ width, height }: HeightmapImage): Uint32Array {
   return indices
 }
 
-/** One box-filter pass over the original samples, clipping the neighbourhood at the image edges. */
+/** One box-filter pass over the original samples, repeating edge samples outside the image. */
 function softenSamples({ samples, width, height }: HeightmapImage): Float32Array {
   return samples.map((_, at) => {
     const row = Math.floor(at / width)
     const col = at % width
     let sum = 0
-    let count = 0
-    for (let y = Math.max(0, row - 1); y <= Math.min(height - 1, row + 1); y += 1) {
-      for (let x = Math.max(0, col - 1); x <= Math.min(width - 1, col + 1); x += 1) {
-        sum += samples[y * width + x] ?? 0
-        count += 1
+    for (let y = row - 1; y <= row + 1; y += 1) {
+      const start = THREE.MathUtils.clamp(y, 0, height - 1) * width
+      for (let x = col - 1; x <= col + 1; x += 1) {
+        sum += samples[start + THREE.MathUtils.clamp(x, 0, width - 1)] ?? 0
       }
     }
-    return sum / count
+    return sum / 9
   })
 }
 

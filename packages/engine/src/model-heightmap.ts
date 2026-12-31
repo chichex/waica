@@ -3,14 +3,25 @@ import { fitHeightmap } from './assets/heightmap-mesh.js'
 import type { HeightmapImage } from './assets/heightmap-png.js'
 import type { ModelGeometry } from './assets/model-geometry.js'
 import type { Component } from './component.js'
+import { Collider } from './components/collider.js'
 import type { Model } from './components/model.js'
-import { groundTextureLabel, heightmapLabel, readHeightmapFields, resolveGroundAsset, type HeightmapFields } from './heightmap-fields.js'
+import { RigidBody } from './components/rigid-body.js'
+import { groundTextureLabel, heightmapConflicts, heightmapLabel, readHeightmapFields, resolveGroundAsset, type HeightmapFields } from './heightmap-fields.js'
 import { reportRejection } from './report-rejection.js'
 
 type GroundMaterial = THREE.MeshStandardNodeMaterial
 const grounds = new WeakMap<Component, ModelHeightmap | null>()
 
 export const hasHeightmap = (component: Component): boolean => grounds.has(component)
+
+/** Drop explicitly authored options that would draw a different Model, even when they equal defaults. */
+export function heightmapModelProps(props: object, name: string): object {
+  if (!Object.hasOwn(props, 'heightmap')) return props
+  const excluded = heightmapConflicts(props)
+  if (excluded.length === 0) return props
+  console.warn(`[waica] "${name}": its Model heightmap ignores ${excluded.join(', ')}`)
+  return Object.fromEntries(Object.entries(props).filter(([key]) => !excluded.includes(key)))
+}
 
 export function placeHeightmap(model: Model): boolean {
   if (!hasHeightmap(model)) return false
@@ -79,9 +90,13 @@ class ModelHeightmap {
     this.loadTexture()
     reportRejection(game.assets.heightmap(this.fields.heightmap, game.registry?.resolveAsset).then((image) => {
       if (this.retired) return
+      if (image) {
+        // By now all authored components have been added, regardless of their order.
+        // Register the Collider while loading so physics handles this like a late glTF mesh.
+        if (!entity.has(Collider) && !entity.has(RigidBody)) entity.add(Collider, { shape: 'mesh' })
+        this.install(image)
+      } else this.discardTexture()
       this.loading = false
-      if (image) this.install(image)
-      else this.discardTexture()
       placeHeightmap(this.model)
       game.physics.modelChanged(entity)
     }), 'heightmap insertion')

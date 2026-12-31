@@ -106,7 +106,7 @@ function validatePrefab(
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
-  checkHeightmaps(components, { file, ref, space: context.manifest.space }, context)
+  checkHeightmaps(components, { file, ref }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(
     components.map((component) => ({ component })),

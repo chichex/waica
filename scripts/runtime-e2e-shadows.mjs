@@ -16,9 +16,11 @@ async function runCases(context) {
     ['copies', () => copiesMatchModels(context)], ['versions', () => versionsByDistance(context)],
     ['wind', () => windyPosts(context)],
     ['localLightRange', () => localLightRange(context)],
-    ...(context.renderBackend === 'webgl2' ? [['heightmap', () => heightmapShadows(context)]] : []),
+    ['heightmap', () => heightmapShadows(context)],
   ]
   for (const [name, exercise] of cases) {
+    // Without a requested backend, the preceding cases detect it on their first start.
+    if (name === 'heightmap' && context.renderBackend !== 'webgl2') continue
     try { results[name] = await exercise() } catch (error) {
       failures.push(new Error(`${name}: ${error.message}`, { cause: error }))
     }

@@ -68,7 +68,7 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
-  checkHeightmaps(components, { file, ref, space: context.manifest.space, transform: child }, context)
+  checkHeightmaps(components, { file, ref, transform: child }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(components.map((component) => ({ component })), components, file, context)
   validateAnimatorClips(components, { file, ref, context })

@@ -9,6 +9,24 @@ import { GROUND_FIELDS, gray16, heightmapPng, pngChunk, pngResponse } from './te
 const read = async (bytes: Promise<Uint8Array<ArrayBuffer>> | Uint8Array<ArrayBuffer>) => readHeightmapPng(defined(pngResponse(await bytes).body))
 const size = { width: 4, length: 2, maxHeight: 12, texturePeriod: 1 }
 
+async function fittedRow(row: readonly number[]): Promise<number[]> {
+  const scanline = [0, ...row]
+  const image = await read(heightmapPng({ width: row.length, height: 2, scanlines: Uint8Array.from([...scanline, ...scanline]) }))
+  const { geometry, surface } = fitHeightmap(image, size)
+  geometry.dispose()
+  return row.map((_, index) => defined(surface.vertices[index * 3 + 1]))
+}
+
+function longestFlatStretch(heights: readonly number[]): number {
+  let longest = 1
+  let current = 1
+  for (let x = 1; x < heights.length; x += 1) {
+    current = heights[x] === heights[x - 1] ? current + 1 : 1
+    longest = Math.max(longest, current)
+  }
+  return longest
+}
+
 describe('heightmap PNGs', () => {
   it('reads sRGB luma from RGB, ignoring alpha in RGBA and keeping 16-bit precision', async () => {
     const data = Uint8Array.of(0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255)
@@ -37,10 +55,22 @@ describe('heightmap PNGs', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
   })
 
+  it('is ready at the declared scanline size even when a complete PNG response stays open', async () => {
+    const png = await heightmapPng({ width: 2, height: 2 })
+    const cancel = vi.fn()
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(png) }, cancel })
+    const image = await readHeightmapPng(stream)
+    expect([...image.samples]).toEqual([0, 0, 0, 0])
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('PNG format checks', () => {
   it('rejects corruption, animation and unsupported interlacing', async () => {
     const header = { width: 2, height: 2 }
     const damaged = await heightmapPng(header)
-    damaged[damaged.length - 1] = (damaged.at(-1) ?? 0) ^ 1
+    const ihdrCrc = 8 + 8 + 13 // signature, chunk header, IHDR data
+    damaged[ihdrCrc] = defined(damaged[ihdrCrc]) ^ 1
     await expect(read(damaged)).rejects.toThrow('invalid or truncated PNG')
     await expect(read(heightmapPng({ ...header, chunks: [pngChunk('acTL', new Uint8Array(8))] }))).rejects.toThrow('animated')
     await expect(read(heightmapPng({ ...header, interlace: 1 }))).rejects.toThrow('non-interlaced')
@@ -62,16 +92,19 @@ describe('fitting a heightmap to the world', () => {
     mesh.material.dispose()
   })
 
-  it('softens a quantized 8-bit ramp in one pass without changing flat black and white areas', async () => {
-    const row = [0, 0, 0, 120, 120, 122, 122, 124, 124, 255, 255, 255]
-    const scanline = [0, ...row]
-    const image = await read(heightmapPng({ width: row.length, height: 2, scanlines: Uint8Array.from([...scanline, ...scanline]) }))
-    const { geometry, surface } = fitHeightmap(image, size)
-    const heights = row.map((_, index) => surface.vertices[index * 3 + 1] ?? -1)
-    expect(heights.slice(0, 2)).toEqual([0, 0])
-    expect(heights.slice(-2)).toEqual([12, 12])
-    for (let x = 3; x <= 9; x += 1) expect(heights[x]).toBeGreaterThan(defined(heights[x - 1]))
-    geometry.dispose()
+  it('shortens the longest flats on a soft 8-bit ramp without ever descending', async () => {
+    const row = Array.from({ length: 257 }, (_, x) => Math.floor(x / 4))
+    const heights = await fittedRow(row)
+    for (let x = 1; x < heights.length; x += 1) expect(heights[x]).toBeGreaterThanOrEqual(defined(heights[x - 1]))
+    expect(longestFlatStretch(heights)).toBeLessThan(longestFlatStretch(row))
+  })
+
+  it('softens an 8-bit cliff by one sample, preserving black and white away from it', async () => {
+    expect(await fittedRow([0, 0, 0, 255, 255, 255])).toEqual([0, 0, 4, 8, 12, 12])
+  })
+
+  it('preserves relief in the smallest 8-bit heightmap', async () => {
+    expect(await fittedRow([0, 255])).toEqual([4, 8])
   })
 
   it('does not truncate indices past 65535', async () => {
@@ -87,8 +120,15 @@ describe('heightmap authoring fields', () => {
     { width: 0 }, { length: -1 }, { width: 1e38 }, { length: 1e-40 }, { maxHeight: -1 },
     { maxHeight: Number.POSITIVE_INFINITY }, { color: '#red' }, { texture: 3 }, { texture: 'foo.png', color: 0 },
     { texturePeriod: 0 }, { texturePeriod: -1 }, { texturePeriod: 1e-40 }, { texturePeriod: 1e100 },
+    { width: 0.0009999999999999998 }, { length: 0.0009999999999999998 },
+    { width: 1_000_000.0000000001 }, { length: 1_000_000.0000000001 }, { maxHeight: 1_000_000.0000000001 },
   ])('rejects %j without falling back silently', (props) => {
     expect(readHeightmapFields({ ...GROUND_FIELDS, ...props }).problem).not.toBeNull()
+  })
+
+  it.each([0.001, 1_000_000])('accepts width and length of %s and the highest elevation', (side) => {
+    const props = { ...GROUND_FIELDS, width: side, length: side, maxHeight: 1_000_000 }
+    expect(readHeightmapFields(props).fields).toMatchObject(props)
   })
 
   it('allows zero elevation and defaults to white with a period of one', () => {

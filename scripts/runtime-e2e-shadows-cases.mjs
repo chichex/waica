@@ -278,7 +278,8 @@ export async function heightmapShadows(context) {
   const [flat] = await captureShadow(context, { scene: flatScene, points, variant: 'heightmap-flat' })
   const dimScene = structuredClone(scene)
   propsOf(dimScene, 'Light', 'Sun').intensity = 0
-  const [dim] = await captureShadow(context, { scene: dimScene, points, variant: 'heightmap-dim' })
+  // With just ambient light, a non-blank frame has less contrast than the lit controls.
+  const [dim] = await captureShadow(context, { scene: dimScene, points, variant: 'heightmap-dim', minSpread: 20 })
   scene.render.lighting.fog = { color: '#3050e0', near: 1, far: 8 }
   const [fog] = await captureShadow(context, { scene, points, variant: 'heightmap-fog' })
   return assertHillPixels({ on, off, flat, dim, fog })

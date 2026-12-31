@@ -81,15 +81,6 @@ class PngBytes {
     const pieces = this.payload(chunk)
     while (!(await pieces.next()).done) { /* Skip metadata, even compressed text and profiles. */ }
   }
-
-  async end(): Promise<void> {
-    if (this.at !== this.chunk.length) throw invalid()
-    for (;;) {
-      const next = await this.reader.read()
-      if (next.done) return
-      if (next.value.length > 0) throw invalid()
-    }
-  }
 }
 
 interface Chunk {
@@ -150,7 +141,6 @@ async function* imageData(file: PngBytes, header: Header, palette: Palette): Asy
     if (chunk.name === 'IEND') {
       if (!idat || chunk.length !== 0) throw invalid()
       await file.checked(chunk)
-      await file.end()
       return
     }
     await readAuxiliary(file, chunk, { palette, allowed: !idat && header.color !== 0 })
@@ -190,20 +180,17 @@ async function readScanlines(stream: ReadableStream<Uint8Array>, size: number, c
   const reader = stream.getReader()
   let sizeRead = 0
   try {
-    for (;;) {
+    while (sizeRead < size) {
       const next = await reader.read()
-      if (next.done) break
+      if (next.done) throw invalid()
       if (next.value.length > size - sizeRead) throw new HeightmapPngError('PNG expands past its declared scanline size')
       bytes.set(next.value, sizeRead)
       sizeRead += next.value.length
     }
-    if (sizeRead !== size) throw invalid()
     return bytes
-  } catch (error: unknown) {
-    // Release a pending read of the input before cancelling the downstream pipe.
-    await cancelInput()
-    throw error
   } finally {
+    // Stop at the declared size, releasing any pending input read before cancelling the pipe.
+    await cancelInput()
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }

@@ -38,10 +38,10 @@ describe('fixed heightmap collision', () => {
     vi.stubGlobal('fetch', vi.fn(() => held.promise))
     const fixture = await fit([groundEntity(), crate('Crate', 5), walker([2, 2 + REST, 0])], { settle: false })
     const ready = fixture.game.assets.ready()
-    expect(ground(fixture).get(Collider)?.shape).toBe('mesh')
     expect(fixture.game.physics.recordOf(ground(fixture))).toBeUndefined()
     held.release(pngResponse(await FLAT))
     await ready
+    expect(ground(fixture).get(Collider)?.shape).toBe('mesh')
     fixture.step(1)
     expect(entityOf(fixture).position.y).toBeCloseTo(2 + REST, 3)
     fixture.step(180)
@@ -53,20 +53,35 @@ describe('fixed heightmap collision', () => {
     const fetch = mockPng(FLAT)
     const fixture = await fit([])
     const scene = scene3d([groundEntity(), walker([0, 2 + REST, 0])])
-    const registry = { ...fixture.registry, resolveAsset: () => '/assets/hill-build-hash.png' }
+    const cdn = 'https://cdn.example.test/assets/hill-build-hash.png'
+    const registry = { ...fixture.registry, resolveAsset: () => cdn }
     fixture.game.registerSceneCatalog({ scenes: { hill: scene }, registry })
     await fixture.game.assets.preloadHeightmaps([GROUND_FIELDS.heightmap])
     fixture.game.loadSceneByName('hill')
     await fixture.game.assets.ready()
     fixture.step(1)
     expect(entityOf(fixture).position.y).toBeCloseTo(2 + REST, 3)
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/assets/hill-build-hash.png', expect.objectContaining({ redirect: 'error' }))
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(cdn, expect.objectContaining({ redirect: 'error' }))
     fixture.game.dispose()
   })
 
 })
 
 describe('authored ground composition', () => {
+  it('creates a fixed collider from code and warns once even for explicitly written defaults', async () => {
+    mockPng(FLAT)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fixture = await fit([crate('Crate', 5)])
+    const entity = fixture.game.spawn('Ground')
+    entity.add(Model, { ...GROUND_FIELDS, shape: 'box', wind: 0 })
+    await fixture.game.assets.ready()
+    fixture.step(180)
+    expect(entity.get(Collider)?.shape).toBe('mesh')
+    expect(fixture.game.find('Crate')?.position.y).toBeCloseTo(2.5, 2)
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('heightmap ignores'))).toEqual([[expect.stringContaining('shape, wind')]])
+    fixture.game.dispose()
+  })
+
   it.each([false, true])('does not replace explicit physics (written before map: %s)', async (first) => {
     mockPng(FLAT)
     const base = groundEntity()
@@ -161,8 +176,8 @@ it('shares the read, not the geometry, material or world-space repeat of two ter
   const fetch = mockPng(FLAT)
   const textures = new FakeTextureBackend()
   const fixture = await fit([
-    groundEntity('Ground', { texture: 'grass.png', texturePeriod: 2 }),
-    { ...groundEntity('Other', { texture: 'sand.png', texturePeriod: 4, width: 12, length: 16, maxHeight: 5 }), position: [20, 0, 0] },
+    groundEntity('Ground', { heightmap: 'hill.png', texture: 'grass.png', texturePeriod: 2 }),
+    { ...groundEntity('Other', { heightmap: './hill.png', texture: 'sand.png', texturePeriod: 4, width: 12, length: 16, maxHeight: 5 }), position: [20, 0, 0] },
   ], { game: { textures } })
   const first = meshOf(ground(fixture))
   const other = meshOf(ground(fixture, 'Other'))

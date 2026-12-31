@@ -3,7 +3,6 @@ import { boneMapOf, type BoneMap } from './assets/glb-document.js'
 import type { SceneCameraJson } from './camera.js'
 import type { Component, ComponentClass } from './component.js'
 import { Model } from './components/model.js'
-import { attachHeightmapCollider, heightmapSceneProps } from './scene-heightmap.js'
 import { hasHeightmap } from './model-heightmap.js'
 import type { Entity } from './entity.js'
 import { applyTransformJson, type PositionJson, type TransformJson } from './entity-transform.js'
@@ -338,6 +337,11 @@ function placeSceneEntity(game: Game, json: SceneEntityJson | PrefabChildJson, p
   return entity
 }
 
+/** Keep the ground's authored asset references; its loader resolves them. */
+function authoredGroundProps(Class: ComponentClass, props: SceneComponentJson['props']): SceneComponentJson['props'] {
+  return Class === Model && props && Object.hasOwn(props, 'heightmap') ? props : undefined
+}
+
 /** Adds a scene entity's components (its prefab's, then its own) to a spawned entity. */
 function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: SceneRegistry): Entity {
   const components = resolveEntityComponents(json, registry.prefabs)
@@ -351,15 +355,15 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
     // code. A throwing constructor or onReady costs that one component —
     // never the rest of the scene, and never the editor hosting it.
     try {
-      if (Class === Model && Object.hasOwn(comp.props ?? {}, 'heightmap') && entity.components.some(hasHeightmap)) continue
-      const props = heightmapSceneProps(comp, json.name) ?? resolveProps(comp.props, registry)
+      const ground = authoredGroundProps(Class, comp.props)
+      if (ground && entity.components.some(hasHeightmap)) continue
+      const props = ground ?? resolveProps(comp.props, registry)
       entity.add(Class, sceneProps(props, comp.type, json.name))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       console.error(`[waica] component "${comp.type}" failed on "${json.name}": ${message}`)
     }
   }
-  attachHeightmapCollider(entity, components)
   return entity
 }
 

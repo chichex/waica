@@ -5,7 +5,9 @@ import { objectRecord } from './component-metadata.js'
 import { withProjectImage } from './texture-reference-validation.js'
 import { add, type ComponentSite, type ValidationContext } from './validation-context.js'
 
-interface HeightmapSite extends ComponentSite {
+type HeightmapSite = Pick<ComponentSite, 'file' | 'ref'> & {
+  /** Only a scene, not a prefab definition, determines the space. */
+  readonly space?: ComponentSite['space']
   readonly transform?: object
 }
 
@@ -27,7 +29,7 @@ export function checkHeightmaps(components: readonly SceneComponentJson[], site:
 }
 
 function checkPlacement({ space, transform }: HeightmapSite, report: (why: string) => void): void {
-  if (space !== '3d') report('heightmaps require a 3D scene')
+  if (space === '2d') report('heightmaps require a 3D scene')
   for (const key of ['rotation', 'scale']) {
     if (transform && Object.hasOwn(transform, key)) report(`remove the written ${key}; only position places the ground`)
   }

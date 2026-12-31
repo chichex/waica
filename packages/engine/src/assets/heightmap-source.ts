@@ -6,7 +6,7 @@ export interface HeightmapRequest {
   readonly url: string | null
 }
 
-/** Only a trusted Project resolver can introduce a blob or inline URL. Network requests stay on the Project's origin. */
+/** Authored references are Project paths; only the trusted resolver can introduce a URL. */
 export function heightmapRequest(ref: string, resolve: (ref: string) => string): HeightmapRequest {
   const label = heightmapLabel(ref)
   return { label, url: heightmapProjectPath(ref) === null ? null : resolvedUrl(ref, resolve) }
@@ -15,14 +15,23 @@ export function heightmapRequest(ref: string, resolve: (ref: string) => string):
 function resolvedUrl(ref: string, resolve: (ref: string) => string): string | null {
   try {
     const url = resolveGroundAsset(ref, resolve)
-    if (url !== ref && /^(blob|data):/.test(url)) return url
-    const base = globalThis.document?.baseURI ?? 'http://localhost/'
-    const parsed = new URL(url, base)
-    const origin = globalThis.location?.origin ?? new URL(base).origin
-    return /^https?:$/.test(parsed.protocol) && parsed.origin === origin ? url : null
+    const fromResolver = url !== ref
+    if (fromResolver && /^(blob|data):/.test(url)) return url
+    return networkUrl(url, fromResolver)
   } catch {
     return null
   }
+}
+
+/** Normalize the fetch URL so different path spellings share one cache entry. */
+function networkUrl(url: string, fromResolver: boolean): string | null {
+  const base = globalThis.document?.baseURI ?? 'http://localhost/'
+  const parsed = new URL(url, base)
+  if (!/^https?:$/.test(parsed.protocol)) return null
+  const origin = globalThis.location?.origin ?? new URL(base).origin
+  if (!fromResolver && parsed.origin !== origin) return null
+  parsed.hash = ''
+  return parsed.href
 }
 
 export async function loadHeightmap(url: string | null, signal: AbortSignal): Promise<HeightmapImage> {

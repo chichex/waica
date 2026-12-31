@@ -56,6 +56,23 @@ it('reports missing, malformed, animated and oversized images and refuses an out
   expect(report.find(({ ref }) => ref === 'linked')?.message).not.toContain(outside)
 })
 
+it('checks prefab ground space at the scene instance, not against the archetype', async () => {
+  const authored = model(GROUND_FIELDS)
+  const instance = { name: 'Ground', prefab: 'objects/hill' }
+  const project = await projectWith({
+    'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer' }),
+    'src/objects/hill.object.json': prefab([authored], [{ name: 'Ridge', components: [authored] }]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    [SCENE]: scene([instance]),
+    'src/scenes/flat.scene.json': scene([instance], '2d'),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => code.includes('heightmap')).map(({ file }) => file)).toEqual(['src/scenes/flat.scene.json'])
+  const mismatches = findings.filter(({ code }) => code === 'component-space-mismatch')
+  expect(mismatches.map(({ file }) => file)).toEqual(['src/scenes/flat.scene.json', 'src/scenes/flat.scene.json'])
+  expect(mismatches[1]?.message).toContain('prefab child "Ridge"')
+})
+
 it('validates merged overrides, placement, exclusivity and effective physics in either order', async () => {
   const authored = model(GROUND_FIELDS)
   const project = await projectWith({
