@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import enginePackage from '../../../engine/package.json'
 import isometricMain from '../../../../examples/isometric/src/main.ts?raw'
 import exampleMain from '../../../../examples/platformer/src/main.ts?raw'
+import thirdPersonMain from '../../../../examples/third-person/src/main.ts?raw'
 import topdownMain from '../../../../examples/topdown/src/main.ts?raw'
 import { projectArtFiles, projectFiles } from './template'
 
@@ -19,6 +20,25 @@ function withStableWaicaVersion(files: Record<string, string>): Record<string, s
     ),
   }
 }
+
+describe('the option that draws between two Simulation Steps (issue #469)', () => {
+  it.each([
+    ['the third-person demo', projectFiles('my-game', 'demo', 'third-person')['src/main.ts'] ?? ''],
+    ['a blank third-person project', projectFiles('my-game', 'blank', 'third-person')['src/main.ts'] ?? ''],
+    ['the third-person example', thirdPersonMain],
+  ])('is on in %s', (_name, main) => {
+    expect(main).toMatch(/new Game\(\{\n {4}canvas,[^}]*\n {4}interpolate: true,\n/)
+    expect(main).not.toContain('__INTERPOLATE__')
+  })
+
+  it.each(['platformer', 'topdown', 'isometric'])('leaves nothing in a %s project', (archetype) => {
+    for (const start of ['demo', 'blank'] as const) {
+      const main = projectFiles('my-game', start, archetype)['src/main.ts'] ?? ''
+      expect(main).toContain(' : undefined,\n    bindings: controls.bindings,\n')
+      expect(main).not.toMatch(/interpolate/i)
+    }
+  })
+})
 
 describe('projectFiles', () => {
   it.each(['demo', 'blank'] as const)(

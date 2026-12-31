@@ -123,6 +123,11 @@ class PlayingLayer {
     this.mix.enter(this.body, 0)
   }
 
+  /** Whether its last step went to another pose at once. */
+  get hasCut(): boolean {
+    return this.mix.hasCut
+  }
+
   /** Fades into a clip or, with null, back to the body; a no-op for the one it is on. False when it has no such clip. */
   play(clip: string | null, fade: number): boolean {
     const source = clip === null ? this.body : this.clips.get(clip)
@@ -160,6 +165,11 @@ export class AnimatorLayers {
   private playing: ReadonlyMap<string, PlayingLayer> = new Map()
 
   constructor(private readonly host: LayerHost) {}
+
+  /** Whether some layer went to another pose at once in the last step. */
+  get hasCut(): boolean {
+    return [...this.playing.values()].some((layer) => layer.hasCut)
+  }
 
   /** Asks a layer for a clip or, with null, for the body. While the clips are pending the next build answers. */
   request(name: string, clip: string | null, pending: boolean): void {

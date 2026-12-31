@@ -1,27 +1,37 @@
 import type * as THREE from 'three/webgpu'
+import { Animator } from './components/animator.js'
 import { ParticleEmitterBase } from './components/particle-emitter-base.js'
 import { RigidBody } from './components/rigid-body.js'
 import type { Entity } from './entity.js'
 import { framedPose } from './entity-hierarchy.js'
 import { SIMULATION_STEP } from './fixed-step.js'
 import type { Game } from './game.js'
+import { frustumOf } from './in-view.js'
 import { projectIsometric } from './projection.js'
 import { sceneDrainsOf } from './scene-drains.js'
+import type { SkeletonMotion } from './skeleton-motion.js'
 import { moveBehind, type StepMotion } from './step-motion.js'
 import { resolveTransforms } from './transform-resolve.js'
 
-/** Whether a frame between two steps draws the entity away from where it stands: it moved in the last one, or what it hangs from did. */
+/** The skeleton that a frame between two steps poses behind; none once the entity went elsewhere at once, until a step ends. */
+function skeletonBehind(entity: Entity): SkeletonMotion | null {
+  const skeleton = entity.stepMotion.isCut ? undefined : entity.get(Animator)?.skeleton
+  return skeleton && !skeleton.isStill ? skeleton : null
+}
+
+/** Whether a frame between two steps draws the entity away from where it stands, or in another pose: it moved in the last one, or what it hangs from did. */
 function isDrawnBehind(entity: Entity): boolean {
-  for (let at: Entity | null = entity; at; at = at.parent) if (!at.stepMotion.isStill) return true
+  for (let at: Entity | null = entity; at; at = at.parent) if (!at.stepMotion.isStill || skeletonBehind(at)) return true
   return false
 }
 
 /**
  * Draws a scene between its last two Simulation Steps (`GameOptions.interpolate`,
- * ADR 0014, and ADR 0071 for a 3D one). It measures how far each entity and
- * the camera move in a step and, for a draw, takes back the part of it the
- * frame has not reached yet; the exact places come back after the draw, so
- * nothing but the picture ever sees a place in between.
+ * ADR 0014, ADR 0071 for a 3D one and ADR 0074 for its skeletons). It
+ * measures how far each entity, each skeleton in view and the camera move in a
+ * step and, for a draw, takes back the part of it the frame has not reached
+ * yet; the exact places come back after the draw, so nothing but the picture
+ * ever sees a place in between.
  */
 export class StepInterpolation {
   /** Where between the last two steps the last simulating frame was drawn, from 0 to 1. A pause keeps it, so nothing moves on the screen. */
@@ -33,6 +43,9 @@ export class StepInterpolation {
 
   stepBegins(): void {
     this.measure((motion, at, turned) => motion.begin(at, turned))
+    if (this.game.space !== '3d') return
+    const frustum = frustumOf(this.game.camera)
+    for (const entity of this.game.entities) entity.get(Animator)?.skeleton.begin(frustum)
   }
 
   /** The camera has seen every teleport up to here; one made later in the step is for its next one. */
@@ -41,14 +54,16 @@ export class StepInterpolation {
   }
 
   stepEnds(): void {
+    // Before the entities, whose own end takes their cuts as done.
+    if (this.game.space === '3d') this.endSkeletons()
     this.measure((motion, at, turned) => motion.end(at, turned))
   }
 
   /**
    * Moves the entities, and the particles with them, `back` of the last
    * step's motion behind where they stand; 0 draws that step exactly and
-   * touches nothing. A 3D camera goes with them; a 2D one takes its own part
-   * back in `CameraRig.shake`.
+   * touches nothing. A 3D camera and the skeletons go with them; a 2D camera
+   * takes its own part back in `CameraRig.shake`.
    */
   takeBack(back: number): void {
     if (back === 0) return
@@ -82,10 +97,20 @@ export class StepInterpolation {
     read(motion, sceneCamera.position, sceneCamera.quaternion)
   }
 
-  /** In a 3D scene: the position and the rotation of the entities and of the camera. */
+  /** An entity that went elsewhere at once takes its new pose there at once too. */
+  private endSkeletons(): void {
+    for (const entity of this.game.entities) {
+      const skeleton = entity.get(Animator)?.skeleton
+      if (entity.stepMotion.isCut) skeleton?.cut()
+      skeleton?.end()
+    }
+  }
+
+  /** In a 3D scene: the position and the rotation of the entities, of their bones and of the camera. What hangs from a bone follows it. */
   private takePosesBack(back: number): void {
     const { cameraRig: { motion, sceneCamera }, entities } = this.game
     for (const entity of entities) {
+      this.restores.push(...(skeletonBehind(entity)?.poseBehind(back) ?? []))
       if (entity.stepMotion.isStill) continue
       const moved = entity.has(RigidBody) ? entity.node : entity.local ?? entity.node
       this.restores.push(moveBehind(moved, entity.stepMotion, back))

@@ -90,6 +90,13 @@ function musicOverrideLiteral(start: ProjectStart, archetype: ArchetypeManifest)
   return path ? `'${path}'` : 'undefined'
 }
 
+/**
+ * What main.ts's `__INTERPOLATE__` line becomes in a third-person project (ADR
+ * 0074); in any other the line goes away. Mirrors
+ * packages/editor/src/project/template.ts.
+ */
+const INTERPOLATE = '    // Draws between two Simulation Steps, so movement looks even above 60 Hz.\n    interpolate: true,\n'
+
 async function chassisFiles(
   root: string,
   name: string,
@@ -134,6 +141,7 @@ async function chassisFiles(
     '.gitignore': gitignore,
     'src/main.ts': mainTs
       .replaceAll('__ARCHETYPE_PACKAGE__', archetypePackage)
+      .replace('    __INTERPOLATE__,\n', archetype.id === 'third-person' ? INTERPOLATE : '')
       .replaceAll('__MUSIC_URI__', musicOverrideLiteral(start, archetype))
       .replaceAll('__SAVE_NAMESPACE__', JSON.stringify(name)),
     'src/controls.json': JSON.stringify(controls, null, 2) + '\n',

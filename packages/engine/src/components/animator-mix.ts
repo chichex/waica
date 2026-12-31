@@ -49,6 +49,10 @@ export class AnimatorMix {
   private entered: Voice | undefined
   private elapsed = 0
   private duration = 0
+  /** Whether the last step went to another pose at once, with no fade in between. */
+  hasCut = false
+  /** Something cut in since that step: the pose jumps when the mixer next advances, not before. */
+  private cutsNext = false
 
   /** The source entered last: the one fading in, or sounding alone. */
   get target(): MixSource | undefined {
@@ -68,6 +72,8 @@ export class AnimatorMix {
       this.voices.push(voice)
       source.start()
     } else if (voice.weight <= 0 || source.finished) {
+      // One that still sounds goes from its last pose to its first, however long the fade.
+      if (voice.weight > 0) this.cutsNext = true
       source.start()
     }
     this.entered = voice
@@ -85,6 +91,8 @@ export class AnimatorMix {
 
   /** Advances the running fade by `dt`, stops what fell silent and weighs the rest's actions for the step. */
   step(dt: number): void {
+    this.hasCut = this.cutsNext
+    this.cutsNext = false
     if (this.duration > 0) {
       this.elapsed += dt
       // Steps of 1/60 add up to a hair under some fades (six make 0.09999…): within the epsilon the fade is over.
@@ -134,5 +142,6 @@ export class AnimatorMix {
     voice.from = 1
     voice.to = 1
     this.duration = 0
+    this.cutsNext = true
   }
 }

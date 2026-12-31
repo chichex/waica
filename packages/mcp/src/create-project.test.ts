@@ -60,6 +60,25 @@ async function expectedEditorFiles(
   return expected
 }
 
+describe('the option that draws between two Simulation Steps (issue #469)', () => {
+  it.each([
+    { archetype: 'third-person', start: 'demo', isOn: true },
+    { archetype: 'third-person', start: 'blank', isOn: true },
+    { archetype: 'platformer', start: 'demo', isOn: false },
+  ] as const)('is on: $isOn, in a $archetype $start project, as in the editor’s', async ({ archetype, start, isOn }) => {
+    const parent = await tempDir()
+    roots.push(parent)
+    const target = path.join(parent, 'smooth-game')
+
+    await createProject(target, start, archetype)
+
+    const main = await readFile(path.join(target, 'src/main.ts'), 'utf8')
+    expect(main.includes('\n    interpolate: true,\n')).toBe(isOn)
+    expect(main).not.toContain('__INTERPOLATE__')
+    expect(main).toBe(projectFiles('smooth-game', start, archetype)['src/main.ts'])
+  })
+})
+
 describe('createProject', () => {
   it.each(['demo', 'blank'] as const)(
     'creates an isometric %s project byte-for-byte like the editor',
