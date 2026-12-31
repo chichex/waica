@@ -191,25 +191,76 @@ export interface GltfNode {
   readonly children: readonly GltfNode[]
 }
 
-/**
- * The node tree of the scene three's loader shows (the document's `scene`,
- * else its first): its root nodes, each with its children in file order, the
- * tree a bone path walks (ADR 0060). A node listed twice, or under itself,
- * is kept once, where it first appears; a node no scene holds is not there.
- */
-export function gltfSceneNodes(document: Record<string, unknown>): GltfNode[] {
+const indices = (value: unknown): number[] => Array.isArray(value) ? value.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id >= 0) : []
+const nodeName = (node: Record<string, unknown>): string => typeof node.name === 'string' ? node.name : ''
+
+interface SceneVisit {
+  readonly id: number
+  readonly parent?: number
+}
+
+function pushVisits(stack: SceneVisit[], ids: unknown, parent?: number): void {
+  for (const id of indices(ids).reverse()) stack.push({ id, parent })
+}
+
+/** The loaded scene, visited depth first in file order. Invalid and repeated references are skipped. */
+function* sceneVisits(document: Record<string, unknown>): Generator<SceneVisit & { node: Record<string, unknown> }> {
   const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []
   const scenes: unknown[] = Array.isArray(document.scenes) ? document.scenes : []
   const scene = scenes[typeof document.scene === 'number' ? document.scene : 0]
-  const roots: unknown[] = isRecord(scene) && Array.isArray(scene.nodes) ? scene.nodes : []
+  if (!isRecord(scene)) return
+  const stack: SceneVisit[] = []
   const seen = new Set<number>()
-  const tree = (id: unknown): GltfNode[] => {
-    if (typeof id !== 'number' || seen.has(id)) return []
-    const node = nodes[id]
-    if (!isRecord(node)) return []
-    seen.add(id)
-    const children: unknown[] = Array.isArray(node.children) ? node.children : []
-    return [{ name: typeof node.name === 'string' ? node.name : '', children: children.flatMap(tree) }]
+  pushVisits(stack, scene.nodes)
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const node = nodes[next.id]
+    if (!isRecord(node) || seen.has(next.id)) continue
+    seen.add(next.id)
+    yield { ...next, node }
+    pushVisits(stack, node.children, next.id)
   }
-  return roots.flatMap(tree)
+}
+
+/** The loaded scene's node indices, in depth-first file order. */
+export function* gltfSceneNodeIndices(document: Record<string, unknown>): Generator<number> {
+  for (const { id } of sceneVisits(document)) yield id
+}
+
+/** The node tree of the loaded scene (the document's `scene`, else the first), for Bone Paths (ADR 0060). */
+export function gltfSceneNodes(document: Record<string, unknown>): GltfNode[] {
+  const roots: GltfNode[] = []
+  const childrenOf = new Map<number, GltfNode[]>()
+  for (const { id, parent, node } of sceneVisits(document)) {
+    const children: GltfNode[] = []
+    childrenOf.set(id, children)
+    const siblings = parent === undefined ? roots : childrenOf.get(parent)
+    siblings?.push({ name: nodeName(node), children })
+  }
+  return roots
+}
+
+/** The joints of the document's skins by node index and original name (empty if unnamed). */
+export function gltfJoints(document: Record<string, unknown>): ReadonlyMap<number, string> {
+  const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []
+  const skins: unknown[] = Array.isArray(document.skins) ? document.skins : []
+  const joints = new Map<number, string>()
+  for (const skin of skins) {
+    if (!isRecord(skin)) continue
+    for (const id of indices(skin.joints)) {
+      const node = nodes[id]
+      if (isRecord(node)) joints.set(id, nodeName(node))
+    }
+  }
+  return joints
+}
+
+/** The loaded Model's named joints, as written in glTF and without duplicates. */
+export function gltfSceneJointNames(document: Record<string, unknown>): readonly string[] {
+  const joints = gltfJoints(document)
+  const names = new Set<string>()
+  for (const id of gltfSceneNodeIndices(document)) {
+    const name = joints.get(id)
+    if (name) names.add(name)
+  }
+  return [...names]
 }

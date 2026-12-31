@@ -1,4 +1,5 @@
 import { dispatchCollisions as dispatchHitboxCollisions } from './collision-dispatch.js'
+import { Animator } from './components/animator.js'
 import type { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { SIMULATION_STEP } from './fixed-step.js'
 import type { Game } from './game.js'
@@ -9,14 +10,15 @@ import { resolveTransforms } from './transform-resolve.js'
 
 /**
  * After every component's `onUpdate`, places the children where their parents' updates
- * left them (ADR 0050), runs the 3D physics step (one `world.step()` of the live
- * scene's Rapier world, a no-op in a 2D scene or while the module loads),
- * places the children again, and dispatches solid contacts, 2D Hitbox triggers,
- * and 3D sensor triggers. Kept out of
+ * left them (ADR 0050), applies body-backed root motion with their final facing, runs the
+ * 3D physics step (one `world.step()` of the live scene's Rapier world, a no-op in a 2D
+ * scene or while the module loads), places the children again, and dispatches solid
+ * contacts, 2D Hitbox triggers, and 3D sensor triggers. Kept out of
  * `game.ts`, which is at the file-size tier.
  */
 export function runSimulationPhases(game: Game): void {
   resolveTransforms(game, true)
+  applyBodyRootMotion(game)
   const world = game.physics.step()
   if (world) {
     resolveTransforms(game, true)
@@ -24,6 +26,13 @@ export function runSimulationPhases(game: Game): void {
   }
   dispatchHitboxCollisions(game)
   if (world && game.physics.world === world) dispatchSensorCollisions(game, world)
+}
+
+function applyBodyRootMotion(game: Game): void {
+  if (game.space !== '3d') return
+  for (const entity of game.entities) {
+    for (const component of entity.components) if (component instanceof Animator) component.applyBodyRootMotion()
+  }
 }
 
 interface StepTail {

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { THREE } from '../index'
+import { buildRootMotion } from '../components/animator-root-motion'
 import unitBox from '../../fixtures/unit-box.glb?inline'
 import { GltfModelBackend, type LoadedModel } from './model-backend'
 import { readModelGeometry } from './model-geometry'
@@ -27,6 +28,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('reserves a joint name before building an earlier mesh with the same name', async () => {
+  const document = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { name: 'Hip.01' }],
+    meshes: [{ name: 'Hip01', primitives: [{ attributes: {} }] }],
+    skins: [{ joints: [1] }],
+  }
+  serveRig({ '/mesh-names.gltf': textBytes(JSON.stringify(document)) })
+
+  const { scene } = await new GltfModelBackend().load('/mesh-names.gltf')
+
+  expect(scene.children.map((node) => node.name)).toEqual(['Hip01_1', 'Hip01'])
+  expect(scene.getObjectByName('Hip01')).toBeInstanceOf(THREE.Bone)
+})
+
 describe('GltfModelBackend over the real GLTFLoader (CA-19)', () => {
   it('parses a glb into a THREE.Group whose material is a MeshStandardMaterial of the engine THREE', async () => {
     serveFixture('/unit-box.glb')
@@ -42,6 +59,25 @@ describe('GltfModelBackend over the real GLTFLoader (CA-19)', () => {
     expect(box.material instanceof THREE.MeshStandardMaterial).toBe(true)
     expect(box.name).toBe('UnitBox')
     expect(box.geometry.getAttribute('position').count).toBe(8)
+  })
+
+  it('selects a joint by its original name even when an auxiliary node reserved its binding name', async () => {
+    const document = {
+      asset: { version: '2.0' },
+      scenes: [{ nodes: [0, 1] }],
+      nodes: [{ name: 'Hip.01' }, { name: 'Hip01' }],
+      skins: [{ joints: [1] }],
+    }
+    serveRig({ '/collision.gltf': textBytes(JSON.stringify(document)) })
+    const { scene } = await new GltfModelBackend().load('/collision.gltf')
+    const binding = 'Hip01_1'
+    const stride = new THREE.AnimationClip('stride', 1, [new THREE.VectorKeyframeTrack(`${binding}.position`, [0, 1], [0, 0, 0, 0, 0, 1])])
+    const motion = buildRootMotion({ model: scene, animations: [stride], clips: { stride: { rootMotion: true } }, rootBone: 'Hip01', warn: vi.fn() })
+
+    expect(scene.getObjectByName('Hip01')).not.toBeInstanceOf(THREE.Bone)
+    expect(motion.bone).toBeInstanceOf(THREE.Bone)
+    expect(motion.bone?.name).toBe(binding)
+    expect(motion.tracks.get('stride')?.travel(0, 1, 0)).toEqual({ x: 0, z: 1 })
   })
 
   it('rejects a file that cannot be loaded, without throwing synchronously', async () => {

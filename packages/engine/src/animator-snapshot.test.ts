@@ -92,6 +92,7 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
       poseHash: match.stringMatching(/^[0-9a-f]{8}$/),
       weights: { idle: match.closeTo(0.5, 9), walk: match.closeTo(0.5, 9) },
       params: { speed: 0.5 },
+      rootBone: 'root',
       rootMotion: { x: 0, z: 0 },
     })
   })
@@ -106,6 +107,17 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
 
     expect(projectedAnimator(bridge.inspect()).rootMotion).toEqual({ x: 0, z: match.closeTo(2 / 60, 9) })
   })
+})
+
+it.each([false, true])('projects the originally named joint and zero travel with rootMotion=%s on a clip without that joint’s position track', async (rootMotion) => {
+  if (rootMotion) vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const game = await rigGame([rigEntity('Walker', { rootBone: 'leg.L', initialClip: 'walk', clips: { walk: { rootMotion } } })])
+  const bridge = runtimeBridgeOf(game)
+  await game.assets.ready()
+
+  bridge.control({ operation: 'step', frames: 6 })
+
+  expect(projectedAnimator(bridge.inspect())).toMatchObject({ rootBone: 'leg.L', rootMotion: { x: 0, z: 0 } })
 })
 
 describe('Animator layers in the Runtime Snapshot (issue #460)', () => {

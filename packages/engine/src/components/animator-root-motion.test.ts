@@ -6,15 +6,19 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import * as THREE from 'three/webgpu'
+import { Component } from '../component.js'
 import type { Game } from '../game.js'
-import type { SceneEntityJson } from '../scene.js'
-import { use3dTestEnvironment } from '../test-game-3d.js'
+import { loadScene, type SceneEntityJson, type SceneJson } from '../scene.js'
+import { StateMachine } from '../state/state-machine.js'
+import { ready3dGame, registryOf, scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { FLOOR } from '../test-physics-3d.js'
 import { bonesOf, rigEntity, rigGame, step } from '../test-rig.js'
+import { sceneOf } from '../test-skeleton.js'
 import { defined, match } from '../test-support.js'
 import { Animator } from './animator.js'
 import { rootBoneOf } from './animator-root-motion.js'
 import { Collider } from './collider.js'
+import { Model } from './model.js'
 import { RigidBody } from './rigid-body.js'
 
 // Issue #207: a clip with root motion moves its entity by its root bone's
@@ -35,9 +39,18 @@ const DASH = new THREE.AnimationClip('dash', 1, [new THREE.VectorKeyframeTrack('
 const STRAFE = new THREE.AnimationClip('strafe', 0.5, [new THREE.VectorKeyframeTrack('root.position', [0, 0.5], [0, 0, 0, 1, 0, 0])])
 const CLIPS = [DASH, STRAFE]
 
+class StepTurn extends Component {
+  static override componentName = 'StepTurn'
+  static override updateAfter = ['Animator']
+  override onUpdate(): void {
+    this.entity.node.rotation.y = Math.PI / 2
+    this.entity.position.z = Math.min(this.entity.position.z, 0.01)
+  }
+}
+
 /** A loaded rig Game of `entities`, with the synthetic clips and the physics components. */
 async function rootGame(entities: SceneEntityJson[]): Promise<Game> {
-  const game = await rigGame(entities, { clips: CLIPS, components: { Collider, RigidBody } })
+  const game = await rigGame(entities, { clips: CLIPS, components: { Collider, RigidBody, StepTurn } })
   await game.assets.ready()
   return game
 }
@@ -161,6 +174,33 @@ describe('root travel in a mix (issue #207)', () => {
 
 })
 
+describe('root motion and the component update schedule', () => {
+  it('moves a kinematic body in the facing set by a later component in that same step', async () => {
+    const rig = walkingRig({ initialClip: 'dash', clips: { dash: { rootMotion: true } } })
+    rig.components?.push({ type: 'StepTurn' })
+    const game = await rootGame([FLOOR, rig])
+
+    step(game, 1)
+
+    expect(animatorOf(game).inspectState().rootMotion).toEqual({ x: match.closeTo(2 / 60, 6), z: match.closeTo(0, 6) })
+    const [x, , z] = positionOf(game)
+    expect([x, z]).toEqual([match.closeTo(2 / 60, 6), match.closeTo(0, 6)])
+  })
+
+  it('keeps bodyless travel inside onUpdate so a later component can clamp it', async () => {
+    const rig = rigEntity('Rig', { initialClip: 'dash', clips: { dash: { rootMotion: true } } })
+    rig.components?.push({ type: 'StepTurn' })
+    const game = await rootGame([rig])
+
+    step(game, 1)
+
+    expect(positionOf(game)).toEqual([0, 0, 0.01])
+    expect(animatorOf(game).inspectState().rootMotion).toEqual({ x: 0, z: match.closeTo(2 / 60, 6) })
+    step(game, 1)
+    expect(positionOf(game)).toEqual([match.closeTo(2 / 60, 6), 0, 0.01])
+  })
+})
+
 describe('root motion and bodies (issue #207)', () => {
   it('moves a kinematic body through the character controller: it stops at a wall and stays on the floor', async () => {
     const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 1.5], components: [{ type: 'Collider', props: { size: [4, 2, 1] } }] }
@@ -230,6 +270,67 @@ describe('root motion that cannot play (issue #207)', () => {
 
     expect(positionOf(game)).toEqual([0, 0, 0])
     expect(warn.mock.calls.filter(([message]) => String(message).includes('never moves the root bone "root"'))).toHaveLength(1)
+  })
+})
+
+const HIP_ROLL = new THREE.AnimationClip('roll', 1, [new THREE.VectorKeyframeTrack('hips.position', [0, 1], [0.625, 1, 0.75, 1.125, 1.5, 2.75])])
+const LAYER_ROLL = new THREE.AnimationClip('layerRoll', 1, [
+  ...HIP_ROLL.tracks,
+  new THREE.VectorKeyframeTrack('root.position', [0, 1], [0.5, 0, 0.25, 1, 0, 0.75]),
+])
+
+async function hipRig(props: Record<string, unknown>, clip = HIP_ROLL): Promise<Game> {
+  const scene = sceneOf({ root: { at: [0, 0, 0] }, hips: { at: [0.125, 1, -0.25], parent: 'root' } })
+  const { game } = await ready3dGame(undefined, undefined, { models: { load: () => Promise.resolve({ scene, animations: [clip] }) } })
+  const saved = JSON.stringify(scene3d([rigEntity('Rig', props)]))
+  const reloaded: SceneJson = JSON.parse(saved) as SceneJson
+  loadScene(game, reloaded, registryOf({ Model, Animator, StateMachine }))
+  await game.assets.ready()
+  return game
+}
+
+describe('root motion on an authored joint', () => {
+  it('loads the selected hips from scene JSON, keeping exact rest X/Z and animated Y without adding the first key offset to travel', async () => {
+    const game = await hipRig({ rootBone: 'hips', initialClip: 'roll', clips: { roll: { rootMotion: true } } })
+    step(game, 30)
+
+    expect(animatorOf(game).rootBone).toBe('hips')
+    expect(animatorOf(game).inspectState().rootBone).toBe('hips')
+    expect(positionOf(game)).toEqual([match.closeTo(0.25, 6), 0, match.closeTo(1, 6)])
+    const hips = defined(bonesOf(defined(game.find('Rig')))[1])
+    expect(hips.position.toArray()).toEqual([0.125, match.closeTo(1.25, 6), -0.25])
+  })
+
+  it('preserves the old layer pose and extracts no travel from a layer', async () => {
+    const game = await hipRig({ rootBone: 'hips', clips: { layerRoll: { rootMotion: true } }, layers: { full: { bones: ['root'], clip: 'layerRoll' } } }, LAYER_ROLL)
+    step(game, 30)
+
+    expect(positionOf(game)).toEqual([0, 0, 0])
+    expect(rootOf(game).position.toArray()).toEqual([0.5, 0, 0.25])
+    const hips = defined(bonesOf(defined(game.find('Rig')))[1])
+    expect(hips.position.toArray()).toEqual([match.closeTo(0.875, 6), match.closeTo(1.25, 6), match.closeTo(1.75, 6)])
+  })
+
+})
+
+describe('automatic and invalid rootBone selections', () => {
+  it.each([[{}, 'root'], [{ rootBone: '' }, 'root'], [{ rootBone: 'gone' }, null], [{ rootBone: 3 }, null]])('resolves %j to %s without a usable root track', async (selection, bone) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await hipRig({ ...selection, initialClip: 'roll', clips: { roll: { rootMotion: true } } })
+    step(game, 30)
+
+    expect(positionOf(game)).toEqual([0, 0, 0])
+    expect(animatorOf(game).inspectState()).toMatchObject({ rootBone: bone, rootMotion: { x: 0, z: 0 } })
+  })
+
+  it.each(['gone', 3])('does not fall back to the automatic bone when rootBone is %j', async (rootBone) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const game = await rootGame([rigEntity('Rig', { rootBone, initialClip: 'dash', clips: { dash: { rootMotion: true } } })])
+    step(game, 30)
+
+    expect(positionOf(game)).toEqual([0, 0, 0])
+    expect(rootOf(game).position.z).toBeCloseTo(1, 6)
+    expect(animatorOf(game).inspectState()).toMatchObject({ rootBone: null, rootMotion: { x: 0, z: 0 } })
   })
 })
 
