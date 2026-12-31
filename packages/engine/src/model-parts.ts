@@ -21,6 +21,16 @@ export function hasSkin(model: THREE.Object3D): boolean {
   return found
 }
 
+/** Whether the model draws anything that its copies leave out (see `joinModelParts`). */
+export function leavesSomethingOut(model: THREE.Object3D): boolean {
+  let found = false
+  model.traverse((object) => {
+    found ||= object instanceof THREE.Line || object instanceof THREE.Points || object instanceof THREE.InstancedMesh
+      || (isMesh(object) && Object.keys(object.geometry.morphAttributes).length > 0)
+  })
+  return found
+}
+
 /** Every attribute of the meshes and its size in the one that has more: a color may come with opacity or without it. */
 function layoutOf(meshes: readonly SceneMesh[]): Map<string, number> {
   const layout = new Map<string, number>()

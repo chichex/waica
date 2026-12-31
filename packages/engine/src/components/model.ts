@@ -4,7 +4,7 @@ import type { ModelHandle } from '../assets/model-cache.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
 import { readModelCopies, type CopyPlace, type ModelCopy } from '../model-copies.js'
-import { hasSkin } from '../model-parts.js'
+import { hasSkin, leavesSomethingOut } from '../model-parts.js'
 import { reportRejection } from '../report-rejection.js'
 import { normalizeShadowBoolean } from '../scene-shadows.js'
 
@@ -79,6 +79,8 @@ export class Model extends Component {
   private _copies: string | readonly ModelCopy[] = ''
   private _places: readonly CopyPlace[] = []
   private _drawing: CopiesDrawing | null = null
+  /** The last problem warned of, so a game that assigns the same wrong copies at every step does not fill the console. */
+  private _warned: string | null = null
   /** The file being drawn, whether it is under `root` or its copies are. */
   private _file: ModelHandle | null = null
 
@@ -131,7 +133,10 @@ export class Model extends Component {
   }
   set copies(value: string | readonly ModelCopy[]) {
     const { places, problem } = readModelCopies(value)
-    if (problem !== null) this.warnNoCopies(problem)
+    if (problem !== this._warned) {
+      this._warned = problem
+      if (problem !== null) this.warnNoCopies(problem)
+    }
     const wasOne = this.drawsOne
     this._copies = problem === null ? value : []
     this._places = places
@@ -221,8 +226,14 @@ export class Model extends Component {
 
   /** Copies a file that has arrived. One with a skeleton has none: a copy would stand still in the pose the file was built in. */
   private copyFile(drawing: CopiesDrawing, file: THREE.Group): void {
-    if (hasSkin(file)) this.warnNoCopies(`"${assetName(this._src)}" has a skeleton, and copies are not animated`)
-    else drawing.draw(file)
+    if (hasSkin(file)) {
+      this.warnNoCopies(`"${assetName(this._src)}" has a skeleton, and copies are not animated`)
+      return
+    }
+    if (leavesSomethingOut(file)) {
+      console.warn(`[waica] "${this.entity.name}": the copies of "${assetName(this._src)}" leave out its lines, points, morph targets or GPU instances`)
+    }
+    drawing.draw(file)
   }
 
   private buildPrimitive(root: THREE.Group): void {

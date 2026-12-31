@@ -19,7 +19,7 @@ function boxesAt(places: [x: number, z: number][], y = 0): { drawing: CopiesDraw
 const placesAt = (places: [x: number, z: number][], y = 0) => readModelCopies(places.map(([x, z]) => ({ position: [x, y, z] }))).places
 
 describe('the copies a camera draws (issue #482)', () => {
-  it('are only the ones it sees, in the order of the list, and others when it turns', () => {
+  it('are only the ones it sees, and others when it turns', () => {
     const { drawing, seen } = boxesAt([[2, -10], [4, 10], [-1, -10], [3, 10], [80, -10]])
 
     beforeRender(seen, lookingFrom([0, 0, 0], [0, 0, -1]))
@@ -39,6 +39,21 @@ describe('the copies a camera draws (issue #482)', () => {
     beforeRender(seen, lookingFrom([0, 0, 0], [0, 0, -1]))
 
     expect(drawnAt(seen)).toHaveLength(1)
+  })
+})
+
+describe('the order a camera draws the copies in (issue #482)', () => {
+  it('is the nearest first, and the one of the list at the same distance', () => {
+    const { seen } = boxesAt([[1, -30], [2, -10], [3, -20], [-2, -10]])
+    beforeRender(seen, lookingFrom([0, 0, 0], [0, 0, -1]))
+    expect(drawnAt(seen)).toEqual([2, -2, 3, 1])
+  })
+
+  it('is the farthest first for a transparent material', () => {
+    const { seen } = boxesAt([[2, -10], [1, -30], [3, -20]])
+    seen.material = new THREE.MeshStandardMaterial({ transparent: true })
+    beforeRender(seen, lookingFrom([0, 0, 0], [0, 0, -1]))
+    expect(drawnAt(seen)).toEqual([1, 3, 2])
   })
 })
 

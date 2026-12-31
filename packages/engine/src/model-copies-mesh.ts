@@ -22,12 +22,14 @@ export interface CopiesShadows {
 interface PlacedCopy {
   readonly matrix: THREE.Matrix4
   readonly ball: THREE.Sphere
+  /** How far ahead of the camera that is drawing it is. */
+  ahead: number
 }
 
 function placedCopy({ position, rotation, scale }: CopyPlace, ball: THREE.Sphere): PlacedCopy {
   const turn = new THREE.Quaternion().setFromEuler(eulerOf(rotation))
   const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...position), turn, new THREE.Vector3(...scale))
-  return { matrix, ball: ball.clone().applyMatrix4(matrix) }
+  return { matrix, ball: ball.clone().applyMatrix4(matrix), ahead: 0 }
 }
 
 /** One material of the model, drawn in one call at every copy that `show` last found in view. */
@@ -47,16 +49,16 @@ class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Materia
   override raycast(): void {}
 
   /**
-   * Keeps the copies that `camera` sees, in the order of the list. The buffer goes to the GPU again only when they are
+   * Keeps the copies that `camera` sees, in the order three gives the objects of a scene: the nearest first, so the
+   * GPU skips what they cover, or the farthest first when they are transparent, and as they are in the list at the same
+   * distance. The buffer goes to the GPU again only when they are
    * others than before: three compares its version in every render, each shadow map being one, so it needs no
    * `DynamicDrawUsage`, which would send it in all of them.
    */
   show(camera: THREE.Camera, copies: readonly PlacedCopy[]): void {
-    const seen = frustumOf(camera, this.matrixWorld)
     let count = 0
     let changed = false
-    for (const copy of copies) {
-      if (!seen.intersectsSphere(copy.ball)) continue
+    for (const copy of this.inOrder(camera, copies)) {
       if (this.held[count] !== copy) {
         this.held[count] = copy
         this.setMatrixAt(count, copy.matrix)
@@ -66,6 +68,16 @@ class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Materia
     }
     this.count = count
     if (changed) this.instanceMatrix.needsUpdate = true
+  }
+
+  private inOrder(camera: THREE.Camera, copies: readonly PlacedCopy[]): PlacedCopy[] {
+    const frustum = frustumOf(camera, this.matrixWorld)
+    const toCamera = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, this.matrixWorld)
+    const center = new THREE.Vector3()
+    const seen = copies.filter((copy) => frustum.intersectsSphere(copy.ball))
+    for (const copy of seen) copy.ahead = -center.copy(copy.ball.center).applyMatrix4(toCamera).z
+    const way = this.material.transparent ? -1 : 1
+    return seen.sort((one, other) => way * (one.ahead - other.ahead))
   }
 }
 

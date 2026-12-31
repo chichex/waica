@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
-import { hasSkin, joinModelParts, type ModelPart } from './model-parts.js'
+import { hasSkin, joinModelParts, leavesSomethingOut, type ModelPart } from './model-parts.js'
 import { defined } from './test-support.js'
 
 /** A box of side 1 at `x`. */
@@ -149,5 +149,17 @@ describe('what the parts of a model leave out and free (issue #482)', () => {
 
     expect(hasSkin(modelOf(box(material)))).toBe(false)
     expect(hasSkin(modelOf(box(material), deep))).toBe(true)
+  })
+})
+
+describe('what the copies of a model leave out (issue #482)', () => {
+  it('knows a model with something that has no part', () => {
+    const material = new THREE.MeshStandardMaterial()
+    const morphed = box(material)
+    morphed.geometry.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(3), 3)]
+    for (const left of [new THREE.LineSegments(), new THREE.Points(), new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 2), morphed]) {
+      expect(leavesSomethingOut(modelOf(box(material), modelOf(left)))).toBe(true)
+    }
+    expect(leavesSomethingOut(modelOf(box(material)))).toBe(false)
   })
 })

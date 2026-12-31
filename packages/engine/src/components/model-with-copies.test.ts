@@ -75,8 +75,9 @@ function corners(mesh: THREE.Mesh): number[] {
 
 describe('Model.copies, where each one is drawn (issue #482)', () => {
   const places: Required<ModelCopy>[] = [
-    { position: [3, 1, -2], rotation: [20, 130, -45], scale: [1, 2, 0.5] },
+    // The nearest to the camera first, as they are drawn.
     { position: [-4, 0, 6], rotation: [0, 270, 0], scale: [1.5, 1.5, 1.5] },
+    { position: [3, 1, -2], rotation: [20, 130, -45], scale: [1, 2, 0.5] },
   ]
   const grove: SceneEntityJson = { name: 'Grove', position: [5, 2, -3], rotation: [10, 40, 5], scale: [2, 2, 2] }
 
@@ -194,6 +195,21 @@ describe('Model.copies that cannot be drawn (issue #482)', () => {
     await model.handle?.settled
     expect(meshesUnder(defined(model.root))).toHaveLength(2)
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Model.copies wrong at every step (issue #482)', () => {
+  it('warns once of the same problem, and again after a list that was right', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { model } = await modelOf({ shape: 'box', copies: row(2) })
+    const wrong: ModelCopy[] = [{ position: [Number.NaN, 0, 0] }]
+
+    for (let step = 0; step < 3; step += 1) model.copies = wrong
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    model.copies = row(2)
+    model.copies = wrong
+    expect(warn).toHaveBeenCalledTimes(2)
   })
 })
 

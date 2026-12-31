@@ -280,17 +280,11 @@ meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median f
 the host. The target of that stage is 16.7 ms.
 
 Since issue #482 the pines, the rocks and the grass are copies (ADR 0078), in the same places
-as before and with the same shadows. It had 927 draw calls. How many it has now is pending,
-and its WebGL2 baseline still holds the 927, so `--check` fails for `night-forest-1` alone
-until it is recorded. These are the commands, on a Linux host with Chrome. The first must
-report no other scenario; after the second, restore the other baselines from git, since their
-counters are the same and only their timings are new:
-
-```sh
-pnpm bench --backend=webgl2 --check
-pnpm bench --backend=webgl2 --update-baseline
-pnpm bench --backend=webgl2 --capture=after    # the picture, to compare with one of the commit before
-```
+as before and with the same shadows. It went from 927 draw calls to 172, and from 473 meshes
+to 53. Measured again side by side, on the same GPU, size and frames, the median went from
+47.4 to 49.7 ms on WebGPU and from 53.9 to 51.1 ms on WebGL2: this scene is held back by what
+the GPU fills and not by its draw calls, so what is left of the target is for the parts after
+this one.
 
 ### Recorded WebGL2 run
 
