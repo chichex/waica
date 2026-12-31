@@ -2,7 +2,7 @@
 export { loadScene, spawnFromJson, resolveEntityComponents, resolveProps, sceneHierarchy, sceneSpawnOrder, prefabChildHierarchy } from '../scene.js'
 export type {
   SceneJson, SceneEntityJson, SceneComponentJson, SceneRegistry, SceneRenderJson,
-  SceneFogJson, SceneLightingJson, ScenePostJson, SceneShadowsJson, ShadowQuality, PrefabJson, SceneHierarchy, SceneHierarchyIssue,
+  SceneFogJson, SceneLightingJson, ScenePostJson, SceneShadowsJson, SceneSkyJson, ShadowQuality, PrefabJson, SceneHierarchy, SceneHierarchyIssue,
 } from '../scene.js'
 // A prefab's children (ADR 0061).
 export { prefabChildrenOf, prefabInstanceRoot, resolvePrefabChildren } from '../prefab-children.js'

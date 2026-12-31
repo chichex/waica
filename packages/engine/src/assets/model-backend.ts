@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { assetName } from './asset-names.js'
-import { addDecoders } from './glb-decoders.js'
+import { addDecoders, type ReadyRenderer } from './glb-decoders.js'
 import { parseGlbDocument, parseGltfDocument, unsupportedGltfExtensions } from './glb-document.js'
 
 /** What a model backend hands the cache: the glTF's scene graph and its animation clips. */
@@ -51,13 +51,20 @@ export class GltfModelBackend implements ModelBackend {
   private readonly files = new THREE.FileLoader().setResponseType('arraybuffer')
   private readonly loader = new GLTFLoader()
 
+  /**
+   * `renderer` is asked, and waited for, only by a file with KTX2 textures: they
+   * stay compressed in a format its GPU has (ADR 0079). Without it they are
+   * decoded to plain ones, which draw the same and take their full size.
+   */
+  constructor(private readonly renderer: ReadyRenderer = () => Promise.resolve(null)) {}
+
   async load(url: string): Promise<LoadedModel> {
     try {
       const data = await this.files.loadAsync(url)
       const document = documentOf(data)
       if (document) {
         refuseUnsupported(document, url)
-        await addDecoders(this.loader, document)
+        await addDecoders(this.loader, { document, url }, this.renderer)
       }
       const { scene, animations } = await this.loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url))
       return { scene, animations }

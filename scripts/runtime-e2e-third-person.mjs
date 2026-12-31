@@ -8,7 +8,8 @@
 // and the Animator, the camera-relative walk, the camera pulled in by a wall, a
 // fight with a roll through a strike, and a respawn at a checkpoint. After the
 // camera it walks the demo drawn between two steps, in a page of its own, and
-// in another draws glbs compressed with Draco and with Meshopt (issue #477).
+// in another draws glbs compressed with Draco and with Meshopt (issue #477) and
+// with KTX2 textures (issue #483).
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -24,6 +25,7 @@ import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
+import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
@@ -290,6 +292,7 @@ async function assertPixels(context) {
     particles: await assertParticles(context, { capture, projector, shadowOff }),
     occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
     fog: await assertFog(context, { capture, projector, shadowOff }),
+    sky: await assertSky(context),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, { capture, frame: FRAME }) } : {}),
   }
 }

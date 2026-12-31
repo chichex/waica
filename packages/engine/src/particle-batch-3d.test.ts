@@ -181,6 +181,15 @@ it('is an unlit mesh that depth hides and that hides, shades and darkens nothing
   expect(batch.material.blending).toBe(THREE.NormalBlending)
 })
 
+it('marks its material to be built again at a change of blend, so it reaches the picture while the particles stand still', () => {
+  const batch = batchOf()
+  for (const blend of ['additive', 'normal'] as const) {
+    const { version } = batch.material
+    batch.setBlend(blend)
+    expect(batch.material.version).toBeGreaterThan(version)
+  }
+})
+
 it('draws nothing without a live particle, and is sorted among other objects by where its particles are', () => {
   const batch = batchOf()
   const camera = cameraAt([0, 0, 10])

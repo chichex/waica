@@ -48,7 +48,7 @@ import {
 } from './scene.js'
 import { sceneDrainsOf } from './scene-drains.js'
 import { resolveSceneSimulation, type SceneSimulationJson } from './scene-simulation.js'
-import { SceneEnvironment3d } from './scene-environment-3d.js'
+import { SceneSurroundings3d } from './scene-surroundings-3d.js'
 import { SceneAmbientLight3d } from './scene-lights-3d.js'
 import { resolveRenderPolicy, type SceneSpace } from './scene-space.js'
 import { GameLighting } from './scene-lighting.js'
@@ -81,8 +81,8 @@ export class Game {
   /**
    * The texture cache: `preload`, `prepare`, `status` and the Assets Ready
    * promise `ready()`. It keeps every image until `release()` or `dispose()`:
-   * session-scoped (ADR 0011), `unloadScene()` frees only the image of a scene's
-   * Environment Light. See ADR 0019.
+   * session-scoped (ADR 0011), `unloadScene()` frees only the images of a scene's
+   * Environment Light and sky. See ADR 0019.
    */
   readonly assets: AssetLoader
   /**
@@ -92,7 +92,7 @@ export class Game {
   readonly cameraEffects: CameraEffects
   /** Simulated scheduling: `after`, `every`, `tween`, `now` (ADR 0017), and the speed of it all, `scale`. */
   readonly time = new GameTime()
-  /** The live scene's Ambient Light, Lights and, in 3D, Environment Light and fog (ADR 0026, ADR 0075); it dies with its scene. */
+  /** The live scene's Ambient Light, Lights and, in 3D, Environment Light, fog and sky (ADR 0026, ADR 0075, ADR 0077); it dies with its scene. */
   readonly lighting = new GameLighting()
   /** Scene-scoped 3D shadow policy, independent of Ambient Light. */
   readonly shadows = new GameShadows(this)
@@ -173,8 +173,8 @@ export class Game {
   private sceneProjection: 'isometric' | null = null
   /** The Ambient Light of a 3D scene, fed by `lighting.ambient` (ADR 0027). */
   private readonly ambientLight3d = new SceneAmbientLight3d(this.scene)
-  /** The Environment Light of a 3D scene, fed by `lighting.environment`; package-internal, told by loadScene when a scene replaces another. */
-  readonly environment3d: SceneEnvironment3d
+  /** The Environment Light and the sky of a 3D scene, fed by `lighting`; package-internal, told by loadScene when a scene replaces another. */
+  readonly surroundings3d: SceneSurroundings3d
   /** Timestamp of the last animation frame; null until the loop's first frame seeds it. */
   private lastTime: number | null = null
   /** Seconds of elapsed time not yet worth a whole Simulation Step (ADR 0014). */
@@ -225,7 +225,7 @@ export class Game {
     }))
     this.audio = new AudioSubsystem({ canvas, backend: options.audio, resolveAsset: this.resolveSessionAsset })
     const { textures: backend, models } = options
-    this.assets = new AssetLoader({ backend, models, resolveAsset: this.resolveSessionAsset, sprites: this.spriteArt })
+    this.assets = new AssetLoader({ backend, models, sprites: this.spriteArt, resolveAsset: this.resolveSessionAsset, renderer: () => this.readiness.promise.then(() => this.renderer, () => null) })
     this.spriteBatches = createSpriteBatches(this, this.assets)
     this.physics = new PhysicsHost(this, options.physics)
     this.platform = options.platform ?? defaultPlatformBackend()
@@ -238,7 +238,7 @@ export class Game {
     this.pixelRatioCap = maxPixelRatio
     this.renderer = createGameRenderer(canvas, { antialias, maxPixelRatio })
     this.shadows.connect(this.renderer)
-    this.environment3d = new SceneEnvironment3d(this.scene, this.renderer, this.assets)
+    this.surroundings3d = new SceneSurroundings3d(this, this.renderer, this.resolveSessionAsset)
     this.pixelFrame = new PixelFrame(this.renderer, this.resolution)
     this.readiness = new RenderReadiness(this.renderer, (error) => {
       if (!this.disposed) activeRuntimeBridgeHook()?.fail?.({ code: 'render-backend-failed', message: error.message })
@@ -362,8 +362,8 @@ export class Game {
     // After the cascade freed every slot: the batches go with their scene, but the prepared ones, those a survivor still shows and,
     // for a while, those of a scene that another replaces.
     this.spriteBatches.unload()
-    // After the entities too: one of them may have shown its image.
-    this.environment3d.unload()
+    // After the entities too: one of them may have shown one of its images.
+    this.surroundings3d.unload()
     this.registry = null
     this.renderSort = null
     this.sceneProjection = null
@@ -487,7 +487,7 @@ export class Game {
     if (this.pixelFrame.adopt(pixelPerfect)) this.resize()
     this.spriteBatches.enabled = json?.batch !== false
     this.lighting.loadScene(json)
-    this.environment3d.sync(this.lighting.environment)
+    this.surroundings3d.sync()
     this.shadows.loadScene(json?.shadows)
     this.post.loadScene(json)
     this.physics.enterScene(space)
@@ -667,7 +667,7 @@ export class Game {
     this.physics.dispose()
     sceneDrainsOf(this).clear()
     this.spriteBatches.dispose()
-    this.environment3d.dispose()
+    this.surroundings3d.dispose()
     // After the entities: their clones go with the cascade above, the
     // cached bases go here, exactly once (ADR 0019).
     this.assets.dispose()
@@ -862,7 +862,7 @@ export class Game {
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
-    this.environment3d.sync(this.lighting.environment)
+    this.surroundings3d.sync()
     const { shake } = this.cameraEffects.state
     const { motion } = this.cameraRig
     const offset = { x: shake.x - motion.x * back, y: shake.y - motion.y * back }

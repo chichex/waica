@@ -82,6 +82,18 @@ it('Runtime Snapshot lighting: reports the fog the scene declares, as it is now,
   expect(bridge.inspect({}).lighting.fog).toBeNull()
 })
 
+it('Runtime Snapshot lighting: reports the sky the scene declares, as it is now, and null without one (issue #481)', async () => {
+  const { game } = await ready3dGame()
+  loadScene(game, scene3d([], { lighting: { sky: { image: 'waica:night.png', rotation: 90 } } }), REGISTRY)
+  const bridge = runtimeBridgeOf(game)
+  expect(bridge.inspect({}).lighting.sky).toEqual({ image: 'waica:night.png', faces: null, rotation: 90, intensity: 1 })
+  const faces = ['px.png', 'nx.png', 'py.png', 'ny.png', 'pz.png', 'nz.png']
+  game.lighting.sky = { faces, intensity: 2 }
+  expect(bridge.inspect({}).lighting.sky).toEqual({ image: null, faces, rotation: 90, intensity: 2 })
+  loadScene(game, scene3d([]), REGISTRY)
+  expect(bridge.inspect({}).lighting.sky).toBeNull()
+})
+
 describe('Runtime Snapshot lighting, empty and 2D (CA-16)', () => {
   it('reports empty lists for a 3D scene with no 3D lights', async () => {
     const { game } = await ready3dGame()

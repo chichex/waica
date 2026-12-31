@@ -261,10 +261,12 @@ it('checks a model overridden by a scene instance, as it does a texture', async 
   ])
 }, 120_000)
 
-/** A 3D scene file with this environment. */
-function environmentScene(environment: unknown): string {
-  return JSON.stringify({ waicaScene: 3, render: { space: '3d', lighting: { environment } }, camera: { kind: 'perspective' }, entities: [] })
+/** A 3D scene file with this lighting. */
+function litScene(lighting: unknown): string {
+  return JSON.stringify({ waicaScene: 3, render: { space: '3d', lighting }, camera: { kind: 'perspective' }, entities: [] })
 }
+
+const environmentScene = (environment: unknown): string => litScene({ environment })
 
 it("checks the image of a scene's environment, whose format a texture could have (issue #447)", async () => {
   const project = await textureProject({
@@ -283,6 +285,25 @@ it("checks the image of a scene's environment, whose format a texture could have
     'src/scenes/missing.scene.json: render.lighting.environment.image references missing texture "src/art/nope.png".',
   ])
   expect(findings[0]).toMatchObject({ severity: 'error', ref: 'render.lighting.environment.image' })
+})
+
+it("checks the image of a scene's sky, and each of its six, naming which (issue #481)", async () => {
+  const good = 'src/art/Hero.png'
+  const project = await textureProject({
+    'src/scenes/good.scene.json': litScene({ sky: { image: good, rotation: 90 } }),
+    'src/scenes/good-cube.scene.json': litScene({ sky: { faces: Array<string>(6).fill(good) } }),
+    'src/scenes/image.scene.json': litScene({ sky: { image: 'src/art/nope.png' } }),
+    'src/scenes/faces.scene.json': litScene({ sky: { faces: [good, good, 'src/art/up.png', good, '', good] } }),
+    'src/scenes/unlisted.scene.json': litScene({ sky: { faces: { px: 'src/art/nope.png' } } }),
+    'src/scenes/unblocked.scene.json': litScene({ sky: 'src/art/nope.png' }),
+  })
+
+  const findings = await textureFindings(project)
+
+  expect(findings.map(({ severity, file, ref, message }) => ({ severity, file, ref, message })).sort((a, b) => a.file.localeCompare(b.file))).toEqual([
+    { severity: 'error', file: 'src/scenes/faces.scene.json', ref: 'render.lighting.sky.faces[2]', message: 'render.lighting.sky.faces[2] references missing texture "src/art/up.png".' },
+    { severity: 'error', file: 'src/scenes/image.scene.json', ref: 'render.lighting.sky.image', message: 'render.lighting.sky.image references missing texture "src/art/nope.png".' },
+  ])
 })
 
 it('checks a project component that declares a texture param', async () => {

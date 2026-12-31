@@ -73,8 +73,8 @@ const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as c
 /** Fields of `render.post` that only mean something in a 3D scene. */
 const THREE_D_POST_FIELDS = ['hdr', 'bloom', 'ambientOcclusion'] as const
 
-/** Fields of `render.lighting` that only mean something in a 3D scene (issues #447 and #476). */
-const THREE_D_LIGHTING_FIELDS = ['environment', 'fog'] as const
+/** Fields of `render.lighting` that only mean something in a 3D scene (issues #447, #476 and #481). */
+const THREE_D_LIGHTING_FIELDS = ['environment', 'fog', 'sky'] as const
 
 /** The Post Effects the scene's space rules out, and in 3d a bloom without the high dynamic range it reads. */
 function postSpaceIssues(space: SceneSpace, post: Record<string, unknown>, issues: SceneFieldIssue[]): void {
@@ -118,9 +118,10 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * camera that does not match the space, a perspective camera out of range,
  * `render.sort`, `render.projection`, `render.batch` or
  * `render.pixelPerfect` under 3d, `render.post.hdr`, `render.post.bloom`,
- * `render.post.ambientOcclusion`, `render.lighting.environment` or
- * `render.lighting.fog` under 2d, and a `render.post.bloom` without
- * `hdr: true` under 3d. Other render fields are `sceneRenderIssues`'s.
+ * `render.post.ambientOcclusion`, `render.lighting.environment`,
+ * `render.lighting.fog` or `render.lighting.sky` under 2d, and a
+ * `render.post.bloom` without `hdr: true` under 3d. Other render fields are
+ * `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
   const block = recordOf(render)

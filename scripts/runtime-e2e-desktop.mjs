@@ -4,9 +4,10 @@
 // platform, and each binary is launched with playwright-core's _electron.
 // The checks are logical state, never pixels: a runner without a GPU can draw
 // a blank frame (issue #151). The third-person one also loads a glb compressed
-// with Draco (issue #477). `--cross` also exports a platformer for all
-// three platforms from this host and reads the Windows .exe's version
-// resources, the macOS Info.plist and every resources/app tree. `--steam`
+// with Draco (issue #477) and one with a KTX2 texture (issue #483). `--cross`
+// also exports a platformer for all three platforms from this host and reads
+// the Windows .exe's version resources, the macOS Info.plist and every
+// resources/app tree. `--steam`
 // exports one with Steam (a real npm install of steamworks.js) and launches it
 // with no Steam client running: the game must still play, without achievements.
 //
@@ -19,7 +20,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { addCompressedRig, assertDecodes } from './runtime-e2e-desktop-compressed.mjs'
+import { addCompressedModels, assertDecodes } from './runtime-e2e-desktop-compressed.mjs'
 import { assertAutosaves, resumedAtCheckpoint } from './runtime-e2e-desktop-saves.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -165,7 +166,7 @@ async function makeProject(client, parent, spec) {
   await installProject(project, spec.archetype)
   await exposeGame(project)
   await writeFile(path.join(project, 'public/waica.params.json'), `${JSON.stringify(spec.params)}\n`)
-  if (spec.compressed) await addCompressedRig(project)
+  if (spec.compressed) await addCompressedModels(project)
   return { project, name: JSON.parse(await readFile(path.join(project, 'package.json'), 'utf8')).name }
 }
 
