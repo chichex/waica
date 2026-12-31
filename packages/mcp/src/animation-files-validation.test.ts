@@ -72,9 +72,9 @@ const holding = (text: string): unknown => expect.stringContaining(text)
 describe('validate_project checks each animation file against the Model (issue #441)', () => {
   it('warns once per file about the clips an earlier file already names, the Model’s own first', async () => {
     const result = await rigProject({
-      [MOVES]: animationFile({ walk: { 'leg.L': 'rotation' }, idle: { root: 'translation' }, wave: { 'leg.L': 'rotation' } }),
-      [MORE]: animationFile({ wave: { 'leg.R': 'rotation' }, kick: { 'leg.R': 'rotation' } }),
-      [PREFAB]: heroOf({ animationFiles: [MOVES, MORE] }),
+      [MOVES]: animationFile({ walk: { root: 'rotation' }, idle: { root: 'translation' }, wave: { 'leg.L': 'rotation' }, pivot: { root: 'rotation' } }),
+      [MORE]: animationFile({ wave: { root: 'rotation' }, kick: { 'leg.R': 'rotation' } }),
+      [PREFAB]: heroOf({ animationFiles: [MOVES, MORE], clips: { walk: { rootTurn: true }, wave: { rootTurn: true }, pivot: { rootTurn: true } } }),
     })
 
     const shadowed = { severity: 'warning', code: 'animation-clip-shadowed', file: PREFAB, ref: FIELD }
@@ -83,6 +83,7 @@ describe('validate_project checks each animation file against the Model (issue #
       `Animator on "characters/hero": animation file "${MOVES}" has clips that never play, because a file before it has the name: "walk" (from "src/art/rig.glb"), "idle" (from "src/art/rig.glb").`,
       `Animator on "characters/hero": animation file "${MORE}" has clips that never play, because a file before it has the name: "wave" (from "${MOVES}").`,
     ])
+    expect(found(result, ['root-turn-without-root-track']).map(({ ref }) => ref)).toEqual(['characters/hero:Animator.clips.walk.rootTurn', 'characters/hero:Animator.clips.wave.rootTurn'])
   })
 
   it('warns once per file about the bones the Model lacks, naming them and the clips that move them', async () => {

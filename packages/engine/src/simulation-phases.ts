@@ -10,7 +10,7 @@ import { resolveTransforms } from './transform-resolve.js'
 
 /**
  * After every component's `onUpdate`, places the children where their parents' updates
- * left them (ADR 0050), applies body-backed root motion with their final facing, runs the
+ * left them (ADR 0050), applies body-backed root travel and adds root turns to their facing, runs the
  * 3D physics step (one `world.step()` of the live scene's Rapier world, a no-op in a 2D
  * scene or while the module loads), places the children again, and dispatches solid
  * contacts, 2D Hitbox triggers, and 3D sensor triggers. Kept out of
@@ -18,7 +18,7 @@ import { resolveTransforms } from './transform-resolve.js'
  */
 export function runSimulationPhases(game: Game): void {
   resolveTransforms(game, true)
-  applyBodyRootMotion(game)
+  if (applyPendingRootMotion(game)) resolveTransforms(game, true)
   const world = game.physics.step()
   if (world) {
     resolveTransforms(game, true)
@@ -28,11 +28,16 @@ export function runSimulationPhases(game: Game): void {
   if (world && game.physics.world === world) dispatchSensorCollisions(game, world)
 }
 
-function applyBodyRootMotion(game: Game): void {
-  if (game.space !== '3d') return
+function applyPendingRootMotion(game: Game): boolean {
+  if (game.space !== '3d') return false
+  let turned = false
   for (const entity of game.entities) {
-    for (const component of entity.components) if (component instanceof Animator) component.applyBodyRootMotion()
+    for (const component of entity.components) {
+      if (component instanceof Animator && component.applyPendingRootMotion()) turned = true
+    }
   }
+  // Children, including attached sensors, must see the new facing before physics.
+  return turned
 }
 
 interface StepTail {
