@@ -131,6 +131,59 @@ it('environment (issue #447): a 2D scene has no switch for it', () => {
   expect(screen.queryByRole('checkbox', { name: 'Environment' })).toBeNull()
 })
 
+it('fog (issue #476): a switch of 3D scenes only, which writes render.lighting.fog alone and off removes it', async () => {
+  mount()
+  expect(screen.queryByRole('checkbox', { name: 'Fog' })).toBeNull()
+  cleanup()
+
+  const environment = { intensity: 2 }
+  const scenes = mount({ ...BARE, render: { space: '3d', lighting: { environment } } })
+  const user = userEvent.setup()
+  const written = (): unknown => scenes.at(-1)?.render
+  expect(checkbox('Fog').checked).toBe(false)
+  expect(screen.queryByLabelText('Fog kind')).toBeNull()
+
+  await user.click(checkbox('Fog'))
+  expect(written()).toStrictEqual({ space: '3d', lighting: { environment, fog: { kind: 'linear', near: 20, far: 100 } } })
+  await user.click(checkbox('Fog'))
+  expect(written()).toStrictEqual({ space: '3d', lighting: { environment } })
+})
+
+/** The fog the last edit left in the scene. */
+const fogOf = (scenes: SceneJson[]): unknown => scenes.at(-1)?.render?.lighting?.fog
+
+it('fog (issue #476): shows the defaults it takes, edits the numbers of its kind and drops them with the kind', async () => {
+  const scenes = mount({ ...BARE, render: { space: '3d', lighting: { fog: {} } } })
+  const user = userEvent.setup()
+  expect([field('Fog kind').value, field('Fog start').value, field('Fog end').value]).toEqual(['linear', '20', '100'])
+  expect(screen.queryByLabelText('Fog density')).toBeNull()
+  fireEvent.change(field('Fog start'), { target: { value: '-5' } })
+  fireEvent.change(field('Fog end'), { target: { value: '60' } })
+  expect(fogOf(scenes)).toStrictEqual({ near: 0, far: 60 })
+
+  await user.selectOptions(field('Fog kind'), 'exponential')
+  expect(fogOf(scenes)).toStrictEqual({ kind: 'exponential', density: 0.02 })
+  expect(screen.queryByLabelText('Fog start')).toBeNull()
+  fireEvent.change(field('Fog density'), { target: { value: '3' } })
+  expect(fogOf(scenes)).toStrictEqual({ kind: 'exponential', density: 1 })
+  await user.selectOptions(field('Fog kind'), 'linear')
+  expect(fogOf(scenes)).toStrictEqual({ kind: 'linear', near: 20, far: 100 })
+})
+
+it('fog (issue #476): its own color is optional, stays with another kind, and off leaves no color but the fog', async () => {
+  const scenes = mount({ ...BARE, render: { space: '3d', lighting: { fog: {} } } })
+  const user = userEvent.setup()
+  expect(checkbox('Own fog color').checked).toBe(false)
+  expect(screen.queryByLabelText('Fog color')).toBeNull()
+  await user.click(checkbox('Own fog color'))
+  fireEvent.change(field('Fog color'), { target: { value: '#204060' } })
+  expect(fogOf(scenes)).toStrictEqual({ color: '#204060' })
+  await user.selectOptions(field('Fog kind'), 'exponential')
+  expect(fogOf(scenes)).toStrictEqual({ kind: 'exponential', density: 0.02, color: '#204060' })
+  await user.click(checkbox('Own fog color'))
+  expect(fogOf(scenes)).toStrictEqual({ kind: 'exponential', density: 0.02 })
+})
+
 it('post effects (CA-13): a vignette turns on with defaults and edits its intensity and radius', async () => {
   const scenes = mount()
   await userEvent.setup().click(checkbox('Vignette'))

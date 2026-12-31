@@ -2,7 +2,7 @@
 import { float, vec4 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { expect, it } from 'vitest'
-import { canvasBackground, drawLikeCanvas, drawStraightToCanvas, mapUvPerVertex, occludedContext } from './render-output'
+import { adoptBackgroundColor, canvasBackground, drawLikeCanvas, drawStraightToCanvas, mapUvPerVertex, occludedContext } from './render-output'
 
 type OutputContext = { getOutput?: (output: THREE.Node, builder: { renderer: { getRenderTarget(): unknown } }) => THREE.Node }
 
@@ -55,6 +55,12 @@ it('clears with the background as the canvas stores it: the sRGB-encoded bytes',
   expect([byte(background.r), byte(background.g), byte(background.b)]).toEqual([0x1a, 0x1a, 0x2e])
   // The plain linear components would clear far darker (0x1a → 3 of 255).
   expect(byte(new THREE.Color(0x1a1a2e).r)).toBe(3)
+})
+
+it('gives a material the color that shows as the background does (issue #476)', () => {
+  const color = new THREE.Color()
+  adoptBackgroundColor(color, canvasBackground(0x1a1a2e))
+  expect(color.getHexString()).toBe('1a1a2e')
 })
 
 type UvContext = { getUV?: (texture: unknown, builder: unknown) => unknown }

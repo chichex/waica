@@ -5,11 +5,11 @@ export { PointLight } from '../components/point-light.js'
 export { SpotLight } from '../components/spot-light.js'
 export { GameLighting } from '../scene-lighting.js'
 export { GameShadows } from '../game-shadows.js'
-export type { AmbientLightInput, EnvironmentLightInput } from '../scene-lighting.js'
+export type { AmbientLightInput, EnvironmentLightInput, FogInput } from '../scene-lighting.js'
 export { GamePost } from '../post-effects.js'
 export { lightFalloff, lightMapValue, lightVisibility } from '../light-field.js'
 export type { LightField, OccluderGrid, Rgb } from '../light-field.js'
-export { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, sceneRenderIssues } from '../scene-render-options.js'
+export { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, FOG_DEFAULTS, sceneRenderIssues } from '../scene-render-options.js'
 export {
   assertShadowMapCapacity, normalizeShadowBoolean, normalizeShadowOverride,
   resolveLightShadow, resolveSceneShadows, sceneShadowIssues, shadowComponentIssues,
@@ -19,6 +19,6 @@ export type {
   LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows, ShadowLightKind, ShadowOverrideName,
 } from '../scene-shadows.js'
 export type {
-  AmbientLight, AmbientOcclusionEffect, BloomEffect, ColorGradeEffect, EnvironmentLight, PostEffectsState, SceneRenderIssue,
-  VignetteEffect,
+  AmbientLight, AmbientOcclusionEffect, BloomEffect, ColorGradeEffect, EnvironmentLight, ExponentialFog, FogKind, LinearFog,
+  PostEffectsState, SceneFog, SceneRenderIssue, VignetteEffect,
 } from '../scene-render-options.js'

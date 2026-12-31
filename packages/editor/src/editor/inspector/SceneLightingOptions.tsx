@@ -1,76 +1,23 @@
-import { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type SceneLightingJson, type ScenePostJson } from '@waica/engine'
+import {
+  AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, FOG_DEFAULTS, resolveSceneSpace,
+  type FogKind, type SceneFogJson, type SceneJson, type SceneLightingJson, type ScenePostJson,
+} from '@waica/engine'
 import { TextureParamRow } from './param-kind-rows'
+import { ColorRow, NumberRow, Switch } from './render-option-rows'
 
 type RenderProp = (key: string, value: unknown) => void
 
 const AMBIENT_DEFAULT = { color: '#ffffff', intensity: 1 }
 const ENVIRONMENT_DEFAULT = { intensity: 1 }
+/** What a fog's own color starts from: the background of a Game that sets none. */
+const FOG_COLOR_DEFAULT = '#1a1a2e'
 const VIGNETTE_DEFAULT = { intensity: 0.5, radius: 0.5 }
 const GRADE_DEFAULT = { tint: '#ffffff', contrast: 1, saturation: 1 }
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
 /** A render block without its fields that are off (undefined); undefined, which removes the block, once none is left. */
 function withoutOff(block: object): Record<string, unknown> | undefined {
   const kept = Object.entries(block).filter(([, field]) => field !== undefined)
   return kept.length > 0 ? Object.fromEntries(kept) : undefined
-}
-
-/** A labelled number field inside [min, max], or from min up without a max; an unreadable entry is ignored. */
-function NumberRow({ label, value, min, max, step, onValue }: {
-  label: string
-  value: number
-  min: number
-  max?: number
-  step: number
-  onValue: (value: number) => void
-}) {
-  return (
-    <label className="ed-row">
-      <span>{label}</span>
-      <input
-        type="number"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => {
-          const parsed = Number.parseFloat(e.target.value)
-          if (Number.isFinite(parsed)) onValue(clamp(parsed, min, max ?? Number.POSITIVE_INFINITY))
-        }}
-      />
-    </label>
-  )
-}
-
-/** A labelled `#rrggbb` color field. */
-function ColorRow({ label, value, onValue }: { label: string; value: string; onValue: (value: string) => void }) {
-  return (
-    <label className="ed-row">
-      <span>{label}</span>
-      <input type="color" aria-label={label} value={value} onChange={(e) => onValue(e.target.value)} />
-    </label>
-  )
-}
-
-/** A labelled switch with its hint. */
-function Switch({ label, checked, disabled = false, onToggle, hint }: {
-  label: string
-  checked: boolean
-  disabled?: boolean
-  onToggle: (on: boolean) => void
-  hint: string
-}) {
-  return (
-    <>
-      <label className="ed-row">
-        <span>{label}</span>
-        <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
-      </label>
-      <div className="ed-hint">{hint}</div>
-    </>
-  )
 }
 
 interface LightingBlockProps {
@@ -127,14 +74,98 @@ function EnvironmentOptions({ lighting, setLighting }: LightingBlockProps) {
   )
 }
 
-/** The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447), written to render.lighting; none left removes it. */
+/** A fog of `kind` with the engine's defaults, and `color` if it has one of its own. */
+function fogOfKind(kind: FogKind, color?: string): SceneFogJson {
+  const own = color === undefined ? {} : { color }
+  return kind === 'linear' ? { kind, ...FOG_DEFAULTS.linear, ...own } : { kind, ...FOG_DEFAULTS.exponential, ...own }
+}
+
+interface FogBlockProps {
+  fog: SceneFogJson
+  setFog: (next: SceneFogJson) => void
+}
+
+/** The numbers of the fog's kind. One the scene leaves out shows the engine's default. */
+function FogNumbers({ fog, setFog }: FogBlockProps) {
+  if (fog.kind === 'exponential') {
+    return (
+      <NumberRow label="Fog density" value={fog.density ?? FOG_DEFAULTS.exponential.density} min={0} max={1} step={0.005}
+        onValue={(density) => setFog({ ...fog, density })} />
+    )
+  }
+  return (
+    <>
+      <NumberRow label="Fog start" value={fog.near ?? FOG_DEFAULTS.linear.near} min={0} step={1}
+        onValue={(near) => setFog({ ...fog, near })} />
+      <NumberRow label="Fog end" value={fog.far ?? FOG_DEFAULTS.linear.far} min={0} step={1}
+        onValue={(far) => setFog({ ...fog, far })} />
+    </>
+  )
+}
+
+/** The fog's own color; off, the scene writes none and the fog has the background's. */
+function FogColor({ fog, setFog }: FogBlockProps) {
+  const setColor = (color: string | undefined): void => {
+    const next = { ...fog, color }
+    if (color === undefined) delete next.color
+    setFog(next)
+  }
+  return (
+    <>
+      <Switch
+        label="Own fog color"
+        checked={fog.color !== undefined}
+        onToggle={(on) => setColor(on ? FOG_COLOR_DEFAULT : undefined)}
+        hint="Off, the fog has the color of the background, so the horizon shows no line"
+      />
+      {fog.color !== undefined && <ColorRow label="Fog color" value={fog.color} onValue={setColor} />}
+    </>
+  )
+}
+
+/** The fog switch of a 3D scene (issue #476) and, while on, its kind, the numbers of that kind and its color. Another kind starts from its default numbers and keeps the color. */
+function FogOptions({ lighting, setLighting }: LightingBlockProps) {
+  const fog = lighting?.fog
+  const setFog = (next: SceneFogJson | undefined): void => setLighting({ ...lighting, fog: next })
+  return (
+    <>
+      <Switch
+        label="Fog"
+        checked={fog !== undefined}
+        onToggle={(on) => setFog(on ? fogOfKind('linear') : undefined)}
+        hint="What is far fades into one color. A linear one starts and is full at two distances, in world units; an exponential one thickens from the camera on"
+      />
+      {fog && (
+        <>
+          <label className="ed-row">
+            <span>Fog kind</span>
+            <select aria-label="Fog kind" value={fog.kind === 'exponential' ? 'exponential' : 'linear'}
+              onChange={(e) => setFog(fogOfKind(e.target.value === 'exponential' ? 'exponential' : 'linear', fog.color))}>
+              <option value="linear">linear</option>
+              <option value="exponential">exponential</option>
+            </select>
+          </label>
+          <FogNumbers fog={fog} setFog={setFog} />
+          <FogColor fog={fog} setFog={setFog} />
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447) and its fog (issue #476),
+ * written to render.lighting; none left removes it.
+ */
 export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const lighting = scene.render?.lighting
+  const threeD = resolveSceneSpace(scene.render) === '3d'
   const setLighting = (next: SceneLightingJson): void => onRenderProp('lighting', withoutOff(next))
   return (
     <>
       <AmbientOptions lighting={lighting} setLighting={setLighting} />
-      {resolveSceneSpace(scene.render) === '3d' && <EnvironmentOptions lighting={lighting} setLighting={setLighting} />}
+      {threeD && <EnvironmentOptions lighting={lighting} setLighting={setLighting} />}
+      {threeD && <FogOptions lighting={lighting} setLighting={setLighting} />}
     </>
   )
 }

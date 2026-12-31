@@ -177,8 +177,9 @@ function emptyHolder(holder: THREE.Object3D): void {
   holder.clear()
 }
 
+/** Its holder is an overlay before it has any wire, so the wire keeps out of the scene's fog by itself (`addOverlay`). */
 const colliderWire = (edges: THREE.BufferGeometry): THREE.LineSegments =>
-  new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8 }))
+  new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8, fog: false }))
 
 /** Draws a Collider's shape again under `holder`. */
 function rebuildWire(holder: THREE.Object3D, collider: Collider): void {
