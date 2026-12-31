@@ -21,7 +21,8 @@ function orbitCamera(): PerspectiveSceneCameraJson {
 /**
  * What every scene shares: 3D, a cool ambient light, high dynamic range with bloom (issue #432), Rapier gravity, the
  * orbit camera and the HUD. Ambient occlusion and an environment stay off: the first costs about a quarter of a frame
- * on an integrated GPU, and the stock art has no metal to reflect the second.
+ * on an integrated GPU, and the stock art has no metal to reflect the second. Two lights cast shadows at once beside the
+ * Sun (issue #458): on that GPU the courtyard takes 15.1 ms a frame with them, and 19.2 with the shadows of all five.
  */
 function threeDScene(entities: SceneEntityJson[]): SceneJson {
   return {
@@ -30,7 +31,7 @@ function threeDScene(entities: SceneEntityJson[]): SceneJson {
       space: '3d',
       lighting: { ambient: { color: '#b8c8ff', intensity: 0.9 } },
       post: { hdr: true, bloom: {} },
-      shadows: { quality: 'medium', maxDistance: 40 },
+      shadows: { quality: 'medium', maxDistance: 40, maxLights: 2 },
     },
     simulation: { gravity: [0, -9.81, 0] },
     camera: orbitCamera(),

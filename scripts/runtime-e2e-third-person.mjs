@@ -19,6 +19,7 @@ import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
+import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
 const FRAME = 13
@@ -28,8 +29,6 @@ const BACKGROUND = [0x1a, 0x1a, 0x2e]
 const BACKGROUND_TOLERANCE = 4
 /** The demo's glbs (the Knight, the Skeleton Warrior and seven dungeon pieces), plus the Rapier module the 3D scene loads. */
 const DEMO_ASSETS = 10
-
-const warmth = (pixel) => pixel[0] - pixel[2]
 
 /** Where world points land in the 640x360 screenshot, through the camera the snapshot reports. */
 async function projector(view) {
@@ -179,7 +178,9 @@ function assertSnapshot(snapshot, scene) {
   assert.equal(snapshot.lighting.pointLights.length, 4, 'the four wall torches light the courtyard')
   assert.equal(snapshot.lighting.spotLights.length, 1, 'one spot light shines down on the courtyard centre')
   const [spot] = snapshot.lighting.spotLights
-  assert.deepEqual({ entity: spot.entity, position: spot.position, direction: spot.direction, distance: spot.distance, shadows: spot.shadows.enabled }, { entity: 'Courtyard Spot', position: [0, 5, 0], direction: [0, -1, 0], distance: 12, shadows: true }, 'the spot hangs over the yard centre, points down and casts shadows by default')
+  assert.deepEqual({ entity: spot.entity, position: spot.position, direction: spot.direction, distance: spot.distance, shadows: spot.shadows.enabled, maxLights: snapshot.lighting.shadows.maxLights }, { entity: 'Courtyard Spot', position: [0, 5, 0], direction: [0, -1, 0], distance: 12, shadows: true, maxLights: 2 }, 'the spot hangs over the yard centre, points down and may cast shadows by default, in a scene where two lights do at once')
+  const casting = [...snapshot.lighting.pointLights, ...snapshot.lighting.spotLights].filter((light) => light.shadows.casting)
+  assert.equal(casting.length, 2, `two of the torches and the spot must cast now; ${JSON.stringify(casting.map((light) => light.entity))}`)
   assert.deepEqual(snapshot.lighting.lights, [], 'a 3D scene has none of the 2D Lights')
 }
 
@@ -199,58 +200,10 @@ async function assertFrame({ inspector, image, samples }) {
   return pool
 }
 
-const torchesOff = (scene) => {
-  for (const entity of scene.entities.filter((candidate) => candidate.prefab === 'tiles/torch')) {
-    entity.overrides = { ...entity.overrides, PointLight: { ...entity.overrides?.PointLight, intensity: 0 } }
-  }
-}
-
 // CA-22/I-15 (#203): preserve the pre-shadows lighting/depth oracle in
 // test variants only. The shipped scene and all gameplay still default On.
 const shadowOff = (scene) => {
   scene.render = { ...scene.render, shadows: { ...scene.render?.shadows, quality: 'off' } }
-}
-
-/** Additional shipped-scene oracle; the legacy Shadows Off thresholds stay unchanged. */
-export function assertShippedTorchContribution(lit, dark) {
-  const warmthGain = warmth(lit.shippedPool) - warmth(dark.shippedPool)
-  const brightnessGain = brightness(lit.shippedPool) - brightness(dark.shippedPool)
-  const controlDelta = maxChannelDifference(lit.shippedControl, dark.shippedControl)
-  const measured = { warmthGain, brightnessGain, controlDelta, lit, dark }
-  // WebGL2 measured 30 warmth / 53 brightness, with no distant-control change.
-  assert.ok(warmthGain >= 15, `shipped shadows-on torches must warm the visible floor; ${JSON.stringify(measured)}`)
-  assert.ok(brightnessGain >= 25, `shipped shadows-on torches must brighten the visible floor; ${JSON.stringify(measured)}`)
-  assert.ok(controlDelta <= 2, `torches must not change the floor beyond their reach; ${JSON.stringify(measured)}`)
-  return { warmthGain, brightnessGain, controlDelta }
-}
-
-function assertMatchedTorchFrames(lit, dark) {
-  assert.equal(lit.snapshot.frame, FRAME)
-  assert.equal(dark.snapshot.frame, FRAME)
-  assert.equal(lit.snapshot.mode, 'paused')
-  assert.equal(dark.snapshot.mode, 'paused')
-  assert.deepEqual(dark.snapshot.view, lit.snapshot.view, 'torch variants must use the same camera')
-  assert.deepEqual(dark.points, lit.points, 'torch variants must sample the same projected floor points')
-  assert.notEqual(lit.snapshot.lighting.shadows.quality, 'off', 'the additional oracle must cover shipped shadows On')
-  const withoutIntensity = (lighting) => ({ ...lighting, pointLights: lighting.pointLights.map((light) => ({ ...light, intensity: undefined })) })
-  assert.deepEqual(withoutIntensity(dark.snapshot.lighting), withoutIntensity(lit.snapshot.lighting), 'only torch intensity may change, not shadows or other lighting')
-  const models = (snapshot) => snapshot.entities.map(({ name, transform, components }) => ({ name, transform, models: components.filter(({ type }) => type === 'Model') }))
-  assert.deepEqual(models(dark.snapshot), models(lit.snapshot), 'geometry and Model participation flags must stay unchanged')
-  assert.equal(lit.snapshot.lighting.pointLights.length, 4)
-  assert.ok(lit.snapshot.lighting.pointLights.every((light) => light.intensity > 0 && light.shadows.enabled))
-  assert.ok(dark.snapshot.lighting.pointLights.every((light) => light.intensity === 0 && light.shadows.enabled))
-}
-
-async function assertShippedTorches(context, shipped) {
-  const dark = await capture(context, torchesOff)
-  await context.keep('shipped-torches-off', dark.image)
-  assertMatchedTorchFrames(shipped, dark)
-  return {
-    ...assertShippedTorchContribution(shipped.samples, dark.samples),
-    frame: FRAME, view: shipped.snapshot.view, shadows: shipped.snapshot.lighting.shadows,
-    points: { pool: shipped.points.shippedPool, control: shipped.points.shippedControl },
-    samples: { lit: shipped.samples, dark: dark.samples },
-  }
 }
 
 /** Depth, not spawn order, decides what is in front: the red box hides what is behind it either way, pixel for pixel. */
@@ -318,7 +271,7 @@ async function assertHighRange(context) {
 }
 
 /** The pixel checks, required on every Render Backend leg that runs (pull request CI runs WebGL2 alone, ADR 0054). */
-async function assertPixels(context, shipped) {
+async function assertPixels(context) {
   const legacy = await capture(context, shadowOff)
   await context.keep('shadow-off-lit', legacy.image)
   const pool = await assertFrame({ inspector: context.inspector, image: legacy.image, samples: legacy.samples })
@@ -331,7 +284,7 @@ async function assertPixels(context, shipped) {
     highRange: await assertHighRange(context),
     particles: await assertParticles(context, { capture, projector, shadowOff }),
     occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
-    ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
+    ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, { capture, frame: FRAME }) } : {}),
   }
 }
 
@@ -355,8 +308,10 @@ async function lookAround(context) {
     const idleDuration = await clipDuration(path.join(project, 'src/art/knight.glb'), CLIPS.idle)
     const play = await exerciseSimulation(looking, { gravity: scene.simulation.gravity, inspector, keep, idleDuration })
     await drawPlainly(project, shipped.snapshot)
-    const pixels = await assertPixels(looking, await capture(looking, () => {}))
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera: await exerciseCameraCollision(looking), layers: await exerciseLayers(looking) }
+    const pixels = await assertPixels(looking)
+    const camera = await exerciseCameraCollision(looking)
+    const layers = await exerciseLayers(looking)
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers }
   } finally {
     await inspector.close()
   }

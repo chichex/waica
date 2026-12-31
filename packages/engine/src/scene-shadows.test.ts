@@ -135,6 +135,18 @@ it('reads every scene profile from the shadows block and clamps only finite dist
   expect(resolveSceneShadows({ shadows: { quality: 'off', maxDistance: 12 } })).toEqual({ quality: 'medium', maxDistance: 40 })
 })
 
+it('keeps a limit of lights from 0 to 4 as a whole number, and has no such key without a readable one (issue #458)', () => {
+  for (const maxLights of [0, 1, 2, 3, 4]) {
+    expect(resolveSceneShadows({ maxLights })).toEqual({ quality: 'medium', maxDistance: 40, maxLights })
+  }
+  for (const [authored, resolved] of [[-3, 0], [0.4, 0], [1.6, 2], [5, 4], [1000, 4]]) {
+    expect(resolveSceneShadows({ maxLights: authored }).maxLights).toBe(resolved)
+  }
+  for (const maxLights of [undefined, null, '2', Number.NaN, Infinity, -Infinity, true, [2], {}]) {
+    expect(Object.keys(resolveSceneShadows({ maxLights }))).toEqual(['quality', 'maxDistance'])
+  }
+})
+
 it('resolves the SpotLight profile and caps its range by a positive light distance (issue #204 CA-5, CA-6)', () => {
   const profiles: [ShadowQuality, number][] = [['low', 512], ['medium', 1024], ['high', 2048]]
   for (const [quality, spotSize] of profiles) {

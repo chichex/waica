@@ -52,6 +52,23 @@ export function countDraws(renderer: BenchRenderer, frame: () => void): number {
   return renderer.info.render.drawCalls - before
 }
 
+/**
+ * Counts the shader programs `renderer` builds from now on, as three's info hears of each one. `info.memory.programs`
+ * is how many it holds, and stays the same when one is freed and built again.
+ */
+export function countPrograms({ info }: BenchRenderer): () => number {
+  const createProgram: unknown = Reflect.get(info, 'createProgram')
+  if (typeof createProgram !== 'function') throw new Error('bench: renderer.info.createProgram() is unavailable')
+  let built = 0
+  Object.assign(info, {
+    createProgram: (...args: unknown[]): void => {
+      built += 1
+      Reflect.apply(createProgram, info, args)
+    },
+  })
+  return () => built
+}
+
 interface WebGPUQueueOwner {
   device: { queue: { onSubmittedWorkDone(): Promise<unknown> } }
 }

@@ -105,6 +105,56 @@ it.each([
   expect(JSON.stringify(initial)).toBe(before)
 })
 
+const maxLights = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Max lights' })
+
+it('sets a limit of lights with shadows, and clears it without touching the rest of the block (issue #458)', async () => {
+  const authored = { quality: 'low', maxDistance: 30, extension: true }
+  const scenes = mount(setRenderProp(THREE_D, 'shadows', authored))
+  expect(maxLights().value).toBe('')
+  expect(maxLights().placeholder).toBe('No limit')
+  expect([maxLights().min, maxLights().max, maxLights().step]).toEqual(['0', '4', '1'])
+  expect(scenes).toEqual([])
+
+  const user = userEvent.setup()
+  await user.click(maxLights())
+  await user.keyboard('2')
+  expect(scenes.at(-1)?.render?.shadows).toEqual({ ...authored, maxLights: 2 })
+  await user.selectOptions(quality(), 'medium')
+  expect(scenes.at(-1)?.render?.shadows).toEqual({ ...authored, quality: 'medium', maxLights: 2 })
+
+  await user.clear(maxLights())
+  await user.tab()
+  expect(scenes.at(-1)?.render?.shadows).toStrictEqual({ ...authored, quality: 'medium' })
+  expect(maxLights().value).toBe('')
+})
+
+it.each([['0', 0], ['4', 4], ['9', 4], ['-2', 0], ['1.6', 2]])('keeps an edited limit of %s as the whole number %s (issue #458)', (text, expected) => {
+  const scenes = mount()
+  fireEvent.change(maxLights(), { target: { value: text } })
+  fireEvent.blur(maxLights())
+  expect(scenes.at(-1)?.render?.shadows).toEqual({ maxLights: expected })
+  expect(maxLights().value).toBe(String(expected))
+})
+
+it('keeps the stored limit while the draft is not a number yet, which the browser reports as an empty text (issue #458)', () => {
+  const scenes = mount(setRenderProp(THREE_D, 'shadows', { maxLights: 2 }))
+  // happy-dom never says that an empty value is a bad one, as a browser does for a lone "-".
+  Object.defineProperty(maxLights(), 'validity', { configurable: true, value: { badInput: true } })
+  fireEvent.change(maxLights(), { target: { value: '' } })
+  fireEvent.blur(maxLights())
+  expect(scenes).toEqual([])
+  expect(maxLights().value).toBe('2')
+})
+
+it.each([[9, '9', 'got 9.'], ['two', '', 'got "two".']])('diagnoses a stored limit of %s without rewriting it (issue #458)', (stored, shownValue, message) => {
+  const scenes = mount(setRenderProp(THREE_D, 'shadows', { maxLights: stored }))
+  expect(maxLights().value).toBe(shownValue)
+  expect(maxLights().getAttribute('aria-invalid')).toBe('true')
+  expect(document.getElementById(maxLights().getAttribute('aria-describedby') ?? '')?.textContent).toContain(`render.shadows.maxLights must be a whole number from 0 to 4; ${message}`)
+  expect(distance().getAttribute('aria-invalid')).toBeNull()
+  expect(scenes).toEqual([])
+})
+
 it.each(['quality', 'distance'])('CA-11: a rejected %s edit reports the capacity error and keeps the last committed policy', async (field) => {
   const initial = setRenderProp(THREE_D, 'shadows', { quality: 'low', maxDistance: 35 })
   let reject = true
