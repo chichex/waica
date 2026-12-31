@@ -107,20 +107,26 @@ async function loadKtx2(renderer: WebGPURenderer | null): Promise<KTX2Loader> {
   return ready
 }
 
+/** A glTF file: its JSON, and the url it came from, to name it in a warning. */
+export interface GltfFile {
+  readonly document: Record<string, unknown>
+  readonly url: string
+}
+
 /** Gives `loader` the KTX2 decoder. When it does not arrive, a file that brings plain textures too is drawn with those. */
-async function addTextureDecoder(loader: GLTFLoader, document: Record<string, unknown>, renderer: ReadyRenderer): Promise<void> {
+async function addTextureDecoder(loader: GLTFLoader, { document, url }: GltfFile, renderer: ReadyRenderer): Promise<void> {
   try {
     loader.setKTX2Loader(await loadKtx2(await renderer()))
   } catch (error: unknown) {
     if (requiredGltfExtensions(document).includes(KTX2_TEXTURES)) throw error
-    console.warn('[waica] assets: the decoder of KTX2 textures did not load, so a model draws the plain ones it brings', error)
+    console.warn(`[waica] assets: the decoder of KTX2 textures did not load, so "${url}" draws the plain ones it brings`, error)
   }
 }
 
 /** Gives `loader` the decoders a glTF document declares, and loads no other. `renderer` is asked only for KTX2 textures. */
-export async function addDecoders(loader: GLTFLoader, document: Record<string, unknown>, renderer: ReadyRenderer): Promise<void> {
-  const extensions = gltfExtensions(document)
+export async function addDecoders(loader: GLTFLoader, file: GltfFile, renderer: ReadyRenderer): Promise<void> {
+  const extensions = gltfExtensions(file.document)
   if (extensions.has('KHR_draco_mesh_compression')) loader.setDRACOLoader(await loadDraco())
   if (extensions.has('EXT_meshopt_compression') || extensions.has('KHR_meshopt_compression')) loader.setMeshoptDecoder(await loadMeshopt())
-  if (extensions.has(KTX2_TEXTURES)) await addTextureDecoder(loader, document, renderer)
+  if (extensions.has(KTX2_TEXTURES)) await addTextureDecoder(loader, file, renderer)
 }

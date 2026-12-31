@@ -64,7 +64,7 @@ export class GltfModelBackend implements ModelBackend {
       const document = documentOf(data)
       if (document) {
         refuseUnsupported(document, url)
-        await addDecoders(this.loader, document, this.renderer)
+        await addDecoders(this.loader, { document, url }, this.renderer)
       }
       const { scene, animations } = await this.loader.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url))
       return { scene, animations }

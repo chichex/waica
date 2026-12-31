@@ -251,6 +251,19 @@ it('only opaque surfaces that write their depth cast it: not glass, particles, l
   game.dispose()
 })
 
+it('takes no sky for a surface: the background three draws in that pass too writes no depth (issue #481)', async () => {
+  const game = await gameWith({ ambientOcclusion: {} })
+  game.lighting.sky = { image: '/night.png' }
+  framesOf(game)
+  await game.assets.ready()
+  framesOf(game)
+  expect(game.scene.backgroundNode).toBeTruthy()
+  // As three's own Background builds the sphere it adds to every render of a scene with a backgroundNode.
+  const background = Object.assign(new THREE.NodeMaterial(), { side: THREE.BackSide, depthTest: false, depthWrite: false, allowOverride: false, fog: false, lights: false })
+  expect(drawnSurfaces(game, [meshOf(background)])).toEqual([])
+  game.dispose()
+})
+
 it('sees every layer the camera sees, the Emissive one included, and draws no shadow map', async () => {
   const game = await gameWith({ ambientOcclusion: {} })
   const [surfaces] = framesOf(game)

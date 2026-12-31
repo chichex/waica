@@ -28,7 +28,7 @@ async function modelFiles() {
   return Object.fromEntries(files)
 }
 
-/** Runs in the page: what the viewport draws of each model once its files settled. */
+/** Runs in the page: what the viewport draws of each model once its files settled. 1023 is three's RGBAFormat, what a texture has when it was decoded to a plain one. */
 async function drawnInPage() {
   const game = globalThis.__waicaEditor.viewportGame()
   await game.assets.ready()
@@ -40,7 +40,7 @@ async function drawnInPage() {
   game.find('Panel').node.traverse((object) => {
     map = object.material?.map ?? map
   })
-  return { vertices, texture: map && { mimeType: map.userData.mimeType, width: map.image.width, height: map.image.height }, status: game.assets.status }
+  return { vertices, texture: map && { mimeType: map.userData.mimeType, width: map.image.width, height: map.image.height, compressed: map.isCompressedTexture === true && map.format !== 1023 }, status: game.assets.status }
 }
 
 /** Opens `files` with their main scene, at `scenePath`, replaced by the one of the two models, and checks that the viewport draws them. */
@@ -53,7 +53,7 @@ export async function runCompressedModelFlow({ page, url, files, scenePath, open
   await openProject(page, { ...files, [scenePath]: JSON.stringify(SCENE), ...(await modelFiles()) })
   const drawn = await page.evaluate(drawnInPage)
   assert.ok(drawn.vertices > 0, `the editor must draw the compressed rig; ${JSON.stringify(drawn)}`)
-  assert.deepEqual(drawn.texture, { mimeType: 'image/ktx2', width: 32, height: 16 }, `the editor must draw the panel with its KTX2 texture; ${JSON.stringify(drawn)}`)
+  assert.deepEqual(drawn.texture, { mimeType: 'image/ktx2', width: 32, height: 16, compressed: true }, `the editor must draw the panel with its KTX2 texture; ${JSON.stringify(drawn)}`)
   assert.equal(drawn.status.failed, 0, `no model may fail to load; ${JSON.stringify(drawn)}`)
   assert.deepEqual(pageErrors, [], 'the editor must raise no page error with a compressed model')
   const decoders = Object.fromEntries(Object.entries(DECODERS).map(([name, pattern]) => [name, requests.filter((asked) => pattern.test(asked))]))

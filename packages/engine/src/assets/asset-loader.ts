@@ -125,7 +125,7 @@ function namesModel(uri: string, url: string): boolean {
  * `ready()` is the **Assets Ready** signal — a promise beside the
  * synchronous scene load — and a failed image is recorded, not thrown, so it
  * never breaks a host or a Run Session that awaits it. `unloadScene()` releases
- * only the image of a scene's Environment Light; `dispose()` empties the cache.
+ * only the images of a scene's Environment Light and sky; `dispose()` empties the cache.
  */
 export class AssetLoader {
   private readonly backend: TextureBackend
