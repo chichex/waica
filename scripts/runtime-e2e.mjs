@@ -28,6 +28,7 @@ import { runEditorFallbackLeg } from './runtime-e2e-editor-fallback.mjs'
 import { runThirdPartyArchetypeLeg } from './runtime-e2e-third-party-archetype.mjs'
 import { runWebExportLeg } from './runtime-e2e-web-export.mjs'
 import { runThirdPersonLeg } from './runtime-e2e-third-person.mjs'
+import { runThirdPersonEnvironmentLeg } from './runtime-e2e-third-person-environment.mjs'
 import { runShadowLeg } from './runtime-e2e-shadows.mjs'
 import { assertHostGpu } from './runtime-e2e-render-legs.mjs'
 
@@ -2061,8 +2062,8 @@ async function runNegativeReadiness({ client, fixture, chrome }) {
  */
 export const RUNTIME_E2E_SUB_LEGS = Object.freeze([
   'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
-  'Lighting', 'PixelPerfect', 'AssetPrepare', 'PlatformerSlopes', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn', 'ShadowLeg', 'Editor3d',
-  'EditorFallback', 'ThirdPartyArchetype', 'WebExport', 'Negative', 'SignalShutdown',
+  'Lighting', 'PixelPerfect', 'AssetPrepare', 'PlatformerSlopes', 'ThirdPerson', 'ThirdPersonCombat', 'ThirdPersonRespawn',
+  'ThirdPersonEnvironment', 'ShadowLeg', 'Editor3d', 'EditorFallback', 'ThirdPartyArchetype', 'WebExport', 'Negative', 'SignalShutdown',
 ])
 
 export async function runRuntimeE2e({
@@ -2087,6 +2088,7 @@ export async function runRuntimeE2e({
   includeThirdPerson = true,
   includeThirdPersonCombat = includeThirdPerson,
   includeThirdPersonRespawn = includeThirdPerson,
+  includeThirdPersonEnvironment = includeThirdPerson,
   includeShadows = includeThirdPerson,
   includeShadowLeg = includeShadows,
   includeEditor3d = true,
@@ -2266,6 +2268,13 @@ export async function runRuntimeE2e({
           parts: thirdPersonParts,
         })
       : {}
+    // The Environment Light on a metal sphere, and on materials it must not change (issue #447).
+    const thirdPersonEnvironmentResult = includeThirdPersonEnvironment
+      ? await runThirdPersonEnvironmentLeg({
+          client, root, parent: temporaryParent, chrome, viteBin, engineRoot, playwright, label,
+          helpers: { call, assertScreenshot, assertUrlClosed, keepScreenshot, makeDemoProject, openPngInspector },
+        })
+      : {}
     const shadowResult = includeShadowLeg
       ? await runShadowLeg({
           client, root, parent: temporaryParent, chrome, viteBin, engineRoot, playwright, label,
@@ -2319,6 +2328,7 @@ export async function runRuntimeE2e({
       ...assetPrepareResult,
       ...platformerSlopesResult,
       ...thirdPersonResult,
+      ...thirdPersonEnvironmentResult,
       ...shadowResult,
       ...editor3dResult,
       ...editorFallbackResult,

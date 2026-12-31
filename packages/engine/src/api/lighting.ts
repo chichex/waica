@@ -5,7 +5,7 @@ export { PointLight } from '../components/point-light.js'
 export { SpotLight } from '../components/spot-light.js'
 export { GameLighting } from '../scene-lighting.js'
 export { GameShadows } from '../game-shadows.js'
-export type { AmbientLightInput } from '../scene-lighting.js'
+export type { AmbientLightInput, EnvironmentLightInput } from '../scene-lighting.js'
 export { GamePost } from '../post-effects.js'
 export { lightFalloff, lightMapValue, lightVisibility } from '../light-field.js'
 export type { LightField, OccluderGrid, Rgb } from '../light-field.js'
@@ -19,5 +19,5 @@ export type {
   LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows, ShadowLightKind, ShadowOverrideName,
 } from '../scene-shadows.js'
 export type {
-  AmbientLight, BloomEffect, ColorGradeEffect, PostEffectsState, SceneRenderIssue, VignetteEffect,
+  AmbientLight, BloomEffect, ColorGradeEffect, EnvironmentLight, PostEffectsState, SceneRenderIssue, VignetteEffect,
 } from '../scene-render-options.js'

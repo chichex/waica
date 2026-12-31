@@ -100,23 +100,38 @@ export function checkTextureParams(check: TextureParamCheck, context: Validation
     const authored = Object.hasOwn(props, param) ? props[param] : defaults[param]
     if (!holdsTexture(component.type, param, Object.hasOwn(params, param) ? params[param] : undefined)) continue
     for (const [name, value] of textureValues(component.type, param, authored)) {
-      reportMissingTexture({ componentType: component.type, name, value, file }, context)
+      const found = { where: `Component "${component.type}" param "${name}"`, ref: `${component.type}.${name}`, value, file }
+      reportMissingTexture(found, context)
     }
   }
 }
 
-function reportMissingTexture(
-  found: { componentType: string; name: string; value: unknown; file: string },
-  context: ValidationContext,
-): void {
-  const { componentType, name, value, file } = found
+/**
+ * The same for the image of a scene's Environment Light (issue #447): at run
+ * time the scene only draws without it. Empty means the neutral environment.
+ */
+export function checkEnvironmentImage(render: unknown, file: string, context: ValidationContext): void {
+  const { image } = objectRecord(objectRecord(objectRecord(render).lighting).environment)
+  const where = 'render.lighting.environment.image'
+  reportMissingTexture({ where, ref: where, value: image, file }, context)
+}
+
+/** One authored texture value: what holds it, as the message starts, and the finding's `ref`. */
+interface AuthoredTexture {
+  where: string
+  ref: string
+  value: unknown
+  file: string
+}
+
+function reportMissingTexture({ where, ref, value, file }: AuthoredTexture, context: ValidationContext): void {
   if (typeof value !== 'string' || value === '' || resolvesTexture(value, context.textureRefs)) return
   add(
     context,
     'error',
     'missing-texture',
-    `Component "${componentType}" param "${name}" references missing texture "${value}".${artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
+    `${where} references missing texture "${value}".${artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
     file,
-    `${componentType}.${name}`,
+    ref,
   )
 }

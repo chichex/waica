@@ -1,5 +1,6 @@
 import { forwardRef } from 'react'
 import type { CollisionPoint, GameResolution, InputBindings, SceneJson, SceneRegistry, StatValue } from '@waica/engine'
+import { useDevViewportPick } from '../dev-hook'
 import { DEFAULT_EDITOR_SETTINGS, type GridSettings } from '../project/editor-settings'
 import { effectiveGrid } from './effective-grid'
 import { useViewport3dSettings, type Viewport3dSettings } from './editor-view-settings'
@@ -148,6 +149,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   const session = useViewportGame(live, { epoch, mode, background, showCamera, viewHeight, onSelect })
   const { surfaceRef, uiFrameRef, uiScaleRef, view3dRef } = session
   useViewportHandle(ref, session)
+  useDevViewportPick(view3dRef)
   useViewport3dShortcuts(view3dRef, (gizmoMode) => settings3d.setGizmo({ ...settings3d.gizmo, mode: gizmoMode }))
   const pointer = useViewportPointer(
     { ...session, showCamera },

@@ -98,6 +98,13 @@ describe('render.post.hdr is a 3d option (issue #434)', () => {
   })
 })
 
+it('render.lighting.environment is a 3d option (issue #447): rejected in a 2d scene and legal in a 3d one', () => {
+  const field = 'render.lighting.environment'
+  const issue = { field, message: `${field} is a 3D option and has no meaning in a 2d scene.` }
+  expect(sceneSpaceIssues({ lighting: { environment: {} } }, undefined)).toEqual([issue])
+  expect(sceneSpaceIssues({ space: '3d', lighting: { environment: {} } }, { kind: 'perspective' })).toEqual([])
+})
+
 describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
   it('is one issue in a 2d scene, beside the one of an hdr declared there', () => {
     const issue = { field: 'render.post.bloom', message: 'render.post.bloom is a 3D option and has no meaning in a 2d scene.' }
