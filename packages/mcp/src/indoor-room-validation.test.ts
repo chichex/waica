@@ -2,15 +2,13 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { validateProject } from './validation.js'
 
-// Issue #435: the benchmark's indoor room is a Project like any other, so
-// validate_project reads its scene, the archetype's `waica:tp-*` models it names
-// and the Knight's clip.
-
-const ROOM = fileURLToPath(new URL('../../bench/indoor-room', import.meta.url))
+// Issues #435 and #475: the benchmark's reference scenes, the indoor room and the
+// night forest, are Projects like any other, so validate_project reads their
+// scene, the archetype's `waica:tp-*` models it names and the Knight's clip.
 
 // It loads a whole Project cold, its packages included, as stock-projects-validation.test.ts does.
-it('finds nothing to report in the indoor reference scene', { timeout: 30_000 }, async () => {
-  const report = await validateProject(ROOM)
+it.each(['indoor-room', 'night-forest'])('finds nothing to report in the reference scene %s', { timeout: 30_000 }, async (project) => {
+  const report = await validateProject(fileURLToPath(new URL(`../../bench/${project}`, import.meta.url)))
 
   expect(report.findings).toEqual([])
   expect(report.ok).toBe(true)

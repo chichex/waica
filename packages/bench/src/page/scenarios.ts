@@ -6,6 +6,7 @@ import { bulletHell } from './bullet-hell.ts'
 import { fallingBoxes } from './falling-boxes.ts'
 import { indoorRoom } from './indoor-room.ts'
 import { lightsOcclusion } from './lights-occlusion.ts'
+import { nightForest } from './night-forest.ts'
 import { skinnedCharacters } from './skinned-characters.ts'
 import { shadowScene } from './shadow-scenes.ts'
 import { solidMovers } from './solid-movers.ts'
@@ -15,7 +16,7 @@ import { SHEET_FRAMES, sheetTexture, squareTexture } from './fixture-art.ts'
 export interface ScenarioPlan {
   scene: SceneJson
   registry: SceneRegistry
-  /** Every asset the scenario draws — textures, and a glb for a skinned scene — preloaded through `game.assets.preload` so no load lands mid-run. */
+  /** The assets the scenario draws — textures, and a glb for a skinned scene — preloaded through `game.assets.preload` so no load lands mid-run; one the scene asks for as it loads may stay out. */
   preload: string[]
   steps: number
   /** Render-only warmup, outside measured Simulation Steps. */
@@ -128,6 +129,7 @@ export const PLAN_BY_KIND: Record<ScenarioKind, (n: number) => ScenarioPlan> = {
   'blended-characters': blendedCharacters,
   'solid-movers': (n) => solidMovers(n, squareTexture(), REGISTRY_COMPONENTS),
   'indoor-room': indoorRoom,
+  'night-forest': nightForest,
 }
 
 /** Builds the plan of one sweep entry; art is generated here, in the page. */

@@ -1,11 +1,12 @@
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { SWEEP, type ScenarioName } from './sweep.ts'
 
 export type BackendSelection = 'webgl2' | 'webgpu' | 'both'
 
 export interface BenchArgs {
   /** Browser capability selection for testing; absent preserves automatic choice. */
   backend?: BackendSelection
-  /** Save a screenshot of the indoor room in this folder, instead of measuring the sweep. */
+  /** Save a screenshot of each reference scene in this folder, instead of measuring the sweep. */
   capture?: string
   /** Compare counters with the committed baselines and fail on any difference. */
   check: boolean
@@ -96,6 +97,11 @@ export function parseBenchArgs(argv: readonly string[]): BenchArgs {
 /** Where a capture is saved: a relative folder starts where pnpm was called (INIT_CWD), not in packages/bench, where it runs this. */
 export function captureDirectory(folder: string, env: Readonly<Record<string, string | undefined>>, cwd: string): string {
   return resolve(env.INIT_CWD ?? cwd, folder)
+}
+
+/** The image of one scene in a capture's `directory`, named after the scene and the backend that drew it. */
+export function captureFile(directory: string, scenario: ScenarioName, backend: Exclude<BackendSelection, 'both'>): string {
+  return join(directory, `${SWEEP[scenario].kind}-${backend}.png`)
 }
 
 /** `bench:remote` flags: the same as `bench`, minus --local, which the remote run ignores, --capture, whose image would stay on the host, and --shadow-lights, which streams no results back. */
