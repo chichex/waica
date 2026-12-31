@@ -143,12 +143,11 @@ export class PostPass {
    */
   constructor({ samples, hdr = false, readableDepth = false }: { samples: number; hdr?: boolean; readableDepth?: boolean }) {
     const depthTexture = readableDepth ? new THREE.DepthTexture(1, 1) : null
-    const filter = readableDepth ? THREE.LinearFilter : THREE.NearestFilter
     this.target = drawLikeCanvas(
       new THREE.RenderTarget(1, 1, {
         type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
-        minFilter: filter,
-        magFilter: filter,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
         depthBuffer: true,
         ...(depthTexture ? { depthTexture } : {}),
         samples,

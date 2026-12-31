@@ -36,9 +36,10 @@ it('draws depth of field alone, reuses it for live edits and resize, and release
   const adopt = vi.spyOn(FrameDepthOfField.prototype, 'adopt')
   const { game } = await ready3dGame()
   loadScene(game, scene3d([], { post: { depthOfField: {} } }), registryOf({}))
-  const [scene, blur, canvas] = frameDraws(game)
+  const [scene, across, down, canvas] = frameDraws(game)
   const target = targetOf(scene)
-  const filtered = targetOf(blur)
+  const intermediate = targetOf(across)
+  const filtered = targetOf(down)
   expect(scene?.scene).toBe(game.scene)
   expect(target.depthTexture).toBeInstanceOf(THREE.DepthTexture)
   expect(target.samples).toBe(0)
@@ -48,16 +49,14 @@ it('draws depth of field alone, reuses it for live edits and resize, and release
 
   game.post.depthOfField = { focusDistance: 9, maxRadius: 3 }
   lastFakeRenderer().setSize(800, 450)
-  expect(frameDraws(game).map(({ target }) => target)).toEqual([target, filtered, null])
-  expect([target.width, target.height, filtered.width, filtered.height]).toEqual([800, 450, 800, 450])
+  expect(frameDraws(game).map(({ target }) => target)).toEqual([target, intermediate, filtered, null])
+  for (const pass of [target, intermediate, filtered]) expect([pass.width, pass.height]).toEqual([800, 450])
   expect(adopt).toHaveBeenLastCalledWith(expect.objectContaining({ distance: 9, maxRadius: 3 }))
 
-  const dispose = vi.spyOn(target, 'dispose')
-  const disposeFiltered = vi.spyOn(filtered, 'dispose')
+  const disposals = [target, intermediate, filtered].map((pass) => vi.spyOn(pass, 'dispose'))
   game.post.depthOfField = { maxRadius: 0 }
   expect(frameDraws(game).map(({ target }) => target)).toEqual([null])
-  expect(dispose).toHaveBeenCalledOnce()
-  expect(disposeFiltered).toHaveBeenCalledOnce()
+  for (const dispose of disposals) expect(dispose).toHaveBeenCalledOnce()
   game.dispose()
 })
 
@@ -72,8 +71,8 @@ it('keeps the ordinary HDR pass as the effect goes on and then off', async () =>
   expect(fakeRendering.renderTargets).toEqual([target])
 
   game.post.depthOfField = { maxRadius: 6 }
-  const [scene, blur] = frameDraws(game)
-  const filtered = targetOf(blur)
+  const [scene, , down] = frameDraws(game)
+  const filtered = targetOf(down)
   const dispose = vi.spyOn(filtered, 'dispose')
   expect(targetOf(scene).depthTexture).toBeInstanceOf(THREE.DepthTexture)
   expect(filtered.texture.type).toBe(THREE.HalfFloatType)
