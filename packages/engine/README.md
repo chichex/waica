@@ -27,12 +27,15 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 
 ## Migrating to 0.36.0: drawing 3D scenes between two steps
 
-`GameOptions.interpolate` now works in 3D scenes too (issue #464, ADR 0071): entities, particles and the camera are drawn between the last two Simulation Steps, in their position and their rotation. There is nothing to migrate, and a game that does not set the option draws exactly as before. A game that already sets it and has 3D scenes sees two changes there:
+`GameOptions.interpolate` now works in 3D scenes too (issue #464, ADR 0071): entities, particles and the camera are drawn between the last two Simulation Steps, in their position and their rotation. A game that does not set the option draws exactly as before and has nothing to migrate. In a game that already sets it, this changes in its 3D scenes:
 
-- **What is seen is up to one step late**, 17 ms at normal speed, as in 2D. Steps, and everything the game reads, are the same as before.
-- **`game.stepFraction`** is no longer always 1 in a 3D scene.
+- **What is seen is up to one step late**, 17 ms at normal speed, as in 2D. Steps, and everything the game reads, are the same as before. The pose of a skeleton still changes once per step.
+- **`game.stepFraction`** is no longer always 1.
+- **An entity that jumps to another place** needs `entity.markTeleport()`, or one step of the jump is drawn as a sweep. A respawn, a scene load and a restored Save do not need it.
+- **A camera without `follow` that the game moves from one place to another at once**, such as a cut between two shots, needs `game.placeSceneCamera()` after the move, or it sweeps too. `markTeleport()` does not cover it.
+- **What the game places itself in `onFrame` from `entity.position`** no longer matches its entity, which is drawn up to one step behind it, so it can shake against it as it moves. Hang an object from `entity.node`, or draw it at `game.stepFraction`. Move the camera in `game.onUpdate` instead, and it is drawn between the two steps with the entity.
 
-A jump that is not a respawn, a scene load or a restored Save needs `entity.markTeleport()` in 3D as well, or one step of it is drawn as a sweep. The pose of a skeleton still changes once per step. See [Drawing between two steps](#drawing-between-two-steps).
+[Drawing between two steps](#drawing-between-two-steps) has the details and an example.
 
 ## Migrating to 0.35.0: clips made for another skeleton
 

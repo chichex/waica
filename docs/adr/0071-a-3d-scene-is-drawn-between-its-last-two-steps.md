@@ -6,7 +6,7 @@ With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simula
 
 **The turn is kept as a difference, from the end of the step to its start, and goes the short way.** Like the distance, it is taken from where the entity is when the frame is drawn, so something turned in a pause or in `onFrame` is drawn as it was put.
 
-**A child moves in the frame of its parent.** Its own motion is taken back there, and the parent's comes with the frame, so a child on a turning parent goes round with it. A child with a Rigid Body is the exception, because Rapier moves it in the world (ADR 0050). A child that passes to another parent, or to another bone of the same one, cuts: two places measured in two frames have no path between them.
+**A child moves in the frame of its parent.** Its own motion is taken back there, and the parent's comes with the frame, so a child on a turning parent goes round with it. A child with a Rigid Body is the exception, because Rapier moves it in the world (ADR 0050). A child that passes to another parent, or to another bone of the same one, or that gets or loses a Rigid Body, cuts: two places measured in two frames have no path between them.
 
 **The camera is drawn at the moment the entities are.** Its position and rotation are taken back by the same fraction, so the character it follows stands still on the screen. The Orbit Camera cuts when what it follows teleports. The shake is added over the place in between.
 
@@ -28,4 +28,5 @@ With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simula
 - **The camera goes straight between two places of its orbit.** At 10 degrees in one step, which is a very fast turn, it comes 0.4 % of its distance closer, and the character moves about half a pixel in a view 360 pixels high.
 - **A limit of lights set while the game is paused** makes its first choice from the drawn places, less than a step away. The next steps choose from the exact ones.
 - **What is attached with `keep: 'world'` to a bone whose Model is still loading** can slide for one step when the bone appears.
+- **Particles with `space: 'local'` and `destroyMode: 'drain'`** jump forward once, by up to one step of their entity's motion, when it is destroyed while it moves. Until then they are drawn around its drawn place, and they pass to the world around its exact one, which is where they are with the option off. The 2D emitter does the same.
 - **Scale and the camera's `fov`** change once per step, as scale and zoom do in 2D.

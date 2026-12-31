@@ -13,6 +13,7 @@ import { Collider } from './components/collider.js'
 import { Model } from './components/model.js'
 import { RigidBody } from './components/rigid-body.js'
 import { SpotLight } from './components/spot-light.js'
+import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import { RUNTIME_BRIDGE_SYMBOL, type RuntimeBridge } from './runtime-bridge.js'
 import type { SceneEntityJson } from './scene.js'
@@ -188,6 +189,36 @@ describe('a child', () => {
       expect(travel).toBeGreaterThan(0.01)
     }
   })
+})
+
+/** Takes the Rigid Body out of its entity, as `Entity.destroy` does with each component. */
+function dropBody(entity: Entity): void {
+  const body = defined(entity.get(RigidBody))
+  body.onDestroy()
+  entity.components.splice(entity.components.indexOf(body), 1)
+}
+
+// Its motion is measured in the world with a Rigid Body and in its parent's frame without one.
+it.each([
+  { change: 'gets a Rigid Body', body: [], work: (crate: Entity): unknown => crate.add(RigidBody) },
+  { change: 'loses its Rigid Body', body: [{ type: 'RigidBody' }], work: dropBody },
+])('never draws a child further back than its last step when it $change in one', async ({ body, work }) => {
+  const { game, frames } = await play3d({
+    entities: [
+      { name: 'Cart', position: [20, 0, 0], rotation: [0, 90, 0], components: [mover({ move: [0.3, 0, 0] })] },
+      { name: 'Crate', parent: 'Cart', position: [0, 2, 0], components: [{ type: 'Collider' }, ...body] },
+    ],
+  }, { Collider, RigidBody })
+  frames(12)
+  const crate = defined(game.find('Crate'))
+
+  atStepEnd(game, () => work(crate))
+  const shown = frames(12)
+
+  expect(crate.has(RigidBody)).toBe(body.length === 0)
+  for (const frame of shown) {
+    expect(gap(poseIn(frame.drawn, 'Crate'), poseIn(frame.last, 'Crate'))).toBeLessThan(driftOf(frame, 'Crate').travel + EXACT)
+  }
 })
 
 describe('what hangs from a bone', () => {
