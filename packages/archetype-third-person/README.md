@@ -47,9 +47,14 @@ npx @waica/cli            # New project → 3D → Third person
 
 ## Shadows
 
-Demo and blank explicitly use `render.shadows: { quality: 'medium', maxDistance: 40 }`.
-Every Model casts/receives; the Sun, all four demo torches and the courtyard
-spot cast. Static and
+Demo and blank explicitly use
+`render.shadows: { quality: 'medium', maxDistance: 40, maxLights: 2 }`.
+Every Model casts/receives. The Sun always casts, and of the four demo torches
+and the courtyard spot, the two that matter most to where the Knight stands
+(ADR 0067): the others still light the yard. Walk away from a light and its
+shadow fades out before the next one fades in. Remove `maxLights` for every
+shadow at once, or raise it up to 4. On an integrated AMD GPU at 1080p the demo
+takes 15.1 ms a frame with 2, 13.3 with 1 and 19.2 without a limit. Static and
 animated glTF assets retain their materials and gameplay.
 
 Profiles (Sun / PointLight per face / SpotLight): Low 1024²/256²/512²,
@@ -61,9 +66,11 @@ of lighting distance and shadow reach, without shortening illumination. The
 courtyard spot (`Courtyard Spot`, 5 above the yard's centre, shining straight
 down in a cone of 35° half-angle, distance 12, shadows at their defaults) shades the floor it
 lights and whoever crosses it; its shadow reaches 12 along its axis, the whole
-way to the floor. Each PointLight can add six views and the spot one, hence 25
-for four torches plus Sun, 26 with the spot. No FPS-based
-light caps or universal frame-rate guarantee are introduced.
+way to the floor. Each PointLight can add six views, the spot one and the Sun
+one, hence 13 at most with two lights at once and 26 without the limit. No
+FPS-based light caps or universal frame-rate guarantee are introduced.
+
+The editor's viewport shows every shadow, whatever the limit; Play follows it.
 
 The editor exposes scene quality/reach and nullable per-light overrides. `null`
 inherits the scene, not zero; resetting an instance to its prefab is separate.

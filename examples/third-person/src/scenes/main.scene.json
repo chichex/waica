@@ -14,7 +14,8 @@
     },
     "shadows": {
       "quality": "medium",
-      "maxDistance": 40
+      "maxDistance": 40,
+      "maxLights": 2
     }
   },
   "simulation": {

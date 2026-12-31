@@ -529,6 +529,7 @@ export class Game {
    */
   placeSceneCamera(): void {
     this.cameraRig.place(this.sceneCamera, this.followHost)
+    this.shadows.settle()
   }
 
   start(): void {
@@ -803,16 +804,13 @@ export class Game {
     this.finishStep()
     this.interpolation?.stepEnds()
     this.spriteBatches.stepped()
+    this.shadows.stepped()
   }
 
   /** Closes a step (real or the non-simulating stand-in): host callbacks, then the input frame. */
   private finishStep(): void {
-    this.runHostUpdates()
-    this.input.endFrame()
-  }
-
-  private runHostUpdates(): void {
     for (const fn of this.updateFns) fn(SIMULATION_STEP)
+    this.input.endFrame()
   }
 
   private flushPendingSceneLoad(): void {

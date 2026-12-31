@@ -5,14 +5,17 @@ import {
   THREE,
   loadScene,
   type Entity,
+  type RenderBackend,
   type RuntimeBridge,
   type RuntimeBridgeActivation,
 } from '@waica/engine'
 import { CreationTracker, census } from '../census.ts'
-import { captureRenderer, countDraws, syncGpu, type BenchRenderer } from '../draw-counter.ts'
+import { captureRenderer, countDraws, countPrograms, syncGpu, type BenchRenderer } from '../draw-counter.ts'
 import type { PageScenarioReport, ScenarioName } from '../results.ts'
+import type { ShadowLightsReport } from '../shadow-lights.ts'
 import { holdRendererCounters, measureWindow } from '../measurement-window.ts'
 import { SHADOW_RESOURCE_SCENARIO } from '../shadow-workload.ts'
+import { measureLimitedShadows } from './limited-shadows.ts'
 import { activeWebglRenderer, describeRenderer } from './renderer-probe.ts'
 import { planFor, type ScenarioPlan } from './scenarios.ts'
 import { runShadowResourceProbe } from './shadow-resource-probe.ts'
@@ -85,12 +88,15 @@ function endScenario(game: Game | undefined, release: (() => void) | undefined):
   }
 }
 
-/**
- * Runs one scenario to completion and reports its counters and per-frame wall
- * times. With `keepGame` (`pnpm bench --capture`) a run that succeeds leaves its
- * Game alive, paused on the last measured frame, for the runner to photograph.
- */
-export async function runScenario(name: ScenarioName, { keepGame = false }: { keepGame?: boolean } = {}): Promise<PageScenarioReport> {
+interface RunOptions {
+  /** `pnpm bench --capture`: a run that succeeds leaves its Game alive, paused on the last measured frame, for the runner to photograph. */
+  keepGame?: boolean
+  /** `pnpm bench --shadow-lights`: measures the same Game once more, with this limit of lights with shadows. */
+  shadowLights?: number | undefined
+}
+
+/** Runs one scenario to completion and reports its counters and per-frame wall times. */
+export async function runScenario(name: ScenarioName, { keepGame = false, shadowLights }: RunOptions = {}): Promise<PageScenarioReport> {
   const bridge = captureRuntimeBridge()
   let game: Game | undefined
   let release: (() => void) | undefined
@@ -103,7 +109,9 @@ export async function runScenario(name: ScenarioName, { keepGame = false }: { ke
     await prepareScenarioGame(game, plan)
     release = holdRendererCounters(renderer)
     game.start()
-    const report = await measureScenario({ name, game, renderer, plan, bridge })
+    const run: ScenarioRun = { game, renderer, plan, bridge }
+    const report = await measureScenario(name, run)
+    if (shadowLights !== undefined) report.shadowLights = await limitShadows(run, shadowLights)
     if (name === SHADOW_RESOURCE_SCENARIO) report.resources = await runShadowResourceProbe({ game, renderer, bridge: bridge() })
     kept = keepGame
     return report
@@ -122,32 +130,64 @@ function renderWarmup(game: Game, bridge: () => RuntimeBridge): void {
   }
 }
 
-async function measureScenario({ name, game, renderer, plan, bridge }: {
-  name: ScenarioName; game: Game; renderer: BenchRenderer; plan: ScenarioPlan; bridge: () => RuntimeBridge
-}): Promise<PageScenarioReport> {
-  // Non-null after the ready() prepareScenarioGame awaited (ADR 0025).
-  const backend = game.backend
-  if (!backend) throw new Error('bench: the Game reports no Render Backend after ready()')
+interface ScenarioRun {
+  readonly game: Game
+  readonly renderer: BenchRenderer
+  readonly plan: ScenarioPlan
+  readonly bridge: () => RuntimeBridge
+}
+
+/** The Render Backend, there since the ready() that prepareScenarioGame awaited (ADR 0025). */
+function backendOf(game: Game): RenderBackend {
+  if (!game.backend) throw new Error('bench: the Game reports no Render Backend after ready()')
+  return game.backend
+}
+
+/** The plan's warmup and measured frames; `observe` looks at the scene after each measured one. */
+function measureFrames({ game, renderer, plan, bridge }: ScenarioRun, observe: () => void): Promise<{ frameMs: number[]; drawCalls: number }> {
+  const backend = backendOf(game)
   const runtime = bridge()
+  return measureWindow({
+    warmupFrames: plan.warmupFrames ?? 0, steps: plan.steps,
+    render: () => renderWarmup(game, bridge),
+    step: () => countDraws(renderer, () => runtime.control({ operation: 'step' })),
+    sync: () => syncGpu(renderer, backend),
+    observe,
+  })
+}
+
+function limitShadows(run: ScenarioRun, maxLights: number): Promise<ShadowLightsReport> {
+  const { game, renderer, bridge } = run
+  const backend = backendOf(game)
+  return measureLimitedShadows({
+    game, maxLights,
+    frame: async () => {
+      const started = performance.now()
+      bridge().control({ operation: 'step' })
+      await syncGpu(renderer, backend)
+      return performance.now() - started
+    },
+    measure: () => measureFrames(run, () => {}),
+    programsBuilt: countPrograms(renderer),
+  })
+}
+
+async function measureScenario(name: ScenarioName, run: ScenarioRun): Promise<PageScenarioReport> {
+  const { game, renderer, plan } = run
+  const backend = backendOf(game)
   const tracker = new CreationTracker()
   // Weak, so destroyed entities stay garbage — the harness must not keep
   // alive what the GC numbers measure. Like CreationTracker, it sees an
   // entity only if it is alive at the end of some step.
   const seen = new WeakSet<Entity>()
   let spawned = 0
-  const { frameMs, drawCalls } = await measureWindow({
-    warmupFrames: plan.warmupFrames ?? 0, steps: plan.steps,
-    render: () => renderWarmup(game, bridge),
-    step: () => countDraws(renderer, () => runtime.control({ operation: 'step' })),
-    sync: () => syncGpu(renderer, backend),
-    observe: () => {
-      tracker.observe(game.scene)
-      for (const entity of game.entities) {
-        if (seen.has(entity)) continue
-        seen.add(entity)
-        spawned++
-      }
-    },
+  const { frameMs, drawCalls } = await measureFrames(run, () => {
+    tracker.observe(game.scene)
+    for (const entity of game.entities) {
+      if (seen.has(entity)) continue
+      seen.add(entity)
+      spawned++
+    }
   })
   const counters = {
     drawCalls,

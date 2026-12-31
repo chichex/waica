@@ -68,6 +68,26 @@ describe('--capture (issue #435)', () => {
   })
 })
 
+describe('--shadow-lights (issue #458)', () => {
+  it('takes the limits a scene takes, on the backend and the GPU asked for', () => {
+    for (const lights of [0, 1, 2, 3, 4]) expect(parseBenchArgs([`--shadow-lights=${lights}`]).shadowLights).toBe(lights)
+    expect(parseBenchArgs(['--shadow-lights=2', '--backend=webgpu', '--gpu'])).toMatchObject({ shadowLights: 2, backend: 'webgpu', gpu: true })
+    expect(parseBenchArgs([])).not.toHaveProperty('shadowLights')
+  })
+
+  it.each(['--shadow-lights', '--shadow-lights=', '--shadow-lights=5', '--shadow-lights=-1', '--shadow-lights=1.5', '--shadow-lights=two'])('rejects %s', (flag) => {
+    expect(() => parseBenchArgs([flag])).toThrow(/--shadow-lights needs a number of lights from 0 to 4/)
+  })
+
+  it.each(['--check', '--update-baseline', '--capture=before'])('cannot be combined with %s', (flag) => {
+    expect(() => parseBenchArgs(['--shadow-lights=2', flag])).toThrow(/--shadow-lights cannot be combined/)
+  })
+
+  it('stays on this machine: bench:remote rejects it instead of measuring the sweep', () => {
+    expect(() => parseRemoteArgs(['--shadow-lights=2', '--backend=webgpu'])).toThrow(/bench:remote: --shadow-lights/)
+  })
+})
+
 describe('benchHostRefusal', () => {
   it('refuses macOS and points to bench:remote', () => {
     const message = benchHostRefusal('darwin', parseBenchArgs([]))

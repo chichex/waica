@@ -13,7 +13,7 @@ export { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, sceneRenderIssues } from '.
 export {
   assertShadowMapCapacity, normalizeShadowBoolean, normalizeShadowOverride,
   resolveLightShadow, resolveSceneShadows, sceneShadowIssues, shadowComponentIssues,
-  SHADOW_DEFAULTS, SHADOW_MAP_SIZES, SHADOW_OVERRIDE_PARAMS, SHADOW_QUALITIES,
+  MAX_SHADOW_LIGHTS, SHADOW_DEFAULTS, SHADOW_MAP_SIZES, SHADOW_OVERRIDE_PARAMS, SHADOW_QUALITIES,
 } from '../scene-shadows.js'
 export type {
   LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows, ShadowLightKind, ShadowOverrideName,

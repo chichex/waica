@@ -16,7 +16,7 @@ use3dTestEnvironment()
 
 const REGISTRY = registryOf({ Sun, PointLight, SpotLight })
 const SPOT_SHADOWS = {
-  enabled: true, mapSize: 1024, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
+  enabled: true, casting: true, mapSize: 1024, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
   requested: {
     castShadows: true, shadowMapSize: null, shadowMaxDistance: null, shadowBias: null, shadowNormalBias: null, shadowRadius: null,
   },
@@ -30,9 +30,22 @@ const EXPECTED_SPOTS = [
   {
     entity: 'Down', id: 'entity-2', position: [0, 0, 0], direction: [0, -1, 0], color: '#ffffff',
     intensity: 1, distance: 0, angle: 30, penumbra: 0.2,
-    shadows: { ...SPOT_SHADOWS, enabled: false, requested: { ...SPOT_SHADOWS.requested, castShadows: false } },
+    shadows: { ...SPOT_SHADOWS, enabled: false, casting: false, requested: { ...SPOT_SHADOWS.requested, castShadows: false } },
   },
 ]
+
+it('Runtime Snapshot spot lights: says which one casts under maxLights, and that the other still may (issue #458)', async () => {
+  const { game } = await ready3dGame()
+  loadScene(game, scene3d([
+    { name: 'Far', position: [6, 0, 0], components: [{ type: 'SpotLight', props: { distance: 9 } }] },
+    { name: 'Near', components: [{ type: 'SpotLight', props: { distance: 9 } }] },
+  ], { shadows: { maxLights: 1 } }), REGISTRY)
+
+  const { spotLights } = runtimeBridgeOf(game).inspect({}).lighting
+  expect(spotLights?.map(({ entity, shadows: { enabled, casting } }) => [entity, enabled, casting])).toEqual([
+    ['Far', true, false], ['Near', true, true],
+  ])
+})
 
 describe('Runtime Snapshot spot lights (issue #204 CA-10)', () => {
   it('reports each SpotLight in spawn order with its world position, world unit direction and look', async () => {

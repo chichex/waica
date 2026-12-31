@@ -314,6 +314,10 @@ _Avoid_: lamp, bulb, Light
 An entity-owned cone of light in a 3D scene: it shines from its entity's position plus a transformed offset along a direction in the entity's local frame, inside a half-angle in degrees whose edge softens with a penumbra, reaching a distance (or without limit) and fading with decay. It casts soft PCF shadows by default through one perspective view over the cone, with a finite range measured as depth along its axis, no larger than its positive lighting distance. Shadow reach never truncates illumination. Not the 2D **Light**, which paints a light-map.
 _Avoid_: spotlight, flashlight, Light
 
+**Shadow Turn**:
+One of the shadows a 3D scene allows at the same time, when it limits them, and which **Point Light** or **Spot Light** has it now. The lights that matter most to what the camera looks at have the turns; the others still light the scene. A turn passes with the Simulation Steps: one shadow fades out, then the next one in. The **Sun** always casts and takes none.
+_Avoid_: shadow slot, shadow budget, shadow priority
+
 **Component Space**:
 The space a component class belongs to, declared on the class as `static space`: `'2d'` (it draws, collides or lights the orthographic world), `'3d'` (it needs a perspective camera) or `'both'`, which is what a component that says nothing is. `validate_project` reads it to keep each kind out of the other's scenes; project-owned components may declare it too.
 _Avoid_: dimension, mode, 2D flag

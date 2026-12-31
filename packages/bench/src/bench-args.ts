@@ -13,11 +13,13 @@ export interface BenchArgs {
   gpu: boolean
   /** Run on this machine even if it is macOS. */
   local: boolean
+  /** Measure only the indoor room, without a limit of lights with shadows and with this one, instead of the sweep. */
+  shadowLights?: number
   /** Rewrite baselines/*.json from this run's results. */
   updateBaseline: boolean
 }
 
-const FLAGS: Record<string, Exclude<keyof BenchArgs, 'backend' | 'capture'>> = {
+const FLAGS: Record<string, Exclude<keyof BenchArgs, 'backend' | 'capture' | 'shadowLights'>> = {
   '--check': 'check',
   '--gpu': 'gpu',
   '--local': 'local',
@@ -41,6 +43,26 @@ function captureFlag(flag: string): string | undefined {
   return folder
 }
 
+/** The limit of `--shadow-lights=<0 to 4>`, the values `render.shadows.maxLights` takes; undefined for any other flag. */
+function shadowLightsFlag(flag: string): number | undefined {
+  if (flag !== '--shadow-lights' && !flag.startsWith('--shadow-lights=')) return undefined
+  const lights = /^--shadow-lights=([0-4])$/.exec(flag)?.[1]
+  if (lights === undefined) throw new Error('bench: --shadow-lights needs a number of lights from 0 to 4, as in --shadow-lights=2')
+  return Number(lights)
+}
+
+/** Adds a flag that carries a value of its own; false when it is not one. */
+function readValueFlag(args: BenchArgs, flag: string): boolean {
+  const backend = backendFlag(flag)
+  if (backend !== undefined && args.backend !== undefined) throw new Error('bench: --backend may only be specified once')
+  const capture = captureFlag(flag)
+  const shadowLights = shadowLightsFlag(flag)
+  if (backend !== undefined) args.backend = backend
+  if (capture !== undefined) args.capture = capture
+  if (shadowLights !== undefined) args.shadowLights = shadowLights
+  return [backend, capture, shadowLights].some((value) => value !== undefined)
+}
+
 function assertCompatibleFlags(args: BenchArgs): void {
   if (args.updateBaseline && args.check) {
     // Rewriting first and comparing after would always match.
@@ -52,25 +74,22 @@ function assertCompatibleFlags(args: BenchArgs): void {
   }
 }
 
+function assertShadowLightsAlone({ shadowLights, check, updateBaseline, capture }: BenchArgs): void {
+  if (shadowLights === undefined || !(check || updateBaseline || capture !== undefined)) return
+  // Its frames are of another size and half of them under a limit: no baseline is theirs.
+  throw new Error('bench: --shadow-lights cannot be combined with --check, --update-baseline or --capture')
+}
+
 export function parseBenchArgs(argv: readonly string[]): BenchArgs {
   const args: BenchArgs = { check: false, gpu: false, local: false, updateBaseline: false, backend: undefined }
   for (const flag of argv) {
-    const backend = backendFlag(flag)
-    if (backend !== undefined) {
-      if (args.backend !== undefined) throw new Error('bench: --backend may only be specified once')
-      args.backend = backend
-      continue
-    }
-    const capture = captureFlag(flag)
-    if (capture !== undefined) {
-      args.capture = capture
-      continue
-    }
+    if (readValueFlag(args, flag)) continue
     const key = Object.hasOwn(FLAGS, flag) ? FLAGS[flag] : undefined
     if (!key) throw new Error(`bench: unknown flag: ${flag}`)
     args[key] = true
   }
   assertCompatibleFlags(args)
+  assertShadowLightsAlone(args)
   return args
 }
 
@@ -79,11 +98,12 @@ export function captureDirectory(folder: string, env: Readonly<Record<string, st
   return resolve(env.INIT_CWD ?? cwd, folder)
 }
 
-/** `bench:remote` flags: the same as `bench`, minus --local, which the remote run ignores, and --capture, whose image would stay on the host. */
+/** `bench:remote` flags: the same as `bench`, minus --local, which the remote run ignores, --capture, whose image would stay on the host, and --shadow-lights, which streams no results back. */
 export function parseRemoteArgs(argv: readonly string[]): BenchArgs {
   const args = parseBenchArgs(argv)
   if (args.local) throw new Error('bench:remote: --local has no effect on the remote host')
   if (args.capture !== undefined) throw new Error('bench:remote: --capture saves its image on the machine that runs it; use `pnpm bench` there')
+  if (args.shadowLights !== undefined) throw new Error('bench:remote: --shadow-lights prints its times on the machine that runs it; use `pnpm bench` there')
   return args
 }
 
