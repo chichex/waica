@@ -2,6 +2,7 @@ import type { GameCamera } from '../camera-projection.js'
 import type { ComponentSpace, ParamSpec } from '../component.js'
 import type { Game } from '../game.js'
 import { ParticleBatch3D } from '../particle-batch-3d.js'
+import { MAX_INTENSITY, type ParticleSpawn } from '../particle-pool.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { sceneDrainsOf } from '../scene-drains.js'
 import { EMISSION_PARAMS, PARTICLE_PARAMS, ParticleEmitterBase } from './particle-emitter-base.js'
@@ -24,6 +25,7 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
     velocitySpread: { label: 'Velocity spread', kind: 'vector3' },
     gravity: { label: 'Gravity', kind: 'vector3' },
     ...PARTICLE_PARAMS,
+    intensity: { label: 'Intensity', min: 0, max: MAX_INTENSITY },
     blend: { label: 'Blend', options: ['normal', 'additive'] },
   } satisfies Record<string, ParamSpec>
 
@@ -31,10 +33,31 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
   override velocity: Vec3Json = [0, 0, 0]
   override velocitySpread: Vec3Json = [0, 0, 0]
   override gravity: Vec3Json = [0, 0, 0]
+  /**
+   * Multiplies the color of the particles emitted from now on, in both blends: past 1 they can be brighter than
+   * white, which `render.post.hdr` keeps and `bloom` makes glow.
+   */
+  intensity = 1
 
   override onReady(): void {
     if (this.game.space !== '3d') return
     this.mount(new ParticleBatch3D(this.batchOptions()))
+  }
+
+  /**
+   * One step of these particles alone while the Game does not simulate (issue #453): the editor shows the selected
+   * emitter in edit mode through it, once per frame. With `emitting` off none is left. In Play it does nothing:
+   * onUpdate steps them then.
+   */
+  previewStep(dt: number): void {
+    if (this.game.simulate) return
+    if (this.emitting) this.onUpdate(dt)
+    else this.previewReset()
+  }
+
+  /** Ends an edit-mode preview (issue #453): no particle is left. In Play it does nothing. */
+  previewReset(): void {
+    if (!this.game.simulate) this._batch?.clear()
   }
 
   /** @internal Turns the particles to the camera of the frame about to be drawn. */
@@ -44,6 +67,10 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
 
   protected override advanceParticles(dt: number): void {
     this._batch?.advance(dt)
+  }
+
+  protected override spawnConfig(): ParticleSpawn {
+    return { ...super.spawnConfig(), intensity: this.intensity }
   }
 
   protected override drain(batch: ParticleBatch3D): void {

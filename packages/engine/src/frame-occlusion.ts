@@ -110,10 +110,10 @@ interface CutoutMaterial {
 
 /**
  * The ambient occlusion of a 3D scene (issue #451, ADR 0066): soft shade in
- * corners and contacts, in the Ambient Light alone. `compute` draws the depth
- * and the normals of the scene's surfaces at half the frame's size and
- * occludes them; `shade` then draws the scene with that occlusion inside its
- * materials. Built the first time a frame has one.
+ * corners and contacts, in the Ambient Light and the Environment Light alone.
+ * `compute` draws the depth and the normals of the scene's surfaces at half
+ * the frame's size and occludes them; `shade` then draws the scene with that
+ * occlusion inside its materials. Built the first time a frame has one.
  */
 export class FrameOcclusion {
   private readonly depth = new THREE.DepthTexture(1, 1)

@@ -6,6 +6,14 @@ export interface AmbientLight {
   intensity: number
 }
 
+/** A 3D scene's Environment Light (issue #447): light and reflections from its surroundings. */
+export interface EnvironmentLight {
+  /** The equirectangular image it comes from; null for the neutral indoor one. */
+  image: string | null
+  /** 0 none, 1 as the image is, up to 4. */
+  intensity: number
+}
+
 export interface VignetteEffect {
   /** How dark the corners get: 0 none, 1 black. */
   intensity: number
@@ -72,6 +80,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i
 /** Each numeric field's range (inference 12). */
 const RANGES = {
   'render.lighting.ambient.intensity': [0, 1],
+  'render.lighting.environment.intensity': [0, 4],
   'render.post.vignette.intensity': [0, 1],
   'render.post.vignette.radius': [0, 1],
   'render.post.colorGrade.contrast': [0, 2],
@@ -117,6 +126,22 @@ export function resolveAmbientLight(json: SceneLightingJson | undefined): Ambien
   return {
     color: hexColorOr(ambient.color, WHITE),
     intensity: rangedOr(ambient.intensity, 'render.lighting.ambient.intensity', 1),
+  }
+}
+
+/** An Environment Light's intensity as the runtime applies it, clamped; anything unreadable is `fallback`. */
+export function resolveEnvironmentIntensity(value: unknown, fallback: number): number {
+  return rangedOr(value, 'render.lighting.environment.intensity', fallback)
+}
+
+/** The Environment Light `render.lighting.environment` declares; null when it declares none. An empty image is no image. */
+export function resolveEnvironmentLight(json: SceneLightingJson | undefined): EnvironmentLight | null {
+  const { environment } = recordOf(json)
+  if (!isRecord(environment)) return null
+  const { image, intensity } = environment
+  return {
+    image: typeof image === 'string' && image !== '' ? image : null,
+    intensity: resolveEnvironmentIntensity(intensity, 1),
   }
 }
 
@@ -211,9 +236,24 @@ function block(parent: Record<string, unknown>, field: string, issues: SceneRend
   return undefined
 }
 
+/** An environment image that is present and not a path. */
+function imageIssue(field: string, value: unknown, issues: SceneRenderIssue[]): void {
+  if (value === undefined || typeof value === 'string') return
+  issues.push({ field, message: `${field} must be the path of an image; got ${shown(value)}.` })
+}
+
+function environmentIssues(lighting: Record<string, unknown>, issues: SceneRenderIssue[]): void {
+  const environment = block(lighting, 'render.lighting.environment', issues)
+  if (!environment) return
+  imageIssue('render.lighting.environment.image', environment.image, issues)
+  if (environment.intensity !== undefined) rangeIssue('render.lighting.environment.intensity', environment.intensity, issues)
+}
+
 function lightingIssues(render: Record<string, unknown>, issues: SceneRenderIssue[]): void {
   const lighting = block(render, 'render.lighting', issues)
-  const ambient = lighting && block(lighting, 'render.lighting.ambient', issues)
+  if (!lighting) return
+  environmentIssues(lighting, issues)
+  const ambient = block(lighting, 'render.lighting.ambient', issues)
   if (!ambient) return
   colorIssue('render.lighting.ambient.color', ambient.color, issues)
   if (ambient.intensity !== undefined) rangeIssue('render.lighting.ambient.intensity', ambient.intensity, issues)

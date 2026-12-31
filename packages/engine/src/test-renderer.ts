@@ -40,6 +40,13 @@ export interface FakeCompile {
   target: unknown
 }
 
+/** One PMREMGenerator as the fake saw it: what it prefiltered (a scene or a texture) into which cube target, and whether it was disposed. */
+export interface FakePrefilter {
+  source: unknown
+  target: unknown
+  disposed: boolean
+}
+
 /** What a scene or quad drawn by the fake may carry. */
 interface FakeDrawable {
   background?: unknown
@@ -67,6 +74,8 @@ export const fakeRendering = {
   uploads: [] as unknown[],
   /** Every compileAsync call since the last reset, in call order. */
   compiles: [] as FakeCompile[],
+  /** Every PMREMGenerator built since the last reset, in construction order. */
+  prefilters: [] as FakePrefilter[],
   /** What a compileAsync call waits for before it settles; null settles it at once. */
   compileGate: null as Promise<void> | null,
 }
@@ -80,6 +89,7 @@ export function resetFakeRendering(): void {
   fakeRendering.renderTargets.length = 0
   fakeRendering.uploads.length = 0
   fakeRendering.compiles.length = 0
+  fakeRendering.prefilters.length = 0
   fakeRendering.compileGate = null
 }
 
@@ -148,6 +158,10 @@ export class FakeWebGPURenderer {
       else if (mode !== 'pending') this.resolveInit(mode)
     })
     return this.initPromise
+  }
+
+  hasInitialized(): boolean {
+    return this.initialized
   }
 
   /** Settles a 'pending' init() on `backend`. */
@@ -316,7 +330,39 @@ function countingRenderTarget(actual: Record<string, unknown>): unknown {
   })
 }
 
-/** `three/webgpu` with the fake in place of WebGPURenderer, for a vi.mock factory. */
+/** three's PMREMGenerator with nothing drawn: a real cube target of its own per call, all of it recorded in `fakeRendering.prefilters`. */
+function fakePmremGenerator(actual: Record<string, unknown>): unknown {
+  const CubeRenderTarget = actual.CubeRenderTarget
+  if (!isConstructor(CubeRenderTarget)) return actual.PMREMGenerator
+  return class {
+    readonly record: FakePrefilter = { source: null, target: null, disposed: false }
+
+    constructor(renderer: FakeWebGPURenderer) {
+      if (!renderer.hasInitialized()) throw new Error('PMREMGenerator: built before the renderer was initialized')
+      fakeRendering.prefilters.push(this.record)
+    }
+
+    fromScene(scene: unknown): unknown {
+      return this.prefilter(scene)
+    }
+
+    fromEquirectangular(texture: unknown): unknown {
+      return this.prefilter(texture)
+    }
+
+    dispose(): void {
+      this.record.disposed = true
+    }
+
+    prefilter(source: unknown): unknown {
+      this.record.source = source
+      this.record.target = new CubeRenderTarget(16)
+      return this.record.target
+    }
+  }
+}
+
+/** `three/webgpu` with the fakes in place of WebGPURenderer and PMREMGenerator, for a vi.mock factory. */
 export function withFakeRenderer(actual: Record<string, unknown>): Record<string, unknown> {
-  return { ...actual, WebGPURenderer: FakeWebGPURenderer, RenderTarget: countingRenderTarget(actual) }
+  return { ...actual, WebGPURenderer: FakeWebGPURenderer, RenderTarget: countingRenderTarget(actual), PMREMGenerator: fakePmremGenerator(actual) }
 }

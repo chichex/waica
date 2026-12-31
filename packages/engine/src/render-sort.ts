@@ -61,11 +61,12 @@ function entryY(entries: readonly YSortEntry[], index: number): number {
  */
 export function ySortZ(entries: readonly YSortEntry[]): number[] {
   const byLayer = new Map<number, number[]>()
-  for (const [index, entry] of entries.entries()) {
+  // forEach, and not entries(), which makes a pair per entry on every frame.
+  entries.forEach((entry, index) => {
     const group = byLayer.get(entry.layer)
     if (group) group.push(index)
     else byLayer.set(entry.layer, [index])
-  }
+  })
   const layers = [...byLayer].sort(([a], [b]) => a - b)
   const z = new Array<number>(entries.length)
   for (const [i, [layer, indices]] of layers.entries()) {
@@ -74,9 +75,9 @@ export function ySortZ(entries: readonly YSortEntry[]): number[] {
     // Stable sort: back-to-front is descending Y, ties keep input order.
     const ordered = [...indices].sort((a, b) => entryY(entries, b) - entryY(entries, a))
     const step = width / (ordered.length + 1)
-    for (const [rank, index] of ordered.entries()) {
+    ordered.forEach((index, rank) => {
       z[index] = layer * 0.01 + (rank + 1) * step
-    }
+    })
   }
   return z
 }

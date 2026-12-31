@@ -90,6 +90,27 @@ it('keeps transparent sort bounds aligned with the active particle depth (CA-8, 
   game.dispose()
 })
 
+it('gives the y-sort its live particles in the same entries every frame, not new ones (issue #453)', () => {
+  const game = makeParticleGame()
+  const owner = game.spawn('Dust')
+  const emitter = owner.add(ParticleEmitter, { layer: 2 })
+  // The one at 3 dies first, and the last born takes its slot.
+  for (const [y, lifetime] of [[3, 1], [1, 10], [2, 10]] as const) {
+    owner.position.y = y
+    emitter.lifetime = lifetime
+    emitter.emit(1)
+  }
+  const first = emitter.ySortEntries()
+  expect(first).toEqual([{ layer: 2, y: 3 }, { layer: 2, y: 1 }, { layer: 2, y: 2 }])
+
+  emitter.onUpdate(1)
+  const second = emitter.ySortEntries()
+  expect(second).toEqual([{ layer: 2, y: 1 }, { layer: 2, y: 2 }])
+  expect(second[0]).toBe(first[0])
+  expect(second[1]).toBe(first[1])
+  game.dispose()
+})
+
 it('reactively replaces filtering and blending without clearing particles (CA-10)', () => {
   const backend = new FakeTextureBackend()
   const game = makeParticleGame(backend)

@@ -79,7 +79,7 @@ it('registers the 3D particle emitter with the engine defaults, and not the 2D o
     space: 'world', seed: 1, capacity: 256, overflow: 'recycle-oldest', destroyMode: 'clear',
     width: 1, height: 1, startScale: 1, endScale: 1,
     startColor: 0xffffff, endColor: 0xffffff, startAlpha: 1, endAlpha: 0,
-    texture: '', blend: 'normal',
+    texture: '', intensity: 1, blend: 'normal',
   })
   expect(ParticleEmitter).toBeUndefined()
 })

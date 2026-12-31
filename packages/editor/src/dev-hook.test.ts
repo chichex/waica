@@ -3,7 +3,16 @@ import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Game } from '@waica/engine'
 import type { ProjectFS } from './fs/project-fs'
-import { installEditorDevHook, registerViewportGame, useDevViewportGame, useEditorDevHook, type EditorDevHook } from './dev-hook'
+import {
+  installEditorDevHook,
+  registerViewportGame,
+  registerViewportPick,
+  useDevViewportGame,
+  useDevViewportPick,
+  useEditorDevHook,
+  type EditorDevHook,
+  type ViewportPick,
+} from './dev-hook'
 
 afterEach(() => {
   Reflect.deleteProperty(window, '__waicaEditor')
@@ -14,6 +23,12 @@ function hook(): EditorDevHook {
   const installed = window.__waicaEditor
   if (!installed) throw new Error('no __waicaEditor on the window')
   return installed
+}
+
+/** A 3D edit view whose every pick answers the same ground point. */
+function groundView() {
+  const ground = { entity: null, point: { x: 1, y: 0, z: 2 } }
+  return { ground, pick: vi.fn<ViewportPick>(() => ground) }
 }
 
 describe('the editor DEV hook (issue #173 inference 19)', () => {
@@ -44,6 +59,17 @@ describe('the editor DEV hook (issue #173 inference 19)', () => {
     expect(hook().viewportGame()).toBe(game)
     unregister()
     expect(hook().viewportGame()).toBeNull()
+  })
+
+  it('answers what the registered pick finds at a client point (issue #446)', () => {
+    installEditorDevHook(() => {})
+    expect(hook().viewportPick(30, 40)).toBeNull()
+    const { ground, pick } = groundView()
+    const unregister = registerViewportPick(pick)
+    expect(hook().viewportPick(30, 40)).toBe(ground)
+    expect(pick.mock.calls).toEqual([[30, 40]])
+    unregister()
+    expect(hook().viewportPick(30, 40)).toBeNull()
   })
 })
 
@@ -76,5 +102,18 @@ describe('the editor DEV hook as React hooks under StrictMode', () => {
     const hookBeforeUnmount = hook()
     unmount()
     expect(hookBeforeUnmount.viewportGame()).toBeNull()
+  })
+
+  it('useDevViewportPick answers the view the ref holds now, null without one, and forgets it on unmount', () => {
+    installEditorDevHook(() => {})
+    const { ground, pick } = groundView()
+    const view: { current: { pick: ViewportPick } | null } = { current: null }
+    const { unmount } = renderHook(() => useDevViewportPick(view), { reactStrictMode: true })
+    expect(hook().viewportPick(30, 40)).toBeNull()
+    view.current = { pick }
+    expect(hook().viewportPick(30, 40)).toBe(ground)
+
+    unmount()
+    expect(hook().viewportPick(30, 40)).toBeNull()
   })
 })

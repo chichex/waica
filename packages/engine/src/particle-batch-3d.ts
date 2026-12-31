@@ -6,21 +6,19 @@ import type { SceneDrain } from './scene-drains.js'
 
 const ORIGIN: ParticlePoint = { x: 0, y: 0, z: 0 }
 
-/** Which way each corner of a quad lies from its center, across and up, in the order of its UVs. */
-const CORNERS: readonly (readonly [across: number, up: number])[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
-
 /**
  * The particles of a 3D emitter: quads that face the camera of each drawn
  * frame. What stands in front hides them, and they write no depth, so they
  * never cut each other: among themselves they are drawn back to front.
  */
 export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
-  // The camera's axes in the world and the point being written, reused every frame.
+  // The camera's axes in the world, and of the quad being written its center and half its sides: the same vectors for all of them.
   private readonly right = new THREE.Vector3()
   private readonly up = new THREE.Vector3()
   private readonly backward = new THREE.Vector3()
   private readonly center = new THREE.Vector3()
-  private readonly corner = new THREE.Vector3()
+  private readonly halfAcross = new THREE.Vector3()
+  private readonly halfUp = new THREE.Vector3()
 
   constructor(options: ParticleBatchBaseOptions) {
     super(options, { axes: 3, depthWrite: false })
@@ -47,16 +45,11 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
     camera.matrixWorld.extractBasis(this.right, this.up, this.backward)
     const positions = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute
     const colors = this.mesh.geometry.getAttribute('color') as THREE.BufferAttribute
-    const arrays = this.pool.arrays
     for (let slot = 0; slot < this.active; slot += 1) {
       this.placeCenter(slot, owner)
-      const { progress, halfWidth, halfHeight } = this.lifeOf(slot)
-      const vertex = slot * 4
-      CORNERS.forEach(([across, up], index) => {
-        this.corner.copy(this.center).addScaledVector(this.right, across * halfWidth).addScaledVector(this.up, up * halfHeight)
-        positions.setXYZ(vertex + index, this.corner.x, this.corner.y, this.corner.z)
-      })
-      this.writeColor({ colors, vertex, slot, progress, arrays })
+      this.readLife(slot)
+      this.writeCorners(positions, slot)
+      this.writeColor(colors, slot)
     }
     refreshParticleSortBounds(this.mesh.geometry, this.active, 0)
     positions.needsUpdate = true
@@ -72,5 +65,17 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
     if (local[slot] === 1) this.center.add(owner)
     // Growing toward the camera, so the farthest quad sorts first.
     sortZ[slot] = this.center.dot(this.backward)
+  }
+
+  /** The quad's corners around its center, in the order of its UVs. */
+  private writeCorners(positions: THREE.BufferAttribute, slot: number): void {
+    const { center, halfAcross: across, halfUp: up } = this
+    across.copy(this.right).multiplyScalar(this.life.halfWidth)
+    up.copy(this.up).multiplyScalar(this.life.halfHeight)
+    const vertex = slot * 4
+    positions.setXYZ(vertex, center.x - across.x - up.x, center.y - across.y - up.y, center.z - across.z - up.z)
+    positions.setXYZ(vertex + 1, center.x + across.x - up.x, center.y + across.y - up.y, center.z + across.z - up.z)
+    positions.setXYZ(vertex + 2, center.x + across.x + up.x, center.y + across.y + up.y, center.z + across.z + up.z)
+    positions.setXYZ(vertex + 3, center.x - across.x + up.x, center.y - across.y + up.y, center.z - across.z + up.z)
   }
 }

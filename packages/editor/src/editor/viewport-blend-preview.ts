@@ -57,23 +57,34 @@ export function stepBlendPreview(game: Game, target: BlendPreviewTarget | null, 
 }
 
 /**
- * The preview's frames on one Game. In edit mode the host calls back once per
- * rendered frame with the fixed Simulation Step, whatever the display's rate,
- * so each frame steps the running preview by the real time since the previous
- * one (`now`, at most MAX_PREVIEW_STEP) instead: the blend plays at its own
- * speed at 30, 60 or 144 Hz. A preview's first frame takes the nominal step.
+ * The clock of an edit-mode preview, a blend's or a particle emitter's. The
+ * host calls back once per rendered frame with the fixed Simulation Step,
+ * whatever the display's rate, so each frame steps the running preview by the
+ * real time since the previous one (at most MAX_PREVIEW_STEP) instead: it
+ * plays at its own speed at 30, 60 or 144 Hz. A preview's first frame, the
+ * first after `stop`, takes the nominal step.
  */
-export function previewFrames(game: Game, now: () => number = () => performance.now()): (target: BlendPreviewTarget | null, nominal: number) => void {
+export function previewClock(): { step(nominal: number): number; stop(): void } {
   let last: number | null = null
-  return (target, nominal) => {
-    if (!target) {
+  return {
+    step(nominal) {
+      const time = performance.now()
+      const seconds = last === null ? nominal : Math.min(MAX_PREVIEW_STEP, Math.max(0, (time - last) / 1000))
+      last = time
+      return seconds
+    },
+    stop() {
       last = null
-      return
-    }
-    const time = now()
-    const seconds = last === null ? nominal : Math.min(MAX_PREVIEW_STEP, Math.max(0, (time - last) / 1000))
-    last = time
-    stepBlendPreview(game, target, seconds)
+    },
+  }
+}
+
+/** The blend preview's frames on one Game, each stepped by the preview's clock. */
+export function previewFrames(game: Game): (target: BlendPreviewTarget | null, nominal: number) => void {
+  const clock = previewClock()
+  return (target, nominal) => {
+    if (target) stepBlendPreview(game, target, clock.step(nominal))
+    else clock.stop()
   }
 }
 

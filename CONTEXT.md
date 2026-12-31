@@ -258,6 +258,10 @@ _Avoid_: GPU CI, smoke test
 The light level a scene has where no light reaches: full light leaves the art as drawn, darker values dim everything that is lit. A scene declares its starting level and a game changes it while the scene runs (a day/night cycle); it dies with its scene. A scene that declares no lighting is drawn exactly as an unlit one.
 _Avoid_: darkness, global light, brightness
 
+**Environment Light**:
+The light and the reflections a 3D scene's surroundings give its models, from every side: a metal or glossy surface reflects them, sharper or blurrier by its roughness. It comes from an equirectangular image of the Project or, without one, from a neutral indoor environment the engine brings. It adds to the Ambient Light and every other light, casts no shadow and draws no background. A scene declares it, off by default, and a game changes only its intensity while the scene runs; it and its image are freed with their scene.
+_Avoid_: environment map, skybox (nothing draws it), image-based lighting, reflection probe
+
 **Emissive**:
 A drawable that ignores Ambient Light and the lights around it and always shows at full brightness — a torch flame, sparks, a glowing sign. Everything else in a lit scene is darkened or brightened by the light that reaches it.
 _Avoid_: unlit, glow, fullbright

@@ -51,6 +51,7 @@ it('RuntimeSnapshot shadows (CA-9): reports Medium/40 and effective light defaul
     ambient: { color: '#ffffff', intensity: 1 },
     lights: [],
     shadows: { quality: 'medium', maxDistance: 40 },
+    environment: null,
     sun: [{ entity: 'Sun', id: 'entity-1', direction: [0, -1, 0], color: '#ffffff', intensity: 1, shadows: MEDIUM_SUN }],
     spotLights: [],
     pointLights: [{
@@ -171,7 +172,7 @@ it('RuntimeSnapshot shadows (CA-9): removes 3D-only data in 2D and restores defa
   loadScene(game, scene3d([]), REGISTRY)
   expect(bridge.inspect().lighting).toEqual({
     ambient: { color: '#ffffff', intensity: 1 }, lights: [], sun: [], pointLights: [], spotLights: [],
-    shadows: { quality: 'medium', maxDistance: 40 },
+    shadows: { quality: 'medium', maxDistance: 40 }, environment: null,
   })
   game.dispose()
 })
@@ -196,7 +197,7 @@ it('RuntimeSnapshot shadows (CA-9): serializes only JSON data before drawing and
   expect(after).toStrictEqual(afterJson)
   expect(after).toEqual({
     ambient: { color: '#ffffff', intensity: 1 }, lights: [], sun: [], spotLights: [],
-    shadows: { quality: 'low', maxDistance: 15 },
+    shadows: { quality: 'low', maxDistance: 15 }, environment: null,
     pointLights: [{
       entity: 'New', id: 'entity-2', position: [0, 0, 0], color: '#ffffff', intensity: 1, distance: 0,
       shadows: { ...MEDIUM_SUN, mapSize: 256, maxDistance: 15 },

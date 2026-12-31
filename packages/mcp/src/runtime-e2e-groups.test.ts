@@ -194,7 +194,7 @@ it('splits the sub-legs into disjoint groups whose union is the default run', ()
 
 it('runs the third-person group on both Render Backends, so its pose hashes still meet in one process', () => {
   const selected = selection(['--group', 'third-person'])
-  for (const backend of ['webgl2', 'webgpu']) expect(included(optionsOn(selected, backend))).toEqual(['includeThirdPerson'])
+  for (const backend of ['webgl2', 'webgpu']) expect(included(optionsOn(selected, backend))).toEqual(['includeThirdPerson', 'includeThirdPersonEnvironment'])
   expect(optionsOn(selected, 'webgl2').includeShadows).toBe(true)
 })
 
