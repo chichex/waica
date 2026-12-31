@@ -1,4 +1,4 @@
-import { uv, vertexStage, workingToColorSpace } from 'three/tsl'
+import { context, uv, vertexStage, workingToColorSpace } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 
 /** What three hands a renderer-level `getOutput` hook while it builds a material. */
@@ -78,6 +78,49 @@ export function mapUvPerVertex(renderer: THREE.WebGPURenderer): void {
     texture.setUpdateMatrix(false)
     return vertexStage(texture.getTransformedUV(uv(texture.value.channel)))
   }
+}
+
+/** What the ambient occlusion reads of a material: three's own fields and flags. */
+interface ShadedMaterial {
+  readonly transparent: boolean
+  readonly depthWrite: boolean
+  readonly transmission?: number
+  readonly isMeshBasicMaterial?: boolean
+  readonly isShadowPassMaterial?: boolean
+}
+
+/**
+ * Whether what is drawn with `material` takes light from what is around it
+ * (issue #451): opaque and written to the depth buffer. A particle, a glass
+ * and anything else light goes through do not.
+ */
+export function castsOcclusion({ transparent, depthWrite, transmission = 0 }: ShadedMaterial): boolean {
+  return !transparent && depthWrite && transmission === 0
+}
+
+/**
+ * Whether the occlusion darkens `material`: it casts one and is lit. three
+ * counts the color of an unlit material as Ambient Light, so an occlusion
+ * would darken what no light touches; a shadow map takes none.
+ */
+function takesOcclusion(material: ShadedMaterial): boolean {
+  return castsOcclusion(material) && !material.isMeshBasicMaterial && !material.isShadowPassMaterial
+}
+
+/**
+ * The renderer's context, `getOutput` and `getUV` included, with `occlusion`
+ * over the Ambient Light of every lit opaque material, and only over it: the
+ * light of a Sun, a torch or the material itself stays as it was. three's own
+ * `builtinAOContext` leaves the transparent materials out but not the unlit
+ * ones. A material's own occlusion (a glTF's `occlusionTexture`) stays, and
+ * the two multiply.
+ */
+export function occludedContext(renderer: THREE.WebGPURenderer, occlusion: THREE.Node<'float'>): THREE.WebGPURenderer['contextNode'] {
+  const getAO = (own: THREE.Node<'float'> | null, { material }: { readonly material: ShadedMaterial }): THREE.Node<'float'> | null => {
+    if (!takesOcclusion(material)) return own
+    return own ? own.mul(occlusion) : occlusion
+  }
+  return context({ ...(renderer.contextNode.value as RendererContext), getAO })
 }
 
 /** The render quality a Game chooses (`GameOptions`), its defaults already applied. */

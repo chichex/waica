@@ -1,12 +1,20 @@
-import { BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type ScenePostJson } from '@waica/engine'
+import { AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, resolveSceneSpace, type SceneJson, type SceneLightingJson, type ScenePostJson } from '@waica/engine'
+import { TextureParamRow } from './param-kind-rows'
 
 type RenderProp = (key: string, value: unknown) => void
 
 const AMBIENT_DEFAULT = { color: '#ffffff', intensity: 1 }
+const ENVIRONMENT_DEFAULT = { intensity: 1 }
 const VIGNETTE_DEFAULT = { intensity: 0.5, radius: 0.5 }
 const GRADE_DEFAULT = { tint: '#ffffff', contrast: 1, saturation: 1 }
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
+
+/** A render block without its fields that are off (undefined); undefined, which removes the block, once none is left. */
+function withoutOff(block: object): Record<string, unknown> | undefined {
+  const kept = Object.entries(block).filter(([, field]) => field !== undefined)
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
+}
 
 /** A labelled number field inside [min, max], or from min up without a max; an unreadable entry is ignored. */
 function NumberRow({ label, value, min, max, step, onValue }: {
@@ -65,34 +73,68 @@ function Switch({ label, checked, disabled = false, onToggle, hint }: {
   )
 }
 
-/** The scene's Ambient Light (issue #78): on/off, color and intensity, written to render.lighting. */
-export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
-  const lighting = scene.render?.lighting
-  const ambient = { ...AMBIENT_DEFAULT, ...lighting?.ambient }
-  const setAmbient = (next: Partial<typeof ambient>): void => {
-    onRenderProp('lighting', { ...lighting, ambient: { ...ambient, ...next } })
-  }
+interface LightingBlockProps {
+  lighting: SceneLightingJson | undefined
+  setLighting: (next: SceneLightingJson) => void
+}
+
+/** The Ambient Light switch and, while on, its color and intensity. */
+function AmbientOptions({ lighting, setLighting }: LightingBlockProps) {
+  const ambient = lighting?.ambient && { ...AMBIENT_DEFAULT, ...lighting.ambient }
   return (
     <>
       <Switch
         label="Scene lighting"
-        checked={lighting !== undefined}
-        onToggle={(on) => onRenderProp('lighting', on ? { ambient: AMBIENT_DEFAULT } : undefined)}
+        checked={ambient !== undefined}
+        onToggle={(on) => setLighting({ ...lighting, ambient: on ? AMBIENT_DEFAULT : undefined })}
         hint="Lights and Ambient Light: everything drawn is darkened where no Light reaches, except Emissive drawables"
       />
-      {lighting !== undefined && (
+      {ambient && (
         <>
-          <ColorRow label="Ambient color" value={ambient.color} onValue={(color) => setAmbient({ color })} />
-          <NumberRow
-            label="Ambient intensity"
-            value={ambient.intensity}
-            min={0}
-            max={1}
-            step={0.05}
-            onValue={(intensity) => setAmbient({ intensity })}
-          />
+          <ColorRow label="Ambient color" value={ambient.color}
+            onValue={(color) => setLighting({ ...lighting, ambient: { ...ambient, color } })} />
+          <NumberRow label="Ambient intensity" value={ambient.intensity} min={0} max={1} step={0.05}
+            onValue={(intensity) => setLighting({ ...lighting, ambient: { ...ambient, intensity } })} />
         </>
       )}
+    </>
+  )
+}
+
+/** The Environment Light switch and, while on, its intensity and image; no image is the neutral environment. */
+function EnvironmentOptions({ lighting, setLighting }: LightingBlockProps) {
+  const environment = lighting?.environment && { ...ENVIRONMENT_DEFAULT, ...lighting.environment }
+  const setImage = (image: unknown): void => {
+    const chosen = typeof image === 'string' && image !== '' ? { image } : {}
+    setLighting({ ...lighting, environment: { intensity: environment?.intensity, ...chosen } })
+  }
+  return (
+    <>
+      <Switch
+        label="Environment"
+        checked={environment !== undefined}
+        onToggle={(on) => setLighting({ ...lighting, environment: on ? ENVIRONMENT_DEFAULT : undefined })}
+        hint="Lights Models from every side and gives metal and glossy ones something to reflect: a neutral room, or an equirectangular image"
+      />
+      {environment && (
+        <>
+          <NumberRow label="Environment intensity" value={environment.intensity} min={0} max={4} step={0.05}
+            onValue={(intensity) => setLighting({ ...lighting, environment: { ...environment, intensity } })} />
+          <TextureParamRow name={<span>Environment image</span>} value={environment.image} onChange={setImage} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447), written to render.lighting; none left removes it. */
+export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
+  const lighting = scene.render?.lighting
+  const setLighting = (next: SceneLightingJson): void => onRenderProp('lighting', withoutOff(next))
+  return (
+    <>
+      <AmbientOptions lighting={lighting} setLighting={setLighting} />
+      {resolveSceneSpace(scene.render) === '3d' && <EnvironmentOptions lighting={lighting} setLighting={setLighting} />}
     </>
   )
 }
@@ -205,16 +247,44 @@ function HighRangeOptions({ post, setPost }: { post: ScenePostJson | undefined; 
   )
 }
 
-/** The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range and bloom are for 3D scenes. */
-export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
-  const post = scene.render?.post
-  const setPost: PostSetter = (next) => {
-    const kept = Object.fromEntries(Object.entries(next).filter(([, effect]) => effect !== undefined))
-    onRenderProp('post', Object.keys(kept).length > 0 ? kept : undefined)
-  }
+/**
+ * The ambient occlusion switch of a 3D scene and, while on, its intensity and radius (issue #451). A field the scene
+ * leaves out shows the engine's default.
+ */
+function AmbientOcclusionOptions({ post, setPost }: { post: ScenePostJson | undefined; setPost: PostSetter }) {
+  const occlusion = post?.ambientOcclusion && { ...AMBIENT_OCCLUSION_DEFAULTS, ...post.ambientOcclusion }
   return (
     <>
-      {resolveSceneSpace(scene.render) === '3d' && <HighRangeOptions post={post} setPost={setPost} />}
+      <Switch
+        label="Ambient occlusion"
+        checked={occlusion !== undefined}
+        onToggle={(on) => setPost({ ...post, ambientOcclusion: on ? { ...AMBIENT_OCCLUSION_DEFAULTS } : undefined })}
+        hint="Darkens the Ambient Light in corners and where objects touch. The radius is in world units"
+      />
+      {occlusion && (
+        <>
+          <NumberRow label="Occlusion intensity" value={occlusion.intensity} min={0} max={2} step={0.05}
+            onValue={(intensity) => setPost({ ...post, ambientOcclusion: { ...occlusion, intensity } })} />
+          <NumberRow label="Occlusion radius" value={occlusion.radius} min={0} max={10} step={0.05}
+            onValue={(radius) => setPost({ ...post, ambientOcclusion: { ...occlusion, radius } })} />
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * The scene's Post Effects (issue #78), written to render.post; none left removes it. High dynamic range, bloom and
+ * ambient occlusion are for 3D scenes.
+ */
+export function PostOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
+  const post = scene.render?.post
+  const threeD = resolveSceneSpace(scene.render) === '3d'
+  const setPost: PostSetter = (next) => onRenderProp('post', withoutOff(next))
+  return (
+    <>
+      {threeD && <HighRangeOptions post={post} setPost={setPost} />}
+      {threeD && <AmbientOcclusionOptions post={post} setPost={setPost} />}
       <BrightnessOptions post={post} setPost={setPost} />
       <VignetteOptions post={post} setPost={setPost} />
       <ColorGradeOptions post={post} setPost={setPost} />

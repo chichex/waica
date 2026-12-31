@@ -14,6 +14,7 @@ import { CLIPS, clipDuration, poseHashOf } from './runtime-e2e-animation.mjs'
 import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewriteScene, samplesInPage } from './runtime-e2e-lighting.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
 
@@ -310,7 +311,7 @@ async function assertHighRange(context) {
   assert.ok(measured.rolledOff >= MIN_ROLLED_OFF, `with hdr the board must keep its detail above white; ${detail}`)
   assert.ok(measured.dimming > 0, `half the exposure must darken the board; ${detail}`)
   assert.ok(measured.gradedDifference <= POST_TOLERANCE, `the color grade and the vignette must apply over the tone-mapped frame; ${detail}`)
-  assert.deepEqual(dimmed.snapshot.post, { vignette: null, colorGrade: null, hdr: true, bloom: null, exposure: 0.5, gamma: 1 })
+  assert.deepEqual(dimmed.snapshot.post, { vignette: null, colorGrade: null, hdr: true, bloom: null, ambientOcclusion: null, exposure: 0.5, gamma: 1 })
   return { ...measured, bloom: await assertBloom(hdr, (name, options) => captureBoard(context, name, options)) }
 }
 
@@ -319,10 +320,7 @@ async function assertPixels(context, shipped) {
   const legacy = await capture(context, shadowOff)
   await context.keep('shadow-off-lit', legacy.image)
   const pool = await assertFrame({ inspector: context.inspector, image: legacy.image, samples: legacy.samples })
-  const dark = await capture(context, (scene) => {
-    shadowOff(scene)
-    torchesOff(scene)
-  })
+  const dark = await capture(context, (scene) => [shadowOff, torchesOff].forEach((edit) => edit(scene)))
   await context.keep('shadow-off-torches-off', dark.image)
   const darkPool = warmth(dark.samples.underTorch) - warmth(dark.samples.farFromTorches)
   assert.ok(darkPool < pool / 2, `without the torches' light the pool must fade; ${JSON.stringify({ pool, darkPool })}`)
@@ -330,6 +328,7 @@ async function assertPixels(context, shipped) {
     lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
     highRange: await assertHighRange(context),
     particles: await assertParticles(context, { capture, projector, shadowOff }),
+    occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, shipped) } : {}),
   }
 }

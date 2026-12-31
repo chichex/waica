@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { vec4 } from 'three/tsl'
+import { float, vec4 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { expect, it } from 'vitest'
-import { canvasBackground, drawLikeCanvas, drawStraightToCanvas, mapUvPerVertex } from './render-output'
+import { canvasBackground, drawLikeCanvas, drawStraightToCanvas, mapUvPerVertex, occludedContext } from './render-output'
 
 type OutputContext = { getOutput?: (output: THREE.Node, builder: { renderer: { getRenderTarget(): unknown } }) => THREE.Node }
 
@@ -83,6 +83,48 @@ it('leaves a texture with its own UV, or one sampled outside a mesh, to three', 
 
   expect(getUV(quad, { object: new THREE.Object3D() })).toBeNull()
   expect(quad.updateMatrix).toBe(true)
+})
+
+type OcclusionHook = (own: THREE.Node | null, builder: { material: THREE.Material }) => (THREE.Node & { op?: string; aNode?: unknown; bNode?: unknown }) | null
+
+/** The context of a renderer set up as the engine's with `occlusion` over the ambient light, and its hook. */
+function occluded(occlusion: THREE.Node<'float'>): { value: Record<string, unknown>; getAO: OcclusionHook; renderer: THREE.WebGPURenderer } {
+  const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas') })
+  drawStraightToCanvas(renderer)
+  mapUvPerVertex(renderer)
+  const value = occludedContext(renderer, occlusion).value as Record<string, unknown>
+  return { value, getAO: value.getAO as OcclusionHook, renderer }
+}
+
+it('puts an occlusion over the ambient light of a lit opaque material, and leaves a transparent, an unlit and a shadow one alone (issue #451)', () => {
+  const occlusion = float(0.5)
+  const { getAO } = occluded(occlusion)
+  const shadowPass = Object.assign(new THREE.NodeMaterial(), { isShadowPassMaterial: true })
+  expect(getAO(null, { material: new THREE.MeshStandardMaterial() })).toBe(occlusion)
+  expect(getAO(null, { material: new THREE.MeshStandardNodeMaterial() })).toBe(occlusion)
+  for (const material of [
+    new THREE.MeshStandardMaterial({ transparent: true }), new THREE.MeshStandardMaterial({ depthWrite: false }),
+    new THREE.MeshBasicMaterial(), new THREE.MeshBasicNodeMaterial(), shadowPass,
+  ]) expect(getAO(null, { material })).toBeNull()
+})
+
+it('multiplies an occlusion by the one a material has of its own, and never replaces it (issue #451)', () => {
+  const occlusion = float(0.5)
+  const own = float(0.25)
+  const { getAO } = occluded(occlusion)
+  const both = getAO(own, { material: new THREE.MeshStandardMaterial() })
+  expect(both?.op).toBe('*')
+  expect(both?.aNode).toBe(own)
+  expect(both?.bNode).toBe(occlusion)
+  expect(getAO(own, { material: new THREE.MeshStandardMaterial({ transparent: true }) })).toBe(own)
+})
+
+it('keeps the sRGB output and the per-vertex UVs of the renderer under an occlusion, and leaves its own context without one (issue #451)', () => {
+  const { value, renderer } = occluded(float(0.5))
+  const own = renderer.contextNode.value as Record<string, unknown>
+  expect(value).toMatchObject({ getOutput: own.getOutput, getUV: own.getUV })
+  expect(own.getOutput).toBeTypeOf('function')
+  expect(own.getAO).toBeUndefined()
 })
 
 it('adds no per-vertex UV for the light-map occluder grid, which is only load()ed (review round 3: WebGPU allows 16 varyings)', async () => {

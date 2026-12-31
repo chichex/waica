@@ -98,6 +98,13 @@ describe('render.post.hdr is a 3d option (issue #434)', () => {
   })
 })
 
+it('render.lighting.environment is a 3d option (issue #447): rejected in a 2d scene and legal in a 3d one', () => {
+  const field = 'render.lighting.environment'
+  const issue = { field, message: `${field} is a 3D option and has no meaning in a 2d scene.` }
+  expect(sceneSpaceIssues({ lighting: { environment: {} } }, undefined)).toEqual([issue])
+  expect(sceneSpaceIssues({ space: '3d', lighting: { environment: {} } }, { kind: 'perspective' })).toEqual([])
+})
+
 describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
   it('is one issue in a 2d scene, beside the one of an hdr declared there', () => {
     const issue = { field: 'render.post.bloom', message: 'render.post.bloom is a 3D option and has no meaning in a 2d scene.' }
@@ -112,6 +119,16 @@ describe('render.post.bloom is a 3d option that needs hdr (issue #442)', () => {
       expect(sceneSpaceIssues({ space: '3d', post }, { kind: 'perspective' })).toEqual([{ field: 'render.post.bloom', message }])
     }
     expect(sceneSpaceIssues({ space: '3d', post: { hdr: true, bloom: {} } }, { kind: 'perspective' })).toEqual([])
+  })
+})
+
+describe('render.post.ambientOcclusion is a 3d option (issue #451)', () => {
+  it('is one issue in a 2d scene, and legal in a 3d one with or without hdr', () => {
+    const message = 'render.post.ambientOcclusion is a 3D option and has no meaning in a 2d scene.'
+    expect(sceneSpaceIssues({ post: { ambientOcclusion: {} } }, undefined)).toEqual([{ field: 'render.post.ambientOcclusion', message }])
+    for (const post of [{ ambientOcclusion: {} }, { hdr: true, ambientOcclusion: { radius: 1 } }]) {
+      expect(sceneSpaceIssues({ space: '3d', post }, { kind: 'perspective' })).toEqual([])
+    }
   })
 })
 

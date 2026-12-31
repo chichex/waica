@@ -5,6 +5,7 @@ import { createEditView3d, type EditView3d, type ScenePoses } from './viewport-3
 import { isThreeDView } from './viewport-camera'
 import { endBlendPreview, previewFrames, previewRefusal, type BlendPreviewTarget } from './viewport-blend-preview'
 import { createViewportGame, liveComponent, mountGameCanvas, restoreEditCamera, startFailureMessage } from './viewport-game'
+import { particlePreviewFrames } from './viewport-particle-preview'
 import type { EditCamera, ViewportHandle, ViewportLive } from './viewport-live'
 
 export interface ViewportGameOptions {
@@ -75,17 +76,22 @@ interface EditorViews {
 }
 
 /**
- * Runs the Game, once its renderer is ready, with the editor overlays drawn every frame, remembering the
- * edit camera's pan as it moves (in 3D, the edit view keeps the Editor Camera); returns what disposes them.
+ * Runs the Game, once its renderer is ready, with the editor overlays and the edit-mode previews drawn every
+ * frame, remembering the edit camera's pan as it moves (in 3D, the edit view keeps the Editor Camera); returns
+ * what disposes them.
  */
 function startEditorLoop(game: Game, host: OverlayHost, { cam, view3d, preview }: EditorViews): () => void {
   const overlays = createFrameOverlays(game, host)
   const previewFrame = previewFrames(game)
+  const previewParticles = particlePreviewFrames(game)
   game.onUpdate((dt) => {
     view3d?.sync()
     overlays.update()
-    if (host.live.current.mode === 'edit') previewFrame(preview.current, dt)
-    if (host.live.current.mode !== 'edit' || isThreeDView(game)) return
+    const { mode, selected } = host.live.current
+    if (mode !== 'edit') return
+    previewFrame(preview.current, dt)
+    previewParticles(selected, dt)
+    if (isThreeDView(game)) return
     cam.current.x = game.camera.position.x
     cam.current.y = game.camera.position.y
   })

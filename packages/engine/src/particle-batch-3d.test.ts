@@ -4,7 +4,7 @@ import type { ParticleBlend } from './components/particle-emitter-base.js'
 import { particleCorner, particlePoints } from './components/test-particle-emitter.js'
 import { ParticleBatch } from './particle-batch.js'
 import { ParticleBatch3D } from './particle-batch-3d.js'
-import type { ParticleSpawn } from './particle-pool.js'
+import type { ParticlePool, ParticleSpawn } from './particle-pool.js'
 import { defined, match } from './test-support.js'
 
 const SPAWN: ParticleSpawn = {
@@ -25,11 +25,11 @@ const SPAWN: ParticleSpawn = {
   endAlpha: 1,
 }
 
-function batchOf(blend: ParticleBlend = 'normal'): ParticleBatch3D {
-  return new ParticleBatch3D({ capacity: 8, seed: 1, blend, batches: undefined })
+function batchOf(blend: ParticleBlend = 'normal', capacity = 8): ParticleBatch3D {
+  return new ParticleBatch3D({ capacity, seed: 1, blend, batches: undefined })
 }
 
-function emitAt(batch: ParticleBatch3D, origin: readonly number[], spawn: Partial<ParticleSpawn> = {}): void {
+function emitAt(batch: ParticleBatch | ParticleBatch3D, origin: readonly number[], spawn: Partial<ParticleSpawn> = {}): void {
   batch.emit(1, 'recycle-oldest', { ...SPAWN, ...spawn, origin })
 }
 
@@ -43,9 +43,39 @@ function cameraAt(position: readonly [number, number, number]): THREE.Perspectiv
 }
 
 /** The slots in the order the index draws them. */
-function drawnSlots(batch: ParticleBatch3D): number[] {
+function drawnSlots(batch: ParticleBatch | ParticleBatch3D): number[] {
   const index = defined(batch.mesh.geometry.index)
   return Array.from({ length: batch.active }, (_, rank) => index.getX(rank * 6) / 4)
+}
+
+const poolOf = (batch: ParticleBatch | ParticleBatch3D): ParticlePool => (batch as unknown as { pool: ParticlePool }).pool
+
+/** The slots in the order of the insertion sort the batches had before issue #453, by the same keys. */
+function insertionOrder({ active, arrays: { sortZ, renderY, ordinal } }: ParticlePool): number[] {
+  const at = (values: Float64Array, slot: number): number => defined(values[slot])
+  const before = (left: number, right: number): boolean => {
+    if (at(sortZ, left) !== at(sortZ, right)) return at(sortZ, left) < at(sortZ, right)
+    if (at(renderY, left) !== at(renderY, right)) return at(renderY, left) > at(renderY, right)
+    return at(ordinal, left) < at(ordinal, right)
+  }
+  const order: number[] = []
+  for (let slot = 0; slot < active; slot += 1) {
+    let rank = slot
+    while (rank > 0 && before(slot, defined(order[rank - 1]))) rank -= 1
+    order.splice(rank, 0, slot)
+  }
+  return order
+}
+
+/** Fills `batch` with 400 particles on 21 places, so most of them tie, a third of them dead: the slots no longer follow the order of birth. */
+function fillWithTies(batch: ParticleBatch | ParticleBatch3D, advance: (dt: number) => void): void {
+  for (let birth = 0; birth < 400; birth += 1) {
+    emitAt(batch, [birth % 3, birth * 2 % 7, birth * 5 % 7], { lifetime: birth % 3 === 1 ? 1 : 10 })
+  }
+  advance(1)
+  const births = [...poolOf(batch).arrays.ordinal.subarray(0, batch.active)]
+  expect(births).toHaveLength(267)
+  expect(births).not.toEqual([...births].sort((a, b) => a - b))
 }
 
 const near = (values: readonly number[]): unknown[] => values.map((value) => match.closeTo(value, 4))
@@ -68,6 +98,25 @@ it('orders by depth along the view, not by the distance to the camera', () => {
 
   batch.face(cameraAt([0, 0, 10]))
   expect(drawnSlots(batch)).toEqual([1, 0])
+})
+
+it('draws many particles in the order of the insertion sort it had, ties included, from any side (issue #453)', () => {
+  const batch = batchOf('normal', 400)
+  fillWithTies(batch, (dt) => batch.advance(dt))
+
+  const orders = ([[0, 0, 10], [7, 5, -3]] as const).map((position) => {
+    batch.face(cameraAt(position))
+    expect(drawnSlots(batch)).toEqual(insertionOrder(poolOf(batch)))
+    return drawnSlots(batch)
+  })
+  expect(orders[0]).not.toEqual(orders[1])
+})
+
+it.each([null, 'isometric'] as const)('draws the particles of a 2D batch in that order too, with projection %s (issue #453)', (projection) => {
+  const flat = new ParticleBatch({ capacity: 400, seed: 1, blend: 'normal', batches: undefined, layer: 0 })
+  fillWithTies(flat, (dt) => flat.advance(dt, { owner: [0, 0], projection }))
+
+  expect(drawnSlots(flat)).toEqual(insertionOrder(poolOf(flat)))
 })
 
 it('draws additive particles as they are stored, every live one once, also after a sorted frame', () => {

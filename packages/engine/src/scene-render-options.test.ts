@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BLOOM_DEFAULTS, resolveAmbientLight, resolvePostEffects, sceneRenderIssues } from './scene-render-options.js'
+import {
+  AMBIENT_OCCLUSION_DEFAULTS, BLOOM_DEFAULTS, resolveAmbientLight, resolveEnvironmentLight, resolvePostEffects, sceneRenderIssues,
+} from './scene-render-options.js'
 
 describe('resolveAmbientLight (CA-2)', () => {
   it('is full white light when the scene declares none', () => {
@@ -25,8 +27,46 @@ describe('resolveAmbientLight (CA-2)', () => {
   })
 })
 
+describe('resolveEnvironmentLight (issue #447)', () => {
+  it('is null for a scene that declares none', () => {
+    expect(resolveEnvironmentLight(undefined)).toBeNull()
+    expect(resolveEnvironmentLight({ ambient: { intensity: 0.5 } })).toBeNull()
+  })
+
+  it('is the neutral one at intensity 1 for an empty block, or one whose image is empty or no text', () => {
+    const unreadable: Record<string, unknown> = { environment: { image: 7 } }
+    for (const json of [{ environment: {} }, { environment: { image: '' } }, unreadable]) {
+      expect(resolveEnvironmentLight(json)).toEqual({ image: null, intensity: 1 })
+    }
+  })
+
+  it('keeps its image, clamps its intensity to 0..4 and takes an unreadable one as 1', () => {
+    const intensityOf = (intensity: number): number | undefined => resolveEnvironmentLight({ environment: { intensity } })?.intensity
+    expect(resolveEnvironmentLight({ environment: { image: 'src/art/sky.png', intensity: 2 } })).toEqual({ image: 'src/art/sky.png', intensity: 2 })
+    expect([9, -1, Number.NaN].map(intensityOf)).toEqual([4, 0, 1])
+  })
+})
+
+describe('sceneRenderIssues: render.lighting.environment (issue #447)', () => {
+  it('accepts an empty block, no image and the ends of its range', () => {
+    expect(sceneRenderIssues({ lighting: { environment: {} } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: '', intensity: 0 } } })).toEqual([])
+    expect(sceneRenderIssues({ lighting: { environment: { image: 'src/art/sky.png', intensity: 4 } } })).toEqual([])
+  })
+
+  it('names each invalid field, and a block that is not an object', () => {
+    expect(sceneRenderIssues({ lighting: { environment: { image: 7, intensity: 4.5 } } })).toEqual([
+      { field: 'render.lighting.environment.image', message: 'render.lighting.environment.image must be the path of an image; got 7.' },
+      { field: 'render.lighting.environment.intensity', message: 'render.lighting.environment.intensity must be a number from 0 to 4; got 4.5.' },
+    ])
+    expect(sceneRenderIssues({ lighting: { environment: 'src/art/sky.png' } })).toEqual([
+      { field: 'render.lighting.environment', message: 'render.lighting.environment must be an object; got "src/art/sky.png".' },
+    ])
+  })
+})
+
 /** The Post Effects of a scene that declares none. */
-const OFF = { vignette: null, colorGrade: null, hdr: false, bloom: null, exposure: 1, gamma: 1 }
+const OFF = { vignette: null, colorGrade: null, hdr: false, bloom: null, ambientOcclusion: null, exposure: 1, gamma: 1 }
 
 describe('resolvePostEffects (CA-2, CA-11)', () => {
   it('turns every Post Effect off when the scene declares none', () => {
@@ -89,6 +129,29 @@ describe('resolvePostEffects: bloom (issue #442)', () => {
   it('takes an unreadable field as its default, and a block that is no object as none', () => {
     expect(bloomOf({ intensity: '2', radius: Number.NaN, threshold: Number.POSITIVE_INFINITY })).toEqual(BLOOM_DEFAULTS)
     expect(bloomOf(true)).toBeNull()
+  })
+})
+
+describe('resolvePostEffects: ambient occlusion (issue #451)', () => {
+  const occlusionOf = (ambientOcclusion: unknown): unknown => {
+    const json: Record<string, unknown> = { ambientOcclusion }
+    return resolvePostEffects(json).ambientOcclusion
+  }
+
+  it('fills the fields a block leaves out with the defaults', () => {
+    expect(AMBIENT_OCCLUSION_DEFAULTS).toEqual({ intensity: 1, radius: 0.5 })
+    expect(occlusionOf({})).toEqual(AMBIENT_OCCLUSION_DEFAULTS)
+    expect(occlusionOf({ radius: 2 })).toEqual({ intensity: 1, radius: 2 })
+  })
+
+  it('clamps out-of-range values', () => {
+    expect(occlusionOf({ intensity: 3, radius: 11 })).toEqual({ intensity: 2, radius: 10 })
+    expect(occlusionOf({ intensity: -1, radius: -1 })).toEqual({ intensity: 0, radius: 0 })
+  })
+
+  it('takes an unreadable field as its default, and a block that is no object as none', () => {
+    expect(occlusionOf({ intensity: '2', radius: Number.NaN })).toEqual(AMBIENT_OCCLUSION_DEFAULTS)
+    expect(occlusionOf(true)).toBeNull()
   })
 })
 
@@ -161,6 +224,25 @@ describe('sceneRenderIssues: bloom (issue #442)', () => {
     ])
     expect(sceneRenderIssues({ post: { hdr: true, bloom: true } })).toEqual([
       { field: 'render.post.bloom', message: 'render.post.bloom must be an object; got true.' },
+    ])
+  })
+})
+
+describe('sceneRenderIssues: ambient occlusion (issue #451)', () => {
+  it('accepts an empty block, one field alone and the ends of each range', () => {
+    expect(sceneRenderIssues({ post: { ambientOcclusion: {} } })).toEqual([])
+    expect(sceneRenderIssues({ post: { ambientOcclusion: { radius: 1 } } })).toEqual([])
+    expect(sceneRenderIssues({ post: { ambientOcclusion: { intensity: 0, radius: 10 } } })).toEqual([])
+    expect(sceneRenderIssues({ post: { ambientOcclusion: { intensity: 2, radius: 0 } } })).toEqual([])
+  })
+
+  it('names each invalid field and a block that is not an object', () => {
+    expect(sceneRenderIssues({ post: { ambientOcclusion: { intensity: 3, radius: '1' } } })).toEqual([
+      { field: 'render.post.ambientOcclusion.intensity', message: 'render.post.ambientOcclusion.intensity must be a number from 0 to 2; got 3.' },
+      { field: 'render.post.ambientOcclusion.radius', message: 'render.post.ambientOcclusion.radius must be a number from 0 to 10; got "1".' },
+    ])
+    expect(sceneRenderIssues({ post: { ambientOcclusion: true } })).toEqual([
+      { field: 'render.post.ambientOcclusion', message: 'render.post.ambientOcclusion must be an object; got true.' },
     ])
   })
 })

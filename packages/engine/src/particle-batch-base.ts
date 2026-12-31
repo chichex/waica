@@ -1,11 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { ParticleBlend, ParticleOverflow } from './components/particle-emitter-base.js'
-import {
-  ParticlePool,
-  particleValueAt,
-  type ParticleArrays,
-  type ParticleSpawn,
-} from './particle-pool.js'
+import { ParticlePool, particleValueAt, type ParticleSpawn } from './particle-pool.js'
 import { TRANSPARENT_TEXEL_ALPHA } from './render-layers.js'
 import { reportRejection } from './report-rejection.js'
 import type { SpriteBatches, SpriteTextureHold } from './sprite-batches.js'
@@ -29,14 +24,6 @@ interface ParticleLife {
   progress: number
   halfWidth: number
   halfHeight: number
-}
-
-interface WriteColorOptions {
-  colors: THREE.BufferAttribute
-  vertex: number
-  slot: number
-  progress: number
-  arrays: ParticleArrays
 }
 
 function createGeometry(capacity: number): THREE.BufferGeometry {
@@ -74,6 +61,8 @@ export abstract class ParticleBatchBase {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
 
   protected readonly pool: ParticlePool
+  /** Of the particle being written: one object for all of them. */
+  protected readonly life: ParticleLife = { progress: 0, halfWidth: 0, halfHeight: 0 }
   private readonly batches: SpriteBatches | undefined
   /** The shared texture on the material; none without a texture or once it failed. */
   private hold: SpriteTextureHold | undefined
@@ -133,6 +122,12 @@ export abstract class ParticleBatchBase {
     return this.pool.emit(value, overflow, spawn)
   }
 
+  /** Drops every live particle, and draws none. */
+  clear(): void {
+    this.pool.clear()
+    this.showActive()
+  }
+
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
@@ -151,32 +146,35 @@ export abstract class ParticleBatchBase {
     this.mesh.visible = this.active > 0
   }
 
-  protected lifeOf(slot: number): ParticleLife {
-    const arrays = this.pool.arrays
+  /** Reads into `life` the particle about to be written. */
+  protected readLife(slot: number): void {
+    const { arrays } = this.pool
     const progress = Math.min(1, Math.max(0,
       particleValueAt(arrays.age, slot) / particleValueAt(arrays.lifetime, slot),
     ))
     const scale = lerp(particleValueAt(arrays.startScale, slot), particleValueAt(arrays.endScale, slot), progress)
-    return {
-      progress,
-      halfWidth: particleValueAt(arrays.width, slot) * scale / 2,
-      halfHeight: particleValueAt(arrays.height, slot) * scale / 2,
-    }
+    this.life.progress = progress
+    this.life.halfWidth = particleValueAt(arrays.width, slot) * scale / 2
+    this.life.halfHeight = particleValueAt(arrays.height, slot) * scale / 2
   }
 
-  protected writeColor({ colors, vertex, slot, progress, arrays }: WriteColorOptions): void {
+  /** Writes the color of the particle in `slot`, the one `life` was read for. */
+  protected writeColor(colors: THREE.BufferAttribute, slot: number): void {
+    const { arrays } = this.pool
+    const { progress } = this.life
     const start = particleValueAt(arrays.startColor, slot)
     const end = particleValueAt(arrays.endColor, slot)
-    const red = lerp((start >>> 16) & 0xff, (end >>> 16) & 0xff, progress) / 255
-    const green = lerp((start >>> 8) & 0xff, (end >>> 8) & 0xff, progress) / 255
-    const blue = lerp(start & 0xff, end & 0xff, progress) / 255
+    const light = particleValueAt(arrays.intensity, slot)
+    const red = lerp((start >>> 16) & 0xff, (end >>> 16) & 0xff, progress) / 255 * light
+    const green = lerp((start >>> 8) & 0xff, (end >>> 8) & 0xff, progress) / 255 * light
+    const blue = lerp(start & 0xff, end & 0xff, progress) / 255 * light
     const opacity = lerp(
       particleValueAt(arrays.startAlpha, slot),
       particleValueAt(arrays.endAlpha, slot),
       progress,
     )
     for (let corner = 0; corner < 4; corner += 1) {
-      colors.setXYZW(vertex + corner, red, green, blue, opacity)
+      colors.setXYZW(slot * 4 + corner, red, green, blue, opacity)
     }
   }
 
@@ -184,9 +182,7 @@ export abstract class ParticleBatchBase {
   protected sortIndices(isOrderVisible = true): void {
     const { order } = this.pool.arrays
     for (let slot = 0; slot < this.active; slot += 1) order[slot] = slot
-    if (isOrderVisible) {
-      for (let rank = 1; rank < this.active; rank += 1) this.insertIndex(rank, order)
-    }
+    if (isOrderVisible) order.subarray(0, this.active).sort(this.compareSlots)
     const index = this.mesh.geometry.index
     if (!index) throw new Error('ParticleBatch geometry has no index')
     for (let rank = 0; rank < this.active; rank += 1) {
@@ -209,26 +205,15 @@ export abstract class ParticleBatchBase {
     this.hold = undefined
   }
 
-  private insertIndex(rank: number, order: Uint32Array): void {
-    const candidate = particleValueAt(order, rank)
-    let cursor = rank - 1
-    while (cursor >= 0) {
-      const previous = particleValueAt(order, cursor)
-      if (!this.before(candidate, previous)) break
-      order[cursor + 1] = previous
-      cursor -= 1
-    }
-    order[cursor + 1] = candidate
-  }
-
-  private before(left: number, right: number): boolean {
+  /** Which of two slots is drawn first: no two particles share an ordinal, so there is a single order. */
+  private readonly compareSlots = (left: number, right: number): number => {
     const { sortZ, renderY, ordinal } = this.pool.arrays
     const leftZ = particleValueAt(sortZ, left)
     const rightZ = particleValueAt(sortZ, right)
-    if (leftZ !== rightZ) return leftZ < rightZ
+    if (leftZ !== rightZ) return leftZ < rightZ ? -1 : 1
     const leftY = particleValueAt(renderY, left)
     const rightY = particleValueAt(renderY, right)
-    if (leftY !== rightY) return leftY > rightY
-    return particleValueAt(ordinal, left) < particleValueAt(ordinal, right)
+    if (leftY !== rightY) return leftY > rightY ? -1 : 1
+    return particleValueAt(ordinal, left) < particleValueAt(ordinal, right) ? -1 : 1
   }
 }

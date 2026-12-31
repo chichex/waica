@@ -16,7 +16,7 @@ export const RUNTIME_E2E_GROUPS = Object.freeze({
     'HappyPath', 'Reload', 'Alias', 'Projection', 'Topdown', 'Isometric', 'SceneSwap', 'SceneFade', 'BatchParity',
     'Lighting', 'PixelPerfect', 'AssetPrepare', 'PlatformerSlopes', 'Negative', 'SignalShutdown',
   ]),
-  'third-person': Object.freeze(['ThirdPerson']),
+  'third-person': Object.freeze(['ThirdPerson', 'ThirdPersonEnvironment']),
   'third-person-combat': Object.freeze(['ThirdPersonCombat']),
   'third-person-respawn': Object.freeze(['ThirdPersonRespawn']),
   shadows: Object.freeze(['ShadowLeg']),
