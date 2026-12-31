@@ -99,7 +99,7 @@ async function expectProjectShadows(project: string, start: 'demo' | 'blank'): P
   const torches = start === 'demo' ? ['Torch NW', 'Torch NE', 'Torch SW', 'Torch SE'] : []
   const scene = parseSceneJson(await readFile(path.join(project, 'src/scenes/main.scene.json'), 'utf8'))
   const prefabs = await projectPrefabs(project)
-  expect(scene.render?.shadows).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(scene.render?.shadows).toEqual({ quality: 'medium', maxDistance: 40, maxLights: 2 })
 
   const components = scene.entities.flatMap((entity) => {
     if (entity.prefab) expect(prefabs, entity.name).toHaveProperty(entity.prefab)

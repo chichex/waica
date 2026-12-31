@@ -26,14 +26,14 @@ const INHERITED = {
   shadowRadius: null,
 }
 const MEDIUM_SUN = {
-  enabled: true, mapSize: 2048, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
+  enabled: true, casting: true, mapSize: 2048, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
   requested: INHERITED,
 }
 const OVERRIDES = {
   castShadows: true, shadowMapSize: 1024, shadowMaxDistance: 2, shadowBias: 0, shadowNormalBias: 0, shadowRadius: 0,
 }
 const OVERRIDDEN = {
-  enabled: true, mapSize: 1024, maxDistance: 2, bias: 0, normalBias: 0, radius: 0,
+  enabled: true, casting: true, mapSize: 1024, maxDistance: 2, bias: 0, normalBias: 0, radius: 0,
   requested: OVERRIDES,
 }
 
@@ -107,10 +107,10 @@ it.each([
 
   expect(lighting.shadows).toEqual({ quality, maxDistance: 80 })
   expect(lighting.sun?.map((light) => light.shadows)).toEqual([
-    { ...OVERRIDDEN, enabled: false, requested: props },
+    { ...OVERRIDDEN, enabled: false, casting: false, requested: props },
   ])
   expect(lighting.pointLights?.map(({ shadows, distance }) => ({ shadows, distance }))).toEqual([
-    { shadows: { ...OVERRIDDEN, enabled: false, requested: props }, distance: 9 },
+    { shadows: { ...OVERRIDDEN, enabled: false, casting: false, requested: props }, distance: 9 },
   ])
   game.dispose()
 })
@@ -154,6 +154,33 @@ it('RuntimeSnapshot shadows (CA-9): follows live scene policy edits without requ
   expect(lighting.pointLights?.map((light) => light.shadows)).toEqual([{ ...MEDIUM_SUN, mapSize: 256, maxDistance: 6 }])
   expect(fakeRendering.draws).toEqual([])
   expect(fakeRendering.renderTargets).toEqual([])
+  game.dispose()
+})
+
+it('RuntimeSnapshot shadows: tells the lights that cast under maxLights from those that may, before any draw (issue #458)', () => {
+  fakeRendering.init = 'pending'
+  const game = makeGame()
+  loadScene(game, scene3d([
+    { name: 'Sun', components: [{ type: 'Sun' }] },
+    { name: 'Far', position: [6, 0, 0], components: [{ type: 'PointLight', props: { distance: 9 } }] },
+    { name: 'Near', components: [{ type: 'PointLight', props: { distance: 9 } }] },
+  ], { shadows: { maxLights: 1 } }), REGISTRY)
+  const bridge = runtimeBridgeOf(game)
+  const shadows = (): unknown[] => {
+    const { sun = [], pointLights = [] } = bridge.inspect().lighting
+    return [...sun, ...pointLights].map(({ entity, shadows: { enabled, casting } }) => ({ entity, enabled, casting }))
+  }
+
+  expect(bridge.inspect().lighting.shadows).toEqual({ quality: 'medium', maxDistance: 40, maxLights: 1 })
+  expect(shadows()).toEqual([
+    { entity: 'Sun', enabled: true, casting: true },
+    { entity: 'Far', enabled: true, casting: false },
+    { entity: 'Near', enabled: true, casting: true },
+  ])
+  game.shadows.maxLights = null
+  expect(bridge.inspect().lighting.shadows).not.toHaveProperty('maxLights')
+  expect(shadows()).toMatchObject([{ casting: true }, { casting: true }, { casting: true }])
+  expect(fakeRendering.draws).toEqual([])
   game.dispose()
 })
 

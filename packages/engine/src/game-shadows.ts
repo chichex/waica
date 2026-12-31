@@ -3,67 +3,16 @@ import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { ShadowLight } from './components/shadow-light.js'
-import type { ComponentClass } from './component.js'
 import type { Game } from './game.js'
-import type { ParamOverrides } from './game-options.js'
-import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ResolvedSceneShadows, type ShadowLightKind, type ShadowQuality } from './scene-shadows.js'
+import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ResolvedSceneShadows, type ShadowQuality } from './scene-shadows.js'
+import { hasCoverage, isShadowCaster, sceneLights, shadowKind, type ShadowCaster } from './shadow-casters.js'
 import { advanceRendererFrame, shadowTextureLimit } from './shadow-renderer.js'
 import { createRangedPointShadow, type RangedPointShadow } from './point-shadow.js'
 import { createRangedSpotShadow, type RangedSpotShadow } from './spot-shadow.js'
-import { fitSunShadow, sunCoverageDepth } from './sun-shadow-camera.js'
-import { resolvePrefabChildren } from './prefab-children.js'
-import { registryEntry, resolveEntityComponents, resolveProps, sceneProps, type SceneComponentJson, type SceneJson, type SceneRegistry } from './scene.js'
+import { LimitedShadows } from './limited-shadows.js'
+import { fitSunShadow } from './sun-shadow-camera.js'
+import type { SceneJson, SceneRegistry } from './scene.js'
 import { resolvePerspectiveCamera } from './scene-camera-3d.js'
-
-/** The 3D lights the shadow policy drives. */
-export type ShadowCaster = Sun | PointLight | SpotLight
-
-const SHADOW_CASTERS = [Sun, PointLight, SpotLight] as const
-
-function isShadowCaster(component: unknown): component is ShadowCaster {
-  return SHADOW_CASTERS.some((Class) => component instanceof Class)
-}
-
-function isShadowClass(Class: ComponentClass | undefined): Class is ComponentClass<ShadowCaster> {
-  return Class !== undefined && SHADOW_CASTERS.some((Caster) => Class === Caster || Class.prototype instanceof Caster)
-}
-
-/** The profile column a light reads (scene-shadows.ts). */
-function shadowKind(light: ShadowCaster): ShadowLightKind {
-  if (light instanceof Sun) return 'sun'
-  return light instanceof PointLight ? 'point' : 'spot'
-}
-
-function hasCoverage(light: ShadowCaster, camera: Pick<THREE.PerspectiveCamera, 'near' | 'far'> | null, maxDistance: number): boolean {
-  return !(light instanceof Sun) || (camera !== null && sunCoverageDepth(camera, maxDistance) !== null)
-}
-
-/** Each component a scene spawns, with the name of the entity it spawns on: an entry's own, then its prefab's children's (ADR 0061). */
-function* sceneComponents(scene: SceneJson, registry: SceneRegistry): Generator<{ name: string; json: SceneComponentJson }> {
-  for (const entity of scene.entities) {
-    for (const json of resolveEntityComponents(entity, registry.prefabs)) yield { name: entity.name, json }
-    for (const child of resolvePrefabChildren(entity, registry.prefabs)) {
-      for (const json of child.components ?? []) yield { name: child.name, json }
-    }
-  }
-}
-
-/** Detached lights compose normalized authored defaults/props/params without intermediate capacity checks. */
-function* sceneLights(scene: SceneJson, registry: SceneRegistry, params: ParamOverrides): Generator<ShadowCaster> {
-  for (const { name, json } of sceneComponents(scene, registry)) {
-    const Class = registryEntry(registry.components, json.type)
-    if (!isShadowClass(Class)) continue
-    let light: ShadowCaster
-    try {
-      light = new Class()
-      Object.assign(light, sceneProps(resolveProps(json.props, registry), json.type, name), params[name]?.[Class.componentName])
-    } catch {
-      // Preserve spawnFromJson's isolation of throwing project-owned components.
-      continue
-    }
-    yield light
-  }
-}
 
 /** The live scene's shadow policy; resolving settings never allocates a shadow map. */
 export class GameShadows {
@@ -75,8 +24,11 @@ export class GameShadows {
   private readonly lastValid = new WeakMap<ShadowCaster, ResolvedLightShadow>()
   private readonly capacityErrors = new WeakMap<ShadowCaster, string>()
   private lastRendererFrame: number | null = null
+  private readonly limited: LimitedShadows
 
-  constructor(private readonly game: Game) {}
+  constructor(private readonly game: Game) {
+    this.limited = new LimitedShadows(game)
+  }
 
   connect(renderer: THREE.WebGPURenderer): void {
     this.renderer = renderer
@@ -98,6 +50,29 @@ export class GameShadows {
   }
   set maxDistance(value: unknown) {
     this.adopt(resolveSceneShadows({ ...this.state, maxDistance: value }))
+  }
+
+  /** How many lights cast at once, the Sun apart; null, or anything unreadable, is no limit. Assigning another builds the shaders again. */
+  get maxLights(): number | null {
+    return this.state.maxLights ?? null
+  }
+  set maxLights(value: unknown) {
+    this.adopt(resolveSceneShadows({ ...this.state, maxLights: value }))
+  }
+
+  /** Whether the light casts a shadow now: it asks for one, shadows are on, and it has one of the `maxLights`. */
+  isCasting(light: ShadowCaster): boolean {
+    return this.resolve(light).enabled && (light instanceof Sun || this.limited.hasTurn(light))
+  }
+
+  /** Internal: called once the scene has its entities and its camera, so its first frame shows its shadows whole. */
+  settle(): void {
+    this.limited.settle()
+  }
+
+  /** Internal: called after each Simulation Step. */
+  stepped(): void {
+    this.limited.stepped()
   }
 
   loadScene(value: unknown): void {
@@ -208,7 +183,14 @@ export class GameShadows {
     for (const component of [...this.pointShadows.keys(), ...this.spotShadows.keys()]) {
       if (!lights.includes(component)) this.remove(component)
     }
+    this.limited.settle()
+    // letGo also makes three build a light's shaders again, which it has to when what they read changes.
+    if (this.limited.outdated) {
+      for (const component of lights) if (!(component instanceof Sun)) this.letGo(component)
+      this.limited.renewMaps()
+    }
     for (const component of lights) this.syncLight(component)
+    this.limited.fitMaps()
   }
 
   private syncLight(component: ShadowCaster): void {
@@ -219,6 +201,7 @@ export class GameShadows {
       this.remove(component)
     }
     light.castShadow = settings.enabled
+    if (!(light instanceof THREE.DirectionalLight) && this.limited.share(light)) return
     light.shadow.mapSize.set(settings.mapSize, settings.mapSize)
     // setSize retires GPU storage while preserving nodes held by cached materials.
     light.shadow.map?.setSize(settings.mapSize, settings.mapSize)
@@ -290,8 +273,14 @@ export class GameShadows {
     return { ...settings, enabled }
   }
 
-  /** Notify Three's analytic light node as well as disposing the exposed target. */
+  /** The light is gone, or casts no more: frees its map and its turn. */
   remove(component: ShadowCaster): void {
+    if (!(component instanceof Sun)) this.limited.release(component)
+    this.letGo(component)
+  }
+
+  /** Notify Three's analytic light node as well as disposing the exposed target. */
+  private letGo(component: ShadowCaster): void {
     if (component instanceof PointLight) {
       this.pointShadows.get(component)?.dispose()
       this.pointShadows.delete(component)
@@ -302,6 +291,7 @@ export class GameShadows {
     }
     const light = component.light
     if (!light) return
+    if (!(light instanceof THREE.DirectionalLight)) this.limited.letGo(light)
     light.dispose()
     light.shadow.map = null
     light.castShadow = false
@@ -310,6 +300,7 @@ export class GameShadows {
   private adopt(policy: ResolvedSceneShadows): void {
     this.validatePolicy(policy)
     this.state = policy
+    this.limited.restart()
   }
 
   private validatePolicy(policy: ResolvedSceneShadows): void {

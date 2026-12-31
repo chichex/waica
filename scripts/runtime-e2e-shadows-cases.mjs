@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { capturePair } from './runtime-e2e-shadows-capture.mjs'
-import { FRAME, LIGHT_TYPES, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS } from './runtime-e2e-shadows-fixtures.mjs'
+import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
+import { FRAME, LIGHT_TYPES, LIMITED_POINTS, limitedScene, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed } from './runtime-e2e-shadows-pixels.mjs'
 
 function lightOf(capture, kind) {
@@ -70,6 +70,36 @@ export async function spotWideRange(context) {
   const plate = assertReceiverPair(on, off)
   assertUnshadowed(on, off, 'outside')
   return { beyondDarkening: beyond.darkening, plateDarkening: plate.darkening, controlDelta: plate.controlDelta, shadowDistance: wide, on: on.samples, off: off.samples, screenshots: [on.filename, off.filename] }
+}
+
+/** The near light keeps its shadow and the far one loses it, while both still light the ground around them. */
+function assertOneShadow(on, off) {
+  const { pointLights } = on.snapshot.lighting
+  assert.deepEqual(pointLights.map(({ entity, shadows }) => [entity, shadows.enabled, shadows.casting]), [['Far Light', true, false], ['Light', true, true]], 'both lights may cast, and only the near one does')
+  assert.equal(on.snapshot.lighting.shadows.maxLights, 1)
+  const near = assertReceiverPair(on, off, 'near')
+  const farDelta = assertUnshadowed(on, off, 'far')
+  const farControlDelta = assertUnshadowed(on, off, 'farControl')
+  assert.ok(on.samples.farControl.brightness >= 80, `${on.variant}: the light without a shadow must still light the ground; ${JSON.stringify(on.samples)}`)
+  return { darkening: near.darkening, controlDelta: near.controlDelta, farDelta, farControlDelta, on: on.samples, screenshots: near.screenshots }
+}
+
+/**
+ * Issue #458: `maxLights: 1` in the scene, and set live over a scene whose
+ * shaders were already built without it. Without the limit the far light does
+ * cast: what it loses is the limit's doing, not the fixture's.
+ */
+export async function limitedLights(context) {
+  const points = LIMITED_POINTS
+  const { on: [limited], off: [off] } = await capturePair(context, { scene: limitedScene({ maxLights: 1 }), points, variant: 'limited-lights' })
+  const [all] = await captureShadow(context, { scene: limitedScene(), points, variant: 'limited-lights-without' })
+  const live = limitedScene()
+  live.entities.push({ name: 'Limit', components: [{ type: 'ShadowLimit' }] })
+  const [set] = await captureShadow(context, { scene: live, points, variant: 'limited-lights-live' })
+  return {
+    unlimited: [assertReceiverPair(all, off, 'near').darkening, assertReceiverPair(all, off, 'far').darkening],
+    scene: assertOneShadow(limited, off), live: assertOneShadow(set, off),
+  }
 }
 
 export async function disabledFlags(context, kind) {

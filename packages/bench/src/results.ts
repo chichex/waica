@@ -1,4 +1,5 @@
 import type { RenderBackend } from '@waica/engine'
+import type { ShadowLightsReport } from './shadow-lights.ts'
 import type { ShadowResourceReport } from './shadow-resources.ts'
 import type { ScenarioName } from './sweep.ts'
 import type { ShadowWorkloadInfo } from './shadow-workload.ts'
@@ -77,6 +78,8 @@ export interface PageScenarioReport {
   counters: ScenarioCounters
   frameMs: number[]
   shadow?: ShadowWorkloadInfo
+  /** Only with `--shadow-lights`, which records no result. */
+  shadowLights?: ShadowLightsReport
 }
 
 export interface ResultProvenance {

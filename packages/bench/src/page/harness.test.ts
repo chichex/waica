@@ -10,7 +10,8 @@ vi.mock('three/webgpu', async (importOriginal) => {
   const fake = await import('../../../engine/src/test-renderer.js')
   class BenchmarkRenderer extends fake.FakeWebGPURenderer {
     override init(): Promise<this> {
-      Object.assign(this.info, { autoReset: gpu.autoReset })
+      // Every memory counter reads 7: what the harness tells apart is that a turn leaves the programs as they were.
+      Object.assign(this.info, { autoReset: gpu.autoReset, memory: new Proxy({}, { get: () => 7 }) })
       Object.assign(this.backend.gl, {
         RGBA: 0x1908, UNSIGNED_BYTE: 0x1401, RENDERER: 1,
         readPixels: () => gpu.onSync?.(), getExtension: () => null,
@@ -143,6 +144,23 @@ it('propagates draw failures and still releases the counters, Game and public br
   expect(lastFakeRenderer().disposed).toBe(true)
   expect(bridge().inspect().entities).toEqual([])
   expect(Reflect.has(globalThis, RUNTIME_BRIDGE_SYMBOL)).toBe(false)
+})
+
+it('measures the same Game again under --shadow-lights, passes a turn, and leaves the plan and its report alone (issue #458)', async () => {
+  await serveRig()
+  const plain = await runScenario('shadows-four-point-on-50')
+  // The hook goes with the run it was installed for.
+  const bridge = observeBridge()
+  const report = await runScenario('shadows-four-point-on-50', { shadowLights: 2 })
+
+  expect(plain).not.toHaveProperty('shadowLights')
+  expect({ ...report, shadowLights: undefined, frameMs: [] }).toEqual({ ...plain, shadowLights: undefined, frameMs: [] })
+  expect(report.shadowLights).toMatchObject({ maxLights: 2, turn: { programs: { before: 7, after: 7 } } })
+  expect(report.shadowLights?.frameMs).toHaveLength(60)
+  expect(report.shadowLights?.turn?.frameMs).toHaveLength(40)
+  // 60 steps, one to set the limit, 60 under it and 40 for the turn.
+  expect(bridge().metadata()).toMatchObject({ frame: 161 })
+  expect((await runScenario('shadows-four-point-on-50', { shadowLights: 4 })).shadowLights?.turn).toBeNull()
 })
 
 it('rejects a bridge resumed before the actual shadow warmup render', async () => {

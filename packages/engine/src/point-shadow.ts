@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
-import { float, Fn, PointShadowFilter, positionWorld, uniform } from 'three/tsl'
+import { float, Fn, PointShadowFilter, positionWorld, renderGroup, uniform } from 'three/tsl'
 
 export interface RangedPointShadow {
+  /** What a material reads the shadow through. */
+  readonly node: THREE.PointShadowNode
   /** Call before rendering, with the resolved finite, positive shadow range. */
   sync(maxDistance: number): void
   /** The owner must also notify the renderer's light node with light.dispose(). */
@@ -38,8 +40,10 @@ export function createRangedPointShadow(light: THREE.PointLight): RangedPointSha
   proxy.castShadow = true
   proxy.shadow = shadow
   const node = new THREE.PointShadowNode(proxy, shadow)
-  const center = uniform(proxy.position)
-  const radius = uniform(0)
+  // Of the render, not of the object: three does not write an object's uniforms again while that object stands still,
+  // and a wall has to see the light move.
+  const center = uniform(proxy.position).setGroup(renderGroup)
+  const radius = uniform(0).setGroup(renderGroup)
   // Fn parameters are proxy arrays: nested functions need a fresh named-argument object.
   // Three 0.187's stock PCF compares each sample at its own depth, from the fragment's distance to the light, not one shared dp.
   const filterNode: PointShadowFilterCallback = Fn(({ depthTexture, bd3D, distance, shadow: filterShadow }: Parameters<typeof PointShadowFilter>[0]) =>
@@ -51,6 +55,7 @@ export function createRangedPointShadow(light: THREE.PointLight): RangedPointSha
   let disposed = false
 
   return {
+    node,
     sync(maxDistance) {
       if (disposed) return
       const range = light.distance > 0 ? Math.min(light.distance, maxDistance) : maxDistance

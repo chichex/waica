@@ -178,7 +178,7 @@ function assertSnapshot(snapshot, scene) {
   assert.equal(snapshot.lighting.pointLights.length, 4, 'the four wall torches light the courtyard')
   assert.equal(snapshot.lighting.spotLights.length, 1, 'one spot light shines down on the courtyard centre')
   const [spot] = snapshot.lighting.spotLights
-  assert.deepEqual({ entity: spot.entity, position: spot.position, direction: spot.direction, distance: spot.distance, shadows: spot.shadows.enabled }, { entity: 'Courtyard Spot', position: [0, 5, 0], direction: [0, -1, 0], distance: 12, shadows: true }, 'the spot hangs over the yard centre, points down and casts shadows by default')
+  assert.deepEqual({ entity: spot.entity, position: spot.position, direction: spot.direction, distance: spot.distance, shadows: spot.shadows.enabled, maxLights: snapshot.lighting.shadows.maxLights }, { entity: 'Courtyard Spot', position: [0, 5, 0], direction: [0, -1, 0], distance: 12, shadows: true, maxLights: 2 }, 'the spot hangs over the yard centre, points down and may cast shadows by default, in a scene where two lights do at once')
   assert.deepEqual(snapshot.lighting.lights, [], 'a 3D scene has none of the 2D Lights')
 }
 
@@ -231,7 +231,8 @@ function assertMatchedTorchFrames(lit, dark) {
   assert.deepEqual(dark.snapshot.view, lit.snapshot.view, 'torch variants must use the same camera')
   assert.deepEqual(dark.points, lit.points, 'torch variants must sample the same projected floor points')
   assert.notEqual(lit.snapshot.lighting.shadows.quality, 'off', 'the additional oracle must cover shipped shadows On')
-  const withoutIntensity = (lighting) => ({ ...lighting, pointLights: lighting.pointLights.map((light) => ({ ...light, intensity: undefined })) })
+  // A torch that gives no light takes none of the scene's shadow turns (issue #458), so which torch casts changes with it.
+  const withoutIntensity = (lighting) => ({ ...lighting, pointLights: lighting.pointLights.map((light) => ({ ...light, intensity: undefined, shadows: { ...light.shadows, casting: undefined } })) })
   assert.deepEqual(withoutIntensity(dark.snapshot.lighting), withoutIntensity(lit.snapshot.lighting), 'only torch intensity may change, not shadows or other lighting')
   const models = (snapshot) => snapshot.entities.map(({ name, transform, components }) => ({ name, transform, models: components.filter(({ type }) => type === 'Model') }))
   assert.deepEqual(models(dark.snapshot), models(lit.snapshot), 'geometry and Model participation flags must stay unchanged')

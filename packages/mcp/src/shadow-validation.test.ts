@@ -33,6 +33,30 @@ it('validate_project reports an unknown shadow profile at its scene field (issue
   ])
 })
 
+it.each([0, 2, 5, 'two'])('validate_project reads render.shadows.maxLights: %s (issue #458)', async (maxLights) => {
+  const project = await makeProject({
+    'src/scenes/main.scene.json': JSON.stringify({
+      waicaScene: 3,
+      render: { space: '3d', shadows: { quality: 'medium', maxLights } },
+      camera: { kind: 'perspective' },
+      entities: [],
+    }),
+  })
+  roots.push(project)
+
+  const { findings } = await validateProject(project)
+  const valid = maxLights === 0 || maxLights === 2
+
+  expect(findings.filter((finding) => finding.code === 'invalid-scene-render')).toEqual(valid ? [] : [
+    expect.objectContaining({
+      severity: 'error',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.shadows.maxLights',
+      message: messageContaining(`got ${JSON.stringify(maxLights)}`),
+    }),
+  ])
+})
+
 it('reports invalid shadow parameters in inline, prefab, instance and parameter-file data (CA-3)', async () => {
   const project = await makeProject({
     'src/scenes/main.scene.json': JSON.stringify({
