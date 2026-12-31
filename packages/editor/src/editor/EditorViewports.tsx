@@ -33,6 +33,7 @@ export function SceneViewport({
   const [sceneLibrary] = core.stage.sceneLibrary
   const [visibility] = core.stage.visibility
   const [tilemapBrush] = core.stage.tilemapBrush
+  const [copiesBrush] = core.stage.copiesBrush
   return (
     <Viewport
       ref={viewportRef}
@@ -45,6 +46,7 @@ export function SceneViewport({
       showCamera
       componentVisibility={visibility}
       tilemapBrush={tilemapBrush}
+      copiesBrush={copiesBrush}
       {...projectSettingsProps(core)}
       {...sceneSelectHandlers(core, scene.path)}
       {...sceneMoveHandlers(core, scene.scene)}
@@ -99,7 +101,7 @@ function sceneMoveHandlers(core: EditorCore, scene: SceneJson) {
   } satisfies Partial<ViewportProps>
 }
 
-/** Box, polygon and tilemap edits made directly on the stage. */
+/** Box, polygon, tilemap and copies edits made directly on the stage. */
 function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   const [prefabLib] = core.library.prefabLib
   /** The scene with `props` set on one entity's component, in their order. */
@@ -112,6 +114,7 @@ function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   }
   return {
     onTilemapStroke: (name, cells) => core.commit(withProps(name, 'Tilemap', { cells })),
+    onCopiesStroke: (name, copies) => core.commit(withProps(name, 'Model', { copies })),
     // The viewport already holds the live values: non-structural commit.
     // Anchored resize moves the center too, so the offset lands in the
     // same undo step as the size.

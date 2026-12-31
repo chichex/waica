@@ -35,10 +35,13 @@ const fullAfter = (near: number): number => near * 1.001 + 0.001
  * The fog of a 3D scene (issue #476, ADR 0075), fed by `game.lighting.fog`:
  * `THREE.Scene.fogNode`, which three reads before `scene.fog`. It never touches
  * `scene.fog`, so a fog a game put there itself draws whenever this one is off.
- * A scene without a fog builds nothing here.
  */
 export class SceneFog3d {
-  private nodes: FogNodes | null = null
+  /**
+   * Made with the Game, for the reason SceneAmbientLight3d.prepare() has: they outlive the scene, and three writes the
+   * uniforms of a render from the oldest to the newest, so they have to be older than those of any scene's shadows.
+   */
+  private readonly nodes = createFogNodes()
   /** The last background color the scene had, as the canvas stores it: black, which three clears with, if it never had one. */
   private readonly background = new THREE.Color(0x000000)
 
@@ -54,7 +57,6 @@ export class SceneFog3d {
       this.remove()
       return
     }
-    this.nodes ??= createFogNodes()
     if (declared.color === null) adoptBackgroundColor(this.nodes.color.value, this.background)
     else this.nodes.color.value.set(declared.color)
     if (declared.kind === 'linear') {
@@ -69,7 +71,7 @@ export class SceneFog3d {
   /** Takes this fog off the scene, and no other. */
   private remove(): void {
     const { nodes, scene } = this
-    if (nodes && (scene.fogNode === nodes.linear || scene.fogNode === nodes.exponential)) scene.fogNode = null
+    if (scene.fogNode === nodes.linear || scene.fogNode === nodes.exponential) scene.fogNode = null
   }
 
   /** Every frame, with a fog or without: over a background that is not a color, a fog that starts later takes the last one that was. */

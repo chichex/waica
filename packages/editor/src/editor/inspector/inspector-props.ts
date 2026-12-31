@@ -11,6 +11,7 @@ import type {
 import type { ResolutionSetting } from '../../project/game'
 import type { MachineProps } from '../../project/states'
 import type { ProjectStats } from '../../project/stats'
+import type { CopiesBrush } from '../model-copies-brush'
 import type { StateTarget } from '../StateMachinePanel'
 import type { TilemapBrushSelection } from '../tilemap-brush'
 import type { ArtItem, ImportArt, ProjectBoneMaps } from '../use-project-art'
@@ -95,6 +96,9 @@ export interface InspectorProps {
   onSetTexture(entity: string, componentType: string, uri: string): void
   tilemapBrush?: TilemapBrushSelection | null
   onTilemapBrush?(selection: TilemapBrushSelection | null): void
+  /** The brush that paints the copies of a 3D scene's Model (issue #489). */
+  copiesBrush?: CopiesBrush
+  onCopiesBrush?: (brush: CopiesBrush) => void
   onDelete(name: string): void
   onOpenPrefab(ref: string): void
   onPrefabProp(ref: string, componentType: string, key: string, value: unknown): void

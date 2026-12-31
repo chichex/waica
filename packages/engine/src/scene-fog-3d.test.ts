@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The fog of a 3D scene as three gets it (issue #476): the values it mixes into each material, and the shaders three
 // builds with it on both Render Backends. Building them needs no GPU; the end-to-end checks look at the pixels.
+import { uniform } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ParticleBatch3D } from './particle-batch-3d.js'
@@ -69,6 +70,21 @@ it('follows its color and its numbers live on the same node, and has another for
   expect(scene.fogNode).not.toBe(node)
   fog.sync(LINEAR)
   expect(scene.fogNode).toBe(node)
+})
+
+it('has uniforms older than those of any scene, also in a Game whose first fog comes late (issue #488)', () => {
+  const scene = new THREE.Scene()
+  const fog = new SceneFog3d(scene)
+  const ofAScene = uniform(0)
+  const ids: number[] = []
+  for (const declared of [LINEAR, EXPONENTIAL]) {
+    fog.sync(declared)
+    defined(scene.fogNode, 'the fog').traverse((node) => {
+      if (node instanceof THREE.UniformNode) ids.push(node.id)
+    })
+  }
+  expect(ids.length).toBeGreaterThan(0)
+  expect(Math.max(...ids)).toBeLessThan(ofAScene.id)
 })
 
 it.each([{ near: 50, far: 50 }, { near: 50, far: 10 }, { near: 0, far: 0 }])('is full just past where it starts when it would be before: $near to $far', (range) => {

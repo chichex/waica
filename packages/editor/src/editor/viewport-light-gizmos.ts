@@ -8,7 +8,7 @@ const LIGHT_GIZMO_COLOR = 0xffc857
 const SEGMENTS = 64
 
 /** A closed unit circle as a THREE.Line (WebGPURenderer rejects LineLoop). */
-function unitCircle(): THREE.BufferGeometry {
+export function unitCircle(): THREE.BufferGeometry {
   const points: number[] = []
   for (let index = 0; index <= SEGMENTS; index += 1) {
     const angle = (index / SEGMENTS) * Math.PI * 2
