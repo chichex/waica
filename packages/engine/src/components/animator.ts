@@ -6,7 +6,7 @@ import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord, buildBlendSources } from './animator-blends.js'
 export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
-import { type AnimationFile, animationFileSources, type AnimationFileSource, fileForModel, joinClips, type MappedAnimationFile, onceSettled } from './animator-files.js'
+import { type AnimationFile, animationFileSources, type AnimationFileSource, fileForModel, joinClips, type MappedAnimationFile, onceSettled, sameSource } from './animator-files.js'
 export type { MappedAnimationFile } from './animator-files.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
@@ -324,7 +324,7 @@ export class Animator extends Component implements ClipTarget {
   private filesChanged(): boolean {
     if (!this.attached) return false
     const sources = this.fileSources()
-    return sources.length !== this.files.length || sources.some(({ url, boneMap }, index) => url !== this.files[index]?.url || boneMap !== this.files[index]?.boneMap)
+    return sources.length !== this.files.length || sources.some((source, index) => !sameSource(source, this.files[index]))
   }
 
   /** The fade into `name`: its own `clips[name].fade` when that is a finite number ≥ 0, else `fade`. */
@@ -376,8 +376,8 @@ export class Animator extends Component implements ClipTarget {
     this.attached = true
     this.handle = handle
     onceSettled(handle, files, (loaded) => {
-      // Only the last request builds: a Model rebuilt or a list changed meanwhile made a newer one.
-      if (this.entity.alive && this.files === files) this.build(handle, src, loaded)
+      // Only the last request builds: a Model rebuilt or a list changed meanwhile made a newer one, or the next step will.
+      if (this.entity.alive && this.files === files && !this.filesChanged()) this.build(handle, src, loaded)
     })
   }
 

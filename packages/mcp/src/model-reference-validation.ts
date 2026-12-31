@@ -3,6 +3,7 @@ import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
 import { projectModelTracks } from './animation-files-validation.js'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
+import { projectModelBones } from './bone-map-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { MODEL_FILE_RE, readModelDocument } from './glb-document.js'
 import { projectSoundRefs } from './param-reference-resolution.js'
@@ -63,7 +64,7 @@ async function projectModelDocuments(
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelRootMotion' | 'modelTracks'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelClips' | 'modelNodes' | 'modelBones' | 'modelRootMotion' | 'modelTracks'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -75,6 +76,7 @@ export async function projectArtRefs(
     modelRefs: modelRefsOf(art, modelFiles),
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
+    modelBones: projectModelBones(documents),
     modelRootMotion: projectModelRootMotion(documents),
     modelTracks: projectModelTracks(documents),
   }

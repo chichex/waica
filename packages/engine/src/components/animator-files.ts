@@ -63,6 +63,11 @@ export function animationFileSources(files: unknown, maps: unknown, warn: Warn):
   return sources
 }
 
+/** Whether two entries read are the same file through the same bone map, by its content: code may write an equal map again. */
+export function sameSource(a: AnimationFileSource, b: AnimationFileSource | undefined): boolean {
+  return a.url === b?.url && (a.boneMap === b.boneMap || JSON.stringify(a.boneMap) === JSON.stringify(b.boneMap))
+}
+
 /** The loaded file as the Model plays it: itself, or with its clips converted by its bone map (issue #449). */
 export function fileForModel(file: AnimationFile, model: string, { assets, warn }: { assets: Pick<AssetLoader, 'retargetedClips'>; warn: Warn }): AnimationFile {
   if (!file.boneMap) return file

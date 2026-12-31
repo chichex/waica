@@ -66,6 +66,20 @@ describe('an animation file with a bone map (issue #449)', () => {
   })
 })
 
+describe('a bone map written in the entry itself (issue #449)', () => {
+  it('does not build again when code writes an equal one again', async () => {
+    const listed = () => [{ file: MOVES, boneMap: structuredClone(FOREIGN_MAP) }]
+    const { game, entity, animator } = await animatedRig({ animationFiles: listed(), initialClip: 'wave' }, foreign)
+    for (let frame = 0; frame < 30; frame += 1) {
+      animator.animationFiles = listed()
+      step(game, 1)
+    }
+
+    expect(animator.clipsPending).toBe(false)
+    expect(turnsOf(entity)).toEqual([0, HALF_WAY, 0])
+  })
+})
+
 describe('an animation file with no bone map (issue #449)', () => {
   it('gives the mixer the very clips it loaded, though its nodes rest elsewhere', async () => {
     const convert = vi.spyOn(AssetLoader.prototype, 'retargetedClips')

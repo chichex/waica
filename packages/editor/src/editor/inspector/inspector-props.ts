@@ -64,7 +64,7 @@ export interface InspectorProps {
   /** The project's bone maps (src/game.json), offered for each animation file. */
   boneMaps?: ProjectBoneMaps
   /** Reads them from disk again. */
-  onRefreshBoneMaps?: () => void
+  onRefreshBoneMaps?: () => Promise<void>
   viewportVisibility: ViewportComponentVisibility
   onViewportVisibility(role: keyof ViewportComponentVisibility, visible: boolean): void
   onRename(from: string, to: string): void

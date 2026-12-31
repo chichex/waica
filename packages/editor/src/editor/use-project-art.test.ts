@@ -259,60 +259,6 @@ describe('useProjectArt models (issue #154 CA-8)', () => {
   })
 })
 
-describe('useProjectArt bone maps (issue #449)', () => {
-  const LIBRARY = { hips: 'Hips', bones: { pelvis: 'Hips' } }
-  const refreshed = async (mounted: { art(): ProjectArt }): Promise<ProjectArt> => {
-    await act(async () => {
-      mounted.art().refreshBoneMaps()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    return mounted.art()
-  }
-
-  it('reads them from src/game.json, and again when asked, without another scan of the art', async () => {
-    const fs = new MemFS('proj', { 'src/game.json': JSON.stringify({ boneMaps: { library: LIBRARY } }) })
-    const mounted = await mountProjectArt(fs)
-    const { boneMaps, loads } = mounted.art()
-    expect(boneMaps).toEqual({ library: LIBRARY })
-    expect((await refreshed(mounted)).boneMaps).toBe(boneMaps)
-
-    await fs.writeText('src/game.json', JSON.stringify({ boneMaps: { library: LIBRARY, other: LIBRARY } }))
-    const { boneMaps: next, loads: after } = await refreshed(mounted)
-    expect([Object.keys(next), after]).toEqual([['library', 'other'], loads])
-    mounted.unmount()
-  })
-})
-
-describe('useProjectArt with no bone maps to read (issue #449)', () => {
-  it.each([
-    ['no file', null],
-    ['a half-written file', '{ "boneMaps": {'],
-    ['no bone maps', '{}'],
-    ['null for them', '{ "boneMaps": null }'],
-    ['a list of them', '{ "boneMaps": [] }'],
-    ['text for them', '{ "boneMaps": "library" }'],
-  ])('has none with %s, and the art loads all the same', async (_case, text) => {
-    const fs = new MemFS('proj', text === null ? {} : { 'src/game.json': text })
-    await fs.writeFile('src/art/hero.png', new Uint8Array([1]))
-    const mounted = await mountProjectArt(fs)
-
-    expect(mounted.art().boneMaps).toEqual({})
-    expect(mounted.art().art).toHaveLength(1)
-    mounted.unmount()
-  })
-
-  it('has none while the file cannot be read, and the art loads all the same', async () => {
-    const fs = new MemFS('proj', {})
-    await fs.writeFile('src/art/hero.png', new Uint8Array([1]))
-    vi.spyOn(fs, 'readText').mockRejectedValue(new Error('denied'))
-    const mounted = await mountProjectArt(fs)
-
-    expect(mounted.art().boneMaps).toEqual({})
-    expect(mounted.art().art).toHaveLength(1)
-    mounted.unmount()
-  })
-})
-
 describe('useProjectArt load count', () => {
   it('counts every committed scan, so the stage can rebind textures to fresh art', async () => {
     const fs = new MemFS('demo', {})

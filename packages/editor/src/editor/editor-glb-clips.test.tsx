@@ -93,11 +93,24 @@ describe('glb clips in the Editor (issue #173 CA-5, CA-6)', () => {
   })
 })
 
-describe('the bone maps of game.json in the Editor (issue #449)', () => {
-  const MIXAMO = { hips: 'root', bones: { 'mixamorig:Hips': 'root' } }
-  const LIBRARY = { hips: 'root', bones: { pelvis: 'root' } }
-  const boneMap = (): Promise<HTMLElement> => screen.findByRole('combobox', { name: 'Bone map of Animation files 1' })
+const MIXAMO = { hips: 'root', bones: { 'mixamorig:Hips': 'root' } }
+const LIBRARY = { hips: 'root', bones: { pelvis: 'root' } }
+const boneMap = (): Promise<HTMLElement> => screen.findByRole('combobox', { name: 'Bone map of Animation files 1' })
 
+describe('Play and the bone maps of game.json (issue #449)', () => {
+  it('runs with the ones on disk, corrected while the entity was already selected', async () => {
+    const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: [{ file: 'src/art/rig.glb', boneMap: 'library' }] }), { library: MIXAMO })
+    const { user } = await openOnHero(fs)
+    await boneMap()
+    await fs.writeText('src/game.json', gameJson({ library: LIBRARY }))
+    await user.click(screen.getByRole('button', { name: '▶ Play' }))
+    await screen.findByText('viewport mode: play')
+
+    expect(screen.getByText(`viewport bone maps: ${JSON.stringify({ library: LIBRARY })}`)).toBeDefined()
+  })
+})
+
+describe('the bone maps of game.json in the Editor (issue #449)', () => {
   it('are offered for an animation file, and reach the stage; the chosen one is written beside the file', async () => {
     const fs = await rigProject(hero('src/art/rig.glb', { animationFiles: ['src/art/rig.glb'] }), { mixamo: MIXAMO })
     const { user } = await openOnHero(fs)

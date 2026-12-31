@@ -138,6 +138,16 @@ describe('boneMapOf and boneMapPairs (issue #449)', () => {
   })
 })
 
+describe('pairBones (issue #449)', () => {
+  it('pairs the bones the map names, then the ones of the same name it gives no other, in the Model’s order', () => {
+    const map = engine.boneMapPairs({ hips: 'Hips', bones: { pelvis: 'Hips', chest: 'Spine', gone: 'Head', tail: 'Tail' } })
+    const pairs = engine.pairBones(map, new Set(['Hips', 'Spine', 'chest', 'Head', 'hand']), new Set(['pelvis', 'chest', 'Hips', 'hand', 'tail']))
+
+    // The file's chest is the Model's Spine, so the Model's own chest follows none.
+    expect([...pairs]).toEqual([['Hips', 'pelvis'], ['Spine', 'chest'], ['hand', 'hand']])
+  })
+})
+
 describe('gltfSceneNodes (issue #361)', () => {
   const leaf = (name: string) => ({ name, children: [] })
 

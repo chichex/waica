@@ -108,6 +108,23 @@ export function boneMapPairs(map: Readonly<Record<string, unknown>>): BoneMapPai
   return { hips: nameOf(map.hips), bones: bones.map(([file, model]) => ({ file: gltfNodeName(file), model: nameOf(model) })) }
 }
 
+/**
+ * The file's bone each of the Model's follows, both by name and in the Model's
+ * order: the one the map pairs it with, else the one of its own name that the
+ * map gives no other. A bone with neither is not there.
+ */
+export function pairBones({ bones }: BoneMapPairs, model: ReadonlySet<string>, file: ReadonlySet<string>): ReadonlyMap<string, string> {
+  const named = new Map(bones.filter((pair) => file.has(pair.file) && model.has(pair.model)).map((pair) => [pair.model, pair.file]))
+  const taken = new Set(named.values())
+  const pairs = new Map<string, string>()
+  for (const name of model) {
+    const own = file.has(name) && !taken.has(name) ? name : undefined
+    const like = named.get(name) ?? own
+    if (like !== undefined) pairs.set(name, like)
+  }
+  return pairs
+}
+
 /** The names of a glTF document's named nodes (bones among them), in file order, as three's loader keeps them (see `gltfNodeName`). */
 export function gltfNodeNames(document: Record<string, unknown>): string[] {
   const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []

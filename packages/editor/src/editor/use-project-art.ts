@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { globsArtSubfolders, isBundledArtPath, type SceneRegistry } from '@waica/engine'
 import type { ProjectFS, TreeNode } from '../fs/project-fs'
 import { isJsonObject, readJsonObject } from '../json-object'
@@ -53,8 +53,8 @@ export interface ProjectArt {
   art: ArtItem[]
   /** The bone maps of src/game.json, for the animation files among the art: the stage's registry and the Inspector read these. */
   boneMaps: ProjectBoneMaps
-  /** Reads them from disk again: a person or an agent writes them while the editor is open. */
-  refreshBoneMaps: () => void
+  /** Reads them from disk again, never rejecting: a person or an agent writes them while the editor is open. */
+  refreshBoneMaps: () => Promise<void>
   /** How many scans have been committed: bumps each time `art` is replaced. */
   loads: number
   /** Re-scans src/art and public (after an import or delete). */
@@ -248,31 +248,28 @@ async function readBoneMaps(fs: ProjectFS): Promise<ProjectBoneMaps> {
   return isJsonObject(maps) ? (maps as ProjectBoneMaps) : {}
 }
 
-/** A callback that reads the bone maps again and hands them to `commit`; a read overtaken by another one, or by another project, is dropped. */
-function useBoneMapRefresh(fs: ProjectFS, commit: (boneMaps: ProjectBoneMaps) => void): () => void {
-  const [asked, setAsked] = useState(0)
-  useEffect(() => {
-    if (asked === 0) return
-    let cancelled = false
-    reportRejection(readBoneMaps(fs).then((boneMaps) => {
-      if (!cancelled) commit(boneMaps)
-    }), 'read the bone maps')
-    return () => {
-      cancelled = true
-    }
-  }, [fs, asked, commit])
-  return useCallback(() => setAsked((count) => count + 1), [])
-}
-
 interface ArtLibrary {
   art: ArtItem[]
   loads: number
   boneMaps: ProjectBoneMaps
+  /** Which read of src/game.json they come from: reads are numbered as they start. */
+  boneMapsRead: number
 }
 
-/** `library` with the bone maps just read; the same one when they did not change, so nothing renders again. */
-function withBoneMaps(library: ArtLibrary, boneMaps: ProjectBoneMaps): ArtLibrary {
-  return JSON.stringify(boneMaps) === JSON.stringify(library.boneMaps) ? library : { ...library, boneMaps }
+/** `library` with the bone maps of the given read, unless a later one's are there; maps that did not change stay the same object, and so does the stage's registry. */
+function withBoneMaps(library: ArtLibrary, boneMaps: ProjectBoneMaps, read: number): ArtLibrary {
+  if (read < library.boneMapsRead) return library
+  const changed = JSON.stringify(boneMaps) !== JSON.stringify(library.boneMaps)
+  return { ...library, boneMaps: changed ? boneMaps : library.boneMaps, boneMapsRead: read }
+}
+
+/** A stable callback that reads the bone maps again into the library, numbered among the reads `readsRef` counts. */
+function useBoneMapRefresh(fs: ProjectFS, readsRef: RefObject<number>, setLibrary: Dispatch<SetStateAction<ArtLibrary>>): () => Promise<void> {
+  return useCallback(async () => {
+    const read = (readsRef.current += 1)
+    const boneMaps = await readBoneMaps(fs)
+    setLibrary((previous) => withBoneMaps(previous, boneMaps, read))
+  }, [fs, readsRef, setLibrary])
 }
 
 /**
@@ -283,15 +280,18 @@ export function useProjectArt(
   fs: ProjectFS,
   resolveArchetypeAsset: (uri: string) => string = (uri) => uri,
 ): ProjectArt {
-  const [library, setLibrary] = useState<ArtLibrary>({ art: [], loads: 0, boneMaps: {} })
+  const [library, setLibrary] = useState<ArtLibrary>({ art: [], loads: 0, boneMaps: {}, boneMapsRead: 0 })
   const art = library.art
   const [artEpoch, setArtEpoch] = useState(0)
   // Object URLs backing the current `art`: revoked only AFTER a fresh batch
   // is committed, so images never break mid-scan.
   const owned = useRef<string[]>([])
+  /** How many reads of the bone maps have started, by a scan or a refresh. */
+  const readsRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
+    const read = (readsRef.current += 1)
     reportRejection(Promise.all([scanProjectArt(fs), readBoneMaps(fs)]).then(([{ items, created }, boneMaps]) => {
       if (cancelled) {
         for (const url of created) URL.revokeObjectURL(url)
@@ -299,7 +299,7 @@ export function useProjectArt(
       }
       for (const url of owned.current) URL.revokeObjectURL(url)
       owned.current = created
-      setLibrary((previous) => ({ ...withBoneMaps(previous, boneMaps), art: items, loads: previous.loads + 1 }))
+      setLibrary((previous) => ({ ...withBoneMaps(previous, boneMaps, read), art: items, loads: previous.loads + 1 }))
     }), 'load project art')
     return () => {
       cancelled = true
@@ -315,8 +315,7 @@ export function useProjectArt(
 
   const refresh = useCallback((): void => setArtEpoch((e) => e + 1), [])
   const { importArt, importProgress } = useArtImport(fs, refresh)
-  const commitBoneMaps = useCallback((boneMaps: ProjectBoneMaps): void => setLibrary((previous) => withBoneMaps(previous, boneMaps)), [])
-  const refreshBoneMaps = useBoneMapRefresh(fs, commitBoneMaps)
+  const refreshBoneMaps = useBoneMapRefresh(fs, readsRef, setLibrary)
 
   const urlFor = useCallback(
     (uri: string): string => art.find((a) => a.uri === uri)?.url ?? resolveArchetypeAsset(uri),

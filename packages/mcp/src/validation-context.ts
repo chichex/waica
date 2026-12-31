@@ -149,6 +149,8 @@ export interface ValidationContext {
   modelClips: ReadonlyMap<string, readonly string[]>
   /** The node trees of the same model files' scenes, by the same keys — see projectModelNodes. */
   modelNodes: ReadonlyMap<string, readonly GltfNode[]>
+  /** The bones among them, by the same keys, empty for a file with no skeleton — see projectModelBones. */
+  modelBones: ReadonlyMap<string, ReadonlySet<string>>
   /** The root bone of the same model files and the clips that move it, by the same keys — see projectModelRootMotion. */
   modelRootMotion: ReadonlyMap<string, ModelRootMotion>
   /** What each clip of the same model files moves, by the same keys and then by clip name — see projectModelTracks. */

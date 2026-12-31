@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { IMAGE_RE, importForPick, isPickableImage, isShippedArt, pickerLabel, type ArtItem, type DroppedFile, type ImportArt } from '../use-project-art'
+import { reportRejection } from '../../report-rejection'
 import { MissingOption, missingOptionClass } from '../missing-option'
 import { NumberField } from '../NumberField'
 import { modelEntriesOf, type ModelListEntry } from './component-meta'
@@ -162,7 +163,7 @@ export function ModelListParamRow({ label, name, value, onChange }: ParamKindRow
   const entries = modelEntriesOf(value)
   const { refresh } = useContext(RefTargetsContext).boneMaps
   // The bone maps are written by hand or by an agent, maybe since the project opened.
-  useEffect(() => refresh(), [refresh])
+  useEffect(() => reportRejection(refresh(), 'read the bone maps'), [refresh])
   const write = (next: readonly ModelListEntry[]): void => onChange(next.map(({ file, boneMap }) => (boneMap === undefined ? file : { file, boneMap })))
   const patch = (index: number, change: Partial<ModelListEntry>): void => write(entries.map((entry, at) => (at === index ? { ...entry, ...change } : entry)))
   const add = (uri: string): void => {

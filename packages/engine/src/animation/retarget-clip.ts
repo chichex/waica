@@ -4,10 +4,14 @@
 // file's skeleton at each sampled time and records the Model's posed like it,
 // instead of calling three's SkeletonUtils.retargetClip, which the ADR explains.
 import * as THREE from 'three/webgpu'
-import { boneMapPairs, type BoneMapPairs } from '../assets/glb-document.js'
+import { boneMapPairs, pairBones, type BoneMapPairs } from '../assets/glb-document.js'
 
 /** The longest time between two samples, in seconds: every key of the clip is one, and a longer gap between keys gets more. */
 const SAMPLE_GAP = 1 / 30
+/** The most samples a clip gets besides its keys, ten minutes of them: a longer clip spreads them out, whatever times its file gives. */
+const MAX_SAMPLES = 18_000
+/** How far from the line of a limb a bone may lie, over the limb's length, and still be along it, as a twist bone is. */
+const LIMB_WIDTH = 0.2
 
 /** The clips to convert and the two skeletons, each at rest as its glb gives it. Nothing here is changed. */
 export interface RetargetSource {
@@ -102,14 +106,13 @@ function nodesByName(root: THREE.Object3D, keep: (node: THREE.Object3D) => boole
   return nodes
 }
 
-/** The file's node each of the Model's follows: the one the map pairs it with, else the one of its own name that the map gives no other. */
+/** The file's node each of the Model's follows (see `pairBones`). */
 function pairNodes(map: BoneMapPairs, model: ReadonlyMap<string, THREE.Object3D>, file: ReadonlyMap<string, THREE.Object3D>): Pairs {
-  const named = new Map(map.bones.filter((pair) => file.has(pair.file) && model.has(pair.model)).map((pair) => [pair.model, pair.file]))
-  const taken = new Set(named.values())
   const pairs = new Map<THREE.Object3D, THREE.Object3D>()
-  for (const [name, node] of model) {
-    const like = file.get(named.get(name) ?? (taken.has(name) ? '' : name))
-    if (like) pairs.set(node, like)
+  for (const [name, followed] of pairBones(map, new Set(model.keys()), new Set(file.keys()))) {
+    const node = model.get(name)
+    const like = file.get(followed)
+    if (node && like) pairs.set(node, like)
   }
   return pairs
 }
@@ -133,14 +136,29 @@ function directionTo(from: THREE.Object3D, to: THREE.Object3D): THREE.Vector3 {
   return placeOf(to).sub(placeOf(from)).normalize()
 }
 
-/** The one paired bone each paired bone leads to; null for one that leads to several. */
-function tipsOf(pairs: Pairs): ReadonlyMap<THREE.Object3D, THREE.Object3D | null> {
-  const tips = new Map<THREE.Object3D, THREE.Object3D | null>()
+/**
+ * The one of the `next` bones that `bone` leads to: the farthest, when the rest
+ * lie on the way to it, as the twist bones of an arm do on the way to its
+ * forearm. Undefined when they part ways, as from a chest or a hand.
+ */
+function tipOf(bone: THREE.Object3D, next: readonly THREE.Object3D[]): THREE.Object3D | undefined {
+  const reach = (to: THREE.Object3D): THREE.Vector3 => placeOf(to).sub(placeOf(bone))
+  const [tip, ...others] = [...next].sort((a, b) => reach(b).length() - reach(a).length())
+  if (!tip) return undefined
+  const limb = reach(tip)
+  const onTheWay = (other: THREE.Object3D): boolean =>
+    reach(other).dot(limb) >= 0 && reach(other).cross(limb).length() <= LIMB_WIDTH * limb.lengthSq()
+  return others.every(onTheWay) ? tip : undefined
+}
+
+/** The paired bone each paired bone leads to, undefined for one that leads to several. */
+function tipsOf(pairs: Pairs): ReadonlyMap<THREE.Object3D, THREE.Object3D | undefined> {
+  const next = new Map<THREE.Object3D, THREE.Object3D[]>()
   for (const bone of pairs.keys()) {
     const above = pairedAbove(bone, pairs)
-    if (above) tips.set(above, tips.has(above) ? null : bone)
+    if (above) next.set(above, [...(next.get(above) ?? []), bone])
   }
-  return tips
+  return new Map([...next].map(([bone, bones]) => [bone, tipOf(bone, bones)]))
 }
 
 /**
@@ -157,7 +175,7 @@ function restCorrections(pairs: Pairs, hips: THREE.Object3D | undefined): Readon
   for (const [bone, like] of pairs) {
     const above = pairedAbove(bone, pairs)
     const turn = (above && corrections.get(above)) ?? new THREE.Quaternion()
-    const tip = upright.has(bone) ? null : tips.get(bone)
+    const tip = upright.has(bone) ? undefined : tips.get(bone)
     const likeTip = tip && pairs.get(tip)
     if (!tip || !likeTip) {
       corrections.set(bone, turn)
@@ -216,13 +234,14 @@ function follow({ joints, travel }: Rig): void {
   }
 }
 
-/** The times a clip is read at: every key of its tracks, and between two far apart as many more as SAMPLE_GAP asks. */
+/** The times a clip is read at: every key of its tracks, and between two far apart as many more as SAMPLE_GAP asks, up to MAX_SAMPLES. */
 function sampleTimes(tracks: readonly THREE.KeyframeTrack[]): number[] {
   const keys = [...new Set(tracks.flatMap((track) => [...track.times]))].sort((a, b) => a - b)
+  const longest = Math.max(SAMPLE_GAP, ((keys.at(-1) ?? 0) - (keys[0] ?? 0)) / MAX_SAMPLES)
   return keys.flatMap((time, index) => {
     const gap = (keys[index + 1] ?? time) - time
     // Keys at 30 per second sit a float32 hair over the gap: they need no sample between them.
-    const steps = Math.max(1, Math.ceil(gap / SAMPLE_GAP - 1e-3))
+    const steps = Math.max(1, Math.ceil(gap / longest - 1e-3))
     return Array.from({ length: steps }, (_, step) => time + (gap * step) / steps)
   })
 }
@@ -258,15 +277,19 @@ function retargetClip(clip: THREE.AnimationClip, rig: Rig): THREE.AnimationClip 
   return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
 }
 
-/** The clip with each track on the node of the Model that follows its own, as it was: for a Model of rigid pieces, which has no skeleton to correct. */
+/**
+ * The clip's turns, each as it was, on the node of the Model that follows its
+ * own: for a Model of rigid pieces, which has no skeleton to correct. Its pieces
+ * keep their places and sizes, since the file's are in its own units.
+ */
 function renamedClip(clip: THREE.AnimationClip, pairs: Pairs): THREE.AnimationClip {
   const names = new Map([...pairs].map(([node, like]) => [like.name, node.name]))
   const tracks = clip.tracks.flatMap((track) => {
-    const from = movedNode(track)
-    const to = names.get(from)
-    if (to === undefined) return []
+    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(track.name)
+    const to = names.get(nodeName)
+    if (to === undefined || propertyName !== 'quaternion') return []
     const copy = track.clone()
-    copy.name = to + track.name.slice(from.length)
+    copy.name = `${to}.quaternion`
     return [copy]
   })
   return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
@@ -284,7 +307,8 @@ function hipsIssue(name: string, bone: THREE.Object3D | undefined, pairs: Pairs)
  * paired bone points where the clip means it to, whatever the two rests and
  * sizes, and only the hips move in space, the travel of a root bone above them
  * included. A bone with no pair is left out. The scale of the bones, and tracks
- * on nodes that are not bones, are lost.
+ * on nodes that are not bones, are lost. A Model of rigid pieces, with no bones,
+ * takes the turns alone, not corrected.
  */
 export function retargetClips({ model, file, clips, boneMap }: RetargetSource): RetargetedClips {
   const map = boneMapPairs(boneMap)

@@ -96,7 +96,7 @@ function inspectorProps(
     urlFor: vi.fn((uri: string) => `url:${uri}`),
     onImportArt: vi.fn(() => Promise.resolve()),
     boneMaps: {},
-    onRefreshBoneMaps: vi.fn(),
+    onRefreshBoneMaps: vi.fn(() => Promise.resolve()),
     viewportVisibility: { appearance: true, collision: true },
     onViewportVisibility: vi.fn(),
     tilemapBrush: null,

@@ -22,6 +22,7 @@ import { Model } from './model.js'
 use3dTestEnvironment()
 
 const MOVES = '/moves.glb'
+const MORE = '/more.glb'
 /** The rig's files with one that turns the left leg, `wave`, and the right one, `kick`. */
 const files = { [MOVES]: clipsGlb([turning('wave', ['leg.L']), turning('kick', ['leg.R'])]) }
 
@@ -110,7 +111,27 @@ describe('the pose while the files of a changed list load (issue #449)', () => {
     expect(animator.inspectState()).toMatchObject({ loaded: true, playing: true, current: 'lower' })
   })
 
-  it('does not move the entity by the root motion of the held clip', async () => {
+  it('holds too when the list changes again and the replaced file arrives before the next step', async () => {
+    const held = heldFiles({ [MOVES]: clipsGlb([LOWER]) })
+    const { game, entity, animator } = await animatedRig({ initialClip: 'walk' }, { files: { ...held.files, [MORE]: clipsGlb([turning('kick', ['leg.R'])]) } })
+    step(game, 12)
+    const pose = turnsOf(entity)
+    animator.animationFiles = [MOVES]
+    step(game, 1)
+    animator.animationFiles = [MORE]
+    await held.settle(game, MOVES)
+    await flush()
+    expect(turnsOf(entity)).toEqual(pose)
+
+    step(game, 1)
+    await game.assets.ready()
+    expect(animator.inspectState()).toMatchObject({ loaded: true, playing: true, current: 'walk' })
+    expect(animator.clipNames).toEqual(['idle', 'walk', 'jump', 'kick'])
+  })
+})
+
+describe('the entity while the files of a changed list load (issue #449)', () => {
+  it('is not moved by the root motion of the held clip', async () => {
     const held = heldFiles(files)
     const dash = new THREE.AnimationClip('dash', 1, [new THREE.VectorKeyframeTrack('root.position', [0, 1], [0, 0, 0, 0, 0, 2])])
     const { game, entity, animator } = await animatedRig({ initialClip: 'dash', clips: { dash: { rootMotion: true } } }, { files: held.files, clips: [dash] })

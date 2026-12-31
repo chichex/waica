@@ -1,10 +1,10 @@
 // The entries of an Animator's `animationFiles` and the bone maps they name
 // (issue #449): `boneMaps` in src/game.json, each read as the engine's
 // retarget-clip.ts reads it and checked against the two files it pairs.
-import { boneMapOf, boneMapPairs, type BoneMapPairs } from '@waica/engine'
+import { boneMapOf, boneMapPairs, gltfNodeName, type BoneMapPairs } from '@waica/engine'
 import { objectRecord } from './component-metadata.js'
 import { nodeNames } from './glb-document.js'
-import { listOf } from './root-motion-validation.js'
+import { isIndex, listOf } from './root-motion-validation.js'
 import { add, type FindingCode, type FindingSeverity, type ValidationContext } from './validation-context.js'
 
 /** One file of an Animator's `animationFiles` and the bone map its entry names, undefined for none. */
@@ -26,6 +26,24 @@ export interface AnimationFilesScope {
   readonly file: string
   readonly ref: string
   readonly context: ValidationContext
+}
+
+/** The names of a glTF document's bones: the joints of its skins, the nodes three's loader makes bones. */
+function jointNames(document: Record<string, unknown>): ReadonlySet<string> {
+  const nodes = listOf(document.nodes).map(objectRecord)
+  const joints = listOf(document.skins).flatMap((skin) => listOf(objectRecord(skin).joints)).filter(isIndex)
+  return new Set(joints.map((joint) => nodes[joint]?.name).filter((name): name is string => typeof name === 'string' && name !== '').map(gltfNodeName))
+}
+
+/** The bones of every readable model file, by the keys `projectModelDocuments` reads them under; none for one with no skeleton. */
+export function projectModelBones(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, ReadonlySet<string>> {
+  return new Map([...documents].map(([key, document]) => [key, jointNames(document)]))
+}
+
+/** The names of the Model's nodes a bone map can pair, as the conversion takes them: its bones, or every node of a Model of rigid pieces, which has none. */
+export function pairableNodes(src: string, { modelBones, modelNodes }: Pick<ValidationContext, 'modelBones' | 'modelNodes'>): ReadonlySet<string> {
+  const bones = modelBones.get(src)
+  return bones?.size ? bones : new Set(nodeNames(modelNodes.get(src) ?? []))
 }
 
 /** What is wrong with the shape of an entry, or undefined; an empty text is an entry not chosen yet, which the runtime skips. */
@@ -62,7 +80,7 @@ interface BoneMapProblem {
   readonly message: string
 }
 
-/** A model file and its nodes' names. */
+/** A model file and the names of its nodes that a bone map can pair. */
 interface Skeleton {
   readonly file: string
   readonly nodes: ReadonlySet<string>
@@ -70,10 +88,10 @@ interface Skeleton {
 
 const list = (parts: readonly string[]): string => parts.join(', ')
 
-/** The hips, the one bone the Model cannot do without: `bone-map-unknown-bone` when the map names none or one it lacks. */
+/** The hips, the one bone the Model cannot do without: `bone-map-unknown-bone` when the map names none, or what is no bone of the Model. */
 function hipsProblems({ hips }: BoneMapPairs, model: Skeleton): BoneMapProblem[] {
   if (model.nodes.has(hips)) return []
-  const why = hips === '' ? 'names no "hips"' : `names the hips "${hips}", which "${model.file}" does not have`
+  const why = hips === '' ? 'names no "hips"' : `names the hips "${hips}", which is not a bone of "${model.file}"`
   return [{ severity: 'error', code: 'bone-map-unknown-bone', message: `${why}. Give the Model's own hips: without them its clips turn the bones and do not move them in space.` }]
 }
 
@@ -106,16 +124,10 @@ function pairProblems({ bones }: BoneMapPairs, model: Skeleton, clips: Skeleton)
     problems.push({ severity: 'error', code: 'bone-map-unknown-bone', message: `has pairs whose bones are in neither file: ${pairs}. Each key is a bone of "${clips.file}" and its value a bone of "${model.file}".` })
   }
   if (half.length > 0) {
-    const absent = list(half.map((pair) => (pair.inClips ? `"${pair.model}" is not in "${model.file}"` : `"${pair.file}" is not in "${clips.file}"`)))
+    const absent = list(half.map((pair) => (pair.inClips ? `"${pair.model}" is not a bone of "${model.file}"` : `"${pair.file}" is not in "${clips.file}"`)))
     problems.push({ severity: 'warning', code: 'bone-map-unknown-bone', message: `has pairs with a bone one of the files lacks, which are ignored: ${absent}.` })
   }
   return problems
-}
-
-/** A readable model file's skeleton; undefined for one that is absent or unreadable. */
-function skeletonOf(file: string, { modelNodes }: ValidationContext): Skeleton | undefined {
-  const roots = modelNodes.get(file)
-  return roots && { file, nodes: new Set(nodeNames(roots)) }
 }
 
 /**
@@ -125,14 +137,15 @@ function skeletonOf(file: string, { modelNodes }: ValidationContext): Skeleton |
  * cannot.
  */
 export function validateBoneMaps(src: string, files: readonly AnimationFileEntry[], { file: carrier, ref, context }: AnimationFilesScope): void {
-  const model = skeletonOf(src, context)
-  if (!model) return
+  if (!context.modelNodes.has(src)) return
+  const model: Skeleton = { file: src, nodes: pairableNodes(src, context) }
   for (const { file, boneMap } of files) {
     const map = typeof boneMap === 'string' ? boneMapOf(boneMap, context.boneMaps) : undefined
     if (!map) continue
     const pairs = boneMapPairs(map)
-    const clips = skeletonOf(file, context)
-    const problems = [...hipsProblems(pairs, model), ...duplicateProblems(pairs), ...(clips ? pairProblems(pairs, model, clips) : [])]
+    const roots = context.modelNodes.get(file)
+    const unknown = roots ? pairProblems(pairs, model, { file, nodes: new Set(nodeNames(roots)) }) : []
+    const problems = [...hipsProblems(pairs, model), ...duplicateProblems(pairs), ...unknown]
     for (const { severity, code, message } of problems) {
       add(context, severity, code, `Animator on "${ref}": bone map ${JSON.stringify(boneMap)} of animation file "${file}" ${message}`, carrier, `${ref}:Animator.animationFiles`)
     }

@@ -18,11 +18,11 @@ export interface RefTargetContext {
   /** The names of the project's bone maps, and a stable callback that reads them from disk again. */
   boneMaps: {
     names: readonly string[]
-    refresh: () => void
+    refresh: () => Promise<void>
   }
 }
 
-const NO_REFRESH = (): void => {}
+const NO_REFRESH = (): Promise<void> => Promise.resolve()
 
 export const RefTargetsContext = createContext<RefTargetContext>({
   project: { prefabs: {}, stats: {}, actions: {}, sounds: [], uiPieces: [] },
@@ -55,7 +55,7 @@ export function referenceContextFor(project: {
   urlFor: (uri: string) => string
   onImportArt: ImportArt
   boneMaps?: ProjectBoneMaps
-  onRefreshBoneMaps?: () => void
+  onRefreshBoneMaps?: () => Promise<void>
 }): RefTargetContext {
   const referenceComponents = referenceComponentsOf(project.selection, project.prefabs)
   const sounds: RefTarget[] = project.art

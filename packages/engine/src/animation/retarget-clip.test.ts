@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 import type { BoneMap } from '../assets/glb-document.js'
-import { angleBetween, blenderArmature, LIBRARY, LIMBS, openArmed, placeOf, placeTrack, poseAt, sceneOf, TO_OPEN_ARMED, turnTrack, withRoot, type TestSkeleton } from '../test-skeleton.js'
+import { angleBetween, blenderArmature, LIBRARY, LIMBS, nodeOf, openArmed, placeOf, placeTrack, poseAt, sceneOf, TO_OPEN_ARMED, turnTrack, withRoot, type TestSkeleton } from '../test-skeleton.js'
 import { defined, match } from '../test-support.js'
 import { retargetClips, type RetargetedClips } from './retarget-clip.js'
 
@@ -113,10 +113,33 @@ const OPEN_LIBRARY: TestSkeleton = Object.fromEntries(
   }),
 )
 
-describe('what a bone map pairs (issue #449)', () => {
-  it('corrects another rest of the same names with an empty list of bones', () => {
+/** `skeleton`, by the library's names, with a twist bone half way along each limb, beside the bone the limb goes on to. */
+function withTwists(skeleton: TestSkeleton): TestSkeleton {
+  const twists = LIMBS.map(([from, to]) => {
+    const [start, end] = [defined(skeleton[from]).at, defined(skeleton[to]).at]
+    return [`${from}_twist`, { at: [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2, (start[2] + end[2]) / 2], parent: from }] as const
+  })
+  return { ...skeleton, ...Object.fromEntries(twists) }
+}
+
+describe('the rest a conversion corrects (issue #449)', () => {
+  it('is not that of a bone the limbs part from: a chest keeps its own, whatever way its arms leave it', () => {
     const library = sceneOf(LIBRARY)
-    const model = sceneOf(OPEN_LIBRARY)
+    const model = sceneOf(openArmed(1.5))
+    const rest = nodeOf(model, 'Chest').getWorldQuaternion(new THREE.Quaternion())
+    poseAt(model, only(convert([library, model], [movesOf(library)])), 0)
+
+    expect(nodeOf(model, 'Chest').getWorldQuaternion(new THREE.Quaternion()).angleTo(rest)).toBeLessThan(TOLERANCE)
+  })
+})
+
+describe('what a bone map pairs (issue #449)', () => {
+  it.each([
+    ['', (skeleton: TestSkeleton) => skeleton],
+    [', beside twist bones', withTwists],
+  ])('corrects another rest of the same names with an empty list of bones%s', (_case, dressed) => {
+    const library = sceneOf(dressed(LIBRARY))
+    const model = sceneOf(dressed(OPEN_LIBRARY))
     const source = movesOf(library)
     const clip = only(convert([library, model], [source], { hips: 'pelvis', bones: {} }))
 
@@ -181,6 +204,15 @@ describe('the keys of a converted clip (issue #449)', () => {
     expect(clip.tracks.map((track) => track.times.length)).toEqual(clip.tracks.map(() => 1))
     expectLimbsAlike(model, clip, { library, source: pose, times: [0] })
   })
+
+  it('stay, with a bounded number of samples between them, however far apart its file puts them', () => {
+    const [library, model] = [sceneOf({ pelvis: { at: [0, 1, 0] } }), sceneOf({ Hips: { at: [0, 1, 0] } })] as const
+    const days = new THREE.AnimationClip('days', 1e6, [turnTrack(library, 'pelvis', [[0, [0, 0, 0]], [1, [1, 0, 0]], [1e6, [0, 0, 0]]])])
+    const times = [...defined(only(convert([library, model], [days])).tracks[0]).times]
+
+    expect(times.length).toBeLessThan(18_010)
+    expect(times).toEqual(match.arrayContaining([0, 1, 1e6]))
+  })
 })
 
 /** A library whose travel is on a root bone apart from the hips, which bob. */
@@ -213,7 +245,6 @@ describe('the movement in space of a converted clip (issue #449)', () => {
     expect(placeOf(model, 'root').toArray()).toEqual([match.closeTo(0.375, 4), match.closeTo(0, 4), match.closeTo(1.5, 4)])
     expect(placeOf(model, 'Hips').toArray()).toEqual([match.closeTo(0.375, 4), match.closeTo(1.35, 4), match.closeTo(1.5, 4)])
   })
-
 })
 
 describe('a bone map whose hips cannot be used (issue #449)', () => {
@@ -245,11 +276,14 @@ describe('a bone map that cannot be used whole (issue #449)', () => {
     expect(trackNames(defined(clips[0]))).not.toContain('LeftArm.quaternion')
     expect(trackNames(defined(clips[0]))).toContain('RightArm.quaternion')
   })
+})
 
-  it('renames the tracks, as they are, for a Model of rigid pieces with no skeleton', () => {
+describe('a Model of rigid pieces, with no skeleton (issue #449)', () => {
+  it('takes the turns of the clip as they are, and no piece moves in space', () => {
     const library = sceneOf(LIBRARY)
     const source = movesOf(library)
-    const map: BoneMap = { hips: 'Hips', bones: { 'upperarm.l': 'LeftArm', 'thigh.l': 'LeftUpLeg' } }
+    source.tracks.push(placeTrack(library, 'pelvis', [[0, [0, 1, 0]], [1, [0, 0, 1]]]), placeTrack(library, 'upperarm.l', [[0, [0.2, 1.45, 0]]]))
+    const map: BoneMap = { hips: 'Hips', bones: { pelvis: 'Hips', 'upperarm.l': 'LeftArm', 'thigh.l': 'LeftUpLeg' } }
     const clip = only(convert([library, sceneOf(openArmed(1.5), { skin: false })], [source], map))
 
     expect(trackNames(clip)).toEqual(['LeftArm.quaternion', 'LeftUpLeg.quaternion'])
