@@ -52,6 +52,11 @@ export function reachAlong(R: RapierModule, shape: RapierCollider, direction: Po
   return shape.castRay(new R.Ray(shape.translation(), direction), FAR, false)
 }
 
+/** Whether a solid is a Model's triangles, a surface with no inside, which may have both walls and floors. */
+export function isMesh(R: RapierModule, solid: RapierCollider): boolean {
+  return solid.shapeType() === R.ShapeType.TriMesh
+}
+
 /**
  * Reads the walls a kinematic body is inside of and the ways out of them (ADR
  * 0069). A wall is what stops a walk and stays put: a solid collider of any
@@ -137,9 +142,26 @@ export class CharacterOverlap {
 
   /**
    * How far along `way` the body goes to be out of `solid`: 0 when it is out
-   * already, and Infinity when its own width does not take it out.
+   * already, and Infinity when its own width does not take it out. The way out
+   * of a mesh may lie over a floor of the same mesh that is not level, which
+   * the cast meets before the wall, so the nearer of two readings counts: the
+   * cast's, and that of the face the body is in.
    */
-  private leaving({ shape, at }: Posed, solid: RapierCollider, way: LevelMove): number {
+  private leaving(posed: Posed, solid: RapierCollider, way: LevelMove): number {
+    const cast = this.castOut(posed, solid, way)
+    return isMesh(this.R, solid) ? Math.min(cast, this.faceOut(posed, solid, way)) : cast
+  }
+
+  /** How far along `way` the face that the body is deepest in stops holding it: 0 when it is in none, and Infinity when `way` does not lead out of that face. */
+  private faceOut({ shape, at }: Posed, solid: RapierCollider, way: LevelMove): number {
+    const contact = solid.contactShape(shape.shape, at, shape.rotation(), 0)
+    if (contact === null || contact.distance >= -TOUCH) return 0
+    const toward = contact.normal1.x * way.x + contact.normal1.z * way.z
+    return toward > LEAST_LEAN ? -contact.distance / toward : Infinity
+  }
+
+  /** `leaving` as a cast reads it: the body goes back onto the solid from its own width away. */
+  private castOut({ shape, at }: Posed, solid: RapierCollider, way: LevelMove): number {
     const width = 2 * reachAlong(this.R, shape, { x: way.x, y: 0, z: way.z })
     const outside = { x: at.x + way.x * width, y: at.y, z: at.z + way.z * width }
     const back = { x: -way.x, y: 0, z: -way.z }

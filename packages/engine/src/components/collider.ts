@@ -1,9 +1,12 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 
-export type ColliderShape = 'box' | 'sphere' | 'capsule'
+export type ColliderShape = 'box' | 'sphere' | 'capsule' | 'cylinder' | 'mesh' | 'hull'
 
-export const COLLIDER_SHAPES: readonly ColliderShape[] = ['box', 'sphere', 'capsule']
+export const COLLIDER_SHAPES: readonly ColliderShape[] = ['box', 'sphere', 'capsule', 'cylinder', 'mesh', 'hull']
+
+/** The shapes taken from the glb that the entity's Model draws, instead of from the Collider's own sizes (issue #466). */
+export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
 
 /**
  * The 3D scene's collision shape (ADR 0028), Rapier's model: alone on an
@@ -15,11 +18,19 @@ export const COLLIDER_SHAPES: readonly ColliderShape[] = ['box', 'sphere', 'caps
  * 0016); with the default mask (`['*']`) a sensor is not told about fixed
  * solid colliders (the level's walls and floors), as a Hitbox never sees a
  * Solid — a mask that names their layer still is. `size` is a box's full
- * extents; `radius` a sphere's or capsule's; `height` a capsule's total
- * end-to-end height, at least twice its radius; `offset` is in the entity's
- * local frame. A Collider in a 2D scene creates nothing; one whose params
- * Rapier cannot take creates no body and warns once (`validate_project`
- * reports them as `invalid-collider-param`).
+ * extents; `radius` a sphere's, capsule's or cylinder's; `height` the total
+ * height of a cylinder or a capsule, a capsule's at least twice its radius;
+ * `offset` is in the entity's local frame. A Collider in a 2D scene creates
+ * nothing; one whose params Rapier cannot take creates no body and warns once
+ * (`validate_project` reports them as `invalid-collider-param`).
+ *
+ * Two shapes come from the glb that the entity's `Model` draws (ADR 0070), so
+ * they have no size of their own: `mesh` is its triangles, for the fixed things
+ * and the sensors of the level, and creates no body beside a `RigidBody`;
+ * `hull` is its convex hull, for something that moves. The body appears when
+ * the file arrives: a scene awaits `game.assets.ready()` before its first
+ * step, or a character falls through the level it still loads. A `mesh` is a
+ * surface with no inside: what is all within it touches nothing.
  */
 export class Collider extends Component {
   static override componentName = 'Collider'
@@ -40,9 +51,9 @@ export class Collider extends Component {
   shape: ColliderShape = 'box'
   /** A box's full extents `[x, y, z]`. */
   size: Vec3Json = [1, 1, 1]
-  /** A sphere's or capsule's radius. */
+  /** A sphere's, capsule's or cylinder's radius. */
   radius = 0.5
-  /** A capsule's total end-to-end height. */
+  /** A capsule's or cylinder's total end-to-end height. */
   height = 1.8
   /** Where the shape sits in the entity's local frame. */
   offset: Vec3Json = [0, 0, 0]

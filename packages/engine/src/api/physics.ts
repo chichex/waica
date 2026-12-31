@@ -1,5 +1,5 @@
 // 3D physics: Colliders, RigidBodies, the scene's gravity and the Rapier seam (ADR 0028).
-export { Collider, COLLIDER_SHAPES } from '../components/collider.js'
+export { Collider, COLLIDER_SHAPES, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 export type { ColliderShape } from '../components/collider.js'
 export { RigidBody, RIGID_BODY_TYPES } from '../components/rigid-body.js'
 export type { BodyVector, RigidBodyType } from '../components/rigid-body.js'

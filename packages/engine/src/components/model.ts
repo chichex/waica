@@ -141,20 +141,26 @@ export class Model extends Component {
       this.handle = handle
       this.root.add(handle.root)
       // A cache hit inserts its clone one microtask before settled reactions;
-      // apply on insertion so Assets Ready already exposes the latest flags.
-      const applyFlags = (): void => {
-        if (this.handle === handle) this.applyShadowFlags()
+      // apply on insertion so Assets Ready already exposes the latest flags,
+      // and the body of a Collider that takes its shape from the file.
+      const arrived = (): void => {
+        if (this.handle !== handle) return
+        this.applyShadowFlags()
+        this.game.physics.modelChanged(this.entity)
       }
-      handle.root.addEventListener('childadded', applyFlags)
+      handle.root.addEventListener('childadded', arrived)
       reportRejection(
         handle.settled.finally(() => {
-          handle.root.removeEventListener('childadded', applyFlags)
+          handle.root.removeEventListener('childadded', arrived)
+          // A file that failed inserts nothing: its Collider hears of it here.
+          if (this.handle === handle) this.game.physics.modelChanged(this.entity)
         }),
-        'model shadows settle',
+        'model file settle',
       )
     } else {
       this.buildPrimitive(this.root)
     }
+    this.game.physics.modelChanged(this.entity)
   }
 
   private buildPrimitive(root: THREE.Group): void {

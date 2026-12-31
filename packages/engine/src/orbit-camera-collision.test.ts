@@ -7,7 +7,9 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import { Collider } from './components/collider.js'
 import { RigidBody } from './components/rigid-body.js'
+import { Model } from './components/model.js'
 import type { Game } from './game.js'
+import { ShapedModels, solidOf } from './physics-3d/test-model-collider.js'
 import type { RuntimeBridge } from './runtime-bridge.js'
 import { loadScene, type SceneEntityJson } from './scene.js'
 import { ready3dGame, registryOf, runtimeBridgeOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
@@ -37,12 +39,12 @@ function wall(name: string, face: number, sensor = false): SceneEntityJson {
 }
 
 async function behind(entities: SceneEntityJson[]): Promise<{ game: Game; bridge: RuntimeBridge }> {
-  const { game } = await ready3dGame()
+  const { game } = await ready3dGame(undefined, undefined, { models: new ShapedModels() })
   const bridge = runtimeBridgeOf(game)
   const camera = { kind: 'perspective' as const, follow: 'Player', yaw: 0, pitch: 0, distance: 6, lookHeight: 1 }
   // No gravity: the kinematic Player stays put, so the look point is exactly (0, 1, 0).
   const scene = { ...scene3d([PLAYER, ...entities], {}, camera), simulation: { gravity: [0, 0, 0] as [number, number, number] } }
-  loadScene(game, scene, registryOf({ Collider, RigidBody }))
+  loadScene(game, scene, registryOf({ Collider, RigidBody, Model }))
   await game.assets.ready()
   bridge.control({ operation: 'step' })
   return { game, bridge }
@@ -59,6 +61,12 @@ it('places the camera at the hit distance minus 0.2, keeping the chosen distance
   expect(view(bridge).distanceActual).toBeCloseTo(2.55, 4)
   expect(game.camera.position.z).toBeCloseTo(2.55, 4)
   expect(game.camera.position.y).toBeCloseTo(1, 6)
+})
+
+it.each(['cylinder', 'mesh', 'hull'] as const)('stays in front of a %s as of a box (issue #466)', async (shape) => {
+  const { bridge } = await behind([solidOf(shape, { name: 'Pillar', position: [0, 1, 3.75], size: [2, 6, 2] })])
+
+  expect(view(bridge).distanceActual).toBeCloseTo(2.55, 3)
 })
 
 it('springs back to the chosen distance once the wall is gone (CA-9)', async () => {

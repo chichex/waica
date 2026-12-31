@@ -25,10 +25,10 @@ describe('colliderParamFindings (issue #159 CA-13)', () => {
   })
 
   it('reports an unknown shape', () => {
-    const findings = colliderParamFindings({ shape: 'cylinder' }, FILE, 'Wall')
+    const findings = colliderParamFindings({ shape: 'cone' }, FILE, 'Wall')
     expect(findings).toHaveLength(1)
     expect(findings[0]).toMatchObject({ severity: 'error', code: 'invalid-collider-param', file: FILE, ref: 'Wall:Collider.shape' })
-    expect(findings[0]?.message).toContain('"cylinder"')
+    expect(findings[0]?.message).toContain('"cone"')
   })
 })
 

@@ -1,5 +1,5 @@
 import { CharacterMotor } from '@waica/behaviors'
-import { authoringDefaults, Collider, RigidBody, type ComponentClass, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { authoringDefaults, Collider, MODEL_COLLIDER_SHAPES, RigidBody, type ComponentClass, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { colliderCategoryFindings } from './collision-category-validation.js'
 import { objectRecord } from './component-metadata.js'
 import type { FindingCode, ValidationFinding } from './validation-context.js'
@@ -131,21 +131,45 @@ const finding = (code: 'rigid-body-without-collider' | 'character-motor-without-
   ...where,
 })
 
-/** The `type` the RigidBody the runtime reads (`entity.get`: the first) ends up with: its own prop, or the dynamic default. */
+/** The authored props of the component of `type` the runtime reads (`entity.get`: the first); empty without one. */
+function propsOf(components: readonly SceneComponentJson[], type: string): Record<string, unknown> {
+  return objectRecord(components.find((component) => component.type === type)?.props)
+}
+
+/** The `type` the RigidBody ends up with: its own prop, or the dynamic default. */
 function rigidBodyType(components: readonly SceneComponentJson[]): unknown {
-  const rigid = components.find((component) => component.type === 'RigidBody')
-  return rigid && Object.hasOwn(objectRecord(rigid.props), 'type') ? objectRecord(rigid.props).type : 'dynamic'
+  const rigid = propsOf(components, 'RigidBody')
+  return Object.hasOwn(rigid, 'type') ? rigid.type : 'dynamic'
+}
+
+/**
+ * What keeps a Collider that takes the shape of its Model from having a body
+ * (issue #466): a `mesh` beside a RigidBody, and no Model with a file beside it.
+ */
+function modelShapeProblems(components: readonly SceneComponentJson[]): Array<[string, string]> {
+  const shape = MODEL_COLLIDER_SHAPES.find((candidate) => candidate === propsOf(components, 'Collider').shape)
+  if (!shape) return []
+  const problems: Array<[string, string]> = []
+  if (shape === 'mesh' && components.some(({ type }) => type === 'RigidBody')) {
+    problems.push(['shape', 'shape "mesh" is for the fixed things and the sensors of the level, so it creates no body beside a RigidBody; use "hull" for something that moves.'])
+  }
+  const { src } = propsOf(components, 'Model')
+  if (typeof src !== 'string' || src === '') {
+    problems.push(['shape', `shape "${shape}" is taken from the glb of a Model on the same entity, and there is no Model with a src; no body is created.`])
+  }
+  return problems
 }
 
 /**
  * Entity-level physics findings from the components it ends up with, prefab,
  * overrides and inline (issue #159 CA-14, CA-20): a RigidBody needs a Collider
- * beside it, and a CharacterMotor, a Patrol or a Chaser needs a Collider and a
- * kinematic RigidBody.
+ * beside it, a CharacterMotor, a Patrol or a Chaser needs a Collider and a
+ * kinematic RigidBody, and a Collider that takes the shape of its Model needs
+ * one with a file and, for a `mesh`, no RigidBody.
  */
 export function physicsCompositionFindings(components: readonly SceneComponentJson[], file: string, ref: string): ValidationFinding[] {
   const types = new Set(components.map((component) => component.type))
-  const findings: ValidationFinding[] = []
+  const findings = toFindings(modelShapeProblems(components), { code: 'invalid-collider-param', component: 'Collider', file, ref })
   if (types.has('RigidBody') && !types.has('Collider')) {
     findings.push(finding('rigid-body-without-collider', `Entity "${ref}" has a RigidBody but no Collider; no body is created.`, { file, ref }))
   }

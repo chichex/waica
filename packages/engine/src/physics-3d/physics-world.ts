@@ -1,12 +1,15 @@
-import { Collider } from '../components/collider.js'
+import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { parentOf } from '../entity-hierarchy.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
-import { colliderProblem, createBody, rigidBodyProblem, syncBodyPose, type BodyRecord } from './body-sync.js'
+import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
+import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
 import type { RapierModule, RapierWorld } from './rapier-module.js'
+
+const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
 
 /**
  * One Rapier world and the bodies of the live 3D scene (ADR 0028): created
@@ -21,8 +24,13 @@ export class PhysicsWorld {
   private readonly byCollider = new Map<number, BodyRecord>()
   /** Entities with a RigidBody and, so far, no Collider: warned about at the first step if it stays so. */
   private readonly orphans = new Set<Entity>()
+  /** Entities whose Collider takes its Model's shape and has no body, and why: until their file arrives, or for good. */
+  private readonly gaps = new Map<Entity, ModelShapeGap>()
   /** The last warning each entity got, so the same problem seen from both of its components is said once. */
-  private readonly warned = new WeakMap<Entity, string>()
+  private warned = new WeakMap<Entity, string>()
+  private stepped = false
+  /** Some body was built when its file arrived, after its entity was spawned. */
+  private late = false
   private sensors = 0
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
   private readonly carried = new WeakMap<BodyRecord, number[]>()
@@ -54,6 +62,20 @@ export class PhysicsWorld {
     this.raw.gravity = { x: value[0], y: value[1], z: value[2] }
   }
 
+  /**
+   * Whether bodies came in the order their files did and no step has been
+   * taken yet: files arrive in any order, and Rapier's results depend on the
+   * order its bodies were created in (ADR 0070).
+   */
+  get shuffled(): boolean {
+    return this.late && !this.stepped
+  }
+
+  /** Why the entity's Collider, which takes its Model's shape, has no body; undefined for any other entity. */
+  gapOf(entity: Entity): ModelShapeGap | undefined {
+    return this.gaps.get(entity)
+  }
+
   /** The record of an entity's body, if it has one. */
   recordOf(entity: Entity): BodyRecord | undefined {
     return this.records.get(entity)
@@ -75,7 +97,9 @@ export class PhysicsWorld {
   /**
    * Builds (or rebuilds) the entity's body from the Collider and RigidBody it
    * has now. Called from each component's `onReady`, so either order of the
-   * two works: the later one replaces the earlier one's body.
+   * two works: the later one replaces the earlier one's body. A Collider that
+   * takes its Model's shape gets its body here when the file is already
+   * loaded, and from `modelChanged` when it is not.
    */
   attach(entity: Entity): void {
     const collider = entity.get(Collider)
@@ -87,18 +111,64 @@ export class PhysicsWorld {
     this.detach(entity)
     const problem = colliderProblem(collider)
     const bodyProblem = problem === null && rigid ? rigidBodyProblem(rigid) : null
-    if (problem !== null) return this.warnOnce(entity, `Collider on "${entity.name}" creates no body: ${problem}.`)
+    if (problem !== null) return this.warnOnce(entity, noBody(entity, problem))
     if (bodyProblem !== null) return this.warnOnce(entity, `RigidBody on "${entity.name}" creates no body: ${bodyProblem}.`)
-    const record = createBody(this.R, this.raw, { entity, collider, rigid })
-    this.records.set(entity, record)
+    if (MODEL_COLLIDER_SHAPES.includes(collider.shape)) this.buildFromModel({ entity, collider, rigid })
+    else this.keep(createBody(this.R, this.raw, { entity, collider, rigid, geometry: null }))
+  }
+
+  /** The entity's Model is ready, draws something else or settled its file: its Collider may have the shape it was missing. */
+  modelChanged(entity: Entity): void {
+    const gap = this.gaps.get(entity)
+    if (!gap) return
+    this.attach(entity)
+    if (gap.state === 'loading' && this.records.has(entity)) this.late = true
+  }
+
+  /**
+   * This world before its first step, with its bodies created in the order of
+   * `entities`: each one as it was built, not as its entity is now, so a
+   * script that has moved it since changes no more than it does in a scene
+   * whose files were all in the cache. Frees this one.
+   */
+  inOrderOf(entities: readonly Entity[]): PhysicsWorld {
+    const world = new PhysicsWorld(this.R, this.gravity)
+    world.warned = this.warned
+    for (const record of this.bodiesOf(entities)) world.keep(copyBody(world.raw, record))
+    for (const [entity, gap] of this.gaps) world.gaps.set(entity, gap)
+    for (const entity of this.orphans) world.orphans.add(entity)
+    this.free()
+    return world
+  }
+
+  private keep(record: BodyRecord): void {
+    this.records.set(record.entity, record)
     this.queriesStale = true
     this.byCollider.set(record.shape.handle, record)
     if (record.sensor) this.sensors += 1
   }
 
+  /** Builds a body from the triangles of the Model beside its Collider, or keeps why it cannot. */
+  private buildFromModel(parts: Omit<BodyParts, 'geometry'>): void {
+    const { entity, collider } = parts
+    const source = modelShapeSource(collider)
+    if (source.state !== 'ready') return this.leaveOut(entity, source)
+    try {
+      this.keep(createBody(this.R, this.raw, { ...parts, geometry: source.geometry }))
+    } catch {
+      this.leaveOut(entity, { state: 'refused', reason: `Rapier cannot make a ${collider.shape} of the file of its Model` })
+    }
+  }
+
+  private leaveOut(entity: Entity, gap: ModelShapeGap): void {
+    this.gaps.set(entity, gap)
+    if (gap.state === 'refused') this.warnOnce(entity, noBody(entity, gap.reason))
+  }
+
   /** Removes the entity's body and collider; a no-op for an entity without one. */
   detach(entity: Entity): void {
     this.orphans.delete(entity)
+    this.gaps.delete(entity)
     const record = this.records.get(entity)
     if (!record) return
     this.records.delete(entity)
@@ -114,6 +184,7 @@ export class PhysicsWorld {
    * their entities.
    */
   step(): void {
+    this.stepped = true
     this.warnOrphans()
     this.followParents()
     this.characters.follow(this.records.values())
@@ -168,12 +239,15 @@ export class PhysicsWorld {
     this.records.clear()
     this.byCollider.clear()
     this.orphans.clear()
+    this.gaps.clear()
     this.sensors = 0
     this.characters.free()
     this.raw.free()
   }
 
+  /** Says what is still missing beside a component when a step begins: a Collider beside a RigidBody, a Model beside a Collider that takes its shape. */
   private warnOrphans(): void {
+    for (const [entity, { state, reason }] of this.gaps) if (state === 'unpaired') this.warnOnce(entity, noBody(entity, reason))
     for (const entity of this.orphans) {
       this.orphans.delete(entity)
       if (!entity.alive || entity.has(Collider)) continue

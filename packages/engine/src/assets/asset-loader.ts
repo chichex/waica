@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
 import type { RetargetedClips } from '../animation/retarget-clip.js'
 import { ModelCache, type ClipsHandle, type ModelHandle, type RetargetRequest } from './model-cache.js'
+import type { ModelGeometry } from './model-geometry.js'
 import { ThreeTextureBackend, type TextureBackend } from './texture-backend.js'
 import { reportRejection } from '../report-rejection.js'
 
@@ -182,6 +183,17 @@ export class AssetLoader {
    */
   clips(url: string): ClipsHandle {
     return this.models.clips(url)
+  }
+
+  /**
+   * The triangles of a glTF as it is drawn, in its built pose, for what needs
+   * its shape (issue #466: a Collider of shape `mesh` or `hull`): `url` comes
+   * resolved. Null while the file loads, or if nothing asked for it; none for
+   * a file that failed, draws no triangles or is damaged. Read once per file
+   * and shared, so read it and do not change it.
+   */
+  modelGeometry(url: string): ModelGeometry | null {
+    return this.models.geometry(url)
   }
 
   /**

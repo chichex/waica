@@ -6,7 +6,7 @@ import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow } from './animator-clip-rows'
 import { AnimatorLayersRow } from './animator-layer-rows'
-import { componentDefaults, componentKeys, componentLabel } from './component-meta'
+import { componentDefaults, componentKeys, componentLabel, isUnusedSize } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
 import { OverridableName, PropRow } from './PropRow'
 import { ComponentUpdateSchedule } from './update-schedule'
@@ -144,7 +144,7 @@ interface ComponentCardProps extends ComponentPropHandlers {
 export function ComponentCard({ onRemove, ...rowProps }: ComponentCardProps) {
   const archetype = useArchetype()
   const { comp } = rowProps
-  const keys = componentKeys(comp, archetype)
+  const keys = componentKeys(comp, archetype).filter((key) => !isUnusedSize(comp, key))
   const rows = comp.type === 'Animator' ? [...new Set([...keys, ...Object.keys(ANIMATOR_ROW_LABELS)])] : keys
   return (
     <div className="ed-comp">

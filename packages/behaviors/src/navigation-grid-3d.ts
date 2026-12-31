@@ -11,6 +11,7 @@ import {
   type SpatialQueryFilter,
   type TilemapGridSpec,
 } from '@waica/engine'
+import { modelColliderBounds } from './collider-centre.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
 
 /** The side of a 3D Navigation Grid's square cells on the ground plane, in world units. */
@@ -42,11 +43,21 @@ export interface NavigationAgent3d {
   maxSlope: number
 }
 
-/** The footprint radius and height of a collider shape at the entity's scale, as the engine builds it. */
-function bodyExtent(collider: Collider, scale: { x: number; y: number; z: number }): { radius: number; height: number } {
-  const [sx, sy, sz] = [Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)]
+/** The footprint and height of a collider at its entity's scale, and where its bottom is from the entity's position up. */
+interface BodyExtent {
+  radius: number
+  height: number
+  bottom: number
+}
+
+/** The footprint radius and height of a collider with sizes of its own at the entity's scale, as the engine builds it. */
+function sizedExtent(collider: Collider, { x: sx, y: sy, z: sz }: Point3d): Omit<BodyExtent, 'bottom'> | null {
   switch (collider.shape) {
+    case 'mesh':
+    case 'hull':
+      return null
     case 'capsule':
+    case 'cylinder':
       return { radius: collider.radius * Math.max(sx, sz), height: collider.height * sy }
     case 'sphere': {
       const radius = collider.radius * Math.max(sx, sy, sz)
@@ -57,9 +68,21 @@ function bodyExtent(collider: Collider, scale: { x: number; y: number; z: number
   }
 }
 
-/** Where the bottom of a collider is, from its entity's position up, at the entity's scale. */
-function bottomOf(collider: Collider, scale: { x: number; y: number; z: number }, height: number): number {
-  return collider.offset[1] * Math.abs(scale.y) - height / 2
+/**
+ * What a collider asks of the ground: from its own sizes, or from the box
+ * around the shape it takes from its Model (issue #466). Null while that
+ * Model has none.
+ */
+function bodyExtent(entity: Entity, collider: Collider): BodyExtent | null {
+  const scale = { x: Math.abs(entity.scale.x), y: Math.abs(entity.scale.y), z: Math.abs(entity.scale.z) }
+  const offset = collider.offset[1] * scale.y
+  const sized = sizedExtent(collider, scale)
+  if (sized) return { ...sized, bottom: offset - sized.height / 2 }
+  const bounds = modelColliderBounds(entity)
+  if (!bounds) return null
+  const { min, max } = bounds
+  const radius = Math.max((max.x - min.x) * scale.x, (max.z - min.z) * scale.z) / 2
+  return { radius, height: (max.y - min.y) * scale.y, bottom: offset + min.y * scale.y }
 }
 
 /**
@@ -70,8 +93,9 @@ export function navigationAgentOf(entity: Entity): NavigationAgent3d | null {
   const collider = entity.get(Collider)
   const rigid = entity.get(RigidBody)
   if (!collider || collider.sensor || !rigid) return null
-  const { radius, height } = bodyExtent(collider, entity.scale)
-  const feet = bottomOf(collider, entity.scale, height)
+  const extent = bodyExtent(entity, collider)
+  if (!extent) return null
+  const { radius, height, bottom: feet } = extent
   const agent = { radius, height, feet, stepHeight: Math.max(0, rigid.stepHeight), maxSlope: rigid.maxSlope }
   return Object.values(agent).every(Number.isFinite) && radius > 0 && height > 0 ? agent : null
 }
@@ -86,7 +110,7 @@ export function feetOf(entity: Entity): Point3d {
   const { x, y, z } = entity.position
   const collider = entity.get(Collider)
   if (!collider || collider.sensor) return { x, y, z }
-  const bottom = bottomOf(collider, entity.scale, bodyExtent(collider, entity.scale).height)
+  const bottom = bodyExtent(entity, collider)?.bottom ?? 0
   return { x, y: Number.isFinite(bottom) ? y + bottom : y, z }
 }
 
