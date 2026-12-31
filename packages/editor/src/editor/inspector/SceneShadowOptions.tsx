@@ -6,8 +6,13 @@ import { useRejectedInput } from './use-rejected-input'
 
 type RenderProp = (key: string, value: unknown) => void
 
-function ShadowQualityRow({ value, issue, onValue }: {
+const QUALITY_OPTIONS = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High' }
+const FILTER_OPTIONS = { soft: 'Soft', fast: 'Fast' }
+
+function ShadowSelectRow({ field, value, options, issue, onValue }: {
+  field: 'quality' | 'filter'
   value: string
+  options: Record<string, string>
   issue?: string
   onValue: (value: string) => void
 }) {
@@ -15,14 +20,11 @@ function ShadowQualityRow({ value, issue, onValue }: {
   return (
     <>
       <label className="ed-row">
-        <span>Shadow quality</span>
+        <span>Shadow {field}</span>
         <select value={value} aria-invalid={!!issue || undefined} aria-describedby={issue ? id : undefined}
           onChange={(event) => onValue(event.target.value)}>
-          {value === '' && <option value="" disabled>Invalid stored quality</option>}
-          <option value="off">Off</option>
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
+          {value === '' && <option value="" disabled>Invalid stored {field}</option>}
+          {Object.entries(options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
       <ParamDiagnosticMessages id={id} diagnostics={issue ? [{ severity: 'error', message: issue }] : []} />
@@ -87,10 +89,11 @@ function sceneShadowFields(scene: SceneJson) {
   const issues = sceneShadowIssues(scene.render)
   const issueFor = (field: string): string | undefined => issues.find((issue) => issue.field === field || issue.field === 'render.shadows')?.message
   const qualityIssue = issueFor('render.shadows.quality')
+  const filterIssue = issueFor('render.shadows.filter')
   const distanceIssue = issueFor('render.shadows.maxDistance')
   const distance = storedNumber(authored, 'maxDistance') ?? (distanceIssue ? '' : resolved.maxDistance)
   const lights = storedNumber(authored, 'maxLights') ?? ''
-  return { authored, resolved, qualityIssue, distanceIssue, distance, lightsIssue: issueFor('render.shadows.maxLights'), lights }
+  return { authored, resolved, qualityIssue, filterIssue, distanceIssue, distance, lightsIssue: issueFor('render.shadows.maxLights'), lights }
 }
 
 /** The block with one field changed, or without it when the value is undefined. */
@@ -101,7 +104,7 @@ function withField(block: object, field: string, value: unknown): Record<string,
 /** Scene shadow policy, kept separate from Ambient Light and per-light overrides. */
 export function SceneShadowOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const [rejected, setRejected] = useState<{ scene: SceneJson; field: string; message: string } | null>(null)
-  const { authored, resolved, qualityIssue, distanceIssue, distance, lightsIssue, lights } = sceneShadowFields(scene)
+  const { authored, resolved, qualityIssue, filterIssue, distanceIssue, distance, lightsIssue, lights } = sceneShadowFields(scene)
   const setShadow = (field: string, value: unknown): boolean => {
     try {
       onRenderProp('shadows', withField(authored, field, value))
@@ -116,9 +119,13 @@ export function SceneShadowOptions({ scene, onRenderProp }: { scene: SceneJson; 
     [storedIssue, rejected?.scene === scene && rejected.field === field ? rejected.message : undefined].filter(Boolean).join(' ') || undefined
   return (
     <>
-      <ShadowQualityRow value={qualityIssue ? '' : resolved.quality} issue={issueFor('quality', qualityIssue)}
-        onValue={(quality) => setShadow('quality', quality)} />
+      <ShadowSelectRow field="quality" value={qualityIssue ? '' : resolved.quality} options={QUALITY_OPTIONS}
+        issue={issueFor('quality', qualityIssue)} onValue={(quality) => setShadow('quality', quality)} />
       <div className="ed-hint">Off disables shadows without changing light overrides.</div>
+      <ShadowSelectRow field="filter" value={filterIssue ? '' : resolved.filter} options={FILTER_OPTIONS}
+        issue={issueFor('filter', filterIssue)} onValue={(filter) => setShadow('filter', filter)} />
+      {filterIssue && <div className="ed-hint">The engine uses Soft until you choose a valid filter.</div>}
+      <div className="ed-hint">Fast reads each map once and ignores each light's shadow radius.</div>
       <ShadowNumberRow label="Scene shadow max distance" value={distance} issue={issueFor('maxDistance', distanceIssue)} range={DISTANCE_RANGE}
         onText={(text) => {
           const typed = typedDistance(text)

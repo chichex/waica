@@ -35,11 +35,13 @@ function mount(initial: SceneJson = THREE_D, beforeCommit?: (key: string, value:
 }
 
 const quality = (): HTMLSelectElement => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Shadow quality' })
+const filter = (): HTMLSelectElement => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Shadow filter' })
 const distance = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Scene shadow max distance' })
 
 it('CA-11: a missing 3D shadows block shows Medium/40 without authoring defaults; choosing Low writes only quality', async () => {
   const scenes = mount()
   expect(quality().value).toBe('medium')
+  expect(filter().value).toBe('soft')
   expect(distance().value).toBe('40')
   expect(distance().min).toBe('0.01')
   expect(distance().max).toBe('1000')
@@ -53,6 +55,29 @@ it('CA-11: a missing 3D shadows block shows Medium/40 without authoring defaults
   expect(distance().value).toBe('40')
   expect(scenes.at(-1)?.render).toEqual({ space: '3d', shadows: { quality: 'low' } })
   expect(THREE_D.render).toEqual({ space: '3d' })
+})
+
+it('shows an invalid stored filter and its fallback without writing the scene, then saves only the chosen filter', async () => {
+  const authored = { filter: 'unknown', quality: 'low', maxDistance: 25, maxLights: 1, extension: true }
+  const initial = setRenderProp(THREE_D, 'shadows', authored)
+  const scenes = mount(initial)
+
+  expect(filter().selectedOptions[0]?.textContent).toBe('Invalid stored filter')
+  expect(filter().getAttribute('aria-invalid')).toBe('true')
+  const hint = 'The engine uses Soft until you choose a valid filter.'
+  expect(screen.getByRole('alert').textContent).toContain('render.shadows.filter must be soft or fast; got "unknown".')
+  expect(screen.getByText(hint)).toBeTruthy()
+  expect(scenes).toEqual([])
+  expect(initial.render?.shadows).toEqual(authored)
+
+  const user = userEvent.setup()
+  await user.selectOptions(filter(), 'soft')
+  expect(scenes).toHaveLength(1)
+  expect(scenes[0]?.render?.shadows).toEqual({ ...authored, filter: 'soft' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(hint)).toBeNull()
+  await user.selectOptions(filter(), 'fast')
+  expect(scenes.at(-1)?.render?.shadows).toEqual({ ...authored, filter: 'fast' })
 })
 
 it('CA-11: all profiles preserve authored distance and overrides; distance stays editable while Off', async () => {
@@ -225,6 +250,7 @@ it.each([undefined, '2d'])('CA-11: hides 3D shadow controls in a %s scene, even 
   const initial = setRenderProp(setRenderProp(twoD, 'space', space), 'shadows', { quality: 'high' })
   const scenes = mount(initial)
   expect(screen.queryByRole('combobox', { name: 'Shadow quality' })).toBeNull()
+  expect(screen.queryByRole('combobox', { name: 'Shadow filter' })).toBeNull()
   expect(screen.queryByRole('spinbutton', { name: 'Scene shadow max distance' })).toBeNull()
   expect(screen.getByRole('checkbox', { name: 'Sprite batching' })).toBeTruthy()
   expect(scenes).toEqual([])

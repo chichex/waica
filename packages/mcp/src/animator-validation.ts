@@ -2,9 +2,9 @@ import { gltfClipNames, type ArchetypeArt, type SceneComponentJson } from '@waic
 import { joinedClips, validateAnimationFiles, type ModelFacts } from './animation-files-validation.js'
 import { blendNamesOf, validateBlendClips, validateBlendShapes, validateClipFades } from './animator-blend-validation.js'
 import { validateLayerReferences, validateLayerShapes } from './animator-layer-validation.js'
-import { animationFilesOf, pairableNodes, validateAnimationFileEntries, validateBoneMaps } from './bone-map-validation.js'
+import { animationFilesOf, pairableNodes, validateAnimationFileEntries, validateBoneMaps, type AnimationFileEntry } from './bone-map-validation.js'
 import { objectRecord } from './component-metadata.js'
-import { validateRootMotionClips, validateRootMotionValues } from './root-motion-validation.js'
+import { validateRootBoneName, validateRootBoneValue, validateRootMotionClips, validateRootMotionValues } from './root-motion-validation.js'
 import { add, type ValidationContext, type ValidationFinding } from './validation-context.js'
 
 /**
@@ -39,7 +39,8 @@ export function modelSrcOf(components: readonly SceneComponentJson[]): string | 
 function animatorGlbClips(components: readonly SceneComponentJson[], context: ModelFacts): ReadonlySet<string> | undefined {
   if (!components.some((component) => component.type === 'Animator')) return undefined
   const src = modelSrcOf(components)
-  return src === undefined ? undefined : joinedClips(src, animationFilesOf(animatorProps(components)), context)?.clips
+  const props = animatorProps(components)
+  return src === undefined ? undefined : joinedClips({ src, files: animationFilesOf(props), rootBone: props.rootBone }, context)?.clips
 }
 
 /** The Animator's own props, an empty record without one. */
@@ -81,12 +82,14 @@ export interface AnimatorPropsChanged {
   readonly clips: boolean
   readonly blends: boolean
   readonly layers: boolean
+  readonly rootBone: boolean
+  readonly model: boolean
   /** An inline Model, or an override of `Model.src` or of `animationFiles`: another skeleton, or another clip behind a name. */
   readonly files: boolean
 }
 
 /** A prefab, or an entity with an Animator of its own: every prop is checked. */
-const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true, layers: true, files: true }
+const EVERY_PROP: AnimatorPropsChanged = { clips: true, blends: true, layers: true, rootBone: true, model: true, files: true }
 
 /**
  * The composition an Animator needs, judged per scene entity like the physics
@@ -101,7 +104,7 @@ export function animatorCompositionFindings(components: readonly SceneComponentJ
 }
 
 /** The override keys of an Animator's siblings that change which clips it can play and how; any other override keeps the prefab's result. */
-const ANIMATOR_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['initialClip', 'clips', 'blends', 'layers', 'animationFiles'] }
+const ANIMATOR_CLIP_KEYS: Readonly<Record<string, readonly string[]>> = { Model: ['src'], Animator: ['initialClip', 'clips', 'blends', 'layers', 'animationFiles', 'rootBone'] }
 
 /**
  * Whether a scene entity changes the clips its Animator plays against its
@@ -125,7 +128,7 @@ export function animatorPropsChanged(inline: readonly SceneComponentJson[], over
   const patch = objectRecord(overrides.Animator)
   const model = inline.some((component) => component.type === 'Model') || Object.hasOwn(objectRecord(overrides.Model), 'src')
   const changes = (key: string): boolean => Object.hasOwn(patch, key)
-  return { clips: changes('clips'), blends: changes('blends'), layers: changes('layers'), files: model || changes('animationFiles') }
+  return { clips: changes('clips'), blends: changes('blends'), layers: changes('layers'), rootBone: changes('rootBone'), model, files: model || changes('animationFiles') }
 }
 
 /**
@@ -150,16 +153,22 @@ export function validateAnimatorClips(components: readonly SceneComponentJson[],
   validateOwnProps(props, changed, scope)
   const src = modelSrcOf(components)
   if (src === undefined) return
-  const files = animationFilesOf(props)
-  if (changed.files) {
-    validateBoneMaps(src, files, scope)
-    validateAnimationFiles(src, files, scope)
-  }
-  const joined = joinedClips(src, files, scope.context)
+  const spec = { src, files: animationFilesOf(props), rootBone: props.rootBone }
+  validateModelBindings(spec, changed, scope)
+  const joined = joinedClips(spec, scope.context)
   if (!joined) return
   validateClipReferences(props, joined.clips, scope)
   validateLayerReferences(props, { clips: joined.clips, bones: pairableNodes(src, scope.context) }, scope)
-  if (changed.clips || changed.files) validateRootMotionClips(props, { model: joined.rootMotion, clips: joined.clips }, scope)
+  if (changed.clips || changed.files || changed.rootBone) validateRootMotionClips(props, { model: joined.rootMotion, clips: joined.clips }, scope)
+}
+
+/** Model checks that do not wait for the joined set of clips. */
+function validateModelBindings(spec: { src: string; files: readonly AnimationFileEntry[]; rootBone: unknown }, changed: AnimatorPropsChanged, scope: AnimatorScope): void {
+  if (changed.rootBone || changed.model) validateRootBoneName(spec.rootBone, spec.src, scope)
+  if (changed.files) {
+    validateBoneMaps(spec.src, spec.files, scope)
+    validateAnimationFiles(spec, scope)
+  }
 }
 
 /** What the Animator's props say on their own, whatever its Model: the ones a scene entity changes, or all of them on a prefab. */
@@ -168,6 +177,7 @@ function validateOwnProps(props: Record<string, unknown>, changed: AnimatorProps
     validateClipFades(props, scope)
     validateRootMotionValues(props, scope)
   }
+  if (changed.rootBone) validateRootBoneValue(props.rootBone, scope)
   if (changed.blends) validateBlendShapes(props, scope)
   if (changed.layers) validateLayerShapes(props, scope)
   if (changed.files) validateAnimationFileEntries(props, scope)

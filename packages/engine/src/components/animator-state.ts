@@ -37,6 +37,8 @@ export interface AnimatorState {
   weights: Record<string, number>
   /** The smoothed value of every parameter the blends read or `setParam` wrote. */
   params: Record<string, number>
+  /** The effective root-motion joint, by original glTF name; null when unresolved. */
+  rootBone: string | null
   /**
    * How far root motion asked to move the entity on the last Simulation Step,
    * on its parent's (the world's) x and z (issue #207): what it asked, not

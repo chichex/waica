@@ -276,10 +276,10 @@ const ROOTED = JSON.stringify({
 })
 
 /** That Model playing `walk` of `file` with root motion, through the bone map `library`: what is found of the map, the file and the root motion. */
-async function rooted(library: unknown, file: string) {
+async function rooted(library: unknown, file: string, rootBone?: string) {
   const components = [
     { type: 'Model', props: { src: 'src/art/rooted.gltf' } },
-    { type: 'Animator', props: { animationFiles: [{ file: MOVES, boneMap: 'library' }], clips: { walk: { rootMotion: true } } } },
+    { type: 'Animator', props: { rootBone, animationFiles: [{ file: MOVES, boneMap: 'library' }], clips: { walk: { rootMotion: true } } } },
   ]
   const prefab = JSON.stringify({ waicaPrefab: 1, type: 'character', components })
   const result = await rigProject({ 'src/art/rooted.gltf': ROOTED, [MOVES]: file, [PREFAB]: prefab, 'src/game.json': gameOf({ library }) })
@@ -289,6 +289,13 @@ async function rooted(library: unknown, file: string) {
 describe('validate_project and the root motion of a converted clip (issue #449)', () => {
   it('counts the travel of the hips as the root bone’s, where the runtime puts it', async () => {
     expect(await rooted({ hips: 'hips', bones: { Hips: 'hips' } }, animationFile({ walk: { Hips: 'translation' } }))).toEqual([])
+  })
+
+  it('accepts the mapped hips as the named bone, but warns when conversion writes to another joint', async () => {
+    const file = animationFile({ walk: { Hips: 'translation' } })
+    expect(await rooted({ hips: 'hips', bones: { Hips: 'hips' } }, file, 'hips')).toEqual([])
+    const other = await rooted({ hips: 'root', bones: { Hips: 'root' } }, file, 'hips')
+    expect(other.map(({ code }) => code)).toEqual(['root-motion-without-root-track'])
   })
 
   it('counts the travel of a bone the file’s hips hang from, though it has no pair', async () => {

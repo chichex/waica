@@ -4,11 +4,12 @@ import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { ShadowLight } from './components/shadow-light.js'
 import type { Game } from './game.js'
-import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ResolvedSceneShadows, type ShadowQuality } from './scene-shadows.js'
+import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type EffectiveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ShadowFilter, type ShadowQuality } from './scene-shadows.js'
 import { hasCoverage, isShadowCaster, sceneLights, shadowKind, type ShadowCaster } from './shadow-casters.js'
+import type { SharingLight } from './shared-shadows.js'
 import { advanceRendererFrame, shadowTextureLimit } from './shadow-renderer.js'
 import { createRangedPointShadow, type RangedPointShadow } from './point-shadow.js'
-import { createRangedSpotShadow, type RangedSpotShadow } from './spot-shadow.js'
+import { createRangedSpotShadow, installFastPlanarShadowFilter, type RangedSpotShadow } from './spot-shadow.js'
 import { LimitedShadows } from './limited-shadows.js'
 import { fitSunShadow } from './sun-shadow-camera.js'
 import type { SceneJson, SceneRegistry } from './scene.js'
@@ -17,9 +18,11 @@ import { resolvePerspectiveCamera } from './scene-camera-3d.js'
 /** The live scene's shadow policy; resolving settings never allocates a shadow map. */
 export class GameShadows {
   private state = resolveSceneShadows(undefined)
+  private appliedFilter = this.state.filter
   private renderer: THREE.WebGPURenderer | null = null
   private readonly pointShadows = new Map<PointLight, RangedPointShadow>()
   private readonly spotShadows = new Map<SpotLight, RangedSpotShadow>()
+  private readonly sunFilterCleanups = new WeakMap<THREE.DirectionalLight, () => void>()
   private readonly composing = new WeakSet<ShadowLight>()
   private readonly lastValid = new WeakMap<ShadowCaster, ResolvedLightShadow>()
   private readonly capacityErrors = new WeakMap<ShadowCaster, string>()
@@ -34,7 +37,7 @@ export class GameShadows {
     this.renderer = renderer
   }
 
-  get policy(): ResolvedSceneShadows {
+  get policy(): EffectiveSceneShadows {
     return { ...this.state }
   }
 
@@ -43,6 +46,14 @@ export class GameShadows {
   }
   set quality(value: unknown) {
     this.adopt(resolveSceneShadows({ ...this.state, quality: value }))
+  }
+
+  /** Scene-wide sampling. A change rebuilds shadow readers before the next frame, without changing Shadow Turns. */
+  get filter(): ShadowFilter {
+    return this.state.filter
+  }
+  set filter(value: unknown) {
+    this.state = resolveSceneShadows({ ...this.state, filter: value })
   }
 
   get maxDistance(): number {
@@ -185,13 +196,26 @@ export class GameShadows {
       if (!lights.includes(component)) this.remove(component)
     }
     this.limited.settle()
-    // letGo also makes three build a light's shaders again, which it has to when what they read changes.
-    if (this.limited.outdated) {
-      for (const component of lights) if (!(component instanceof Sun)) this.letGo(component)
-      this.limited.renewMaps()
-    }
+    this.renewReaders(lights)
     for (const component of lights) this.syncLight(component)
     this.limited.fitMaps()
+  }
+
+  private renewReaders(lights: ShadowCaster[]): void {
+    const filterChanged = this.appliedFilter !== this.state.filter
+    const limitChanged = this.limited.outdated
+    if (!filterChanged && !limitChanged) return
+    // letGo invalidates Three's cached shader nodes without releasing the lights' turns.
+    for (const component of lights) {
+      if ((filterChanged && this.hasReader(component)) || (limitChanged && !(component instanceof Sun))) this.letGo(component)
+    }
+    this.limited.renewMaps(this.state.filter)
+    this.appliedFilter = this.state.filter
+  }
+
+  private hasReader(component: ShadowCaster): boolean {
+    // A viewport overlay can prepare a SpotLight before its first render.
+    return component.light?.castShadow === true || (component instanceof SpotLight && this.spotShadows.has(component))
   }
 
   private syncLight(component: ShadowCaster): void {
@@ -201,7 +225,7 @@ export class GameShadows {
     if ((light.castShadow || light.shadow.map) && !settings.enabled) {
       this.remove(component)
     }
-    light.castShadow = settings.enabled
+    this.setCasting(light, settings.enabled)
     if (!(light instanceof THREE.DirectionalLight) && this.limited.share(light)) return
     light.shadow.mapSize.set(settings.mapSize, settings.mapSize)
     // setSize retires GPU storage while preserving nodes held by cached materials.
@@ -211,6 +235,13 @@ export class GameShadows {
     light.shadow.radius = settings.radius
     if (component instanceof Sun) this.fitSun(component, settings)
     else if (settings.enabled) this.syncRange(component, settings)
+  }
+
+  private setCasting(light: THREE.DirectionalLight | SharingLight, enabled: boolean): void {
+    if (light instanceof THREE.DirectionalLight && enabled && !light.castShadow && this.state.filter === 'fast') {
+      this.sunFilterCleanups.set(light, installFastPlanarShadowFilter(light.shadow))
+    }
+    light.castShadow = enabled
   }
 
   /** Prepare host overlays from the same current fit, without allocating or rendering. */
@@ -251,7 +282,7 @@ export class GameShadows {
     if (!component.light) return
     let adapter = this.pointShadows.get(component)
     if (!adapter) {
-      adapter = createRangedPointShadow(component.light)
+      adapter = createRangedPointShadow(component.light, this.state.filter)
       this.pointShadows.set(component, adapter)
     }
     adapter.sync(settings.maxDistance)
@@ -261,7 +292,7 @@ export class GameShadows {
     if (!component.light) return
     let adapter = this.spotShadows.get(component)
     if (!adapter) {
-      adapter = createRangedSpotShadow(component.light)
+      adapter = createRangedSpotShadow(component.light, this.appliedFilter)
       this.spotShadows.set(component, adapter)
     }
     adapter.sync(settings.maxDistance)
@@ -292,19 +323,22 @@ export class GameShadows {
     }
     const light = component.light
     if (!light) return
-    if (!(light instanceof THREE.DirectionalLight)) this.limited.letGo(light)
+    if (light instanceof THREE.DirectionalLight) {
+      this.sunFilterCleanups.get(light)?.()
+      this.sunFilterCleanups.delete(light)
+    } else this.limited.letGo(light)
     light.dispose()
     light.shadow.map = null
     light.castShadow = false
   }
 
-  private adopt(policy: ResolvedSceneShadows): void {
+  private adopt(policy: EffectiveSceneShadows): void {
     this.validatePolicy(policy)
     this.state = policy
     this.limited.restart()
   }
 
-  private validatePolicy(policy: ResolvedSceneShadows): void {
+  private validatePolicy(policy: EffectiveSceneShadows): void {
     if (!this.renderer || !this.game.backend || this.game.space !== '3d') return
     const limit = shadowTextureLimit(this.renderer.backend)
     for (const light of this.lights()) {

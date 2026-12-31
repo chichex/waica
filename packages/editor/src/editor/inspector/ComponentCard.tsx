@@ -4,7 +4,7 @@ import { collisionParamDiagnostics } from '../collision-category-diagnostics'
 import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
-import { AnimatorClipOverridesRow, AnimatorInitialClipRow } from './animator-clip-rows'
+import { AnimatorClipOverridesRow, AnimatorInitialClipRow, AnimatorRootBoneRow } from './animator-clip-rows'
 import { AnimatorLayersRow } from './animator-layer-rows'
 import { componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
@@ -19,8 +19,8 @@ export interface ComponentPropHandlers {
   onApply?: (key: string) => void
 }
 
-/** The Animator's props with rows of their own that no param declares, and their names: shown even with none set (issue #173 CA-6). */
-const ANIMATOR_ROW_LABELS: Readonly<Record<string, string>> = { clips: 'Clip overrides', blends: 'Blends', layers: 'Layers' }
+/** The Animator's additional custom rows and labels, shown even with none set (issue #173 CA-6). */
+const ANIMATOR_ROW_LABELS: Readonly<Record<string, string>> = { clips: 'Clip overrides', blends: 'Blends', layers: 'Layers', rootBone: 'Root motion bone' }
 /** Every prop of the Animator with a row of its own: those and its initial clip. */
 const ANIMATOR_ROWS = new Set(['initialClip', ...Object.keys(ANIMATOR_ROW_LABELS)])
 
@@ -49,6 +49,7 @@ function AnimatorRow({
   if (propKey === 'blends') return <AnimatorBlendsRow name={name} value={value} onChange={onChange} onPatchProps={onPatchProps} />
   if (propKey === 'layers') return <AnimatorLayersRow name={name} value={value} onChange={onChange} />
   if (propKey === 'clips') return <AnimatorClipOverridesRow name={name} value={value} onChange={onChange} />
+  if (propKey === 'rootBone') return <AnimatorRootBoneRow name={name} value={value} onChange={onChange} />
   return (
     <>
       <AnimatorInitialClipRow name={name} value={value} onChange={onChange} />

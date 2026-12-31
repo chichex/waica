@@ -1,7 +1,7 @@
 import { float, renderGroup, uniform } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { createRangedPointShadow } from './point-shadow.js'
-import type { ResolvedLightShadow } from './scene-shadows.js'
+import type { ResolvedLightShadow, ShadowFilter } from './scene-shadows.js'
 import { createRangedSpotShadow } from './spot-shadow.js'
 
 type Float = THREE.Node<'float'>
@@ -27,9 +27,9 @@ interface MapLight<Light extends SharingLight> {
   dispose(): void
 }
 
-function pointMapLight(): MapLight<THREE.PointLight> {
+function pointMapLight(filter: ShadowFilter): MapLight<THREE.PointLight> {
   const light = new THREE.PointLight()
-  const ranged = createRangedPointShadow(light)
+  const ranged = createRangedPointShadow(light, filter)
   return {
     light,
     node: ranged.node,
@@ -42,9 +42,9 @@ function pointMapLight(): MapLight<THREE.PointLight> {
   }
 }
 
-function spotMapLight(): MapLight<THREE.SpotLight> {
+function spotMapLight(filter: ShadowFilter): MapLight<THREE.SpotLight> {
   const light = new THREE.SpotLight()
-  const ranged = createRangedSpotShadow(light)
+  const ranged = createRangedSpotShadow(light, filter)
   const node = new THREE.ShadowNode(light, light.shadow)
   return {
     light,
@@ -179,9 +179,9 @@ export class SharedShadows {
   private readonly points: SharedShadowSet<THREE.PointLight>
   private readonly spots: SharedShadowSet<THREE.SpotLight>
 
-  constructor(readonly limit: number) {
-    this.points = new SharedShadowSet(limit, pointMapLight)
-    this.spots = new SharedShadowSet(limit, spotMapLight)
+  constructor(readonly limit: number, filter: ShadowFilter = 'soft') {
+    this.points = new SharedShadowSet(limit, () => pointMapLight(filter))
+    this.spots = new SharedShadowSet(limit, () => spotMapLight(filter))
   }
 
   /** Makes a light that casts read the shared maps instead of one of its own. */

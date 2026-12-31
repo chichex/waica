@@ -1,5 +1,5 @@
 import { SIMULATION_TIME_EPSILON } from '../fixed-step.js'
-import type { PlanarTravel } from './animator-root-motion.js'
+import type { RootTravel } from './animator-root-motion.js'
 
 /**
  * One thing an Animator can sound (issue #205): a clip of the file, or a
@@ -26,7 +26,7 @@ export interface MixSource {
   /** Adds its share of each glb clip at `weight` into `into`. */
   addWeights(weight: number, into: Record<string, number>): void
   /** Adds, at `weight`, how far its root-motion clips moved their root bone over the step just played (issue #207). */
-  addTravel(weight: number, into: PlanarTravel): void
+  addTravel(weight: number, into: RootTravel): void
 }
 
 interface Voice {
@@ -114,8 +114,8 @@ export class AnimatorMix {
    * root-motion clip fading in or out moves the entity by that share of its
    * travel and a clip without root motion adds nothing.
    */
-  travel(): PlanarTravel {
-    const sum = { x: 0, z: 0 }
+  travel(): RootTravel {
+    const sum: RootTravel = new Map()
     for (const voice of this.voices) if (voice.weight > 0) voice.source.addTravel(voice.weight, sum)
     return sum
   }

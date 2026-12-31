@@ -360,6 +360,25 @@ baseline is the same. Side by side with the commit before, on the integrated AMD
 and with other work running on the host, a frame took the same with the wind as without it: 59.9
 against 60.4 ms on WebGPU and 62.8 against 61.9 ms on WebGL2, which is within what two runs differ by.
 
+### Fast shadow filter (issue #501)
+
+The night forest sets `render.shadows.filter` to `fast`: the moon and the lantern's shared
+map each take one depth comparison instead of five per receiving pixel. The shadow quality,
+map sizes, and limit of one lantern are unchanged.
+
+Measured for the pull request on an integrated AMD GPU (RADV), Chrome 157, at 1920×1080,
+with the forest's own page and the filter switched while it runs (`game.shadows.filter`):
+the mean of 40 frames paced by `requestAnimationFrame`, two runs each.
+
+| Render Backend | `soft` | `fast` |
+|---|---|---|
+| WebGPU | 36.6 to 37.0 ms | 31.3 to 31.5 ms |
+| WebGL2 | 37.8 to 38.3 ms | 32.1 to 32.3 ms |
+
+Draw calls (360 a frame) and triangles are the same with both, so the baselines do not
+change. The full sweep (`pnpm bench --backend=both --gpu --check`) runs at the close of
+this stage of #432.
+
 ### Local light range (issue #491, pending the close of this stage of #432)
 
 On the same GPU and at the same resolution, run the following at the base and the new

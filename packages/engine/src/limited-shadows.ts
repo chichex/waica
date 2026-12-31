@@ -3,6 +3,7 @@ import { isPerspectiveCamera } from './camera-projection.js'
 import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import type { Game } from './game.js'
+import type { ShadowFilter } from './scene-shadows.js'
 import { frustumOf, isShown } from './in-view.js'
 import { SharedShadows, type SharedShadowOwner, type SharingLight } from './shared-shadows.js'
 import { ShadowTurns, type ShadowCandidate, type ShadowView } from './shadow-turns.js'
@@ -78,10 +79,10 @@ export class LimitedShadows {
     return this.maps?.limit !== this.limit
   }
 
-  renewMaps(): void {
+  renewMaps(filter: ShadowFilter): void {
     const { limit } = this
     this.maps?.dispose()
-    this.maps = limit === undefined ? null : new SharedShadows(limit)
+    this.maps = limit === undefined ? null : new SharedShadows(limit, filter)
   }
 
   /** Whether the light uses the shared maps, as every one does under a limit; one that casts starts reading them here. */

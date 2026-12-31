@@ -1,10 +1,10 @@
 // The entries of an Animator's `animationFiles` and the bone maps they name
 // (issue #449): `boneMaps` in src/game.json, each read as the engine's
 // retarget-clip.ts reads it and checked against the two files it pairs.
-import { boneMapOf, boneMapPairs, gltfNodeName, type BoneMapPairs } from '@waica/engine'
+import { boneMapOf, boneMapPairs, gltfJoints, gltfNodeName, type BoneMapPairs } from '@waica/engine'
 import { objectRecord } from './component-metadata.js'
 import { nodeNames } from './glb-document.js'
-import { isIndex, listOf } from './root-motion-validation.js'
+import { listOf } from './root-motion-validation.js'
 import { add, type FindingCode, type FindingSeverity, type ValidationContext } from './validation-context.js'
 
 /** One file of an Animator's `animationFiles` and the bone map its entry names, undefined for none. */
@@ -28,16 +28,12 @@ export interface AnimationFilesScope {
   readonly context: ValidationContext
 }
 
-/** The names of a glTF document's bones: the joints of its skins, the nodes three's loader makes bones. */
-function jointNames(document: Record<string, unknown>): ReadonlySet<string> {
-  const nodes = listOf(document.nodes).map(objectRecord)
-  const joints = listOf(document.skins).flatMap((skin) => listOf(objectRecord(skin).joints)).filter(isIndex)
-  return new Set(joints.map((joint) => nodes[joint]?.name).filter((name): name is string => typeof name === 'string' && name !== '').map(gltfNodeName))
-}
-
-/** The bones of every readable model file, by the keys `projectModelDocuments` reads them under; none for one with no skeleton. */
+/** All normalized joints of each file, including other scenes: bone maps keep their existing scope. */
 export function projectModelBones(documents: ReadonlyMap<string, Record<string, unknown>>): ReadonlyMap<string, ReadonlySet<string>> {
-  return new Map([...documents].map(([key, document]) => [key, jointNames(document)]))
+  return new Map([...documents].map(([key, document]) => {
+    const names = [...gltfJoints(document).values()].filter((name) => name !== '').map(gltfNodeName)
+    return [key, new Set(names)]
+  }))
 }
 
 /** The names of the Model's nodes a bone map can pair, as the conversion takes them: its bones, or every node of a Model of rigid pieces, which has none. */

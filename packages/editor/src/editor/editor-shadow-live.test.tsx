@@ -52,7 +52,7 @@ it('patches the live Game before persisting a scene shadow edit, without replaci
 
   act(() => { entityComponentHandlers(state.core, state.viewport).onRenderProp('shadows', { quality: 'low', maxDistance: 12 }) })
 
-  expect(game.shadows.policy).toEqual({ quality: 'low', maxDistance: 12 })
+  expect(game.shadows.policy).toEqual({ quality: 'low', filter: 'soft', maxDistance: 12 })
   expect(current?.viewport()?.game()).toBe(game)
   await vi.waitFor(async () => {
     const saved = await readShadowScene(fs)
@@ -60,18 +60,22 @@ it('patches the live Game before persisting a scene shadow edit, without replaci
   })
 })
 
-it('undoes and redoes a shadow policy through saved JSON and the restored real viewport Game (CA-13)', async () => {
+it('saves Fast to the scene and live viewport, including undo and redo', async () => {
   const { fs } = await openShadowEditor()
   const state = defined(current)
-  act(() => { entityComponentHandlers(state.core, state.viewport).onRenderProp('shadows', { quality: 'low', maxDistance: 12 }) })
+  const game = defined(state.viewport()?.game())
+  const shadows = { filter: 'fast' }
+  act(() => { entityComponentHandlers(state.core, state.viewport).onRenderProp('shadows', shadows) })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'fast', maxDistance: 40 })
+  await vi.waitFor(async () => expect((await readShadowScene(fs)).render?.shadows).toEqual(shadows))
 
   await act(async () => { await stepHistory(defined(current).core, 'undo') })
-  await vi.waitFor(() => expect(current?.viewport()?.game()?.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40 }))
+  await vi.waitFor(() => expect(current?.viewport()?.game()?.shadows.filter).toBe('soft'))
   await vi.waitFor(async () => expect((await readShadowScene(fs)).render).not.toHaveProperty('shadows'))
 
   await act(async () => { await stepHistory(defined(current).core, 'redo') })
-  await vi.waitFor(() => expect(current?.viewport()?.game()?.shadows.policy).toEqual({ quality: 'low', maxDistance: 12 }))
-  await vi.waitFor(async () => expect((await readShadowScene(fs)).render?.shadows).toEqual({ quality: 'low', maxDistance: 12 }))
+  await vi.waitFor(() => expect(current?.viewport()?.game()?.shadows.filter).toBe('fast'))
+  await vi.waitFor(async () => expect((await readShadowScene(fs)).render?.shadows).toEqual(shadows))
 })
 
 it('keeps scene inheritance distinct from prefab reset through live updates, undo and redo (CA-13)', async () => {
