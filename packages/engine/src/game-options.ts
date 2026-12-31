@@ -79,6 +79,13 @@ export interface GameOptions {
    * pass the module they initialized once, or a rejecting stub.
    */
   physics?: PhysicsBackend
+  /** 3D Route scheduling; both values are counted in Simulation Steps, not rendered frames. */
+  navigation3d?: {
+    /** Searches per step with more than two route followers: integer 1–4, default 1. */
+    searches?: number
+    /** Steps before retrying an unreachable goal: positive safe integer, default 60. */
+    retrySteps?: number
+  }
   /**
    * The host platform behind `quit`, `setFullscreen` and `achievements`
    * (ADR 0032, the seam ADR 0013 describes): the desktop shell's bridge when

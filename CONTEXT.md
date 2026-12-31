@@ -191,7 +191,7 @@ The transient lattice of walkable cells that pathfinding plans over, derived fro
 _Avoid_: navmesh, pathfinding map
 
 **Route**:
-The way a 3D `Chaser` or `Patrol` walks to its goal over the Navigation Grid: straight at it while the line between them is clear, otherwise from corner to corner of an A* path, or only to the nearest point it can reach. It is planned again every quarter second, or at once when the goal moves more than a unit or its mover comes back to it after steps away.
+The way a 3D `Chaser` or `Patrol` walks to its goal over the Navigation Grid: straight at it while the line between them is clear, otherwise from corner to corner of an A* path, or only to the nearest point it can reach. Route searches share a Simulation Step budget when more than two movers follow Routes. A reachable goal is eligible for replanning every quarter second; a failed attempt waits longer unless the goal moves more than a unit or fixed collision geometry changes.
 _Avoid_: path (the cells A* returns), navmesh agent, steering
 
 **Session-scoped**:

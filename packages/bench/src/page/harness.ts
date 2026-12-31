@@ -73,6 +73,7 @@ async function prepareScenarioGame(game: Game, plan: ScenarioPlan): Promise<void
   await game.assets.preload(plan.preload)
   let step = 0
   game.onUpdate(() => plan.perStep?.(game, ++step))
+  plan.installRoles?.()
   loadScene(game, plan.scene, plan.registry)
   await game.assets.ready()
   const { failed } = game.assets.status

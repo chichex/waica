@@ -142,6 +142,25 @@ now default to active shadows. Historical falling-boxes/skinned-characters fixtu
 explicitly use Off to preserve their physics/animation-only intent; public scenes
 are not disabled to preserve a benchmark.
 
+### Navigation movers (issue #500)
+
+`navigation-movers-20` wakes ten Chasers and ten Patrols together in a room where
+partitions force detours. Five render-only warmup frames precede the fixed window
+of 20 measured frames, starting on the step all 20 first request Routes. The runner
+prints the **worst activation frame** in milliseconds. Compare that maximum before
+and after scheduling on the same host, Render Backend, and window. This is one GPU-
+synchronized Simulation Step per frame, not a bound on a game frame that runs up
+to six steps. A frame in which the batch drops to two followers can also run the
+remaining eligible searches together in one of those steps.
+
+Measured on the Linux host with `pnpm bench --gpu` (WebGL2, two runs each): with the
+budget lifted, so that all twenty plan in the step they ask as before #500, the worst
+frame took 62.0 and 62.9 ms; with the default budget, 43.3 and 44.6 ms. The frames
+after it take 1 to 4 ms either way. What is left in that first frame is not navigation:
+it is the first Simulation Step of the scene. A search in this small room costs about
+a millisecond; at a `Chaser` range of 30 it costs about 24 (issue #432), and twenty of
+those in one step were the hitch.
+
 ## Evidence and baseline identity
 
 Baselines are keyed by **backend and scenario**; a WebGPU run never overwrites or
@@ -249,7 +268,7 @@ grass, under a moon and eleven lanterns, with one animated Knight. The moon and 
 lantern beside the Knight cast shadows. `render.shadows.maxLights` is 1 because the Sun
 does not count for it (ADR 0067). The scene is a Waica Project,
 [`night-forest/`](./night-forest), and the scenario measures that Project's own scene and
-registry, whole. With it the sweep has 39 scenarios. To open the forest in a browser:
+registry, whole. With it the sweep had 39 scenarios; `navigation-movers-20` makes 40. To open the forest in a browser:
 
 ```sh
 pnpm --filter @waica/bench exec vite night-forest
