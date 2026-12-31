@@ -1,6 +1,7 @@
 // The one module of the engine that names three's Draco and Meshopt decoders
 // (ADR 0076). Both are a dynamic import() that only a compressed glTF
 // triggers, so a game with none never downloads them.
+import { LoadingManager } from 'three/webgpu'
 import type { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -12,13 +13,18 @@ let meshopt: Promise<typeof MeshoptDecoder> | null = null
 /**
  * Three's Draco loader, once per page: every Game shares its workers. It finds
  * its two files with `new URL(…, import.meta.url)`, which the project's build
- * turns into files of the game. A failed import is forgotten, so a later file may retry.
+ * turns into files of the game, and asks for them at the first decode. When the
+ * import or one of them fails, the loader is forgotten, so a later file may
+ * retry: three's keeps the failure for good.
  */
 function loadDraco(): Promise<DRACOLoader> {
+  const forget = (): void => {
+    draco = null
+  }
   draco ??= import('three/addons/loaders/DRACOLoader.js')
-    .then((module) => new module.DRACOLoader().setDecoderPath(module.DRACO_GLTF_CONFIG))
+    .then((module) => new module.DRACOLoader(new LoadingManager(undefined, undefined, forget)).setDecoderPath(module.DRACO_GLTF_CONFIG))
     .catch((error: unknown) => {
-      draco = null
+      forget()
       throw error
     })
   return draco

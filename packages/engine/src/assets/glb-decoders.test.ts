@@ -38,3 +38,18 @@ it('imports no decoder for a plain glb, and for a compressed one only its own (i
   await new GltfModelBackend().load('/rig-draco.glb')
   expect(imported).toEqual(['meshopt', 'draco'])
 })
+
+it('asks for the files of Draco again after one of them failed to arrive', async () => {
+  // A page of its own, where no Draco file was decoded yet.
+  vi.resetModules()
+  const page = await import('./model-backend.js')
+  const backend = new page.GltfModelBackend()
+  stubDracoWorker()
+
+  serveRig({ '/rig-draco.glb': COMPRESSED_RIG_FILES['/rig-draco.glb'], '/draco_wasm_wrapper.js': COMPRESSED_RIG_FILES['/draco_wasm_wrapper.js'] })
+  await expect(backend.load('/rig-draco.glb')).rejects.toThrow('404')
+
+  serveRig(COMPRESSED_RIG_FILES)
+  const { animations } = await backend.load('/rig-draco.glb')
+  expect(animations.map(({ name }) => name)).toEqual(['idle', 'walk', 'jump'])
+})
