@@ -227,6 +227,26 @@ it('validate_project accepts a sky in a 3D scene, from an image or from six (iss
   }
 })
 
+it.each([
+  { render: { post: { depthOfField: {} } }, ref: 'render.post.depthOfField' },
+  { render: { space: '3d', post: { depthOfField: [] } }, ref: 'render.post.depthOfField' },
+  ...[0, -5, '6', null, { toString: null }].map((focusDistance) => ({
+    render: { space: '3d', post: { depthOfField: { focusDistance } } }, ref: 'render.post.depthOfField.focusDistance',
+  })),
+  ...[-1, 13, '6', { toString: null }].map((maxRadius) => ({
+    render: { space: '3d', post: { depthOfField: { maxRadius } } }, ref: 'render.post.depthOfField.maxRadius',
+  })),
+])('validate_project rejects invalid depth of field at $ref', async ({ render, ref }) => {
+  expect(await renderFindings(render)).toMatchObject([
+    { severity: 'error', code: 'invalid-scene-render', file: 'src/scenes/main.scene.json', ref },
+  ])
+})
+
+it('validate_project accepts following and fixed depth of field in 3D', async () => {
+  expect(await renderFindings({ space: '3d', post: { depthOfField: {} } })).toEqual([])
+  expect(await renderFindings({ space: '3d', post: { depthOfField: { focusDistance: 3, maxRadius: 0 } } })).toEqual([])
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {

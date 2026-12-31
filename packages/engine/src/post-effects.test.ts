@@ -58,3 +58,40 @@ it('ambient occlusion (issue #451): stays off in a 2D scene, with one warning pe
   }
   expect(warn).toHaveBeenLastCalledWith('[waica] post.ambientOcclusion needs a 3D scene; it is ignored')
 })
+
+it('updates depth of field live, then goes back to the new scene’s own configuration', () => {
+  const post = new GamePost()
+  post.loadScene({ space: '3d' })
+  post.depthOfField = {}
+  expect(post.depthOfField).toEqual({ focusDistance: null, maxRadius: 6 })
+  expect(post.active).toBe(true)
+  post.depthOfField = { maxRadius: 2 }
+  post.depthOfField = { focusDistance: 8 }
+  expect(post.depthOfField).toEqual({ focusDistance: 8, maxRadius: 2 })
+  post.depthOfField = { focusDistance: null, maxRadius: 0 }
+  expect(post.depthOfField).toEqual({ focusDistance: null, maxRadius: 0 })
+  expect(post.active).toBe(false)
+  post.depthOfField = null
+  expect(post.depthOfField).toBeNull()
+  post.loadScene({ space: '3d', post: { depthOfField: { focusDistance: 3 } } })
+  expect(post.depthOfField).toEqual({ focusDistance: 3, maxRadius: 6 })
+  post.depthOfField = { maxRadius: 12 }
+  post.loadScene({ space: '3d' })
+  expect(post.depthOfField).toBeNull()
+  expect(post.active).toBe(false)
+})
+
+it('rejects invalid patches without enabling or changing the effect, and refuses it in 2D', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const post = new GamePost()
+  post.loadScene({ space: '3d' })
+  post.depthOfField = { focusDistance: NaN }
+  expect(post.depthOfField).toBeNull()
+  post.depthOfField = { focusDistance: 4 }
+  post.depthOfField = { focusDistance: 5, maxRadius: -1 }
+  expect(post.depthOfField).toEqual({ focusDistance: 4, maxRadius: 6 })
+  post.loadScene({ post: { depthOfField: {} } })
+  post.depthOfField = {}
+  expect(post.depthOfField).toBeNull()
+  expect(post.active).toBe(false)
+})

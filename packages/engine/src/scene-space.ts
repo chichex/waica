@@ -71,7 +71,7 @@ function recordOf(value: unknown): Record<string, unknown> {
 const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as const
 
 /** Fields of `render.post` that only mean something in a 3D scene. */
-const THREE_D_POST_FIELDS = ['hdr', 'bloom', 'ambientOcclusion'] as const
+const THREE_D_POST_FIELDS = ['hdr', 'bloom', 'ambientOcclusion', 'depthOfField'] as const
 
 /** Fields of `render.lighting` that only mean something in a 3D scene (issues #447, #476 and #481). */
 const THREE_D_LIGHTING_FIELDS = ['environment', 'fog', 'sky'] as const

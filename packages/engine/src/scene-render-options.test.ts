@@ -155,6 +155,24 @@ describe('resolvePostEffects: ambient occlusion (issue #451)', () => {
   })
 })
 
+describe('depth of field (issue #507)', () => {
+  it('leaves the block absent by default and resolves following and fixed focus', () => {
+    expect(resolvePostEffects(undefined)).not.toHaveProperty('depthOfField')
+    expect(resolvePostEffects({ depthOfField: {} }).depthOfField).toEqual({ focusDistance: null, maxRadius: 6 })
+    const depthOfField = { focusDistance: 7, maxRadius: 0 }
+    expect(resolvePostEffects({ depthOfField }).depthOfField).toEqual(depthOfField)
+  })
+
+  it('names each invalid field without coercing JSON objects', () => {
+    const depthOfField = { focusDistance: { toString: null }, maxRadius: 13 }
+    expect(sceneRenderIssues({ post: { depthOfField } }).map(({ field }) => field)).toEqual([
+      'render.post.depthOfField.focusDistance', 'render.post.depthOfField.maxRadius',
+    ])
+    expect(sceneRenderIssues({ post: { depthOfField: [] } })).toMatchObject([{ field: 'render.post.depthOfField' }])
+    expect(resolvePostEffects({ depthOfField: { focusDistance: Infinity } })).not.toHaveProperty('depthOfField')
+  })
+})
+
 describe('sceneRenderIssues (CA-2, inference 12)', () => {
   it('finds nothing wrong with an absent, empty or in-range render block', () => {
     expect(sceneRenderIssues(undefined)).toEqual([])
