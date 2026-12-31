@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { MOON_AT, SKY_SIZE, nightSkyPixels, nightSkyPng, skyPixel } from './night-sky.ts'
+import { MOON_AT, SKY_SIZE, nightSkyPixels, skyPixel } from './night-sky.ts'
 import { rgbPng } from './png-writer.ts'
 
 /** What a PNG written by `rgbPng` says of itself, and its pixels: one chunk of data, and rows with no filter. */
@@ -31,11 +31,13 @@ describe('a PNG written from its pixels', () => {
   })
 })
 
+const committed = (): Buffer => readFileSync(new URL('../night-forest/src/art/night-sky.png', import.meta.url))
+
 describe('the sky of the night forest', () => {
   const pixels = nightSkyPixels()
 
   it('is committed as the script writes it (pnpm --filter @waica/bench forest-art)', () => {
-    const onDisk = readPng(readFileSync(new URL('../night-forest/src/art/night-sky.png', import.meta.url)))
+    const onDisk = readPng(committed())
     expect({ ...onDisk, rgb: null }).toEqual({ ...SKY_SIZE, bits: 8, colorType: 2, rgb: null })
     // A tolerance, not equality: another Node may round the last digit of a sine its own way.
     const farthest = onDisk.rgb.reduce((most, value, at) => Math.max(most, Math.abs(value - (pixels[at] ?? Infinity))), 0)
@@ -43,7 +45,8 @@ describe('the sky of the night forest', () => {
   })
 
   it('stays light, as an image that the benchmark loads before its first frame', () => {
-    expect(nightSkyPng().byteLength).toBeLessThan(600_000)
+    // The file and not a new one: packing 25 MB of pixels again takes a loaded machine longer than a test may.
+    expect(committed().byteLength).toBeLessThan(600_000)
   })
 
   it('has its moon where the light of the Moon comes from, and nothing under the horizon', () => {
