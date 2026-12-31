@@ -124,6 +124,8 @@ async function differingFrom({ left, right, from }) {
   return differing
 }
 
+/** The most any channel of the metal may show without an environment: the Ambient Light does not light a full metal, so it is black (0, 0, 0 on both Render Backends). */
+const MAX_UNLIT_METAL = 2
 /** How much brighter, over the three channels, each step must leave the metal: a margin, not a tolerance. */
 const MIN_GAIN = 15
 /** The metal reflecting the green image: at least this green, and at most this much of anything else. */
@@ -135,6 +137,7 @@ function assertReflections({ off, half, full, image }) {
   for (const name of ['lambert', 'phong', 'unlit']) {
     assert.ok(maxChannelDifference(off.samples[name], off.samples.sky) >= 20, `the ${name} sphere must be drawn over the background; ${detail}`)
   }
+  assert.ok(Math.max(...off.samples.metal.slice(0, 3)) <= MAX_UNLIT_METAL, `without the block nothing may light the metal; ${detail}`)
   const gains = {
     half: brightness(half.samples.metal) - brightness(off.samples.metal),
     full: brightness(full.samples.metal) - brightness(half.samples.metal),
