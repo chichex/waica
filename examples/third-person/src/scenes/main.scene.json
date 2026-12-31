@@ -5,8 +5,12 @@
     "lighting": {
       "ambient": {
         "color": "#b8c8ff",
-        "intensity": 0.55
+        "intensity": 0.9
       }
+    },
+    "post": {
+      "hdr": true,
+      "bloom": {}
     },
     "shadows": {
       "quality": "medium",

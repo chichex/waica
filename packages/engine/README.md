@@ -47,6 +47,10 @@ An `Animator` can play the clips of a glb whose skeleton is not its Model's, onc
 - **The same names with another rest pose** (arms down in the file, open in the Model) put the limbs in the wrong place, as before, until the entry names a map: one with the `hips` and an empty `bones` is enough.
 - **A changed `animationFiles` on a running character** no longer shows its rest pose. The character holds the pose it has, and root motion moves it no further, until the files load; then the last clip asked for plays, one asked for right after the change too, or, when no file has it, the one that was playing. Meanwhile `current` is undefined, `clipsPending` is true, `clipFinished` is false and `inspect_runtime` shows `loaded: false`.
 
+## Migrating to 0.35.0: the look of a new third-person project
+
+The third-person demo, and the scenes of a project created from it, turn on `render.post.hdr` and `bloom`, raise their Ambient Light to 0.9 because the tone mapping darkens midtones, and give each torch a `ParticleEmitter3D` flame. A project made before keeps its own scenes and tiles as they are. To get the look, copy `"post": { "hdr": true, "bloom": {} }` into the `render` of a scene.
+
 ## Migrating to 0.35.0: particles in 3D scenes
 
 A 3D scene can emit dust, sparks, smoke or flames (issue #440). Nothing changes for a game that does not use it; what is new:
