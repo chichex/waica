@@ -48,14 +48,17 @@ const COLLIDER_SIZE_KEYS = new Set(Object.values(COLLIDER_SIZES).flat())
 const isColliderShape = (value: unknown): value is ColliderShape => typeof value === 'string' && Object.hasOwn(COLLIDER_SIZES, value)
 
 /**
- * Whether a param is a size that the Collider's shape does not read: it has no
- * row, and its value stays for when the shape reads it again. With a shape
- * nobody knows, every size shows.
+ * Whether `key` is a size that a Collider's shape, its own or an extra one,
+ * does not read: it has no row, and its value stays for when the shape reads
+ * it again. With a shape nobody knows, every size shows.
  */
+export function isUnreadSize(shape: unknown, key: string): boolean {
+  return COLLIDER_SIZE_KEYS.has(key) && isColliderShape(shape) && !COLLIDER_SIZES[shape].includes(key)
+}
+
+/** `isUnreadSize` for the params of a component. */
 export function isUnusedSize({ type, props }: SceneComponentJson, key: string): boolean {
-  if (type !== 'Collider' || !COLLIDER_SIZE_KEYS.has(key)) return false
-  const shape = props?.shape ?? 'box'
-  return isColliderShape(shape) && !COLLIDER_SIZES[shape].includes(key)
+  return type === 'Collider' && isUnreadSize(props?.shape ?? 'box', key)
 }
 
 /** Friendly component name for headers and pickers ("Motor", not "PlatformerMotor"). */

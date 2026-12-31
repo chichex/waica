@@ -29,6 +29,7 @@ describe('Collider (CA-13)', () => {
       radius: 0.5,
       height: 1.8,
       offset: [0, 0, 0],
+      shapes: [],
       sensor: false,
       layer: 'default',
       collidesWith: ['*'],
@@ -197,17 +198,54 @@ describe('Collider params the runtime refuses (PR #161 review)', () => {
 
 })
 
+describe('a Collider and its extra shapes (issue #472)', () => {
+  it('with none is one Rapier collider, with all the mass', async () => {
+    const { game } = await physicsFixture([
+      { name: 'Crate', scale: [2, 3, 4], components: [{ type: 'Collider', props: { size: [1, 1, 0.5], offset: [0, 1, 0] } }, { type: 'RigidBody', props: { mass: 6 } }] },
+    ])
+
+    const { body, shape, shapes } = defined(worldOf(game).recordOf(defined(game.find('Crate'))))
+    expect(shapes).toEqual([shape])
+    expect(body.numColliders()).toBe(1)
+    expect(shape.halfExtents()).toEqual({ x: 1, y: 1.5, z: 1 })
+    expect(shape.translationWrtParent()).toEqual({ x: 0, y: 3, z: 0 })
+    expect([shape.mass(), body.mass()]).toEqual([6, 6])
+    expect(body.localCom()).toEqual({ x: 0, y: 3, z: 0 })
+    // A box's inertia about x: m (h² + d²) / 12.
+    expect(body.principalInertia().x).toBeCloseTo((6 * (3 ** 2 + 2 ** 2)) / 12, 5)
+  })
+
+  it('puts a turned one at its offset in the axes of the entity, and scales its sizes along its own', async () => {
+    const { game } = await physicsFixture([
+      { name: 'Bent', scale: [2, 3, -4], components: [{ type: 'Collider', props: { shapes: [{ size: [1, 2, 3], offset: [1, 1, 1], rotation: [0, 0, 90] }, { shape: 'capsule', radius: 0.5, height: 2 }] } }] },
+    ])
+
+    const [, box, capsule] = defined(worldOf(game).recordOf(defined(game.find('Bent')))).shapes
+    expect(box?.translationWrtParent()).toEqual({ x: 2, y: 3, z: -4 })
+    expect(box?.halfExtents()).toEqual({ x: 1, y: 3, z: 6 })
+    expect(box?.rotationWrtParent()).toEqual({ x: 0, y: 0, z: expect.closeTo(Math.SQRT1_2, 6) as number, w: expect.closeTo(Math.SQRT1_2, 6) as number })
+    expect([capsule?.radius(), capsule?.halfHeight()]).toEqual([2, 1])
+  })
+})
+
+const BOX = boxFile([1, 1, 1])
+const FILES = {
+  '/flat.glb': () => [boxMesh([2, 0, 2])],
+  '/empty.glb': () => [],
+  '/point.glb': () => [boxMesh([0, 0, 0])],
+  '/endless.glb': () => {
+    const mesh = boxMesh([1, 1, 1])
+    mesh.geometry.getAttribute('position').setY(3, Number.POSITIVE_INFINITY)
+    return [mesh]
+  },
+  '/damaged.glb': () => {
+    const mesh = boxMesh([1, 1, 1])
+    defined(mesh.geometry.index).setX(0, 999)
+    return [mesh]
+  },
+}
+
 describe('a Collider that cannot take the shape of its Model (issue #466)', () => {
-  const BOX = boxFile([1, 1, 1])
-  const FILES = {
-    '/flat.glb': () => [boxMesh([2, 0, 2])],
-    '/empty.glb': () => [],
-    '/damaged.glb': () => {
-      const mesh = boxMesh([1, 1, 1])
-      defined(mesh.geometry.index).setX(0, 999)
-      return [mesh]
-    },
-  }
   const rigid = (type: string) => ({ shape: 'mesh' as const, extra: [{ type: 'RigidBody', props: { type } }] })
 
   it.each<[string, SceneEntityJson, RegExp]>([
@@ -215,11 +253,13 @@ describe('a Collider that cannot take the shape of its Model (issue #466)', () =
     ['a mesh beside a kinematic body', modelled('Odd', BOX, rigid('kinematic')), /a mesh is for the fixed things/],
     ['no Model', { name: 'Odd', components: [{ type: 'Collider', props: { shape: 'hull' } }] }, /a hull needs a Model with a glb/],
     ['a primitive Model', { name: 'Odd', components: [{ type: 'Model' }, { type: 'Collider', props: { shape: 'mesh' } }] }, /a mesh needs a Model with a glb/],
-    ['a file that failed', modelled('Odd', '/missing.glb', { shape: 'hull' }), /failed to load, is damaged or has no triangles/],
-    ['a file with no triangles', modelled('Odd', '/empty.glb', { shape: 'mesh' }), /failed to load, is damaged or has no triangles/],
-    ['a damaged file', modelled('Odd', '/damaged.glb', { shape: 'mesh' }), /failed to load, is damaged or has no triangles/],
-    ['a flat hull', modelled('Odd', '/flat.glb', { shape: 'hull', extra: [{ type: 'RigidBody' }] }), /Rapier cannot make a hull/],
-    ['a scale that is not finite', { ...modelled('Odd', BOX, { shape: 'mesh' }), scale: [1, 1e39, 1] }, /Rapier cannot make a mesh/],
+    ['a file that failed', modelled('Odd', '/missing.glb', { shape: 'hull' }), /the file of its Model failed to load\.$/],
+    ['a file with no triangles', modelled('Odd', '/empty.glb', { shape: 'mesh' }), /the file of its Model has no triangles\.$/],
+    ['a damaged file', modelled('Odd', '/damaged.glb', { shape: 'mesh' }), /is damaged: a triangle of "" names vertex 999 of 24\.$/],
+    ['a vertex that is not finite', modelled('Odd', '/endless.glb', { shape: 'hull' }), /is damaged: a vertex is not three finite numbers\.$/],
+    ['a flat hull', modelled('Odd', '/flat.glb', { shape: 'hull', extra: [{ type: 'RigidBody' }] }), /Rapier cannot make a hull of the file of its Model: its hull has no volume\.$/],
+    ['a hull of a single point', modelled('Odd', '/point.glb', { shape: 'hull' }), /Rapier cannot make a hull of the file of its Model: the vertices have no convex hull\.$/],
+    ['a scale that is not finite', { ...modelled('Odd', BOX, { shape: 'mesh' }), scale: [1, 1e39, 1] }, /Rapier cannot make a mesh .*: a vertex is not three finite numbers at the scale of its entity\.$/],
   ])('%s: warns once, leaves no body behind and lets the rest simulate', async (_name, odd, reason) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const models = new ShapedModels(FILES)

@@ -1,7 +1,7 @@
 import { CharacterMotor } from '@waica/behaviors'
-import { authoringDefaults, Collider, MODEL_COLLIDER_SHAPES, RigidBody, type ComponentClass, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { authoringDefaults, Collider, MODEL_COLLIDER_SHAPES, RigidBody, type ComponentClass, type ListItemSpec, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { colliderCategoryFindings } from './collision-category-validation.js'
-import { objectRecord } from './component-metadata.js'
+import { isJsonObject, objectRecord } from './component-metadata.js'
 import type { FindingCode, ValidationFinding } from './validation-context.js'
 
 const shown = (value: unknown): string => JSON.stringify(value) ?? String(value)
@@ -46,10 +46,8 @@ function specProblem({ name, spec, numeric }: { name: string; spec: ParamSpec; n
   return numeric ? rangeProblem(name, spec, value) : null
 }
 
-/** The authored params of `Class` (those its inspector declares) that break their own spec, in the spec's order. */
-export function specProblems(Class: ComponentClass, record: Record<string, unknown>, skip: readonly string[]): Array<[string, string]> {
-  const defaults = authoringDefaults(Class)
-  const params: Readonly<Record<string, ParamSpec>> = Class.params ?? {}
+/** The params of `record` that break their own spec, in the spec's order; one whose default is a number has to be one. */
+function paramProblems({ params, value: defaults }: ListItemSpec, record: Record<string, unknown>, skip: readonly string[]): Array<[string, string]> {
   const found: Array<[string, string]> = []
   for (const [name, spec] of Object.entries(params)) {
     if (skip.includes(name) || !Object.hasOwn(record, name)) continue
@@ -57,6 +55,11 @@ export function specProblems(Class: ComponentClass, record: Record<string, unkno
     if (problem !== null) found.push([name, problem])
   }
   return found
+}
+
+/** The authored params of `Class` (those its inspector declares) that break their own spec, in the spec's order. */
+export function specProblems(Class: ComponentClass, record: Record<string, unknown>, skip: readonly string[]): Array<[string, string]> {
+  return paramProblems({ params: Class.params ?? {}, value: authoringDefaults(Class) }, record, skip)
 }
 
 /** A box's `size` is three positive numbers, more than the vector its spec declares. */
@@ -80,6 +83,23 @@ function capsuleProblems(record: Record<string, unknown>, flagged: readonly stri
   return [['height', `height must be at least twice the radius for a capsule (${2 * radius}); got ${shown(height)}.`]]
 }
 
+/** What is wrong with a shape, a Collider's own or an extra one: each param by its spec, a box's size and a capsule's height. */
+function shapeProblems(spec: ListItemSpec, record: Record<string, unknown>, skip: readonly string[]): Array<[string, string]> {
+  const problems = [...sizeProblems(record), ...paramProblems(spec, record, ['size', ...skip])]
+  return [...problems, ...capsuleProblems(record, problems.map(([field]) => field))]
+}
+
+/** The extra shapes that are none (ADR 0072), each problem at its place in the list; the runtime builds no body with one of them. */
+function extraShapesProblems({ shapes }: Record<string, unknown>): Array<[string, string]> {
+  if (shapes === undefined) return []
+  if (!Array.isArray(shapes)) return [['shapes', `shapes must be a list of shapes; got ${shown(shapes)}.`]]
+  return shapes.flatMap((item: unknown, index): Array<[string, string]> => {
+    const place = `shapes[${index}]`
+    if (!isJsonObject(item)) return [[place, `${place} must be an object with a shape; got ${shown(item)}.`]]
+    return shapeProblems(Collider.params.shapes.item, item, []).map(([field, message]) => [`${place}.${field}`, `${place}.${message}`])
+  })
+}
+
 /** One error finding per problem, at `<ref>:<component>.<field>`. */
 export function toFindings(problems: Array<[string, string]>, where: { code: FindingCode; component: string; file: string; ref: string }): ValidationFinding[] {
   const { code, component, file, ref } = where
@@ -90,12 +110,13 @@ export function toFindings(problems: Array<[string, string]>, where: { code: Fin
  * The authored Collider params that Rapier cannot take or that mean nothing
  * (issue #159 CA-13), one error per field: the shape and ranges come from
  * `Collider.params`, a box's size must be positive, a capsule at least twice
- * its radius tall, and the layer and mask follow the Hitbox's rules.
+ * its radius tall, each extra shape follows the same rules, and the layer and
+ * mask follow the Hitbox's.
  */
 export function colliderParamFindings(props: unknown, file: string, ref: string): ValidationFinding[] {
   const record = objectRecord(props)
-  const problems = [...sizeProblems(record), ...specProblems(Collider, record, ['size', 'layer', 'collidesWith'])]
-  problems.push(...capsuleProblems(record, problems.map(([field]) => field)))
+  const own = { params: Collider.params, value: authoringDefaults(Collider) }
+  const problems = [...shapeProblems(own, record, ['layer', 'collidesWith']), ...extraShapesProblems(record)]
   const findings = toFindings(problems, { code: 'invalid-collider-param', component: 'Collider', file, ref })
   // The layer and mask rules are the Hitbox's (ADR 0016); a Collider's errors are reported as its own params.
   for (const finding of colliderCategoryFindings(record, file, ref)) {

@@ -13,6 +13,7 @@ import { loadScene } from './scene.js'
 import type { SceneEntityJson } from './scene.js'
 import type { EntityWith } from './spatial-query.js'
 import { ready3dGame, registryOf, use3dTestEnvironment } from './test-game-3d.js'
+import { table } from './physics-3d/test-compound-collider.js'
 import { modelledFixture, solidOf } from './physics-3d/test-model-collider.js'
 import { FLOOR, physicsFixture } from './test-physics-3d.js'
 import { defined } from './test-support.js'
@@ -94,6 +95,22 @@ describe('game.query.cast on the shapes that are not a box (issue #466)', () => 
       for (const axis of ['x', 'y', 'z'] as const) expect(hit.normal[axis]).toBeCloseTo(expected.normal[axis], 3)
     }
     expect(other.game.query.cast(slab(4, 4, 0), DOWN, 20)).toBeNull()
+  })
+})
+
+describe('game.query.cast on an entity of several shapes (issue #472)', () => {
+  it('meets the nearest of its shapes, an extra one too, and is past them all when `where` turns it down', async () => {
+    const { game } = await physicsFixture([FLOOR, table('Table')])
+    const ball: CastVolume3d = { shape: 'sphere', center: { x: -5, y: 0.4, z: 0.9 }, radius: 0.1 }
+    const asked: string[] = []
+
+    const onTop = game.query.cast(slab(0.5, 4, 0.5), DOWN, 6)
+    expect([onTop?.entity.name, onTop?.distance]).toEqual(['Table', expect.closeTo(4 - 0.01 - 1.1, 3)])
+    const leg = game.query.cast(ball, { x: 1, y: 0, z: 0 }, 10)
+    expect([leg?.entity.name, leg?.distance]).toEqual(['Table', expect.closeTo(4 - 0.1, 3)])
+    const past = game.query.cast(slab(0.5, 4, 0.5), DOWN, 6, { where: (entity) => asked.push(entity.name) > 0 && entity.name !== 'Table' })
+    expect(past?.entity.name).toBe('Floor')
+    expect(asked).toEqual(['Table', 'Floor'])
   })
 })
 

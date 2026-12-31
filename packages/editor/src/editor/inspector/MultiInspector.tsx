@@ -19,18 +19,21 @@ type OnMultiProp = InspectorProps['onMultiProp']
 /** Components whose image is picked one entity at a time (appearance and tileset), never in bulk. */
 const PICKS_OWN_TEXTURE = new Set(['Sprite', 'AnimatedSprite', 'Tilemap'])
 
+/** The kinds of param with a row in bulk though their value is a list. */
+const BULK_KINDS = new Set<string | undefined>(['string-list', 'models', 'list', 'vector2'])
+
 /** Whether a prop belongs to the animation editor or to a single entity's image picker. */
 function hidesInBulk(type: string, key: string, paramKind: string | undefined): boolean {
   if (key === 'texture' && PICKS_OWN_TEXTURE.has(type)) return true
   return (ANIMATION_KEYS.has(key) || key === 'texture') && paramKind !== 'texture'
 }
 
-/** Whether two items of a list param are the same: a value, or an object with the same fields, as a `{ file, boneMap }` of `animationFiles`. */
+/** Whether two items of a list param are the same: a value, or an object with the same fields all the way down, as a `{ file, boneMap }` of `animationFiles` or a shape of `shapes`. */
 function listItemsEqual(left: unknown, right: unknown): boolean {
   if (typeof left !== 'object' || typeof right !== 'object' || !left || !right) return Object.is(left, right)
   const fields = new Map<string, unknown>(Object.entries(right))
   const own = Object.entries(left)
-  return own.length === fields.size && own.every(([key, value]) => fields.has(key) && Object.is(value, fields.get(key)))
+  return own.length === fields.size && own.every(([key, value]) => fields.has(key) && listItemsEqual(value, fields.get(key)))
 }
 
 function paramValuesEqual(left: unknown, right: unknown): boolean {
@@ -101,7 +104,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
     if (isLightShadowOverride(type, key) || comps.some((comp) => isUnusedSize(comp, key))) return false
     const paramKind = specs[key]?.kind
     if (hidesInBulk(type, key, paramKind)) return false
-    if (paramKind === 'string-list' || paramKind === 'models' || paramKind === 'vector2') return true
+    if (BULK_KINDS.has(paramKind)) return true
     const sample = comps.map((c) => valueOf(c, key)).find((v) => v !== undefined)
     const kind = typeof sample
     return kind === 'number' || kind === 'boolean' || kind === 'string'

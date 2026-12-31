@@ -122,6 +122,44 @@ it('reaches around a cylinder, and around the box of the Model a hull takes its 
   expect(reachArea3d(defined(game.find('Gate')), 0)).toMatchObject({ center: { x: near(3), y: near(1.5), z: near(-1) }, size: { x: near(2.04), y: near(3.04), z: near(0.44) } })
 })
 
+it('reaches around every shape of a Collider that has several, wherever its own is (issue #472)', async () => {
+  const near = (value: number): number => expect.closeTo(value, 5) as number
+  const door = (props: Record<string, unknown>, place = {}): SceneEntityJson => ({ name: 'Gate', components: [{ type: 'Collider', props }], ...place })
+  const reached = async (entity: SceneEntityJson) => reachArea3d(defined((await physicsFixture([entity])).game.find('Gate')), 0)
+  const panel = { size: [1, 2, 0.2] }
+
+  // From x = -0.5 to 2 and from y = -1 to 1.5, turned a quarter: its +x is the world's -z.
+  expect(await reached(door({ ...panel, shapes: [{ size: [1, 2, 0.2], offset: [1.5, 0.5, 0] }] }, { position: [3, 1, 0], rotation: [0, 90, 0] }))).toMatchObject({
+    center: { x: near(3), y: near(1.25), z: near(-0.75) },
+    size: { x: near(2.54), y: near(2.54), z: near(0.24) },
+  })
+  // A turned shape counts by the box around it, at the scale of its own axes.
+  expect(await reached(door({ ...panel, shapes: [{ shape: 'cylinder', radius: 0.1, height: 3, rotation: [0, 0, 90] }] }, { scale: [1, 2, 1] }))).toMatchObject({
+    center: { x: near(0), y: near(0), z: near(0) },
+    size: { x: near(6.04), y: near(4.04), z: near(0.24) },
+  })
+})
+
+it('reaches around a hull and its extra shapes (issue #472)', async () => {
+  const models = new ShapedModels({ '/gate.glb': () => [boxMesh([2, 3, 0.4], [1, 1.5, 0])] })
+  const { game } = await modelledFixture([modelled('Gate', '/gate.glb', { shape: 'hull', shapes: [{ shape: 'sphere', radius: 0.5, offset: [3, 1, 0] }] })], { models })
+
+  // The hull goes from x = 0 to 2 and the ball from 2.5 to 3.5.
+  const area = defined(reachArea3d(defined(game.find('Gate')), 0))
+  expect(area.center.x).toBeCloseTo(1.75, 5)
+  expect(area.shape === 'box' ? area.size.x : null).toBeCloseTo(3.54, 5)
+})
+
+it.each([
+  ['capsule', { x: 4.04, y: 2.04, z: 4.04 }],
+  ['sphere', { x: 4.04, y: 4.04, z: 4.04 }],
+] as const)('reaches around a %s as round as the engine builds it, by its largest scale (issue #472)', async (shape, { x, y, z }) => {
+  const near = (value: number): number => expect.closeTo(value, 5) as number
+  const { game } = await physicsFixture([{ name: 'Post', scale: [1, 0.5, 2], components: [{ type: 'Collider', props: { shape, radius: 1, height: 4 } }] }])
+
+  expect(reachArea3d(defined(game.find('Post')), 0)).toMatchObject({ size: { x: near(x), y: near(y), z: near(z) } })
+})
+
 it('reaches no one while the Model its Collider takes its shape from loads (issue #466)', async () => {
   const models = new ShapedModels()
   models.hold('/gate.glb')

@@ -11,6 +11,7 @@ import type { SceneComponentJson, SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { defined } from '../test-support.js'
 import { FLOOR, physicsFixture, worldOf } from '../test-physics-3d.js'
+import { table } from './test-compound-collider.js'
 
 use3dTestEnvironment()
 
@@ -187,6 +188,39 @@ describe('body contacts of kinematic bodies (PR #161 review)', () => {
 
     expect(Recorder.contacts.map((contact) => contact.other.name).sort()).toEqual(['Floor', 'Other'])
     expect(Recorder.contacts.find((contact) => contact.other.name === 'Floor')?.normal.y).toBeCloseTo(-1, 5)
+  })
+})
+
+describe('body contacts of bodies of several shapes (issue #472)', () => {
+  const lines = (): string[] => Recorder.contacts.map(({ entity, other }) => `${entity.name}<-${other.name}`)
+  const RESTS = [{ type: 'RigidBody' }, { type: 'Recorder' }]
+
+  it('tells a table on four legs about the floor once per step, and the floor about it', async () => {
+    const floor = { ...FLOOR, components: [...(FLOOR.components ?? []), { type: 'Recorder' }] }
+    const { step } = await physicsFixture([floor, table('Table', { extra: RESTS })], { components: { Recorder } })
+    step(60)
+    Recorder.contacts = []
+
+    step(1)
+
+    // Only its extra shapes, the legs, touch the floor.
+    expect(lines()).toEqual(['Floor<-Table', 'Table<-Floor'])
+    expect(Recorder.contacts[1]?.normal.y).toBeCloseTo(-1, 4)
+    expect(Recorder.contacts[1]?.point.y).toBeCloseTo(0, 1)
+    step(3)
+    expect(lines()).toHaveLength(8)
+  })
+
+  it('tells it once about another body of several shapes', async () => {
+    // A floor in two halves, its own shape under the legs on one side and the extra one under the others.
+    const halves = { name: 'Halves', position: [0, -0.5, 0] as [number, number, number], components: [{ type: 'Collider', props: { size: [4, 1, 8], offset: [-2, 0, 0], shapes: [{ size: [4, 1, 8], offset: [2, 0, 0] }] } }] }
+    const { step } = await physicsFixture([halves, table('Table', { extra: RESTS })], { components: { Recorder } })
+    step(60)
+    Recorder.contacts = []
+
+    step(2)
+
+    expect(lines()).toEqual(['Table<-Halves', 'Table<-Halves'])
   })
 })
 

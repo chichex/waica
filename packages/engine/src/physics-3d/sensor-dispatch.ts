@@ -29,6 +29,18 @@ function interestedIn(self: BodyRecord, target: BodyRecord): boolean {
 
 type SensorPair = readonly [BodyRecord, BodyRecord]
 
+/** The bodies that a sensor overlaps, once each however many shapes of the two do. */
+function overlapping(world: PhysicsWorld, sensor: BodyRecord): Set<BodyRecord> {
+  const others = new Set<BodyRecord>()
+  for (const own of sensor.shapes) {
+    world.raw.intersectionPairsWith(own, (shape) => {
+      const other = world.recordOfCollider(shape.handle)
+      if (other && other !== sensor) others.add(other)
+    })
+  }
+  return others
+}
+
 /** Every sensor overlap of the world as a frozen snapshot: each pair once, the earlier-spawned sensor first. */
 function sensorPairs(game: Game, world: PhysicsWorld): SensorPair[] {
   const records = world.bodiesOf(game.entities)
@@ -36,13 +48,10 @@ function sensorPairs(game: Game, world: PhysicsWorld): SensorPair[] {
   const spawnedBefore = (a: BodyRecord, b: BodyRecord): boolean => (spawnIndex.get(a) ?? 0) < (spawnIndex.get(b) ?? 0)
   const pairs: SensorPair[] = []
   for (const sensor of records.filter((record) => record.sensor)) {
-    world.raw.intersectionPairsWith(sensor.shape, (shape) => {
-      const other = world.recordOfCollider(shape.handle)
-      if (!other || other === sensor) return
+    for (const other of overlapping(world, sensor)) {
       // Two sensors see each other: the earlier one reports the pair.
-      if (other.sensor && spawnedBefore(other, sensor)) return
-      pairs.push([sensor, other])
-    })
+      if (!(other.sensor && spawnedBefore(other, sensor))) pairs.push([sensor, other])
+    }
   }
   return pairs
 }

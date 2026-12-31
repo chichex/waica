@@ -23,17 +23,19 @@ function manifoldContact(sides: readonly [BodyRecord, BodyRecord], manifold: Rap
   }
 }
 
-/** The solid contacts of one body this step, one per other entity, read from Rapier's narrow phase. */
+/** The solid contacts of one body this step, one per other entity however many shapes of the two touch, read from Rapier's narrow phase. */
 function contactsOf(world: PhysicsWorld, record: BodyRecord): BodyContact[] {
   const contacts = new Map<BodyRecord, BodyContact>()
-  world.raw.contactPairsWith(record.shape, (shape) => {
-    const other = world.recordOfCollider(shape.handle)
-    if (!other || other === record || contacts.has(other)) return
-    world.raw.contactPair(record.shape, shape, (manifold, flipped) => {
-      const contact = contacts.has(other) ? null : manifoldContact([record, other], manifold, flipped)
-      if (contact) contacts.set(other, contact)
+  for (const own of record.shapes) {
+    world.raw.contactPairsWith(own, (shape) => {
+      const other = world.recordOfCollider(shape.handle)
+      if (!other || other === record || contacts.has(other)) return
+      world.raw.contactPair(own, shape, (manifold, flipped) => {
+        const contact = contacts.has(other) ? null : manifoldContact([record, other], manifold, flipped)
+        if (contact) contacts.set(other, contact)
+      })
     })
-  })
+  }
   return [...contacts.values()]
 }
 

@@ -39,7 +39,7 @@ export function modelShapeSource({ shape, entity, game }: Collider): ModelShapeS
   if (!src) return { state: 'unpaired', reason: `a ${shape} needs a Model with a glb (src) on the same entity` }
   const geometry = game.assets.modelGeometry(src)
   if (!geometry) return { state: 'loading', reason: 'the file of its Model is still loading' }
-  if (geometry.indices.length === 0) return { state: 'refused', reason: 'the file of its Model failed to load, is damaged or has no triangles' }
+  if (geometry.problem !== null) return { state: 'refused', reason: `the file of its Model ${geometry.problem}` }
   return { state: 'ready', geometry }
 }
 
@@ -76,7 +76,8 @@ function meanOf(points: Float32Array): Vector {
  */
 export function modelShapeDesc(R: RapierModule, { shape, geometry }: { shape: 'mesh' | 'hull'; geometry: ModelGeometry }, scale: Vector): PlacedShape {
   const points = scaled(geometry.vertices, scale)
-  if (!points.every(Number.isFinite)) throw new RangeError('a vertex is not three finite numbers')
+  // The file's own are finite (`readModelGeometry`): the scale took this one too far.
+  if (!points.every(Number.isFinite)) throw new RangeError('a vertex is not three finite numbers at the scale of its entity')
   if (shape === 'mesh') {
     const mirrored = scale.x * scale.y * scale.z < 0
     const indices = mirrored ? turned(geometry.indices) : geometry.indices

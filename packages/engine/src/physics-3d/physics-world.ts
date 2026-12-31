@@ -144,7 +144,7 @@ export class PhysicsWorld {
   private keep(record: BodyRecord): void {
     this.records.set(record.entity, record)
     this.queriesStale = true
-    this.byCollider.set(record.shape.handle, record)
+    for (const { handle } of record.shapes) this.byCollider.set(handle, record)
     if (record.sensor) this.sensors += 1
   }
 
@@ -155,8 +155,9 @@ export class PhysicsWorld {
     if (source.state !== 'ready') return this.leaveOut(entity, source)
     try {
       this.keep(createBody(this.R, this.raw, { ...parts, geometry: source.geometry }))
-    } catch {
-      this.leaveOut(entity, { state: 'refused', reason: `Rapier cannot make a ${collider.shape} of the file of its Model` })
+    } catch (error: unknown) {
+      const why = error instanceof Error ? error.message : String(error)
+      this.leaveOut(entity, { state: 'refused', reason: `Rapier cannot make a ${collider.shape} of the file of its Model: ${why}` })
     }
   }
 
@@ -165,14 +166,14 @@ export class PhysicsWorld {
     if (gap.state === 'refused') this.warnOnce(entity, noBody(entity, gap.reason))
   }
 
-  /** Removes the entity's body and collider; a no-op for an entity without one. */
+  /** Removes the entity's body and its colliders; a no-op for an entity without one. */
   detach(entity: Entity): void {
     this.orphans.delete(entity)
     this.gaps.delete(entity)
     const record = this.records.get(entity)
     if (!record) return
     this.records.delete(entity)
-    this.byCollider.delete(record.shape.handle)
+    for (const { handle } of record.shapes) this.byCollider.delete(handle)
     if (record.sensor) this.sensors -= 1
     this.raw.removeRigidBody(record.body)
     this.queriesStale = true

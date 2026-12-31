@@ -9,7 +9,10 @@ import { loadScene, type SceneEntityJson } from '../scene.js'
 import { scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { md5 } from '../test-md5.js'
 import { FLOOR, physicsFixture, worldOf, type PhysicsFixture } from '../test-physics-3d.js'
+import { RigidBody } from '../components/rigid-body.js'
 import { loadRapier } from './rapier-module.js'
+import { walker } from './test-character-overlap.js'
+import { table } from './test-compound-collider.js'
 import { boxFile, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
 
 use3dTestEnvironment()
@@ -66,16 +69,26 @@ const PILE: SceneEntityJson[] = [
   ),
 ]
 
-/** The poses after 200 steps of the pile in a scene that awaited `ready()`, its files arriving in the order given. */
-async function run(arrivals: readonly string[], physics = loadRapier): Promise<{ fixture: ModelledFixture; ends: number[][] }> {
+/** Bodies of several shapes among the pile: a table that lands on it, a hull with a handle and a walker that pushes through (issue #472). */
+const COMPOUND: SceneEntityJson[] = [
+  ...PILE,
+  { ...table('Table', { position: [0.4, 15, 0.3], extra: [{ type: 'RigidBody', props: { mass: 4 } }] }), rotation: [20, 10, 0] },
+  solidOf('hull', { name: 'Mace', position: [-1, 6, 0], size: pieceSize(1), shapes: [{ shape: 'cylinder', radius: 0.1, height: 2, offset: [0, -1, 0], rotation: [10, 0, 5] }], extra: [{ type: 'RigidBody' }] }),
+  walker([-4, 0.92, 0.2], { shapes: [{ size: [0.4, 0.4, 0.4], offset: [0.8, 0, 0] }, { shape: 'sphere', offset: [0, 1.2, 0] }] }),
+]
+
+/** The poses after 200 steps of a scene, the pile by default, that awaited `ready()`, its files arriving in the order given. */
+async function run(arrivals: readonly string[], physics = loadRapier, scene = PILE): Promise<{ fixture: ModelledFixture; ends: number[][] }> {
   const models = new ShapedModels()
   for (const file of FILES) models.hold(file)
-  const fixture = await modelledFixture(PILE, { models, settle: false, game: { physics } })
+  const fixture = await modelledFixture(scene, { models, settle: false, game: { physics } })
   for (const file of arrivals) {
     models.release(file)
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
   await fixture.game.assets.ready()
+  const walks = fixture.game.find('Walker')?.get(RigidBody)
+  if (walks) walks.desiredVelocity = { x: 2, z: 0 }
   fixture.step(200)
   return { fixture, ends: poses(fixture) }
 }
@@ -102,6 +115,19 @@ describe('a scene of cylinders, meshes and hulls is deterministic (issue #466, A
     fixture.step(200)
 
     expect(poses(fixture)).toEqual(ends)
+  })
+})
+
+describe('a scene of bodies of several shapes is deterministic (issue #472, ADR 0072)', () => {
+  it('gives the same poses on every run, whatever order its files arrive in', async () => {
+    const { fixture, ends } = await run(FILES, loadRapier, COMPOUND)
+
+    expect(ends).toHaveLength(COMPOUND.length)
+    // It ran: the table came down and the walker got to the pile.
+    expect(fixture.game.find('Table')?.position.y).toBeLessThan(8)
+    expect(fixture.game.find('Walker')?.position.x).toBeGreaterThan(-3)
+    expect((await run(FILES, loadRapier, COMPOUND)).ends).toEqual(ends)
+    expect((await run([...FILES].reverse(), loadRapier, COMPOUND)).ends).toEqual(ends)
   })
 })
 

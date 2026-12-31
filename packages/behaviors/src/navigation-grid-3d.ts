@@ -71,18 +71,20 @@ function sizedExtent(collider: Collider, { x: sx, y: sy, z: sz }: Point3d): Omit
 /**
  * What a collider asks of the ground: from its own sizes, or from the box
  * around the shape it takes from its Model (issue #466). Null while that
- * Model has none.
+ * Model has none. Its extra shapes do not count: a body walks with the
+ * Collider's own alone (ADR 0072).
  */
 function bodyExtent(entity: Entity, collider: Collider): BodyExtent | null {
   const scale = { x: Math.abs(entity.scale.x), y: Math.abs(entity.scale.y), z: Math.abs(entity.scale.z) }
-  const offset = collider.offset[1] * scale.y
   const sized = sizedExtent(collider, scale)
-  if (sized) return { ...sized, bottom: offset - sized.height / 2 }
+  if (sized) return { ...sized, bottom: collider.offset[1] * scale.y - sized.height / 2 }
   const bounds = modelColliderBounds(entity)
   if (!bounds) return null
   const { min, max } = bounds
   const radius = Math.max((max.x - min.x) * scale.x, (max.z - min.z) * scale.z) / 2
-  return { radius, height: (max.y - min.y) * scale.y, bottom: offset + min.y * scale.y }
+  // The engine scales the vertices and the offset with the sign: mirrored, the body stands on what was its top.
+  const { y: sy } = entity.scale
+  return { radius, height: (max.y - min.y) * scale.y, bottom: collider.offset[1] * sy + Math.min(min.y * sy, max.y * sy) }
 }
 
 /**
