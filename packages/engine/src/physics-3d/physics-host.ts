@@ -86,13 +86,25 @@ export class PhysicsHost {
     return loading ? Promise.all([rendering, loading]).then(() => undefined) : rendering
   }
 
-  /** One Simulation Step of the world, when there is one. */
-  step(): void {
+  /**
+   * One Simulation Step of the world, when there is one, which it returns. A
+   * scene whose bodies came as their files arrived is built once more before
+   * its first step, in the order of its entities, so whatever order the files
+   * came in it simulates the same (ADR 0070).
+   */
+  step(): PhysicsWorld | null {
+    if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
     this.live?.step()
+    return this.live
   }
 
   attach(entity: Entity): void {
     this.live?.attach(entity)
+  }
+
+  /** The entity's Model is ready, draws something else or settled its file (issue #466): a Collider that takes its shape may get its body now. */
+  modelChanged(entity: Entity): void {
+    this.live?.modelChanged(entity)
   }
 
   detach(entity: Entity): void {

@@ -1,4 +1,4 @@
-import type { ClipDef, DirectionalAnimation, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
+import type { ClipDef, ColliderShape, DirectionalAnimation, PrefabJson, SceneComponentJson, SceneEntityJson, StateJson } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
 import type { ArchetypeManifest } from '../../project/archetype'
 import { missingDriver } from '../../project/chassis'
@@ -32,6 +32,30 @@ export function componentKeys(comp: SceneComponentJson, archetype: ArchetypeMani
   const Class = archetype.registry.components[comp.type]
   const declared = Object.keys(Class?.params ?? {})
   return [...new Set([...Object.keys(comp.props ?? {}), ...declared])]
+}
+
+/** Which of its size params each shape of a Collider reads (issue #466). */
+const COLLIDER_SIZES: Readonly<Record<ColliderShape, readonly string[]>> = {
+  box: ['size'],
+  sphere: ['radius'],
+  capsule: ['radius', 'height'],
+  cylinder: ['radius', 'height'],
+  mesh: [],
+  hull: [],
+}
+const COLLIDER_SIZE_KEYS = new Set(Object.values(COLLIDER_SIZES).flat())
+
+const isColliderShape = (value: unknown): value is ColliderShape => typeof value === 'string' && Object.hasOwn(COLLIDER_SIZES, value)
+
+/**
+ * Whether a param is a size that the Collider's shape does not read: it has no
+ * row, and its value stays for when the shape reads it again. With a shape
+ * nobody knows, every size shows.
+ */
+export function isUnusedSize({ type, props }: SceneComponentJson, key: string): boolean {
+  if (type !== 'Collider' || !COLLIDER_SIZE_KEYS.has(key)) return false
+  const shape = props?.shape ?? 'box'
+  return isColliderShape(shape) && !COLLIDER_SIZES[shape].includes(key)
 }
 
 /** Friendly component name for headers and pickers ("Motor", not "PlatformerMotor"). */

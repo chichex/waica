@@ -9,6 +9,7 @@ vi.mock(
 )
 
 import type { Game, SceneEntityJson } from '@waica/engine'
+import { boxFile, boxMesh, modelled, modelledFixture, ShapedModels, solidOf } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -125,6 +126,70 @@ describe('buildNavigationGrid3d: the lattice, walls and steps (issue #208)', () 
     expect(grid.supports(onLedge, 0)).toBe(false)
   })
 
+})
+
+describe('navigationAgentOf and feetOf on the shapes that are not a box (issue #466)', () => {
+  const rigid = { type: 'RigidBody', props: { type: 'kinematic' } }
+
+  it('measure a cylinder as a capsule, and a hull by the box around its Model, wherever its origin is', async () => {
+    const models = new ShapedModels({ '/body.glb': () => [boxMesh([1, 2, 0.6], [3, 1.5, 0])] })
+    const fixture = await modelledFixture(
+      [
+        { ...solidOf('cylinder', { name: 'Barrel', position: [0, 0, 0], size: [1, 2, 1], extra: [rigid] }), scale: [2, 3, 1] },
+        { ...modelled('Hull', '/body.glb', { shape: 'hull', offset: [0, 0.25, 0], extra: [rigid] }), scale: [2, 2, 2] },
+      ],
+      { models },
+    )
+    const [barrel, hull] = ['Barrel', 'Hull'].map((name) => defined(fixture.game.find(name)))
+
+    expect(navigationAgentOf(defined(barrel))).toMatchObject({ radius: 1, height: 6, feet: -3 })
+    expect(navigationAgentOf(defined(hull))).toMatchObject({ radius: 1, height: 4, feet: 1.5 })
+    expect(feetOf(defined(hull)).y).toBeCloseTo(1.5, 6)
+  })
+
+  it('have nothing to measure while the file loads: no agent, and the feet at the position', async () => {
+    const models = new ShapedModels()
+    models.hold(boxFile([1, 1, 1]))
+    const fixture = await modelledFixture([modelled('Hull', boxFile([1, 1, 1]), { shape: 'hull', position: [0, 4, 0], extra: [rigid] })], { models, settle: false })
+    const hull = defined(fixture.game.find('Hull'))
+
+    expect(navigationAgentOf(hull)).toBeNull()
+    expect(feetOf(hull)).toEqual({ x: 0, y: 4, z: 0 })
+  })
+})
+
+describe('buildNavigationGrid3d over the shapes that are not a box (issue #466)', () => {
+  /** The route from the origin to (0, 0, 5) over a level. */
+  const route = (game: Game): GridCell[] => {
+    const grid = gridOf(game)
+    return defined(findPath(grid, at(grid, 0.1, 0.1), at(grid, 0.1, 4.9)) ?? undefined, 'a route')
+  }
+
+  it('plans the same route over a level of a single mesh as over its boxes', async () => {
+    // Off the lattice of cells: whether a cell reaches a face that lies right on its edge is a matter of rounding.
+    const walls = [box('Wall', [1.1, 0, 2.1], [8, 2, 0.5]), box('Step', [-4.1, 0, 0.1], [2, 0.2, 2])]
+    const models = new ShapedModels({ '/level.glb': () => [boxMesh([40, 1, 40], [0, -0.5, 0]), boxMesh([8, 2, 0.5], [1.1, 1, 2.1]), boxMesh([2, 0.2, 2], [-4.1, 0.1, 0.1])] })
+    const fixture = await modelledFixture([modelled('Level', '/level.glb', { shape: 'mesh' })], { models })
+    fixture.step(1)
+
+    const asBoxes = route(await level(walls))
+
+    expect(route(fixture.game)).toEqual(asBoxes)
+    // Straight ahead they are 10 cells: it went round the wall's end.
+    expect(asBoxes.length).toBeGreaterThan(12)
+  })
+
+  it.each(['cylinder', 'hull'] as const)('goes round a %s in the way', async (shape) => {
+    const fixture = await modelledFixture([FLOOR, solidOf(shape, { name: 'Pillar', position: [0, 1, 2.5], size: [2, 2, 2] })])
+    fixture.step(1)
+    const grid = gridOf(fixture.game)
+
+    expect(grid.isWalkable(at(grid, 0.1, 2.6))).toBe(false)
+    for (const cell of route(fixture.game)) {
+      const { x, y: z } = defined(grid.cellCenter(cell) ?? undefined)
+      expect(Math.hypot(x, z - 2.5)).toBeGreaterThan(1)
+    }
+  })
 })
 
 describe('buildNavigationGrid3d: slopes and overhangs (issue #208)', () => {

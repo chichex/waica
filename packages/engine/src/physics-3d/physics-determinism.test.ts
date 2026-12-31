@@ -5,10 +5,12 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import type { SceneEntityJson } from '../scene.js'
-import { use3dTestEnvironment } from '../test-game-3d.js'
+import { loadScene, type SceneEntityJson } from '../scene.js'
+import { scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { md5 } from '../test-md5.js'
 import { FLOOR, physicsFixture, worldOf, type PhysicsFixture } from '../test-physics-3d.js'
+import { loadRapier } from './rapier-module.js'
+import { boxFile, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
 
 use3dTestEnvironment()
 
@@ -46,6 +48,62 @@ function positionHash(fixture: PhysicsFixture): string {
       .join(';'),
   )
 }
+
+const pieceSize = (index: number): [number, number, number] => [1 + (index % 3) * 0.2, 0.8, 1]
+const FILES = [boxFile([40, 1, 40]), ...[0, 1, 2].map((index) => boxFile(pieceSize(index)))]
+
+/** A pile that topples: cylinders and hulls that fall on each other, on a floor that is a mesh. */
+const PILE: SceneEntityJson[] = [
+  solidOf('hull', { name: 'Early', position: [0.1, 1, 0.1], size: pieceSize(2), extra: [{ type: 'RigidBody' }] }),
+  solidOf('mesh', { name: 'Ground', position: [0, -0.5, 0], size: [40, 1, 40] }),
+  ...Array.from({ length: 12 }, (_, index) =>
+    solidOf(index % 3 === 0 ? 'cylinder' : 'hull', {
+      name: `Piece${index}`,
+      position: [(index % 4) * 0.4, 2 + index, (index % 3) * 0.3],
+      size: pieceSize(index),
+      extra: [{ type: 'RigidBody' }],
+    }),
+  ),
+]
+
+/** The poses after 200 steps of the pile in a scene that awaited `ready()`, its files arriving in the order given. */
+async function run(arrivals: readonly string[], physics = loadRapier): Promise<{ fixture: ModelledFixture; ends: number[][] }> {
+  const models = new ShapedModels()
+  for (const file of FILES) models.hold(file)
+  const fixture = await modelledFixture(PILE, { models, settle: false, game: { physics } })
+  for (const file of arrivals) {
+    models.release(file)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  await fixture.game.assets.ready()
+  fixture.step(200)
+  return { fixture, ends: poses(fixture) }
+}
+
+describe('a scene of cylinders, meshes and hulls is deterministic (issue #466, ADR 0070)', () => {
+  it('gives the same poses whatever order its files arrive in, before or after Rapier', async () => {
+    const late = async (): Promise<Awaited<ReturnType<typeof loadRapier>>> => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return loadRapier()
+    }
+
+    const { ends } = await run(FILES)
+
+    expect(ends).toHaveLength(PILE.length)
+    expect((await run(FILES)).ends).toEqual(ends)
+    expect((await run([...FILES].reverse())).ends).toEqual(ends)
+    expect((await run(FILES, late)).ends).toEqual(ends)
+  })
+
+  it('gives them again when the scene loads a second time, its files in the cache', async () => {
+    const { fixture, ends } = await run(FILES)
+
+    loadScene(fixture.game, scene3d(PILE), fixture.registry)
+    fixture.step(200)
+
+    expect(poses(fixture)).toEqual(ends)
+  })
+})
 
 describe('the simulation is deterministic (CA-11)', () => {
   it('gives two Games loading the same scene bit-identical bodies after 300 steps', async () => {

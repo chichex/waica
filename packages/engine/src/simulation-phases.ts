@@ -15,8 +15,7 @@ import { resolveTransforms } from './transform-resolve.js'
  */
 export function runSimulationPhases(game: Game): void {
   resolveTransforms(game, true)
-  const world = game.physics.world
-  world?.step()
+  const world = game.physics.step()
   if (world) {
     resolveTransforms(game, true)
     dispatchBodyContacts(game, world)

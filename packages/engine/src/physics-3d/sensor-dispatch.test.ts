@@ -12,6 +12,7 @@ import type { SceneComponentJson, SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { FLOOR, physicsFixture, worldOf } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
+import { modelledFixture, solidOf } from './test-model-collider.js'
 
 use3dTestEnvironment()
 
@@ -207,6 +208,33 @@ describe('sensor dispatch survives handlers that change the world (PR #161 revie
 
     expect(Hears.log).toEqual(['Zone<-Crate'])
     expect(worldOf(game).hasSensors).toBe(true)
+  })
+})
+
+describe.each(['cylinder', 'mesh', 'hull'] as const)('a %s sensor (issue #466)', (shape) => {
+  const sensor = solidOf(shape, { name: 'Zone', position: [0, 0, 0], size: [4, 4, 4], sensor: true, extra: [HEARS] })
+  const put = (fixture: Awaited<ReturnType<typeof modelledFixture>>, x: number): void =>
+    void worldOf(fixture.game).recordOf(defined(fixture.game.find('Crate')))?.body.setTranslation({ x, y: 0, z: 0 }, true)
+
+  it('hears a body that crosses its surface once per step, until it leaves', async () => {
+    Hears.log = []
+    const fixture = await modelledFixture([sensor, body('Crate', { at: [2, 0, 0] })], { components: { Hears }, simulation: FLOATING })
+
+    fixture.step(3)
+    expect(Hears.log).toEqual(['Zone<-Crate', 'Zone<-Crate', 'Zone<-Crate'])
+
+    put(fixture, 20)
+    fixture.step(2)
+    expect(Hears.log).toHaveLength(3)
+  })
+
+  it(`${shape === 'mesh' ? 'does not hear' : 'hears'} one that is all inside it`, async () => {
+    Hears.log = []
+    const fixture = await modelledFixture([sensor, body('Crate', { at: [0, 0, 0] })], { components: { Hears }, simulation: FLOATING })
+
+    fixture.step(1)
+
+    expect(Hears.log).toEqual(shape === 'mesh' ? [] : ['Zone<-Crate'])
   })
 })
 

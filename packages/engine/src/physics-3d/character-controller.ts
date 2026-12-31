@@ -1,7 +1,7 @@
 import type { RigidBody } from '../components/rigid-body.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
-import { CharacterOverlap, reachAlong, type Character } from './character-overlap.js'
+import { CharacterOverlap, isMesh, reachAlong, type Character } from './character-overlap.js'
 import type { RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Translation {
@@ -199,7 +199,9 @@ export class CharacterMotion {
    * first way that leaves it in no wall, or nowhere, neither falling nor
    * snapping, when no way does. The walls are read from where the snap lifted
    * it out of its ground, unless what the snap climbs is itself a wall. A
-   * sensor is never pushed, so it stays where it was put.
+   * sensor is never pushed, so it stays where it was put. A `mesh` may be the
+   * floor as well as the wall (a level of a single glb): what it has under the
+   * centre still is ground (ADR 0070).
    */
   private freed(record: Character, landing: Landing, snaps: boolean): Landing | null {
     if (record.sensor) return null
@@ -208,7 +210,7 @@ export class CharacterMotion {
     if (overlap.walls.length === 0) return null
     const left = new Set(overlap.walls.map(({ solid }) => solid.handle))
     // From its resting height at least: closer to the floor, the controller's casts hit it.
-    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle))
+    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle) || isMesh(this.R, solid))
     const y = Math.max(lifted, ...grounds.map(({ gap }) => REST_GAP - gap))
     for (const { x, z } of this.overlap.waysOut(overlap, SKIN)) {
       const moved = this.swept(record, { x, y, z }, left)

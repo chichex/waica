@@ -1,5 +1,5 @@
 import { Collider, Solid, type CollisionBody, type Entity, type QueryVolume3d, type Vec3Json } from '@waica/engine'
-import { colliderCentre } from './collider-centre.js'
+import { colliderCentre, modelColliderBounds } from './collider-centre.js'
 
 /**
  * How far apart contact leaves a character and a solid Collider in 3D: the
@@ -35,36 +35,51 @@ export function reachArea2d(entity: Entity, reach: number): CollisionBody | null
   }
 }
 
-/** A Collider's full extents along its own axes, before the entity's scale. */
-function colliderExtents(collider: Collider): Vec3Json {
+/** The size of the box around an entity's Collider along its own axes, at the entity's scale; null while the Model it takes its shape from has none. */
+function colliderExtents(entity: Entity, collider: Collider): Vec3Json | null {
+  const [sx, sy, sz] = [Math.abs(entity.scale.x), Math.abs(entity.scale.y), Math.abs(entity.scale.z)]
   const diameter = 2 * collider.radius
-  if (collider.shape === 'sphere') return [diameter, diameter, diameter]
-  if (collider.shape === 'capsule') return [diameter, collider.height, diameter]
-  return collider.size
+  switch (collider.shape) {
+    case 'box':
+      return [Math.abs(collider.size[0] * sx), Math.abs(collider.size[1] * sy), Math.abs(collider.size[2] * sz)]
+    case 'sphere':
+      return [diameter * sx, diameter * sy, diameter * sz]
+    case 'capsule':
+      return [diameter * sx, collider.height * sy, diameter * sz]
+    case 'cylinder': {
+      // Round at any scale, as the engine builds it.
+      const wide = diameter * Math.max(sx, sz)
+      return [wide, collider.height * sy, wide]
+    }
+    case 'mesh':
+    case 'hull': {
+      const bounds = modelColliderBounds(entity)
+      if (!bounds) return null
+      const { min, max } = bounds
+      return [(max.x - min.x) * sx, (max.y - min.y) * sy, (max.z - min.z) * sz]
+    }
+  }
 }
 
 /**
  * Where a player touches a door in a 3D scene: the box around the door's
  * solid Collider — scaled by the entity, turned by its yaw — grown by
  * `reach` on every side. It reads every collider, solid ones included, since
- * a character is one. A sphere or capsule counts as the box around it. Null
- * without a solid Collider.
+ * a character is one. Any other shape counts as the box around it. Null
+ * without a solid Collider, and while the Model it takes its shape from loads.
  */
 export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null {
   const collider = entity.get(Collider)
   if (!collider || collider.sensor) return null
   const yaw = entity.node.rotation.y
-  const [x, y, z] = colliderExtents(collider)
-  const { scale } = entity
+  const extents = colliderExtents(entity, collider)
+  if (!extents) return null
+  const [x, y, z] = extents
   const grow = 2 * (reach + CONTACT_GAP_3D)
   return {
     shape: 'box',
     center: colliderCentre(entity, yaw),
-    size: {
-      x: Math.abs(x * scale.x) + grow,
-      y: Math.abs(y * scale.y) + grow,
-      z: Math.abs(z * scale.z) + grow,
-    },
+    size: { x: x + grow, y: y + grow, z: z + grow },
     yaw: (yaw * 180) / Math.PI,
     colliders: 'all',
   }
