@@ -72,6 +72,14 @@ describe('the triangles of a file', () => {
     expect(sizesOf(await geometryOf(lines, loose))).toEqual({ triangles: 12, vertices: 36, bounds: false })
     expect(sizesOf(await geometryOf(lines))).toEqual(EMPTY)
   })
+
+  it('leave out what is drawn as GPU instances, which is not drawn where its node is', async () => {
+    const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(9, 9, 9), new THREE.MeshStandardMaterial(), 1)
+    instances.setMatrixAt(0, new THREE.Matrix4().makeTranslation(50, 0, 0))
+
+    expect(boundsOf(await geometryOf(instances, boxMesh([1, 1, 1])))).toEqual([-0.5, -0.5, -0.5, 0.5, 0.5, 0.5])
+    expect(sizesOf(await geometryOf(instances))).toEqual(EMPTY)
+  })
 })
 
 describe('when a file has triangles', () => {
@@ -111,6 +119,13 @@ describe('a damaged file has none', () => {
     defined(broken.geometry.index).setX(4, 24)
 
     expect(sizesOf(await geometryOf(broken, boxMesh([1, 1, 1])))).toEqual(EMPTY)
+  })
+
+  it('with a negative index, which a file of signed indices may hold', async () => {
+    const broken = boxMesh([1, 1, 1])
+    broken.geometry.setIndex(new THREE.BufferAttribute(new Int16Array([0, 1, 2, 2, 1, -1]), 1))
+
+    expect(sizesOf(await geometryOf(broken))).toEqual(EMPTY)
   })
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY])('with a vertex at %s', async (value) => {

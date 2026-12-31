@@ -12,6 +12,7 @@ export type {
   ColliderDesc as RapierColliderDesc,
   KinematicCharacterController as RapierCharacterController,
   RigidBody as RapierBody,
+  RigidBodyDesc as RapierBodyDesc,
   TempContactManifold as RapierManifold,
   World as RapierWorld,
 } from '@dimforge/rapier3d-deterministic-compat'

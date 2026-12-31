@@ -162,6 +162,14 @@ const shapeOf = (collider: Collider): WireShape => ({
   model: modelOf(collider),
 })
 
+/** What keeps a cylinder's wire round under its entity's scale, as the engine builds it: as wide as the larger of x and z. Any other wire just takes the scale. */
+function roundingOf({ shape, entity: { scale } }: Collider): [number, number, number] {
+  const [x, z] = [Math.abs(scale.x), Math.abs(scale.z)]
+  if (shape !== 'cylinder' || x === 0 || z === 0) return [1, 1, 1]
+  const wide = Math.max(x, z)
+  return [wide / x, 1, wide / z]
+}
+
 /** Draws a Collider's shape again under `holder`. */
 function rebuildWire(holder: THREE.Object3D, collider: Collider): void {
   for (const stale of holder.children) disposeObject(stale)
@@ -230,6 +238,7 @@ function createColliderWires(game: Game) {
       if (!visible) continue
       if (!wireMatches(object, component)) rebuildWire(object, component)
       object.children[0]?.position.set(...component.offset)
+      object.children[0]?.scale.set(...roundingOf(component))
       entity.node.updateWorldMatrix(true, false)
       object.matrix.copy(entity.node.matrixWorld)
       // A hand-set matrix: three recomputes the world matrix only when told to.

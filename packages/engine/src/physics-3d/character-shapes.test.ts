@@ -146,3 +146,31 @@ describe('a walker in a level of a single mesh, floor and walls', () => {
     expect([x, y, z]).toEqual([-3, expect.closeTo(REST, 3), 0])
   })
 })
+
+/** A slope up to the west from the foot of a wall whose face is at x = 1, and how high the walker rests on it at x = 0.65. */
+function slope(degrees: number) {
+  const lean = (degrees * Math.PI) / 180
+  const height = 0.35 * Math.tan(lean) + 0.5 + 0.4 / Math.cos(lean) + 0.02
+  return { height, beside: boxMesh([40, 1, 40], [1 - 0.5 * Math.sin(lean), -0.5 * Math.cos(lean), 0], -degrees) }
+}
+
+describe('a walker in a wall of a single mesh with more than a level floor on its way out', () => {
+  // Each is within the walker's width of where it gets out to.
+  it.each([
+    ['a slope of 5 degrees', slope(5)],
+    ['a slope of 20 degrees', slope(20)],
+    ['a step', { height: REST, beside: boxMesh([5, 0.2, 8], [-2.5, 0.1, 0]) }],
+    ['a curb', { height: REST, beside: boxMesh([0.15, 0.1, 8], [0.1, 0.05, 0]) }],
+    ['another wall', { height: REST, beside: boxMesh([1, 3, 8], [-0.8, 1.5, 0]) }],
+  ])('gets out beside %s, no farther than it needs, and stands', async (_name, { height, beside }) => {
+    const fixture = await level(boxMesh([1, 6, 8], [1.5, 1, 0]), beside)([0.65, height, 0])
+
+    const [x, y] = trace(fixture, 60)[59] ?? [0, 0]
+
+    expectOutOf(1, x)
+    expect(y).toBeGreaterThan(height - 0.001)
+    // The way out rises 0.022 on the steeper slope.
+    expect(y).toBeLessThan(height + 0.03)
+    expect(bodyOf(fixture).grounded).toBe(true)
+  })
+})

@@ -5,11 +5,12 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from '../component.js'
 import { Collider } from '../components/collider.js'
 import { Model } from '../components/model.js'
 import { RigidBody } from '../components/rigid-body.js'
-import type { SceneEntityJson } from '../scene.js'
-import { use3dTestEnvironment } from '../test-game-3d.js'
+import { loadScene, type SceneEntityJson } from '../scene.js'
+import { scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { FLOOR, worldOf, type PhysicsFixture } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
 import type { BodyRecord } from './body-sync.js'
@@ -119,6 +120,59 @@ describe('files that arrive in any order', () => {
     expect(recordOf(fixture, 'Second')).toBeDefined()
     const said = warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes('Collider'))
     expect(said).toEqual([expect.stringMatching(/"First" creates no body: the file of its Model failed to load/)])
+  })
+})
+
+/** Moves, turns and grows its entity on its first update, as a script may. */
+class Shove extends Component {
+  static override componentName = 'Shove'
+  private done = false
+  override onUpdate(): void {
+    if (this.done) return
+    this.done = true
+    this.entity.position.x += 3
+    this.entity.node.rotation.y = 1
+    this.entity.scale.setScalar(2)
+  }
+}
+
+describe('a scene built in order before its first step', () => {
+  it('has each body as it was created, like one loaded from the cache, though a script moves its entity before the first step', async () => {
+    const [shove, rigid] = [{ type: 'Shove' }, { type: 'RigidBody' }]
+    const size: [number, number, number] = [1, 1, 1]
+    const scene = [...PAIR, solidOf('box', { name: 'Wall', position: [0, 0, 0], size, extra: [shove] }), solidOf('box', { name: 'Crate', position: [0, 0, 5], size, extra: [rigid, shove] })]
+    const models = new ShapedModels()
+    models.hold(NEAR)
+    const fixture = await modelledFixture(scene, { models, settle: false, components: { Shove } })
+    await vi.waitFor(() => expect(recordOf(fixture, 'First')).toBeDefined())
+    models.release(NEAR)
+    await fixture.game.assets.ready()
+    const built = () => ['Wall', 'Crate'].map((name) => {
+      const { body, shape } = defined(recordOf(fixture, name))
+      return [body.translation(), body.rotation(), shape.halfExtents()]
+    })
+
+    fixture.step(1)
+    const late = built()
+    loadScene(fixture.game, scene3d(scene), fixture.registry)
+    fixture.step(1)
+
+    expect(late).toEqual(built())
+    expect(late[0]?.[0]).toEqual({ x: 0, y: 0, z: 0 })
+  })
+
+  it('is not built again when every file was in the cache, whatever the order of the components', async () => {
+    const fixture = await modelledFixture([])
+    await fixture.game.assets.preload([LEVEL])
+    const [model, collider] = defined(level().components)
+    loadScene(fixture.game, scene3d([{ name: 'Level', components: [defined(collider), defined(model)] }]), fixture.registry)
+    const world = worldOf(fixture.game)
+    expect(recordOf(fixture, 'Level')).toBeDefined()
+
+    fixture.step(1)
+
+    // Not `toBe(world)`: its failure would print both worlds.
+    expect(worldOf(fixture.game) === world).toBe(true)
   })
 })
 

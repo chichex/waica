@@ -93,7 +93,7 @@ export class PhysicsHost {
    * came in it simulates the same (ADR 0070).
    */
   step(): PhysicsWorld | null {
-    if (this.live?.shuffled && this.module) this.createWorld(this.module)
+    if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
     this.live?.step()
     return this.live
   }
@@ -190,15 +190,13 @@ export class PhysicsHost {
 
   /**
    * The world of the live 3D scene, with a body for every Collider already
-   * spawned (a load that finished late), in place of a shuffled one if there
-   * is one. A body that cannot be built costs that entity its body, never the
-   * rest of the scene or the load itself (spawnFromJson's rule for a throwing
-   * component).
+   * spawned (a load that finished late). A body that cannot be built costs
+   * that entity its body, never the rest of the scene or the load itself
+   * (spawnFromJson's rule for a throwing component).
    */
   private createWorld(module: RapierModule): void {
-    const before = this.live
-    if (this.disposed || (before && !before.shuffled)) return
-    const world = new PhysicsWorld(module, this.gravity, before?.warned)
+    if (this.live || this.disposed) return
+    const world = new PhysicsWorld(module, this.gravity)
     this.live = world
     for (const entity of this.game.entities) {
       try {
@@ -208,6 +206,5 @@ export class PhysicsHost {
         console.warn(`[waica] "${entity.name}": no physics body was created (${message})`)
       }
     }
-    if (before) world.replace(before)
   }
 }

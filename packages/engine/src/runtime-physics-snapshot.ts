@@ -43,14 +43,14 @@ const roundedVector = (x: number, y: number, z: number): Vec3Json => [rounded(x)
 
 function liveBody(record: BodyRecord, id: string): RuntimeSnapshotBody {
   const { x, y, z } = bodyVelocity(record)
-  const { shape } = record.collider
+  const { form } = record
   return {
     entity: record.entity.name,
     id,
     type: record.kind,
     velocity: roundedVector(x, y, z),
     grounded: record.grounded,
-    ...(UNNAMED_SHAPES.includes(shape) ? {} : { shape }),
+    ...(UNNAMED_SHAPES.includes(form) ? {} : { shape: form }),
   }
 }
 

@@ -5,6 +5,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Collider } from './components/collider.js'
 import { RigidBody } from './components/rigid-body.js'
 import { loadScene } from './scene.js'
 import { ready3dGame, registryOf, runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
@@ -45,9 +46,9 @@ describe('Runtime Snapshot physics section (CA-17)', () => {
   })
 })
 
-describe('Runtime Snapshot physics section: cylinders, meshes and hulls (issue #466)', () => {
-  const still = { velocity: [0, 0, 0], grounded: false }
+const still = { velocity: [0, 0, 0], grounded: false }
 
+describe('Runtime Snapshot physics section: cylinders, meshes and hulls (issue #466)', () => {
   it('names the shape of each, and of no other', async () => {
     const shapes = ['box', 'cylinder', 'mesh', 'hull'] as const
     const { snapshot } = await modelledFixture(shapes.map((shape, index) => solidOf(shape, { name: shape, position: [index * 5, 0, 0], size: [1, 1, 1] })))
@@ -60,6 +61,17 @@ describe('Runtime Snapshot physics section: cylinders, meshes and hulls (issue #
     ])
   })
 
+  it('names the shape a body was built with, though its Collider says another now', async () => {
+    const { game, snapshot } = await modelledFixture([solidOf('cylinder', { name: 'Drum', position: [0, 0, 0], size: [1, 1, 1] }), FLOOR])
+
+    defined(game.find('Drum')?.get(Collider)).shape = 'box'
+    defined(game.find('Floor')?.get(Collider)).shape = 'hull'
+
+    expect(snapshot().physics?.bodies.map(({ shape }) => shape)).toEqual(['cylinder', undefined])
+  })
+})
+
+describe('Runtime Snapshot physics section: a Collider with no body (issue #466)', () => {
   it('says why a Collider that takes its Model’s shape has no body, and creates none', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const models = new ShapedModels()

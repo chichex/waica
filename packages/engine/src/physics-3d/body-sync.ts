@@ -1,9 +1,9 @@
 import type { ModelGeometry } from '../assets/model-geometry.js'
-import type { Collider } from '../components/collider.js'
+import type { Collider, ColliderShape } from '../components/collider.js'
 import { RIGID_BODY_TYPES, RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { modelShapeDesc, type PlacedShape } from './model-shape.js'
-import type { RapierBody, RapierCollider, RapierColliderDesc, RapierModule, RapierWorld } from './rapier-module.js'
+import type { RapierBody, RapierBodyDesc, RapierCollider, RapierColliderDesc, RapierModule, RapierWorld } from './rapier-module.js'
 
 /** Rapier's three body types, as the Runtime Snapshot names them. */
 export type BodyKind = 'fixed' | 'dynamic' | 'kinematic'
@@ -25,6 +25,10 @@ export interface BodyRecord {
   readonly kind: BodyKind
   /** Whether the Rapier collider was built as a sensor; frozen here because `Collider.sensor` is a plain field a script may flip later. */
   readonly sensor: boolean
+  /** The `Collider.shape` it was built with; frozen for the same reason. */
+  readonly form: ColliderShape
+  /** What Rapier built it from, to build it again just as it was (`copyBody`). */
+  readonly descs: { readonly body: RapierBodyDesc; readonly collider: RapierColliderDesc }
   readonly body: RapierBody
   readonly shape: RapierCollider
   /** Whether a kinematic body stands on something after the last step; written by the character controller. */
@@ -200,7 +204,8 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
   const { entity, collider, rigid } = parts
   const scale = entity.scale
   const { desc, centre } = placedShape(R, parts)
-  const body = world.createRigidBody(bodyDesc(R, entity, rigid))
+  const descs = { body: bodyDesc(R, entity, rigid), collider: desc }
+  const body = world.createRigidBody(descs.body)
   const [ox, oy, oz] = collider.offset
   desc
     .setTranslation(ox * scale.x + centre.x, oy * scale.y + centre.y, oz * scale.z + centre.z)
@@ -216,6 +221,8 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     rigid,
     kind: bodyKind(rigid),
     sensor: collider.sensor,
+    form: collider.shape,
+    descs,
     body,
     shape,
     grounded: false,
@@ -224,6 +231,18 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     velocity: { x: 0, y: 0, z: 0 },
     displacement: { x: 0, z: 0 },
   }
+}
+
+/**
+ * A body that no step has moved yet, built again in another world: as it was
+ * first built, whatever its entity and components say now, and with the
+ * velocity and the displacement asked of it since.
+ */
+export function copyBody(world: RapierWorld, record: BodyRecord): BodyRecord {
+  const body = world.createRigidBody(record.descs.body)
+  const shape = world.createCollider(record.descs.collider, body)
+  if (record.kind === 'dynamic') body.setLinvel(record.body.linvel(), true)
+  return { ...record, body, shape }
 }
 
 /** A body's linear velocity: Rapier's for a dynamic one, the measured movement of a kinematic one, none for a fixed one. */

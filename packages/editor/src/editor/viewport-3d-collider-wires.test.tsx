@@ -52,6 +52,15 @@ it('is as wide and tall as the cylinder', async () => {
   expect(wired(await viewOf('cylinder'))).toEqual([0.5, -0.5, -0.5, 1.5, 2.5, 0.5])
 })
 
+it('stays round as the entity is scaled, as wide as the larger of x and z, like its body', async () => {
+  const game = await viewOf('cylinder')
+
+  defined(game.find('Solid')).scale.set(1, 2, 3)
+  await tick()
+
+  expect(wired(game)).toEqual([-0.5, -1, -1.5, 2.5, 5, 1.5])
+})
+
 it.each(['mesh', 'hull'])('of a %s appears with the file of its Model and changes with its src', async (shape) => {
   const files = new ShapedModels()
   const held = boxFile([2, 4, 6])

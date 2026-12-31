@@ -1,7 +1,7 @@
 import type { RigidBody } from '../components/rigid-body.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
-import { CharacterOverlap, reachAlong, type Character } from './character-overlap.js'
+import { CharacterOverlap, isMesh, reachAlong, type Character } from './character-overlap.js'
 import type { RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Translation {
@@ -201,8 +201,7 @@ export class CharacterMotion {
    * it out of its ground, unless what the snap climbs is itself a wall. A
    * sensor is never pushed, so it stays where it was put. A `mesh` may be the
    * floor as well as the wall (a level of a single glb): what it has under the
-   * centre still is ground, and the way out of it is read from resting height,
-   * where the floor does not stop it (ADR 0070).
+   * centre still is ground (ADR 0070).
    */
   private freed(record: Character, landing: Landing, snaps: boolean): Landing | null {
     if (record.sensor) return null
@@ -211,19 +210,13 @@ export class CharacterMotion {
     if (overlap.walls.length === 0) return null
     const left = new Set(overlap.walls.map(({ solid }) => solid.handle))
     // From its resting height at least: closer to the floor, the controller's casts hit it.
-    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle) || this.isMesh(solid))
+    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle) || isMesh(this.R, solid))
     const y = Math.max(lifted, ...grounds.map(({ gap }) => REST_GAP - gap))
-    const raised = overlap.walls.some(({ solid }) => this.isMesh(solid)) ? this.overlap.read(record, { x: 0, y, z: 0 }) : overlap
-    for (const { x, z } of this.overlap.waysOut(raised, SKIN)) {
+    for (const { x, z } of this.overlap.waysOut(overlap, SKIN)) {
       const moved = this.swept(record, { x, y, z }, left)
       if (this.overlap.read(record, moved).walls.length === 0) return this.landed(record, moved, snaps)
     }
     return { moved: { ...STILL }, footing: this.footingUnder(record.shape, STILL, record.rigid) }
-  }
-
-  /** Whether a solid is a Model's triangles, a surface with no inside, which may have both walls and floors. */
-  private isMesh(solid: RapierCollider): boolean {
-    return solid.shapeType() === this.R.ShapeType.TriMesh
   }
 
   /**

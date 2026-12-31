@@ -63,7 +63,7 @@ describe('the docs of a Collider with the shape of a glb (issue #466)', () => {
     const note = readme.slice(readme.indexOf('## Migrating to 0.36.0: cylinders'), readme.indexOf('## Migrating to 0.36.0: a kinematic body'))
 
     for (const section of [note, await bulletOf('Collider')]) {
-      for (const said of [/cylinder/, /`(shape: ')?mesh/, /`(shape: ')?hull/, /game\.assets\.ready\(\)/, /game\.assets\.preload\(\[/, /surface with no inside/, /`invalid-collider-param`/]) {
+      for (const said of [/cylinder/, /`(shape: ')?mesh/, /`(shape: ')?hull/, /game\.assets\.ready\(\)/, /game\.assets\.preload\(\[/, /surface with no inside/, /centre already past a face has no assured way out/, /`invalid-collider-param`/]) {
         expect(section, String(said)).toMatch(said)
       }
     }

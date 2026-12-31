@@ -23,6 +23,9 @@ export function isMesh(object: THREE.Object3D): object is SceneMesh {
   return object instanceof THREE.Mesh
 }
 
+/** Whether an index names one of `count` vertices: a damaged file may name one past them, or a negative one. */
+const isVertex = (index: number, count: number): boolean => Number.isInteger(index) && index >= 0 && index < count
+
 /** What is collected of a file, mesh by mesh. */
 interface Triangles {
   readonly vertices: number[]
@@ -46,7 +49,7 @@ function addMesh(mesh: SceneMesh, { vertices, indices }: Triangles): void {
   for (let at = 0; at + 2 < count; at += 3) {
     for (const corner of corners) {
       const own = index ? index.getX(at + corner) : at + corner
-      if (own >= position.count) throw new RangeError(`a triangle of "${mesh.name}" names vertex ${own} of ${position.count}`)
+      if (!isVertex(own, position.count)) throw new RangeError(`a triangle of "${mesh.name}" names vertex ${own} of ${position.count}`)
       indices.push(first + own)
     }
   }
@@ -59,8 +62,9 @@ const noTriangles = (): ModelGeometry => ({ vertices: new Float32Array(), indice
  * load (`null`) or draws none. A damaged file, with a triangle that names a
  * vertex it lacks, a skin that names a bone it lacks or a vertex that is not
  * three finite numbers, counts as having none: Rapier would not refuse it, it
- * would break. `scene` is the file as it was parsed, never a consumer's clone,
- * which an Animator may have posed.
+ * would break. What the file draws as GPU instances is left out: its one mesh
+ * is drawn at each instance and never where its node is. `scene` is the file
+ * as it was parsed, never a consumer's clone, which an Animator may have posed.
  */
 export function readModelGeometry(scene: THREE.Object3D | null): ModelGeometry {
   if (!scene) return noTriangles()
@@ -68,7 +72,7 @@ export function readModelGeometry(scene: THREE.Object3D | null): ModelGeometry {
   scene.updateMatrixWorld(true)
   try {
     scene.traverse((object) => {
-      if (isMesh(object)) addMesh(object, found)
+      if (isMesh(object) && !(object instanceof THREE.InstancedMesh)) addMesh(object, found)
     })
   } catch {
     return noTriangles()
