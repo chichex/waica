@@ -61,6 +61,15 @@ export interface PrefabJson {
 }
 
 /**
+ * A 3D scene's fog (issue #476, ADR 0075): what the scene draws fades into `color`, a `#rrggbb` one or, left out, the
+ * scene's background color. A linear one, the default, starts `near` world units from the camera and is full at `far`
+ * (20 and 100 when absent); an exponential one thickens from the camera on by its `density`, 0..1 (0.02 when absent).
+ */
+export type SceneFogJson =
+  | { kind?: 'linear'; color?: string; near?: number; far?: number }
+  | { kind: 'exponential'; color?: string; density?: number }
+
+/**
  * The scene's lighting (issue #78, ADR 0026). Declaring it — or spawning a
  * Light — draws the scene lit; absent, the scene is drawn exactly as unlit.
  */
@@ -72,6 +81,8 @@ export interface SceneLightingJson {
    * project, or the neutral indoor environment without one, and `intensity` goes from 0 to 4 (1 when absent).
    */
   environment?: { image?: string; intensity?: number }
+  /** The fog what is far fades into, a 3D option. */
+  fog?: SceneFogJson
 }
 
 /** The scene's Post Effects, each off unless declared (issue #78). */
@@ -124,7 +135,7 @@ export interface SceneRenderJson {
    * band, y-sort, isometric projection, sprite batch or light-map in it.
    */
   space?: SceneSpace
-  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light too. */
+  /** Ambient Light; with it (or any Light) the scene is lit (ADR 0026). A 3D scene's Environment Light and fog too. */
   lighting?: SceneLightingJson
   /** 3D shadow quality and coverage, independent of Ambient Light. */
   shadows?: SceneShadowsJson

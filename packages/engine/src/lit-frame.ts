@@ -8,6 +8,7 @@ import { LightMap } from './light-map.js'
 import { buildOccluderGrid, type OccluderSource } from './occluder-grid.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
+import { SceneFog3d } from './scene-fog-3d.js'
 import { ambientIsFull, ambientMultiplier, occluderRevision } from './scene-lighting.js'
 import type { SpriteBatchKey } from './sprite-batch.js'
 import type { PreparingSpriteBatch, SpriteBatches } from './sprite-batches.js'
@@ -69,7 +70,8 @@ export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
  * frame onto the canvas's whole-scale viewport. A 3D scene in high dynamic
  * range (issue #434) takes it through a half-float target. One with an ambient
  * occlusion (issue #451) computes it right before it is drawn, wherever that
- * is, and needs no target or pass for the frame itself.
+ * is, and needs no target or pass for the frame itself. A fog (issue #476) is
+ * drawn by the materials of the scene, so it is put on it before all of that.
  *
  * It also readies a Sprite Batch before its first frame (`prepare()`, issue
  * #409), because it knows every target a frame may go through: it builds the
@@ -85,6 +87,7 @@ export class FrameComposer {
   private hdrPass: PostPass | null = null
   /** What shades the corners of a 3D scene, built the first time a frame has an ambient occlusion. */
   private occlusion: FrameOcclusion | null = null
+  private readonly fog: SceneFog3d
   private readonly size = new THREE.Vector2()
   private readonly viewport = new THREE.Vector4()
   /** Settles, never rejecting, once every prepare() so far did. */
@@ -96,7 +99,9 @@ export class FrameComposer {
     this.close = resolve
   })
 
-  constructor(private readonly surface: FrameSurface) {}
+  constructor(private readonly surface: FrameSurface) {
+    this.fog = new SceneFog3d(surface.game.scene)
+  }
 
   /**
    * Leaves the batch of `key` ready to draw (`game.assets.prepare()`): its
@@ -119,6 +124,7 @@ export class FrameComposer {
     // Full Ambient Light: the light-map would be 1 everywhere, so nothing to multiply.
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
+    this.fog.sync(game.lighting.fog)
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
     const lowResolution = game.pixelFrame.lowResolution
     const post = game.post.active || lowResolution

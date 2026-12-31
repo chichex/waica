@@ -73,6 +73,9 @@ const TWO_D_RENDER_FIELDS = ['sort', 'projection', 'batch', 'pixelPerfect'] as c
 /** Fields of `render.post` that only mean something in a 3D scene. */
 const THREE_D_POST_FIELDS = ['hdr', 'bloom', 'ambientOcclusion'] as const
 
+/** Fields of `render.lighting` that only mean something in a 3D scene (issues #447 and #476). */
+const THREE_D_LIGHTING_FIELDS = ['environment', 'fog'] as const
+
 /** The Post Effects the scene's space rules out, and in 3d a bloom without the high dynamic range it reads. */
 function postSpaceIssues(space: SceneSpace, post: Record<string, unknown>, issues: SceneFieldIssue[]): void {
   if (space === '2d') {
@@ -85,11 +88,13 @@ function postSpaceIssues(space: SceneSpace, post: Record<string, unknown>, issue
   }
 }
 
-/** An environment lights 3D models only (issue #447). */
 function lightingSpaceIssues(space: SceneSpace, lighting: Record<string, unknown>, issues: SceneFieldIssue[]): void {
-  if (space !== '2d' || lighting.environment === undefined) return
-  const field = 'render.lighting.environment'
-  issues.push({ field, message: `${field} is a 3D option and has no meaning in a 2d scene.` })
+  if (space !== '2d') return
+  for (const name of THREE_D_LIGHTING_FIELDS) {
+    if (lighting[name] === undefined) continue
+    const field = `render.lighting.${name}`
+    issues.push({ field, message: `${field} is a 3D option and has no meaning in a 2d scene.` })
+  }
 }
 
 function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldIssue[]): void {
@@ -113,9 +118,9 @@ function cameraKindIssue(space: SceneSpace, camera: unknown, issues: SceneFieldI
  * camera that does not match the space, a perspective camera out of range,
  * `render.sort`, `render.projection`, `render.batch` or
  * `render.pixelPerfect` under 3d, `render.post.hdr`, `render.post.bloom`,
- * `render.post.ambientOcclusion` or `render.lighting.environment` under 2d,
- * and a `render.post.bloom` without `hdr: true` under 3d. Other render fields
- * are `sceneRenderIssues`'s.
+ * `render.post.ambientOcclusion`, `render.lighting.environment` or
+ * `render.lighting.fog` under 2d, and a `render.post.bloom` without
+ * `hdr: true` under 3d. Other render fields are `sceneRenderIssues`'s.
  */
 export function sceneSpaceIssues(render: unknown, camera: unknown): SceneFieldIssue[] {
   const block = recordOf(render)

@@ -53,6 +53,11 @@ export function canvasBackground(color: THREE.ColorRepresentation): THREE.Color 
   return new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace)
 }
 
+/** Writes into `target` the color a material must have to show as `background`, a `canvasBackground`, does: the way back. */
+export function adoptBackgroundColor(target: THREE.Color, { r, g, b }: THREE.Color): void {
+  target.setRGB(r, g, b, THREE.SRGBColorSpace)
+}
+
 /** What a renderer-level `getUV` hook receives: the texture being sampled, and the object drawn. */
 interface UvTexture {
   readonly uvNode: THREE.Node | null

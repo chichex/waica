@@ -1,6 +1,18 @@
-import { THREE } from '@waica/engine'
+import { THREE, type Game } from '@waica/engine'
 import { expect, it } from 'vitest'
-import { rectLoop } from './viewport-selection-gizmos'
+import { addOverlay, rectLoop } from './viewport-selection-gizmos'
+
+it("keeps every material of an overlay, its children's included, out of the scene's fog (issue #476)", () => {
+  const scene = new THREE.Scene()
+  const materials = [new THREE.LineBasicMaterial(), new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial()] as const
+  const overlay = new THREE.Group().add(
+    new THREE.LineSegments(new THREE.BufferGeometry(), materials[0]),
+    new THREE.Mesh(new THREE.BufferGeometry(), [materials[1], materials[2]]),
+  )
+  addOverlay({ scene } as unknown as Game, overlay)
+  expect(overlay.parent).toBe(scene)
+  expect(materials.map(({ fog }) => fog)).toEqual([false, false, false])
+})
 
 it('outlines a rectangle with a closed THREE.Line, which WebGPURenderer draws (it rejects LineLoop)', () => {
   const outline = rectLoop(0xffb703)

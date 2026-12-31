@@ -15,7 +15,7 @@ A glb compressed with Draco or Meshopt failed to load: three's `GLTFLoader` need
 
 **The name of a file.** The editor serves art as `blob:` urls and a build may inline a small file as `data:`, so where the engine resolves an asset it keeps which project path such a url came from, for the messages.
 
-**The MCP decodes nothing.** What it checks of a model, its clips, bones and extensions, is in the glb's JSON, which neither compression touches. No check needs a "not checked" result.
+**The MCP decodes nothing.** What it checks of a model, its clips, bones and extensions, is in the glb's JSON, which neither of them compresses. No check needs a "not checked" result.
 
 **Known limits**, accepted rather than given a mechanism:
 

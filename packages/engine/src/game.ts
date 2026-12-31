@@ -92,7 +92,7 @@ export class Game {
   readonly cameraEffects: CameraEffects
   /** Simulated scheduling: `after`, `every`, `tween`, `now` (ADR 0017), and the speed of it all, `scale`. */
   readonly time = new GameTime()
-  /** The live scene's Ambient Light and Lights (ADR 0026); it dies with its scene. */
+  /** The live scene's Ambient Light, Lights and, in 3D, Environment Light and fog (ADR 0026, ADR 0075); it dies with its scene. */
   readonly lighting = new GameLighting()
   /** Scene-scoped 3D shadow policy, independent of Ambient Light. */
   readonly shadows = new GameShadows(this)

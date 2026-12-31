@@ -20,6 +20,8 @@ const SCENE = {
 /** Opens `files` with their main scene, at `scenePath`, replaced by the rig's, and checks that the viewport draws it. */
 export async function runCompressedModelFlow({ page, url, files, scenePath, openProject }) {
   const requests = []
+  const pageErrors = []
+  page.on('pageerror', (error) => pageErrors.push(String(error)))
   page.on('request', (request) => requests.push(request.url()))
   await page.goto(url)
   await openProject(page, { ...files, [scenePath]: JSON.stringify(SCENE), [SRC]: { base64: (await readFile(RIG)).toString('base64') } })
@@ -34,6 +36,7 @@ export async function runCompressedModelFlow({ page, url, files, scenePath, open
   })
   assert.ok(drawn.vertices > 0, `the editor must draw the compressed rig; ${JSON.stringify(drawn)}`)
   assert.equal(drawn.status.failed, 0, `no model may fail to load; ${JSON.stringify(drawn)}`)
+  assert.deepEqual(pageErrors, [], 'the editor must raise no page error with a compressed model')
   const decoder = requests.filter((asked) => DECODER.test(asked))
   assert.ok(decoder.length > 0 && decoder.every((asked) => asked.startsWith(url)), `the decoder must come from the editor's own server; ${JSON.stringify(decoder)}`)
   return { ...drawn, decoder }

@@ -71,6 +71,17 @@ it('Runtime Snapshot lighting: reports the Environment Light, its intensity now,
   expect(bridge.inspect({}).lighting.environment).toBeNull()
 })
 
+it('Runtime Snapshot lighting: reports the fog the scene declares, as it is now, and null without one (issue #476)', async () => {
+  const { game } = await ready3dGame()
+  loadScene(game, scene3d([], { lighting: { fog: { color: '#102030', far: 60 } } }), REGISTRY)
+  const bridge = runtimeBridgeOf(game)
+  expect(bridge.inspect({}).lighting.fog).toEqual({ kind: 'linear', color: '#102030', near: 20, far: 60 })
+  game.lighting.fog = { kind: 'exponential', color: null, density: 0.1 }
+  expect(bridge.inspect({}).lighting.fog).toEqual({ kind: 'exponential', color: null, density: 0.1 })
+  loadScene(game, scene3d([]), REGISTRY)
+  expect(bridge.inspect({}).lighting.fog).toBeNull()
+})
+
 describe('Runtime Snapshot lighting, empty and 2D (CA-16)', () => {
   it('reports empty lists for a 3D scene with no 3D lights', async () => {
     const { game } = await ready3dGame()
