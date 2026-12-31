@@ -7,8 +7,8 @@
 // Animator's clip dropdown, orbits with a middle drag, and previews the
 // Knight's Locomotion blend with its slider (issue #205 CA-23), all checked in
 // the file the editor saves, then opens the Knight's and the torch's prefabs on
-// their 3D Prefab Stage (issue #297), and a glb compressed with Draco in a
-// project of its own (issue #477). Its pixels are compared on every Render
+// their 3D Prefab Stage (issue #297), and a glb compressed with Draco and one
+// with a KTX2 texture in a project of their own (issues #477 and #483). Its pixels are compared on every Render
 // Backend leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull
 // request CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
@@ -293,7 +293,7 @@ async function canvasShot(page) {
   return (await page.locator('.ed-viewport canvas').screenshot()).toString('base64')
 }
 
-/** A compressed glb opened in a page of its own, so the leg's own project stays open in the other. */
+/** The compressed glbs opened in a page of their own, so the leg's own project stays open in the other. */
 async function compressedModel(browser, url) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
   try {

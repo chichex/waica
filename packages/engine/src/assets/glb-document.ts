@@ -54,8 +54,7 @@ export function parseGlbDocument(bytes: Uint8Array): Record<string, unknown> | n
 
 /**
  * The glTF extensions the engine reads (ADR 0076): the ones three's
- * `GLTFLoader` resolves, but `KHR_texture_basisu`, whose decoder the engine
- * does not ship. The engine and the MCP both judge a file by this list.
+ * `GLTFLoader` resolves. The engine and the MCP both judge a file by this list.
  */
 export const SUPPORTED_GLTF_EXTENSIONS: ReadonlySet<string> = new Set([
   'EXT_materials_bump',
@@ -79,6 +78,7 @@ export const SUPPORTED_GLTF_EXTENSIONS: ReadonlySet<string> = new Set([
   'KHR_materials_volume',
   'KHR_mesh_quantization',
   'KHR_meshopt_compression',
+  'KHR_texture_basisu',
   'KHR_texture_transform',
 ])
 
@@ -89,13 +89,18 @@ export function gltfExtensions(document: Record<string, unknown>): ReadonlySet<s
   return new Set([...namesIn(document.extensionsUsed), ...namesIn(document.extensionsRequired)])
 }
 
+/** The extensions a glTF document says it cannot be drawn without, in file order. */
+export function requiredGltfExtensions(document: Record<string, unknown>): string[] {
+  return namesIn(document.extensionsRequired)
+}
+
 /**
  * The extensions a glTF document requires and the engine does not support, in
  * file order: with any, the file does not load. One that is only used is not
  * among them, since the file can be drawn without it.
  */
 export function unsupportedGltfExtensions(document: Record<string, unknown>): string[] {
-  return namesIn(document.extensionsRequired).filter((name) => !SUPPORTED_GLTF_EXTENSIONS.has(name))
+  return requiredGltfExtensions(document).filter((name) => !SUPPORTED_GLTF_EXTENSIONS.has(name))
 }
 
 /** The names of a glTF document's animation clips, in file order, as three's loader names them: an unnamed clip is `animation_<index>`. */

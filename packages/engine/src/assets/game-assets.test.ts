@@ -10,8 +10,11 @@ import * as engine from '../index.js'
 import { Game, type SceneJson, type SceneRegistry } from '../index.js'
 import { Model } from '../components/model.js'
 import { Sprite } from '../components/sprite.js'
-import { scene3d } from '../test-game-3d.js'
-import { FakeTextureBackend } from './test-helpers.js'
+import { meshesUnder, scene3d } from '../test-game-3d.js'
+import { lastFakeRenderer, resetFakeRendering, fakeRendering } from '../test-renderer.js'
+import { serveRig } from '../test-rig.js'
+import { BASIS_FILES, PANEL_FILES, stubDecoderWorkers } from './test-compressed-rigs.js'
+import { FakeTextureBackend, flush } from './test-helpers.js'
 
 class ResizeObserverStub {
   observe(): void {}
@@ -148,12 +151,12 @@ describe('keep-all across scenes, disposed with the Game (CA-6)', () => {
 
 describe('a model that does not load is named by its file (issue #477)', () => {
   const FILE = 'src/art/rock.glb'
-  const REQUIRES_KTX2 = JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: ['KHR_texture_basisu'], extensionsRequired: ['KHR_texture_basisu'] })
-  const PROBLEM = 'requires a glTF extension the engine does not support: "KHR_texture_basisu"'
+  const REQUIRES_MOSS = JSON.stringify({ asset: { version: '2.0' }, extensionsUsed: ['ACME_moss'], extensionsRequired: ['ACME_moss'] })
+  const PROBLEM = 'requires a glTF extension the engine does not support: "ACME_moss"'
 
-  /** What the console warned of the assets once `use` asked a Game, whose files all require KTX2, for one. */
+  /** What the console warned of the assets once `use` asked a Game, whose files all require the extension, for one. */
   async function warned(url: string, use: (game: Game, registry: SceneRegistry) => unknown): Promise<string[]> {
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response(REQUIRES_KTX2, { status: 200 })))
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(REQUIRES_MOSS, { status: 200 })))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const game = makeGame()
     const registry: SceneRegistry = { components: { Model }, resolveAsset: (uri) => (uri === FILE ? url : uri) }
@@ -179,6 +182,48 @@ describe('a model that does not load is named by its file (issue #477)', () => {
   it('without the content of a data: url that came from no file', async () => {
     const said = await warned('unused', (game) => game.assets.model('data:model/gltf+json;base64,e30='))
     expect(said).toEqual([`[waica] assets: failed to load "data:model/gltf+json;base64" Error: "data:model/gltf+json;base64" ${PROBLEM}`])
+  })
+})
+
+describe('a glb with KTX2 textures in a Game with no `models` of its own (issue #483)', () => {
+  afterEach(resetFakeRendering)
+
+  /** A Game whose renderer is still initializing. */
+  function startingGame(): Game {
+    fakeRendering.init = 'pending'
+    serveRig({ ...PANEL_FILES, ...BASIS_FILES })
+    stubDecoderWorkers()
+    return makeGame()
+  }
+  const formatOf = (root: THREE.Object3D): unknown =>
+    meshesUnder(root).map(({ material }) => (material as THREE.MeshStandardMaterial).map?.format)
+
+  it('waits for the renderer to ask it for its formats, and a plain glb does not', async () => {
+    const game = startingGame()
+    const renderer = lastFakeRenderer()
+    renderer.features.add('texture-compression-bc')
+    const asked = vi.spyOn(renderer, 'hasFeature')
+
+    await expect(game.assets.model('/rig.glb').settled).resolves.toBe('loaded')
+    const panel = game.assets.model('/panel-uastc.glb')
+    await flush()
+    expect(asked).not.toHaveBeenCalled()
+    expect(game.assets.status.pending).toBe(1)
+
+    renderer.resolveInit('webgpu')
+    await expect(panel.settled).resolves.toBe('loaded')
+    expect(formatOf(panel.root)).toEqual([THREE.RGBA_BPTC_Format])
+    game.dispose()
+  })
+
+  it('has them decoded to plain ones when the renderer cannot initialize', async () => {
+    const game = startingGame()
+    const panel = game.assets.model('/panel-uastc.glb')
+    lastFakeRenderer().rejectInit(new Error('no GPU'))
+
+    await expect(panel.settled).resolves.toBe('loaded')
+    expect(formatOf(panel.root)).toEqual([THREE.RGBAFormat])
+    game.dispose()
   })
 })
 

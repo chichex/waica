@@ -19,7 +19,7 @@ type ReadinessState =
   | { status: 'failed' }
 
 /** three flags its WebGPU backend with `isWebGPUBackend`; its WebGL2 fallback has no such flag. */
-function backendOf(backend: object): RenderBackend {
+export function backendOf(backend: object): RenderBackend {
   return 'isWebGPUBackend' in backend && backend.isWebGPUBackend === true ? 'webgpu' : 'webgl2'
 }
 

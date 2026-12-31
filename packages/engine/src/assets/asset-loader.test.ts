@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AssetLoader } from './asset-loader'
+import { rememberAssetUri } from './asset-names'
 import { FakeTextureBackend, flush } from './test-helpers'
 import { ThreeTextureBackend } from './texture-backend'
 
@@ -177,6 +178,24 @@ describe('AssetLoader failures (CA-4)', () => {
     expect(backend.loadCalls).toEqual(['/missing.png'])
     expect(warn).toHaveBeenCalledTimes(1)
     expect(loader.status).toEqual({ pending: 0, loaded: 0, failed: 1 })
+  })
+})
+
+describe('a loose KTX2 file asked for as an image (issue #483)', () => {
+  it.each([
+    ['by its path', '/art/bark.ktx2', '/art/bark.ktx2'],
+    ['by a built one', '/assets/bark-5f2c.KTX2?v=1', '/assets/bark-5f2c.KTX2?v=1'],
+    ['by the blob: url the editor serves it from', rememberAssetUri('blob:http://localhost/0c1e', 'src/art/bark.ktx2'), 'src/art/bark.ktx2'],
+  ])('fails, %s, with a warning that names the file and says where the format works', async (_how, url, name) => {
+    const { loader, backend } = make()
+    backend.failUrl(url)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(loader.texture(url).settled).resolves.toBe('failed')
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `[waica] assets: failed to load "${name}": a KTX2 texture works only inside a glb; use a PNG, JPEG or WebP image here`,
+      expect.any(Error),
+    )
   })
 })
 

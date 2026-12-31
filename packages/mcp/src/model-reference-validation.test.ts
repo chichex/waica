@@ -141,16 +141,26 @@ describe('a model that requires a glTF extension the engine does not support (is
   })
 
   it('is an error for each one, naming the file and the extension', async () => {
-    const required = ['KHR_texture_basisu', 'KHR_draco_mesh_compression', 'ACME_moss']
+    const required = ['ACME_fur', 'KHR_draco_mesh_compression', 'KHR_texture_basisu', 'ACME_moss']
     const findings = await modelFindings(rock({ extensionsUsed: required, extensionsRequired: required }))
     const messageOf = (extension: string): string =>
       `Component "Model" param "src" references "src/art/rock.gltf", which requires the glTF extension "${extension}": the engine does not support it, so the model does not load. Export the file without it.`
     const finding = { severity: 'error', code: 'unsupported-model-extension', file: 'src/scenes/main.scene.json', ref: 'Model.src' }
-    expect(findings).toEqual(['KHR_texture_basisu', 'ACME_moss'].map((extension) => ({ ...finding, message: messageOf(extension) })))
+    expect(findings).toEqual(['ACME_fur', 'ACME_moss'].map((extension) => ({ ...finding, message: messageOf(extension) })))
   })
 
   it('is fine when the file only uses it', async () => {
-    expect(await modelFindings(rock({ extensionsUsed: ['KHR_texture_basisu', 'ACME_moss'] }))).toEqual([])
+    expect(await modelFindings(rock({ extensionsUsed: ['ACME_fur', 'ACME_moss'] }))).toEqual([])
+  })
+
+  it('is not one with KTX2 textures, alone or beside a compressed shape (issue #483)', async () => {
+    const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`../../engine/fixtures/${name}`, import.meta.url)))
+    const findings = await modelFindings({
+      'src/art/color.glb': await fixture('panel-etc1s.glb'),
+      'src/art/both.glb': await fixture('panel-uastc-meshopt.glb'),
+      'src/scenes/main.scene.json': threeD([model({ src: 'src/art/color.glb' }), { ...model({ src: 'src/art/both.glb' }), name: 'Both' }]),
+    })
+    expect(findings).toEqual([])
   })
 })
 
