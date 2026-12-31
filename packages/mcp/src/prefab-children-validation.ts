@@ -4,6 +4,7 @@ import { entityWiringFindings, prefabWiringFindings } from './behavior-wiring-va
 import { objectRecord } from './component-metadata.js'
 import { checkComponentParams, overrideParamFindings } from './component-param-findings.js'
 import { checkComponent, componentList, validateComponentUpdateSchedule, validateParamReferences } from './component-validation.js'
+import { checkHeightmaps } from './heightmap-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
 import { checkChangedVersions, checkModelVersions } from './model-versions-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
@@ -67,6 +68,7 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  checkHeightmaps(components, { file, ref, transform: child }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(components.map((component) => ({ component })), components, file, context)
   validateAnimatorClips(components, { file, ref, context })
@@ -151,6 +153,7 @@ function validateOverriddenChild(subject: InstanceSubject, { child, patches, mer
   for (const type of Object.keys(patches).filter((each) => !types.has(each))) {
     add(context, 'warning', 'override-key-not-in-prefab', `Child override "${type}" of "${child.name}" is not a component of that child in prefab "${prefabRef}".`, file, prefabRef)
   }
+  if (Object.hasOwn(patches, 'Model')) checkHeightmaps(merged, { file, ref, space, transform: child }, context)
   const changed = merged.filter((component) => Object.hasOwn(patches, component.type))
   validateParamReferences(changed.map((component) => ({ component, only: new Set(Object.keys(objectRecord(patches[component.type]))) })), merged, file, context)
   context.findings.push(...entityWiringFindings({ inline: [], overrides: patches, effective: () => merged }, { file, ref, space }, context))

@@ -51,6 +51,18 @@ export function assertReceiverPair(on, off, name = 'shadow') {
   return { darkening, controlDelta, on: on.samples, off: off.samples, frame: on.frame, screenshots: [on.filename, off.filename] }
 }
 
+export function assertHillPixels({ on, off, flat, dim, fog }) {
+  const markerContrast = ({ samples }) => Math.min(samples.hidden.rgb[0], samples.hidden.rgb[2]) - samples.hidden.rgb[1]
+  assert.ok(markerContrast(flat) > 25 && markerContrast(off) < 10, 'the magenta marker is visible only in the flat control')
+  const received = assertReceiverPair(on, off).darkening
+  const cast = assertReceiverPair(on, off, 'cast').darkening
+  const lit = off.samples.control.brightness - dim.samples.control.brightness
+  assert.ok(lit >= 20, `the Sun lights the crest independently of shadows: ${lit}`)
+  const [red, , blue] = fog.samples.control.rgb
+  assert.ok(blue - red >= 75, `the crest fades into blue fog: ${JSON.stringify(fog.samples.control)}`)
+  return { received, cast, lit, screenshots: [on, off, flat, dim, fog].map(({ filename }) => filename) }
+}
+
 export function assertUnshadowed(on, off, name = 'shadow') {
   const delta = off.samples[name].brightness - on.samples[name].brightness
   assert.ok(Math.abs(delta) <= 5, `${on.variant}/${name}: disabled shadow must match Off within 5; ${JSON.stringify({ delta, on: on.samples, off: off.samples })}`)

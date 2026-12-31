@@ -8,12 +8,15 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import {
   Game,
   loadScene,
+  Model,
   ParticleEmitter,
   ParticleEmitter3D,
   RUNTIME_BRIDGE_SYMBOL,
   type RuntimeBridge,
   type RuntimeBridgeActivation,
 } from './index'
+import { gray16, groundEntity, pngResponse } from './assets/test-heightmap.js'
+import { FakeTextureBackend } from './assets/test-helpers.js'
 import { FakeAudioBackend, flush } from './audio/test-helpers.js'
 import { defined } from './test-support'
 
@@ -22,14 +25,14 @@ class ResizeObserverStub {
   disconnect(): void {}
 }
 
-function makeGame(backend?: FakeAudioBackend): Game {
+function makeGame(backend?: FakeAudioBackend, textures?: FakeTextureBackend): Game {
   const canvas = document.createElement('canvas')
   Object.defineProperties(canvas, {
     clientWidth: { value: 640 },
     clientHeight: { value: 360 },
   })
   document.body.append(canvas)
-  return new Game(backend ? { canvas, audio: backend } : { canvas })
+  return new Game({ canvas, audio: backend, textures })
 }
 
 function installActivation(): { registered: RuntimeBridge[] } {
@@ -109,6 +112,29 @@ describe('RuntimeSnapshot ParticleEmitter3D state (issue #440)', () => {
     expect(defined(registered[0]).inspect({ component_types: ['ParticleEmitter3D'] }).entities[0]?.components).toMatchObject([
       { type: 'ParticleEmitter3D', state: { active: 2, capacity: 3, emitting: false } },
     ])
+    game.dispose()
+  })
+})
+
+describe('RuntimeSnapshot Model state for heightmaps', () => {
+  it.each(['blob:private-png', 'data:image/png;base64,private-png', '/assets/hill-private-build.png'])('keeps authored references even with a resolved %s', async (url) => {
+    const bytes = await gray16([[0, 65535], [0, 65535]])
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(pngResponse(bytes))))
+    const { registered } = installActivation()
+    const game = makeGame(undefined, new FakeTextureBackend())
+    const texture = 'src/art/grass.png'
+    const ground = groundEntity('Ground', { texture, texturePeriod: 2 })
+    const plain = { name: 'Sphere', components: [{ type: 'Model', props: { shape: 'sphere', size: 3, color: 123 } }] }
+    loadScene(game, { waicaScene: 3, render: { space: '3d' }, entities: [ground, plain] }, {
+      components: { Model }, resolveAsset: (ref) => ref === texture ? '/assets/grass-private-build.png' : ref === 'src/art/hill.png' ? url : ref,
+    })
+    await game.assets.ready()
+    game.start()
+    const snapshot = defined(registered[0]).inspect({ component_types: ['Model'] })
+    expect(snapshot.entities[0]?.components[0]?.state).toEqual({ heightmap: 'src/art/hill.png', width: 8, length: 8, maxHeight: 2, material: { texture }, texturePeriod: 2, resolution: { width: 2, height: 2 } })
+    const modelState = snapshot.entities[1]?.components[0]?.state
+    expect(modelState).toStrictEqual({ src: '', shape: 'sphere', size: 3, color: 123, castShadows: true, receiveShadows: true, copies: '', lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], handle: null, copyCount: null, drawnVersion: null, root: { $waica: 'unsupported', type: 'Group' } })
+    expect(JSON.stringify(snapshot)).not.toContain('private-')
     game.dispose()
   })
 })

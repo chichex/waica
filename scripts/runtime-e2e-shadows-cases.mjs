@@ -3,7 +3,8 @@ import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
 import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, localRangeRoom, model, POINTS, POSTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene, WIND_FRAMES, WIND_POINTS, windScene } from './runtime-e2e-shadows-fixtures.mjs'
-import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
+import { heightmapScene, HILL_POINTS, writeHeightmapFixture } from './runtime-e2e-heightmap-fixture.mjs'
+import { assertHillPixels, assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
 const SAME = { apart: 12, pixels: 600 }
@@ -264,6 +265,24 @@ export async function localLightRange(context) {
     results[mode] = { changed, screenshots: [range.filename, native.filename] }
   }
   return results
+}
+
+export async function heightmapShadows(context) {
+  await writeHeightmapFixture(context.project)
+  const scene = heightmapScene()
+  const points = HILL_POINTS
+  const { on: [on], off: [off] } = await capturePair(context, { scene, points, variant: 'heightmap' })
+  scene.render.shadows.quality = 'off'
+  const flatScene = structuredClone(scene)
+  propsOf(flatScene, 'Hill').maxHeight = 0
+  const [flat] = await captureShadow(context, { scene: flatScene, points, variant: 'heightmap-flat' })
+  const dimScene = structuredClone(scene)
+  propsOf(dimScene, 'Light', 'Sun').intensity = 0
+  // With just ambient light, a non-blank frame has less contrast than the lit controls.
+  const [dim] = await captureShadow(context, { scene: dimScene, points, variant: 'heightmap-dim', minSpread: 20 })
+  scene.render.lighting.fog = { color: '#3050e0', near: 1, far: 8 }
+  const [fog] = await captureShadow(context, { scene, points, variant: 'heightmap-fog' })
+  return assertHillPixels({ on, off, flat, dim, fog })
 }
 
 export async function staticGltf(context) {

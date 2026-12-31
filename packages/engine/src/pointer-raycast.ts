@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Model } from './components/model.js'
 import type { Entity } from './entity.js'
+import { placeHeightmap } from './model-heightmap.js'
 
 /** A position inside the letterboxed game viewport, as fractions of its width and height. */
 export interface ViewportFraction {
@@ -18,7 +19,9 @@ function modelRoots(entities: readonly Entity[]): Map<THREE.Object3D, Entity> {
   for (const entity of entities) {
     if (!entity.alive) continue
     for (const component of entity.components) {
-      if (component instanceof Model && component.root) roots.set(component.root, entity)
+      if (!(component instanceof Model) || !component.root) continue
+      placeHeightmap(component)
+      roots.set(component.root, entity)
     }
   }
   return roots
