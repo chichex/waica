@@ -117,8 +117,8 @@ export class RigidBody extends Component {
     this.game.physics.detach(this.entity)
   }
 
-  /** A child's motion is measured in the world with a Rigid Body and in its parent's frame without one (ADR 0071). */
+  /** In a 3D scene a child's motion is measured in the world with a Rigid Body and in its parent's frame without one (ADR 0071). */
   private cutChildMotion(): void {
-    if (this.entity.parent) this.entity.stepMotion.cut()
+    if (this.game.space === '3d' && this.entity.parent) this.entity.stepMotion.cut()
   }
 }

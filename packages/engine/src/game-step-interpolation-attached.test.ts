@@ -7,6 +7,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 
 import { Component } from './component.js'
 import { Light } from './components/light.js'
+import { RigidBody } from './components/rigid-body.js'
 import type { YSortParticipant } from './render-sort.js'
 import type { SceneJson } from './scene.js'
 import { fakeRendering } from './test-renderer.js'
@@ -45,6 +46,16 @@ it.each([undefined, 'isometric' as const])('keeps a child on its drawn body, als
   const turned = offsets.findIndex((offset) => offset < 0)
   expect(turned).toBeGreaterThanOrEqual(0)
   expect(offsets).toEqual(offsets.map((_, index) => match.closeTo(index < turned ? side : -side, 9)))
+})
+
+it('goes on drawing a child between two steps as it gets a Rigid Body, which does nothing in a 2D scene', async () => {
+  const show = await play(RUN)
+  const lamp = defined(show.game.find('Lamp'))
+  show.frames(24)
+
+  lamp.add(RigidBody)
+
+  expect(lamp.stepMotion.isCut).toBe(false)
 })
 
 it('puts what attaches to a body on its drawn place from that frame on', async () => {

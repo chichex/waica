@@ -14,14 +14,14 @@ A layer of the `Animator` replaced the pose of its bones (ADR 0068), so a flinch
 
 The mixer adds after every average, whatever the order of the actions. So the order of declaration is kept with weights: a clip's tracks on the bones that a later layer replaces are an action of their own, weighed by the fade, by the layer's weight and by what that later layer leaves to the pose below. That is why every layer takes its step of fade before any of them is weighed.
 
-**Root motion comes from the base**, as in ADR 0068. A clip with `rootMotion` moves nothing on an additive layer, and its root adds nothing on x and z.
+**Root motion comes from the base**, as in ADR 0068. A clip with `rootMotion` moves nothing on an additive layer, and its root adds no travel on x and z. With a `reference` whose root starts in another place, it adds that distance, the same in every frame.
 
 **Where it is seen.** `inspect_runtime` adds `mode` and `weight` to an additive layer and to no other. Its `weights` are the fades alone, so without `weight` a layer that the game brought to 0 would read as playing. `validate_project` reads a layer as the runtime does: `invalid-layer` for a mode there is not, for `bones` that are there and are no list of names, and for a `reference` that is not text on an additive layer; `missing-clip` for its reference too. The inspector has a select for the mode and, on an additive layer, one for the reference.
 
 **What the review of #461 left open** is settled here, for every layer:
 
 - A layer finds a bone by the name that the glb gives it even when three renamed it because the file repeats that name, as an entity that hangs from a bone does (ADR 0060). The name that three gave it is looked for after that, so a scene that uses it still works. Of several bones with one name, it takes the first in the tree. Bone maps still pair by three's names.
-- A one-shot that ended is over: a rebuilt Model does not play it again, whether the game or the scene asked for it, and `layerFinished` stays true.
+- A one-shot that ended is over: a rebuilt Model does not play it again, whether the game or the scene asked for it, and `layerFinished` is true again as soon as the clips are there. While they load it says false, as `clipFinished` does.
 - A layer takes only the nodes of its own Model. That was already so, because an entity that hangs from a bone is placed by the engine and is no child of it in three's scene. It has a test now.
 
 Accepted, and not handled:

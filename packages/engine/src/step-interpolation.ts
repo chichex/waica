@@ -85,13 +85,13 @@ export class StepInterpolation {
   private measure(read: (motion: StepMotion, at: THREE.Vector3, turned?: THREE.Quaternion) => void): void {
     const { cameraRig: { motion, sceneCamera }, entities, space } = this.game
     if (space !== '3d') {
-      for (const entity of entities) read(entity.stepMotion, framedPose(entity).position)
+      for (const entity of entities) read(entity.stepMotion, entity.parent ? framedPose(entity).position : entity.position)
       read(motion, sceneCamera.position)
       return
     }
     for (const entity of entities) {
       // Rapier moves a child that has a Rigid Body in the world, whatever its parent does.
-      const { position, quaternion } = entity.has(RigidBody) ? entity.node : framedPose(entity)
+      const { position, quaternion } = entity.parent && !entity.has(RigidBody) ? framedPose(entity) : entity.node
       read(entity.stepMotion, position, quaternion)
     }
     read(motion, sceneCamera.position, sceneCamera.quaternion)

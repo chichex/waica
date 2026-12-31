@@ -223,7 +223,8 @@ export class Animator extends Component implements ClipTarget {
   /**
    * Whether the clip last asked of the layer was a one-shot (`loop: false`)
    * that reached its end: true from that step until the next `playLayer` or
-   * `stopLayer` on it, a rebuilt Model included, which does not play it again.
+   * `stopLayer` on it. A rebuilt Model does not play it again, and until its
+   * clips are there this is false, as `clipFinished` is.
    * `clipFinished` speaks for the rest of the body alone.
    */
   layerFinished(layer: string): boolean {

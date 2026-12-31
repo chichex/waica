@@ -133,7 +133,7 @@ function LayerClipRow({ field, layer, clips, onChange }: LayerClipRowProps) {
   const clip = typeof stored === 'string' ? stored : ''
   const missing = clips !== null && clip !== '' && !clips.includes(clip)
   return (
-    <div className={`ed-blend-point ${missing ? 'is-missing' : ''}`} title={field === 'reference' ? "The clip whose first frame is the pose to measure from; with none, the layer's own clip" : undefined}>
+    <div className={`ed-blend-point ${missing ? 'is-missing' : ''}`} title={field === 'reference' ? "The clip whose first frame is the pose to measure from; with none, each clip's own first frame" : undefined}>
       <GlbClipField label={field} clip={clip} clips={clips} optional onChange={(next) => onChange(next === '' ? omitting(layer, field) : { ...layer, [field]: next })} />
     </div>
   )

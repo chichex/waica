@@ -1,6 +1,6 @@
 # An Animator plays clips on layers over the base
 
-> Amended by [ADR 0073](./0073-an-additive-layer-adds-its-clip-over-the-pose-below.md): a layer can add its clip to the pose below (#465). A layer also finds a bone that three renamed because the file repeats its name, by the name the glb gives it, and a rebuilt Model no longer plays again a one-shot that had ended. A layer that replaces plays as described here.
+> Amended by [ADR 0073](./0073-an-additive-layer-adds-its-clip-over-the-pose-below.md): a layer can add its clip to the pose below (#465). A layer also finds a bone that three renamed because the file repeats its name, by the name the glb gives it, and a rebuilt Model no longer plays again a one-shot that had ended. The rest of how a layer that replaces plays is as described here.
 
 The `Animator` played one clip or one blend on the whole body (ADR 0033, which left masked layers out), so a character could not hold a shield up while its legs walked. Issue #460 adds layers: parts of the skeleton that play a clip of their own over what the rest of the body, the base, is doing.
 

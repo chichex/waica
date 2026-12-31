@@ -6,7 +6,7 @@ With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simula
 
 **It is the 2D circuit with more to measure.** Each step measures how far every entity and the scene camera moved. A draw takes back the part of that motion its frame has not reached, then puts the exact numbers back. In 3D the motion has z and a turn too. A 2D scene keeps measuring x and y alone. What cuts in 2D cuts in 3D by the same path: `entity.markTeleport()`, a respawn, a scene load, a restored Save, a new entity and `game.placeSceneCamera()`.
 
-**The turn is kept as a difference, from the end of the step to its start, and goes the short way.** Like the distance, it is taken from where the entity is when the frame is drawn, so something turned in a pause or in `onFrame` is drawn as it was put.
+**The turn is kept as a difference, from the end of the step to its start, and goes the short way.** Like the distance, it is taken from where the entity is when the frame is drawn, so something turned in a pause or in `onFrame` is drawn as it was put, as long as it stood still in the last step.
 
 **A child moves in the frame of its parent.** Its own motion is taken back there, and the parent's comes with the frame, so a child on a turning parent goes round with it. A child with a Rigid Body is the exception, because Rapier moves it in the world (ADR 0050). A child that passes to another parent, or to another bone of the same one, or that gets or loses a Rigid Body, cuts: two places measured in two frames have no path between them.
 
