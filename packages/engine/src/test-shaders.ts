@@ -49,6 +49,8 @@ export function builtFor(renderer: THREE.WebGPURenderer, { object, scene, materi
   lights.setLights([new THREE.AmbientLight(), new THREE.DirectionalLight()])
   const builder = backend.createNodeBuilder(object, renderer)
   Object.assign(builder, { scene, material, camera, lightsNode: lights, environmentNode: null, fogNode: scene.fogNode ?? null, clippingContext: null })
+  // What a skeleton asks of the GPU, with the least that WebGL2 promises.
+  Object.assign(builder, { getUniformBufferLimit: () => 16_384 })
   builder.context.material = material
   builder.build()
   return builder

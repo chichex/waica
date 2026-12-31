@@ -4,14 +4,15 @@ import * as THREE from 'three/webgpu'
 import { assetName } from './assets/asset-names.js'
 import { isMesh, type SceneMesh } from './assets/model-geometry.js'
 import { MaterialVariants } from './material-variants.js'
+import { CopiesMesh } from './model-copies-mesh.js'
 import { growBall, riseIn, setSway, SWAYED_POSITION, type LiveWind } from './model-wind.js'
 
 /** The Model whose meshes are dressed. */
 export interface DressedModel {
   /** What its meshes hang from. */
   readonly root: THREE.Object3D
-  /** The box around its own file or shape, in the frame of `root`: the wind moves its lighter versions by the same heights. */
-  bounds(): THREE.Box3
+  /** The box around its own file or shape, in the frame of `root`: the wind moves its lighter versions by the same heights. Empty for a file with nothing to measure. */
+  readonly bounds: () => THREE.Box3
   /** The material of its basic shape, which is its own and not shared; null while it draws a file. */
   readonly shape: THREE.NodeMaterial | null
 }
@@ -31,11 +32,10 @@ interface Look {
 /** The materials of the files that the wind moves: never the file's own, which a Model without wind draws too. */
 const swaying = new MaterialVariants((variant) => Object.assign(variant, { positionNode: SWAYED_POSITION }))
 
-/** Puts the wind in the material of a shape, or takes it out. */
+/** Puts the wind in the material of a shape, or takes out the one it put: a position that the game gave the material by hand stays. */
 function setShapeWind(material: THREE.NodeMaterial, sways: boolean): void {
-  const position = sways ? SWAYED_POSITION : null
-  if (material.positionNode === position) return
-  material.positionNode = position
+  if (material.positionNode !== (sways ? null : SWAYED_POSITION)) return
+  material.positionNode = sways ? SWAYED_POSITION : null
   material.needsUpdate = true
 }
 
@@ -47,6 +47,23 @@ function placeIn(root: THREE.Object3D, mesh: THREE.Object3D): THREE.Matrix4 {
     place.premultiply(at.matrix)
   }
   return place
+}
+
+/** Whether it is many instances that the file has, and not the copies of a Model. */
+const isRepeated = (mesh: THREE.Object3D): boolean => mesh instanceof THREE.InstancedMesh && !(mesh instanceof CopiesMesh)
+
+/**
+ * How high each vertex of a mesh is in its Model. The box of a file leaves out
+ * what the file repeats as GPU instances, and there is none for a damaged one:
+ * a mesh with no box to be in goes by its own height.
+ */
+function riseOf(mesh: SceneMesh, { root, bounds }: DressedModel): THREE.Vector4 {
+  const place = placeIn(root, mesh)
+  const whole = bounds()
+  if (!isRepeated(mesh) && !whole.isEmpty()) return riseIn(whole, place)
+  const { geometry } = mesh
+  if (geometry.boundingBox === null) geometry.computeBoundingBox()
+  return riseIn(new THREE.Box3().copy(geometry.boundingBox ?? whole).applyMatrix4(place), place)
 }
 
 /** The names of the materials a file draws its meshes with. */
@@ -122,7 +139,7 @@ export class ModelMaterials {
     if (worn !== shown) mesh.material = worn
     if (worn === own) this.replaced.delete(mesh)
     else this.replaced.set(mesh, { own, worn })
-    setSway(mesh, sways ? { wind: this.wind, rise: riseIn(model.bounds(), placeIn(model.root, mesh)) } : null)
+    setSway(mesh, sways ? { wind: this.wind, rise: riseOf(mesh, model) } : null)
   }
 
   /** What the game gave stays as the game made it: the wind moves only the others. */

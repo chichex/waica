@@ -1,5 +1,5 @@
 // The wind that moves a Model (issue #490, ADR 0083): how its three fields are read, and what the shader does with them.
-import { dot, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionLocal, saturate, sin, uniform, vec3, vec4 } from 'three/tsl'
+import { dot, Fn, modelWorldMatrix, modelWorldMatrixInverse, positionGeometry, positionLocal, saturate, sin, uniform, vec3, vec4 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import type { SceneMesh } from './assets/model-geometry.js'
 import { isFiniteNumber, shown } from './model-copies.js'
@@ -101,7 +101,8 @@ export const swayOf = (mesh: THREE.Object3D | null): Sway | null => (mesh && swa
  */
 export function riseIn(bounds: THREE.Box3, place: THREE.Matrix4): THREE.Vector4 {
   const size = bounds.getSize(new THREE.Vector3())
-  if (size.y <= size.length() * 1e-6) return new THREE.Vector4(0, 0, 0, 0)
+  // Asked this way round, a box that is not of numbers has no height either.
+  if (!(size.y > size.length() * 1e-6)) return new THREE.Vector4(0, 0, 0, 0)
   return new THREE.Vector4(0, 1, 0, -bounds.min.y).applyMatrix4(place.clone().transpose()).divideScalar(size.y)
 }
 
@@ -142,7 +143,9 @@ function swayedPosition(): THREE.Node<'vec3'> {
   const reach = uniform(0).onObjectUpdate(({ object }) => swayOf(object)?.wind.wind ?? 0)
   const turn = uniform(0).onObjectUpdate(({ object }) => swayOf(object)?.wind.turn)
   const direction = vec3(WIND_DIRECTION.x, WIND_DIRECTION.y, WIND_DIRECTION.z)
-  const height = saturate(dot(rise, vec4(positionGeometry, 1)))
+  // Where its skeleton has it, as the box of the Model was measured; for a copy, before it goes to the place of its own.
+  const inModel = Fn(({ object }: THREE.NodeBuilder) => ((object as Partial<THREE.InstancedMesh>).isInstancedMesh === true ? positionGeometry : positionLocal))()
+  const height = saturate(dot(rise, vec4(inModel, 1)))
   const along = dot(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz, direction)
   // Squared, it bends: the lower half moves by a quarter.
   const moved = height.mul(height).mul(reach).mul(sin(turn.sub(along.mul(WAVE))))

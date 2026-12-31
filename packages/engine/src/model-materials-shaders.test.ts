@@ -14,9 +14,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** A box that a bone moves. */
+function skinned(material: THREE.Material): THREE.Mesh {
+  const geometry = new THREE.BoxGeometry()
+  const { count } = geometry.getAttribute('position')
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4))
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(count * 4).fill(0.25), 4))
+  const mesh = new THREE.SkinnedMesh(geometry, material)
+  const bone = new THREE.Bone()
+  mesh.add(bone)
+  mesh.bind(new THREE.Skeleton([bone]))
+  return mesh
+}
+
 const MESHES = {
   'one mesh': (material: THREE.Material): THREE.Mesh => new THREE.Mesh(new THREE.BoxGeometry(), material),
   'the copies of one': (material: THREE.Material): THREE.Mesh => new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 3),
+  'one with a skeleton': skinned,
 }
 
 type Pass = (renderer: THREE.WebGPURenderer, scene: THREE.Scene) => void
@@ -65,12 +79,18 @@ describe.each([{ backend: 'webgpu', forceWebGL: false }, { backend: 'webgl2', fo
     const still = placings(shaderOf({ mesh: meshOf(file), pass }, renderer))
     const moved = placings(shaderOf({ mesh: meshOf(file), pass, wind: 0.5 }, renderer))
 
-    // Its geometry's place and, for a copy, its own.
+    // Its geometry's place and, for a copy or a skeleton, the one that gives it.
     expect(still).toHaveLength(drawn === 'one mesh' ? 1 : 2)
     expect(still.join()).not.toContain('sin(')
     // The sway comes last and is worked out from that place, so two copies are not at the same point of it.
     expect(moved.slice(0, -1)).toEqual(still)
     expect(moved.at(-1)).toMatch(/positionLocal \+ .*sin\(.*positionLocal, 1\.0/)
+  })
+
+  it.each(CASES)('the wind takes the height of $drawn in $where from before its copies have a place, and after its skeleton does', ({ drawn, meshOf, pass }) => {
+    const { vertex } = shaderOf({ mesh: meshOf(new THREE.MeshStandardMaterial()), pass, wind: 0.5 }, buildingRenderer(forceWebGL))
+    const height = vertex.split('\n').find((line) => line.includes('clamp( dot('))
+    expect(height).toMatch(drawn === 'the copies of one' ? /\( position, 1\.0/ : /positionLocal, 1\.0/)
   })
 
   it.each(CASES)('a material of the game’s keeps its own shape on $drawn in $where', ({ meshOf, pass }) => {

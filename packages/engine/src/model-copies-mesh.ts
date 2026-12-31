@@ -35,7 +35,7 @@ function placedCopy({ position, rotation, scale }: CopyPlace, ball: THREE.Sphere
 }
 
 /** One material of the model, drawn in one call at every copy that `show` last found in view. */
-class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material> {
+export class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material> {
   /** The copy whose matrix each place of the buffer holds. */
   private readonly held: PlacedCopy[] = []
 

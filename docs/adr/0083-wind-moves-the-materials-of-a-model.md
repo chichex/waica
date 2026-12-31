@@ -6,7 +6,7 @@ A game that wanted wind in its trees took the meshes out of `Model` through `THR
 
 **`wind` is in units of the world, whatever the scale.** So is the direction, one for every `Model`, turned or not. A size that followed the scale of each copy would need that scale in the shader, in a buffer beside the matrices of the copies for the camera and another for the shadow maps.
 
-**The sway goes by the height in the whole `Model`.** The base stands still, the top moves the most, and in between it grows with the square of the height, so a stem bends. The height is measured on the `Model`'s own file, for its lighter versions too, and each mesh counts from where its node stands in it.
+**The sway goes by the height in the whole `Model`.** The base stands still, the top moves the most, and in between it grows with the square of the height, so a stem bends. The height is measured on the `Model`'s own file, for its lighter versions too, and each mesh counts from where its node stands in it, and one with a skeleton from where its pose puts each vertex. That measure leaves out what a file repeats as GPU instances, and a damaged file has none: those meshes go by their own height.
 
 **Its phase comes from the place in the world**, as a wave some 12 units long that travels over the scene. The copies of a meadow do not go all at once, and a lighter version, a copy and a shadow map each find the same sway at the same place with nothing kept for each copy.
 
@@ -16,7 +16,7 @@ A game that wanted wind in its trees took the meshes out of `Model` through `THR
 
 **A material from code is a call, `setMaterial(material, name?)`.** The `Model` keeps it and puts it on whatever it draws from then on. It is drawn as the game made it: the wind does not move it, no clone is made of it, and the game disposes it. A water, a snow or a wet ground is a material that a game writes, and the README has a wet ground; none of them is a field.
 
-**The engine writes a material only where it was asked to.** A `Model` with neither keeps on its meshes whatever is there, also what a game put by hand, and an own material comes back only over one that the engine had put.
+**The engine writes a material only where it was asked to.** A `Model` with neither keeps on its meshes whatever is there, also what a game put by hand, and an own material comes back only over one that the engine had put. In the same way, a position node that a game put by hand in the material of a basic shape stays, in place of the wind.
 
 **What the wind moves is what is drawn.** A click and a `Collider` keep to the shape that stands still. The ball that three culls a mesh by grows by the wind, so a top that only the wind takes into view is drawn; the ball of the geometry, which others share, does not.
 

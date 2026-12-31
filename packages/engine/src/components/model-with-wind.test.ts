@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { positionLocal } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -40,6 +41,34 @@ function carved(): THREE.Object3D[] {
   return [mesh]
 }
 
+/** Tufts of grass that the file repeats as GPU instances. */
+const tufts = (): THREE.Object3D[] => [painted(new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.5, 0.1), undefined, 3), 'grass')]
+/** The same, on the ground of the same file. */
+const meadow = (): THREE.Object3D[] => [painted(boxMesh([10, 0.1, 10]), 'soil'), ...tufts()]
+
+/** A box with a triangle that names a vertex it lacks. */
+function damaged(): THREE.Object3D[] {
+  const mesh = painted(boxMesh([1, 2, 1]), 'stone')
+  mesh.geometry.setIndex([0, 1, 99])
+  return [mesh]
+}
+
+/** A figure 4 high that its file keeps in centimetres and lying down: its skeleton is what stands it up. */
+function puppet(): THREE.Object3D[] {
+  const geometry = new THREE.BoxGeometry(100, 100, 400).translate(0, 0, 200)
+  const { count } = geometry.getAttribute('position')
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(count * 4), 4))
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(count * 4).fill(0.25), 4))
+  const armature = new THREE.Group()
+  armature.rotation.x = -Math.PI / 2
+  armature.scale.setScalar(0.01)
+  const bone = new THREE.Bone()
+  armature.add(bone)
+  const body = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial({ name: 'cloth' }))
+  body.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4())
+  return [armature, body]
+}
+
 const TREE = { src: '/tree.glb' }
 const LIGHTER = { lighter: [{ src: '/bush.glb', from: 30 }] }
 const COPIES = '0 0 0 0 0 0 1 1 1;8 0 3 0 90 0 2 2 2'
@@ -57,7 +86,9 @@ const modelIn = ({ game }: Game3d): Model => defined(defined(game.find('Tree')).
 
 /** A scene with that one Model, once its files have arrived. */
 async function stage(...scene: Parameters<typeof sceneOf>): Promise<Stage> {
-  const models = new ShapedModels({ '/tree.glb': tree, '/bush.glb': bush, '/carved.glb': carved })
+  const models = new ShapedModels({
+    '/tree.glb': tree, '/bush.glb': bush, '/carved.glb': carved, '/tufts.glb': tufts, '/meadow.glb': meadow, '/damaged.glb': damaged, '/puppet.glb': puppet,
+  })
   const built = { ...(await ready3dGame(undefined, undefined, { models })), models }
   loadScene(built.game, sceneOf(...scene), REGISTRY)
   await built.game.assets.ready()
@@ -143,14 +174,31 @@ describe('a material that the game changed by hand (issue #490)', () => {
     expect(materialsOf(model).map(({ name }) => name)).toEqual(['mine', 'leaves'])
     expect(materialsOf(model)[0]).toBe(own)
   })
+
+  it('keeps the position that the game gave it on a basic shape, with a wind and without one', async () => {
+    const { model } = await stage({ shape: 'plane' })
+    const material = defined(materialsOf(model)[0]) as THREE.MeshStandardNodeMaterial
+    const waves = positionLocal.add(0.1)
+    material.positionNode = waves
+    const { version } = material
+
+    model.size = 3
+    model.castShadows = false
+    for (const wind of [0.3, 0]) {
+      model.wind = wind
+      expect([material.positionNode === waves, material.version]).toEqual([true, version])
+    }
+  })
 })
 
-/** How high the wind takes each vertex of the meshes to be in the Model, from the lowest. */
+/** How high the wind takes each vertex of the meshes to be in the Model, from the lowest: where its skeleton has it, and for a copy, before it has a place. */
 function heights(meshes: readonly AnyMesh[]): number[] {
   return meshes.flatMap((mesh) => {
     const { rise } = defined(swayOf(mesh))
-    const at = mesh.geometry.getAttribute('position')
-    return Array.from({ length: at.count }, (_, index) => Math.round(rise.dot(new THREE.Vector4(at.getX(index), at.getY(index), at.getZ(index), 1)) * 1e5) / 1e5 + 0)
+    return Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, index) => {
+      const { x, y, z } = mesh.getVertexPosition(index, new THREE.Vector3())
+      return Math.round(rise.dot(new THREE.Vector4(x, y, z, 1)) * 1e5) / 1e5 + 0
+    })
   }).sort((one, other) => one - other)
 }
 
@@ -168,6 +216,15 @@ describe('how much the wind moves each part (issue #490)', () => {
       const meshes = copies === '' ? meshesOf(model) : copyMeshes(model.root).seen
       expect([...new Set(heights(meshes.slice(-1)))]).toEqual([0, 0.5])
     }
+  })
+
+  it.each([
+    ['only what its file repeats as GPU instances', '/tufts.glb'], ['that and the ground under it', '/meadow.glb'],
+    ['a damaged file, which has no measure', '/damaged.glb'], ['a skeleton that stands it up at another scale', '/puppet.glb'],
+  ])('goes from its base to its top too in a Model of %s', async (_, src) => {
+    const { game, model } = await stage({ src, wind: 0.3 }, { position: [3, 9, 1], scale: [2, 5, 2] })
+    game.scene.updateMatrixWorld(true)
+    expect([...new Set(heights(meshesOf(model).slice(-1)))]).toEqual([0, 1])
   })
 })
 

@@ -68,6 +68,7 @@ describe('how high a vertex is in its Model (issue #490)', () => {
   it.each([
     ['a plane lying on the ground, whatever the sine of a right angle leaves', new THREE.Box3(new THREE.Vector3(-0.5, -3e-17, -0.5), new THREE.Vector3(0.5, 3e-17, 0.5))],
     ['a file with nothing to measure', new THREE.Box3()],
+    ['one whose vertices are not numbers', new THREE.Box3(new THREE.Vector3(NaN, 0, 0), new THREE.Vector3(NaN, 1, 1))],
   ])('is 0 everywhere in what has no height: %s', (_, flat) => {
     expect(riseIn(flat, new THREE.Matrix4()).toArray()).toEqual([0, 0, 0, 0])
   })
