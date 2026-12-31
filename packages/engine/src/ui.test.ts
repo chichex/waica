@@ -23,7 +23,7 @@ function testGame(ui: GameUi): Parameters<typeof loadScene>[0] {
     setSceneCamera: () => {},
     setSceneRender: () => {},
     setSceneSimulation: () => {},
-    environment3d: { endReplacement: () => {} },
+    surroundings3d: { endReplacement: () => {} },
   } as unknown as Parameters<typeof loadScene>[0]
   return Object.assign(game, { shadows: new GameShadows(game) })
 }

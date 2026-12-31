@@ -6,7 +6,7 @@ import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import type { ProjectionIssue } from './runtime-inspection.js'
 import type { Vec3Json } from './scene-camera-3d.js'
-import type { AmbientLight, EnvironmentLight, PostEffectsState, SceneFog } from './scene-render-options.js'
+import type { AmbientLight, EnvironmentLight, PostEffectsState, SceneFog, SceneSky } from './scene-render-options.js'
 import type { LightShadowOverrides, ResolvedLightShadow, ResolvedSceneShadows } from './scene-shadows.js'
 import type { ShadowCaster } from './shadow-casters.js'
 
@@ -83,8 +83,9 @@ export interface RuntimeSnapshotSpotLight {
  * `game.lighting` (issue #78 CA-12): the Ambient Light now and every live
  * Light, in logical coordinates. A 3D scene (issue #154 CA-16) adds its
  * Suns, Point Lights, Spot Lights (issue #204), shadow policy, Environment
- * Light (issue #447; null when it declares none) and fog (issue #476; null
- * when it has none); a 2D scene's snapshot has none of these keys.
+ * Light (issue #447; null when it declares none), fog (issue #476) and sky
+ * (issue #481), each null when it has none; a 2D scene's snapshot has none of
+ * these keys.
  */
 export interface RuntimeSnapshotLighting {
   ambient: AmbientLight
@@ -97,6 +98,8 @@ export interface RuntimeSnapshotLighting {
   environment?: EnvironmentLight | null
   /** The fog as it is now; its `color` is null while it is the scene's background color. */
   fog?: SceneFog | null
+  /** The sky as it is now, its images as the scene or the game wrote them; `image` or `faces` is null, whichever it does not come from. */
+  sky?: SceneSky | null
 }
 
 /** `game.post` (issue #78 CA-12): each Post Effect; off is null, false for `hdr` and 1 for `exposure` and `gamma`. */
@@ -178,10 +181,11 @@ function lights3dSnapshot(game: Game, idFor: (entity: Entity) => string): Requir
 }
 
 export function lightingSnapshot(game: Game, idFor: (entity: Entity) => string): RuntimeSnapshotLighting {
+  const { environment, fog, sky, ambient, lights } = game.lighting
   return {
-    ...(game.space === '3d' ? { ...lights3dSnapshot(game, idFor), environment: game.lighting.environment, fog: game.lighting.fog } : {}),
-    ambient: game.lighting.ambient,
-    lights: game.lighting.lights.map((light) => {
+    ...(game.space === '3d' ? { ...lights3dSnapshot(game, idFor), environment, fog, sky } : {}),
+    ambient,
+    lights: lights.map((light) => {
       const field = light.field()
       const [r, g, b] = field.color
       return {

@@ -26,7 +26,7 @@ import { sceneTilemapTransformFindings } from './tilemap-transform-validation.js
 import { validateInstanceChildren } from './prefab-children-validation.js'
 import { animatorCompositionFindings, animatorPropsChanged, changesAnimatorClips, validateAnimatorClips } from './animator-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
-import { checkEnvironmentImage, holdsTexture } from './texture-reference-validation.js'
+import { checkSurroundingImages, holdsTexture } from './texture-reference-validation.js'
 import { add, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 /** One scene file and the Project-wide facts its entities are checked against. */
@@ -92,7 +92,7 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
   for (const issue of [...sceneRenderIssues(scene.render), ...sceneShadowIssues(scene.render)]) {
     add(scope.context, 'error', 'invalid-scene-render', issue.message, scope.file, issue.field)
   }
-  checkEnvironmentImage(scene.render, scope.file, scope.context)
+  checkSurroundingImages(scene.render, scope.file, scope.context)
   // render.space, the camera against it and the 2D-only render options (issue #154 CA-13).
   validateSceneSpace(scene, scope)
   const space = resolveSceneSpace(scene.render)

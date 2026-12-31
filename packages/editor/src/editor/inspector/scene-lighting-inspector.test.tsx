@@ -1,56 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import type { SceneJson, ScenePostJson } from '@waica/engine'
-import { setRenderProp } from '../../scene/ops'
 import { HERO_ART, JUMP_SOUND } from '../inspector-test-support'
-import { RefTargetsContext, referenceContextFor } from './ref-targets-context'
-import { SceneInspector } from './SceneInspector'
+import { BARE, field, mountSceneInspector as mount } from './test-scene-inspector'
 
 afterEach(cleanup)
-
-const BARE: SceneJson = { waicaScene: 3, entities: [] }
-
-/** What the Inspector gives its pickers: a project with one image and one sound. */
-const TARGETS = referenceContextFor({
-  selection: null,
-  prefabs: {},
-  stats: {},
-  actions: {},
-  art: [HERO_ART, JUMP_SOUND],
-  urlFor: (uri) => uri,
-  onImportArt: async () => {},
-})
-
-/** The inspector over a live scene, committing each render edit through the editor's own op. */
-function Harness({ initial, onScene }: { initial: SceneJson; onScene: (scene: SceneJson) => void }) {
-  const [scene, setScene] = useState(initial)
-  return (
-    <RefTargetsContext.Provider value={TARGETS}>
-      <SceneInspector
-        scene={scene}
-        onRenderProp={(key, value) => {
-          const next = setRenderProp(scene, key, value)
-          onScene(next)
-          setScene(next)
-        }}
-      />
-    </RefTargetsContext.Provider>
-  )
-}
-
-function mount(initial: SceneJson = BARE): SceneJson[] {
-  const scenes: SceneJson[] = []
-  render(<Harness initial={initial} onScene={(scene) => scenes.push(scene)} />, { reactStrictMode: true })
-  return scenes
-}
 
 const THREE_D: SceneJson = { ...BARE, render: { space: '3d' } }
 
 const checkbox = (name: string): HTMLInputElement => screen.getByRole<HTMLInputElement>('checkbox', { name })
-const field = (name: string): HTMLInputElement => screen.getByLabelText<HTMLInputElement>(name)
 
 it('scene lighting (CA-13): off by default; turning it on writes full white ambient, off removes it', async () => {
   const scenes = mount()

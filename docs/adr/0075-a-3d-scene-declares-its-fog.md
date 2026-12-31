@@ -10,7 +10,7 @@ In a 3D scene what is far ended sharply against a plain color, and a game could 
 
 **It is `scene.fogNode`, never `scene.fog`.** `scene.fog` has one color for every material, and it is where a game that adds a fog by hand puts it. three reads `fogNode` first, so a declared fog wins, and a scene that declares none draws the game's own as before.
 
-**Added light fades to black.** Something drawn with additive blending, a flame or a spark, would get brighter with the distance if it faded into the fog's color. Its fog is black, which adds nothing. It is decided for each object as it is drawn, by the blending of its material, so it holds for whatever a game draws that way and for a blend that changes live. The color, the distances and the density are one value per render, as in three's own fog: three does not write again the values of an object that stands still, so a change would not reach them there.
+**Added light fades to black.** Something drawn with additive blending, a flame or a spark, would get brighter with the distance if it faded into the fog's color. Its fog is black, which adds nothing. It is decided for each object as it is drawn, by the blending of its material, so it holds for whatever a game draws that way and for a blend that changes live. The particles mark their material to be built again when their blend changes (`needsUpdate`); a game that changes the `blending` of a material of its own does it itself, as three asks for any such change. The color, the distances and the density are one value per render, as in three's own fog: three does not write again the values of an object that stands still, so a change would not reach them there.
 
 **The editor's overlays stay out of it.** The grid, the wires, the icons and the selection set `fog: false`, so what is far can still be edited.
 
@@ -25,7 +25,7 @@ In a 3D scene what is far ended sharply against a plain color, and a game could 
 - **A linear fog starts and is full at the distances given, but eases in between**: three uses a smooth step and not a straight line.
 - **The distance is measured along the camera's view**, not to its point, so something at the edge of the screen looks a little clearer than something as far away in its centre.
 - **A `far` that is not beyond `near` is drawn as a fog that is full at once.** `validate_project` reports it, with the defaults of what the scene leaves out counted.
-- **A background that is not a color** leaves the fog with the last color it had. The sky, the other half of A5, decides what goes there.
+- **A background that is not a color**, a texture a game puts on `scene.background` itself, leaves a fog with no color of its own with the last background color the scene had, also when it starts later, and never with white or with the color of the fog before it (issue #481). A declared sky is not one: it leaves the background color where it is (ADR 0077).
 - **A material with multiplicative or subtractive blending** takes the fog's color like any other.
 
 ## Consequences

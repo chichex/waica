@@ -24,6 +24,7 @@ import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseSimulation, SCENE } from './runtime-e2e-third-person-play.mjs'
+import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
 
 /** The frame every variant is captured at, as the other screenshot legs do. */
@@ -290,6 +291,7 @@ async function assertPixels(context) {
     particles: await assertParticles(context, { capture, projector, shadowOff }),
     occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
     fog: await assertFog(context, { capture, projector, shadowOff }),
+    sky: await assertSky(context),
     ...(context.includeShadows ? { shippedTorches: await assertShippedTorches(context, { capture, frame: FRAME }) } : {}),
   }
 }

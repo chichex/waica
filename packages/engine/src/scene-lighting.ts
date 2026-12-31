@@ -1,8 +1,9 @@
 import type { Light } from './components/light.js'
 import type { Rgb } from './light-field.js'
+import { hexColorOr } from './scene-render-fields.js'
 import {
-  hexColorOr, resolveAmbientLight, resolveEnvironmentIntensity, resolveEnvironmentLight, resolveFog,
-  type AmbientLight, type EnvironmentLight, type FogKind, type SceneFog,
+  resolveAmbientLight, resolveEnvironmentIntensity, resolveEnvironmentLight, resolveFog, resolveSky,
+  type AmbientLight, type EnvironmentLight, type FogKind, type SceneFog, type SceneSky,
 } from './scene-render-options.js'
 import { resolveSceneSpace } from './scene-space.js'
 import type { SceneRenderJson } from './scene.js'
@@ -30,6 +31,22 @@ export interface FogInput {
   density?: number
 }
 
+/**
+ * What `game.lighting.sky` accepts: any of its fields. An `image` takes the place of the `faces` and the other way
+ * round, and each one is a project path, a `waica:` uri or a url. A null in either, as a sky that was read has, is
+ * the same as leaving it out.
+ */
+export interface SkyInput {
+  image?: string | null
+  /** The six images of a cube map: +x, -x, +y, -y, +z, -z. */
+  faces?: readonly string[] | null
+  rotation?: number
+  intensity?: number
+}
+
+/** What `game.lighting` has in 3D scenes alone and a game can put in one that declares none. */
+type ThreeDField = 'fog' | 'sky'
+
 /** Internal state behind a GameLighting: what its scene declared, its live Lights, its occluders' revision. */
 interface LightingState {
   ambient: AmbientLight
@@ -37,10 +54,12 @@ interface LightingState {
   environment: EnvironmentLight | null
   /** Null while it has none and in every 2D scene. */
   fog: SceneFog | null
-  /** Whether the live scene is a 3D one, which alone can have a fog. */
+  /** Null while it has none and in every 2D scene. */
+  sky: SceneSky | null
+  /** Whether the live scene is a 3D one, which alone can have a fog or a sky. */
   threeD: boolean
-  /** Whether the live scene was already told that it cannot have a fog. */
-  fogRefused: boolean
+  /** Which of them the live scene was already told that it cannot have. */
+  readonly refused: Set<ThreeDField>
   declared: boolean
   readonly lights: Light[]
   occluderRevision: number
@@ -54,15 +73,14 @@ function stateOf(lighting: GameLighting): LightingState {
   return state
 }
 
-/** Gives the live scene `fog`, or none. A 2D scene stays without one, with one warning per scene. */
-function adoptFog(state: LightingState, fog: SceneFog | null): void {
-  if (!fog || state.threeD) {
-    state.fog = fog
-    return
+/** `value`, the fog or the sky a scene is given. A 2D scene stays without one, with one warning per scene for each. */
+function onlyIn3d<T>(state: LightingState, field: ThreeDField, value: T | null): T | null {
+  if (!value || state.threeD) return value
+  if (!state.refused.has(field)) {
+    state.refused.add(field)
+    console.warn(`[waica] lighting.${field} needs a 3D scene; it is ignored`)
   }
-  if (state.fogRefused) return
-  state.fogRefused = true
-  console.warn('[waica] lighting.fog needs a 3D scene; it is ignored')
+  return null
 }
 
 /** `0xrrggbb` as `#rrggbb`; anything that is not a 24-bit integer as undefined. */
@@ -86,7 +104,7 @@ export function hexChannels(hex: string): Rgb {
 export class GameLighting {
   constructor() {
     states.set(this, {
-      ambient: resolveAmbientLight(undefined), environment: null, fog: null, threeD: false, fogRefused: false,
+      ambient: resolveAmbientLight(undefined), environment: null, fog: null, sky: null, threeD: false, refused: new Set(),
       declared: false, lights: [], occluderRevision: 0,
     })
   }
@@ -146,7 +164,28 @@ export class GameLighting {
   set fog(value: FogInput | null) {
     const state = stateOf(this)
     const color = typeof value?.color === 'number' ? hexOfNumber(value.color) : value?.color
-    adoptFog(state, value && resolveFog({ ...value, color }, state.fog))
+    state.fog = onlyIn3d(state, 'fog', value && resolveFog({ ...value, color }, state.fog))
+  }
+
+  /** The 3D scene's sky now, a copy; null when it has none. Its `image` and its `faces` are as the scene or the game wrote them. */
+  get sky(): SceneSky | null {
+    const { sky } = stateOf(this)
+    if (!sky) return null
+    return sky.faces ? { ...sky, faces: [...sky.faces] } : { ...sky }
+  }
+
+  /**
+   * Takes the sky away with null, or changes it field by field over the
+   * current one, clamped; an unreadable field is ignored, and so are `faces`
+   * that are not six images. Without a current one the fields left out take
+   * their defaults. Any 3D scene can have it, also one that declares none; a 2D
+   * one ignores it, with one warning per scene. Another picture shows once all
+   * of its images arrived, and the background color until then; the rotation
+   * and the intensity load nothing, so a game can change them every frame.
+   */
+  set sky(value: SkyInput | null) {
+    const state = stateOf(this)
+    state.sky = onlyIn3d(state, 'sky', resolveSky(value, state.sky))
   }
 
   /** Whether the live scene is drawn lit. */
@@ -166,9 +205,9 @@ export class GameLighting {
     state.ambient = resolveAmbientLight(render?.lighting)
     state.threeD = resolveSceneSpace(render) === '3d'
     state.environment = state.threeD ? resolveEnvironmentLight(render?.lighting) : null
-    state.fog = null
-    state.fogRefused = false
-    adoptFog(state, resolveFog(render?.lighting?.fog))
+    state.refused.clear()
+    state.fog = onlyIn3d(state, 'fog', resolveFog(render?.lighting?.fog))
+    state.sky = onlyIn3d(state, 'sky', resolveSky(render?.lighting?.sky))
     state.declared = render?.lighting !== undefined
   }
 

@@ -4,6 +4,7 @@ import {
 } from '@waica/engine'
 import { TextureParamRow } from './param-kind-rows'
 import { ColorRow, NumberRow, Switch } from './render-option-rows'
+import { SkyOptions } from './SceneSkyOptions'
 
 type RenderProp = (key: string, value: unknown) => void
 
@@ -154,8 +155,8 @@ function FogOptions({ lighting, setLighting }: LightingBlockProps) {
 }
 
 /**
- * The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447) and its fog (issue #476),
- * written to render.lighting; none left removes it.
+ * The scene's Ambient Light (issue #78) and, in a 3D scene, its Environment Light (issue #447), its sky (issue #481) and
+ * its fog (issue #476), written to render.lighting; none left removes it.
  */
 export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onRenderProp: RenderProp }) {
   const lighting = scene.render?.lighting
@@ -165,6 +166,7 @@ export function LightingOptions({ scene, onRenderProp }: { scene: SceneJson; onR
     <>
       <AmbientOptions lighting={lighting} setLighting={setLighting} />
       {threeD && <EnvironmentOptions lighting={lighting} setLighting={setLighting} />}
+      {threeD && <SkyOptions sky={lighting?.sky} setSky={(sky) => setLighting({ ...lighting, sky })} />}
       {threeD && <FogOptions lighting={lighting} setLighting={setLighting} />}
     </>
   )

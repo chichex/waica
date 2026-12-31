@@ -6,6 +6,8 @@
 
 > Amended by issue #447: the engine evicts one kind of image on its own, the one a 3D scene's Environment Light comes from, as `game.assets.release()` would. Its scene is its only expected user and it is large, so it goes with that scene: at once in `unloadScene()`, and in a `loadScene` that replaces the scene once the new one has its entities, unless both declare the same image. Everything else here stands.
 
+> Amended by issue #481 and [ADR 0077](./0077-a-3d-scene-declares-its-sky.md): the images of a 3D scene's sky go the same way, and one that the sky and the Environment Light both show goes when neither does.
+
 `loadScene` keeps spawning synchronously, and `game.assets.ready()` is a separate promise that resolves once every texture requested so far has loaded or has failed and been recorded; a host awaits it before its first frame, and a Run Session waits for it before reporting ready, after a `scene` operation and before every screenshot. We decided this so a scene load stays a plain, frame-exact operation (ADR 0006, ADR 0011) while pop-in becomes something a host or an agent opts out of instead of something they work around.
 
 ## Considered Options

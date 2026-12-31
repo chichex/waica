@@ -98,7 +98,7 @@ describe('render.post.hdr is a 3d option (issue #434)', () => {
   })
 })
 
-it.each(['environment', 'fog'])('render.lighting.%s is a 3d option (issues #447 and #476): rejected in a 2d scene and legal in a 3d one', (name) => {
+it.each(['environment', 'fog', 'sky'])('render.lighting.%s is a 3d option (issues #447, #476 and #481): rejected in a 2d scene and legal in a 3d one', (name) => {
   const field = `render.lighting.${name}`
   const issue = { field, message: `${field} is a 3D option and has no meaning in a 2d scene.` }
   expect(sceneSpaceIssues({ lighting: { [name]: {} } }, undefined)).toEqual([issue])

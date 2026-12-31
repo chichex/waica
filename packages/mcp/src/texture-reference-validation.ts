@@ -107,13 +107,21 @@ export function checkTextureParams(check: TextureParamCheck, context: Validation
 }
 
 /**
- * The same for the image of a scene's Environment Light (issue #447): at run
- * time the scene only draws without it. Empty means the neutral environment.
+ * The same for the images of a scene's Environment Light (issue #447) and of its
+ * sky (issue #481), the six of a cube map each by its place: at run time the
+ * scene only draws without them. An empty one is not a missing file: it is the
+ * neutral environment, and in a sky `sceneRenderIssues` reports it.
  */
-export function checkEnvironmentImage(render: unknown, file: string, context: ValidationContext): void {
-  const { image } = objectRecord(objectRecord(objectRecord(render).lighting).environment)
-  const where = 'render.lighting.environment.image'
-  reportMissingTexture({ where, ref: where, value: image, file }, context)
+export function checkSurroundingImages(render: unknown, file: string, context: ValidationContext): void {
+  const { environment, sky } = objectRecord(objectRecord(render).lighting)
+  const { image, faces } = objectRecord(sky)
+  const sides: unknown[] = Array.isArray(faces) ? faces : []
+  const images: [string, unknown][] = [
+    ['render.lighting.environment.image', objectRecord(environment).image],
+    ['render.lighting.sky.image', image],
+    ...sides.map((side, index): [string, unknown] => [`render.lighting.sky.faces[${index}]`, side]),
+  ]
+  for (const [where, value] of images) reportMissingTexture({ where, ref: where, value, file }, context)
 }
 
 /** One authored texture value: what holds it, as the message starts, and the finding's `ref`. */

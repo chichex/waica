@@ -193,6 +193,40 @@ it('validate_project accepts a fog in a 3D scene, empty or whole (issue #476)', 
   }
 })
 
+/** Paths nothing is at: only `missing-texture` looks for the files. */
+const FACES = ['px.png', 'nx.png', 'py.png', 'ny.png', 'pz.png', 'nz.png']
+
+it.each([
+  {
+    wrong: 'an out-of-range intensity of a sky',
+    render: { space: '3d', lighting: { sky: { image: 'night.png', intensity: 5 } } },
+    ref: 'render.lighting.sky.intensity',
+    message: 'render.lighting.sky.intensity must be a number from 0 to 4; got 5.',
+  },
+  {
+    wrong: 'a sky with five faces',
+    render: { space: '3d', lighting: { sky: { faces: FACES.slice(1) } } },
+    ref: 'render.lighting.sky.faces',
+    message: 'render.lighting.sky.faces must be a list of six images, in the order +x, -x, +y, -y, +z, -z; got 5.',
+  },
+  {
+    wrong: 'a sky in a 2D scene',
+    render: { lighting: { sky: { image: 'night.png' } } },
+    ref: 'render.lighting.sky',
+    message: 'render.lighting.sky is a 3D option and has no meaning in a 2d scene.',
+  },
+])('validate_project rejects $wrong (issue #481)', async ({ render, ref, message }) => {
+  expect(await renderFindings(render)).toEqual([
+    { severity: 'error', code: 'invalid-scene-render', message, file: 'src/scenes/main.scene.json', ref },
+  ])
+})
+
+it('validate_project accepts a sky in a 3D scene, from an image or from six (issue #481)', async () => {
+  for (const sky of [{ image: 'night.png' }, { faces: FACES, rotation: -90, intensity: 0.5 }]) {
+    expect(await renderFindings({ space: '3d', lighting: { sky } })).toEqual([])
+  }
+})
+
 it('validate_project rejects a render.pixelPerfect that is not a boolean, and accepts true (ADR 0040)', async () => {
   expect(await renderFindings({ pixelPerfect: 'yes' })).toEqual([
     {
