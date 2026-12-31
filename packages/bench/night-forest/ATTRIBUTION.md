@@ -7,7 +7,8 @@ The forest holds two kinds of art, and no other.
 `src/art/tree.glb`, `src/art/old-tree.glb`, `src/art/rock.glb` and `src/art/grass.glb`,
 and the lighter `tree-far.glb`, `old-tree-far.glb` and `grass-far.glb` beside them, are
 built by `packages/bench/src/forest-art.ts`, with no texture and nothing from outside the
-repository. `src/scenes/main.scene.json` is generated too: the same command places
+repository. `src/art/night-sky.png`, the stars and the moon behind the wood, is drawn by
+`packages/bench/src/night-sky.ts` from a fixed seed. `src/scenes/main.scene.json` is generated too: the same command places
 the pieces, always in the same spots. To write them again, from the repository root:
 
 ```sh

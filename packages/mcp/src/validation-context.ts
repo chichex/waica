@@ -38,6 +38,7 @@ export type FindingCode =
   | 'root-motion-without-root-track'
   | 'missing-sound'
   | 'missing-texture'
+  | 'texture-16-bit'
   | 'dangling-transition-target'
   | 'unreachable-state'
   | 'no-state-code'

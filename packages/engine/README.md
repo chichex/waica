@@ -25,7 +25,7 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
-## 0.37.0: local lights in busy 3D scenes
+## Migrating to 0.37.0: many local lights in a 3D scene
 
 No migration or setting is needed (issue #491). On WebGL2 and WebGPU, the engine skips the
 direct lighting work for a pixel outside a Point Light's reach or a Spot Light's reach or

@@ -1,4 +1,5 @@
 import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
+import { open } from 'node:fs/promises'
 import path from 'node:path'
 import { artGlobHint, filesUnder, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
@@ -16,6 +17,30 @@ export interface TextureRefs {
   art: ReadonlySet<string>
   /** Images under public/, without the "public/" prefix. */
   served: ReadonlySet<string>
+  /** The ones of both, but for the archetype's, that are a PNG of 16 bits per channel. */
+  sixteenBit: ReadonlySet<string>
+}
+
+/** Where a PNG says its bits per channel: in its first chunk, after the signature. */
+const PNG_DEPTH_OFFSET = 24
+const PNG_SIGNATURE = '89504e470d0a1a0a'
+
+async function isSixteenBitPng(file: string): Promise<boolean> {
+  if (!/\.png$/i.test(file)) return false
+  const handle = await open(file)
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_DEPTH_OFFSET + 1), 0, PNG_DEPTH_OFFSET + 1, 0)
+    return bytesRead > PNG_DEPTH_OFFSET && buffer.toString('hex', 0, 8) === PNG_SIGNATURE && buffer[PNG_DEPTH_OFFSET] === 16
+  } finally {
+    await handle.close()
+  }
+}
+
+/** The names of `files`, each with its path on disk, that are such a PNG. */
+async function sixteenBitOf(files: ReadonlyMap<string, string>): Promise<Set<string>> {
+  const found = new Set<string>()
+  for (const [name, file] of files) if (await isSixteenBitPng(file)) found.add(name)
+  return found
 }
 
 /**
@@ -29,11 +54,14 @@ export async function projectTextureRefs(
   files?: ProjectArtFiles,
 ): Promise<TextureRefs> {
   const refs = new Set(art.filter((entry) => entry.kind === 'image').map((entry) => entry.uri))
-  for (const file of (files ?? (await projectArtFiles(projectPath))).bundled) {
-    if (IMAGE_FILE_RE.test(file)) refs.add(`src/art/${file}`)
-  }
-  const served = await filesUnder(path.join(projectPath, 'public'))
-  return { art: refs, served: new Set(served.filter((file) => IMAGE_FILE_RE.test(file))) }
+  const images = (files ?? (await projectArtFiles(projectPath))).bundled.filter((file) => IMAGE_FILE_RE.test(file)).map((file) => `src/art/${file}`)
+  for (const image of images) refs.add(image)
+  const served = (await filesUnder(path.join(projectPath, 'public'))).filter((file) => IMAGE_FILE_RE.test(file))
+  const onDisk = new Map([
+    ...images.map((image): [string, string] => [image, path.join(projectPath, image)]),
+    ...served.map((file): [string, string] => [file, path.join(projectPath, 'public', file)]),
+  ])
+  return { art: refs, served: new Set(served), sixteenBit: await sixteenBitOf(onDisk) }
 }
 
 /** The file a served url asks for: without "./" or "/", query or fragment, and percent-decoded. */
@@ -90,7 +118,8 @@ export interface TextureParamCheck {
 /**
  * Reports `missing-texture` for every texture a component authors that the
  * game could not load: at run time it only shows as a missing sprite. Empty
- * means "no texture" (the flat color) and is fine.
+ * means "no texture" (the flat color) and is fine. One that loads but is a PNG
+ * of 16 bits per channel is a `texture-16-bit` warning.
  */
 export function checkTextureParams(check: TextureParamCheck, context: ValidationContext): void {
   const { component, params, defaults, only, file } = check
@@ -101,7 +130,7 @@ export function checkTextureParams(check: TextureParamCheck, context: Validation
     if (!holdsTexture(component.type, param, Object.hasOwn(params, param) ? params[param] : undefined)) continue
     for (const [name, value] of textureValues(component.type, param, authored)) {
       const found = { where: `Component "${component.type}" param "${name}"`, ref: `${component.type}.${name}`, value, file }
-      reportMissingTexture(found, context)
+      reportTexture(found, context)
     }
   }
 }
@@ -121,7 +150,7 @@ export function checkSurroundingImages(render: unknown, file: string, context: V
     ['render.lighting.sky.image', image],
     ...sides.map((side, index): [string, unknown] => [`render.lighting.sky.faces[${index}]`, side]),
   ]
-  for (const [where, value] of images) reportMissingTexture({ where, ref: where, value, file }, context)
+  for (const [where, value] of images) reportTexture({ where, ref: where, value, file }, context)
 }
 
 /** One authored texture value: what holds it, as the message starts, and the finding's `ref`. */
@@ -132,8 +161,21 @@ interface AuthoredTexture {
   file: string
 }
 
-function reportMissingTexture({ where, ref, value, file }: AuthoredTexture, context: ValidationContext): void {
-  if (typeof value !== 'string' || value === '' || resolvesTexture(value, context.textureRefs)) return
+/** Chrome cannot copy such an image to the GPU with WebGPU, and shows it black or white; with WebGL2 it does. */
+function reportSixteenBits({ where, ref, value, file }: AuthoredTexture & { value: string }, context: ValidationContext): void {
+  const { art, sixteenBit } = context.textureRefs
+  if (OUTSIDE_URL_RE.test(value) || !sixteenBit.has(art.has(value) ? value : servedPath(value))) return
+  const message = `${where} is "${value}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
+  add(context, 'warning', 'texture-16-bit', message, file, ref)
+}
+
+function reportTexture(texture: AuthoredTexture, context: ValidationContext): void {
+  const { where, ref, value, file } = texture
+  if (typeof value !== 'string' || value === '') return
+  if (resolvesTexture(value, context.textureRefs)) {
+    reportSixteenBits({ ...texture, value }, context)
+    return
+  }
   add(
     context,
     'error',
