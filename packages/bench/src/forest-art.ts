@@ -158,7 +158,7 @@ function needleTier(along: number, rings: number, random: Random): THREE.BufferG
       const corner = points.length
       const next = corner - side + ((side + 1) % TIER_SIDES)
       if (ring < rings) index.push(corner, corner + TIER_SIDES, next + TIER_SIDES)
-      // With one ring this one would be a sliver inside the trunk.
+      // With one ring this one would be a sliver from the trunk to the rim, too thin to see.
       if (ring < rings && rings > 1) index.push(corner, next + TIER_SIDES, next)
       points.push(new THREE.Vector3().setFromCylindricalCoords(0.04 + out * spoke, turn + (2 * Math.PI * side) / TIER_SIDES, top - drop * out ** 1.4))
     }
@@ -180,7 +180,7 @@ export const treeFarGlb = (): Uint8Array<ArrayBuffer> => pineOf('tree-far', PINE
 
 /** A leaf folded along its middle, as [across, along, up], of length 1. */
 const LEAF: PieceShape = { corners: [[0, 0, 0], [0.32, 0.5, 0.12], [0, 1, 0], [-0.32, 0.5, 0.12]], triangles: [0, 1, 2, 0, 2, 3] }
-/** A leaf in one triangle: for the same triangles there are twice as many, so each one is smaller. */
+/** A leaf in one triangle, so a far tree has twice the leaves that it would have of two for the same triangles. */
 const FAR_LEAF: PieceShape = { corners: [[0, 0, 0], [0.5, 0.7, 0.1], [-0.3, 1, 0]], triangles: [0, 1, 2] }
 
 /** How finely the old tree is built. Its branches grow the same way at any detail: only their roundness and the leaves change. */
@@ -194,10 +194,10 @@ export interface TreeDetail {
   leaf: PieceShape
 }
 
-/** About 165,000 triangles: what the scene draws. */
+/** About 165,000 triangles: what the scene draws near the camera. */
 export const OLD_TREE_FULL: TreeDetail = { sides: 16, segments: 10, leavesPerTwig: 525, leafSize: 0.2, leaf: LEAF }
-/** A tenth of them: what the scene draws far from the camera. */
-export const OLD_TREE_FAR: TreeDetail = { sides: 4, segments: 2, leavesPerTwig: 126, leafSize: 0.39, leaf: FAR_LEAF }
+/** Under a fifth of them: what the scene draws far from the camera. With half these leaves, twice as large, they show as torn paper. */
+export const OLD_TREE_FAR: TreeDetail = { sides: 4, segments: 2, leavesPerTwig: 252, leafSize: 0.276, leaf: FAR_LEAF }
 /** Under 6,000: the file that the Project commits. */
 export const OLD_TREE_LIGHT: TreeDetail = { sides: 5, segments: 2, leavesPerTwig: 10, leafSize: 1.1, leaf: LEAF }
 

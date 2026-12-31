@@ -14,11 +14,11 @@ the pieces, always in the same spots. To write them again, from the repository r
 pnpm --filter @waica/bench forest-art
 ```
 
-`old-tree.glb` is a light stand-in of 5,200 triangles. The tree the scene draws has
+`old-tree.glb` is a light stand-in of 5,200 triangles. The tree the scene draws near its camera has
 164,960 and would be too heavy to commit, so `src/forest.ts` builds it with the same
 script when the scene loads and hands it over in place of the file. What does not load the
 scene through `src/forest.ts`, the editor for one, shows the light tree. Far from the
-camera both draw `old-tree-far.glb`, of 16,480 triangles, which is a file as it is: in the
+camera both draw `old-tree-far.glb`, of 30,592 triangles, which is a file as it is: in the
 editor the far tree has more of them than the near one.
 
 ## From the third-person archetype

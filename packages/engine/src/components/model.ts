@@ -182,7 +182,8 @@ export class Model extends Component {
    * or if it fails or has a skeleton, the one before it is drawn. Reads back
    * from the nearest to the farthest. A Model with a skeleton or beside an
    * Animator, copies apart, draws none of them and warns, and a primitive has
-   * none. A malformed value warns, and counts as an empty list.
+   * none. Other files build the content again, as a new `src` does. A malformed
+   * value warns, and counts as an empty list.
    */
   get lighter(): readonly LighterVersion[] {
     return this._lighter
@@ -190,8 +191,10 @@ export class Model extends Component {
   set lighter(value: readonly LighterVersion[]) {
     const { versions, problem } = readLighterVersions(value)
     this.warnOnce('lighter', problem === null ? null : `its Model draws no lighter version: ${problem}`)
+    const hasSameFiles = versions.length === this._lighter.length && versions.every(({ src }, at) => src === this._lighter[at]?.src)
     this._lighter = versions
-    this.rebuild()
+    // A new distance alone counts from the next frame on, as drawDistance does.
+    if (!hasSameFiles) this.rebuild()
   }
 
   /** How far from the camera it stops being drawn, and casting a shadow, in world units; 0, the default, never. A malformed value warns, and counts as 0. */

@@ -6,8 +6,8 @@ import { flippedTriangles, loadMeshes, makeup, meshNumbers } from './test-glb.ts
 import { compareSilhouettes, silhouette } from './test-silhouette.ts'
 
 const ART = [...forestArt()]
-/** The far old tree is the one file of over 300 kB: its 14,112 leaves share no corner. */
-const mostBytes = (file: string): number => (file === 'old-tree-far.glb' ? 1_200_000 : 300_000)
+/** The far old tree is the one file of over 300 kB: its 28,224 leaves share no corner. */
+const mostBytes = (file: string): number => (file === 'old-tree-far.glb' ? 2_500_000 : 300_000)
 const committed = (file: string): Buffer => readFileSync(new URL(`../night-forest/src/${file}`, import.meta.url))
 
 describe('the art of the night forest (issue #475)', () => {
@@ -40,7 +40,7 @@ describe('the art of the night forest (issue #475)', () => {
 
 describe('the lighter versions of the pieces of the forest (issue #487)', () => {
   const pieces = [
-    { name: 'old tree', full: oldTreeGlb(OLD_TREE_FULL), far: oldTreeGlb(OLD_TREE_FAR), triangles: 16_480, from: LIGHTER.oldTree.from },
+    { name: 'old tree', full: oldTreeGlb(OLD_TREE_FULL), far: oldTreeGlb(OLD_TREE_FAR), triangles: 30_592, from: LIGHTER.oldTree.from },
     { name: 'pine', full: treeGlb(), far: treeFarGlb(), triangles: 906, from: LIGHTER.pine.from },
     { name: 'grass', full: grassGlb(), far: grassFarGlb(), triangles: 1_600, from: LIGHTER.grass.from },
   ]

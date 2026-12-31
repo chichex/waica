@@ -41,7 +41,7 @@ async function findingsOf(entities: unknown[], files: Record<string, string> = {
 
 const invalid = (ref: string, message: string) => ({ severity: 'error', code: 'invalid-model-versions', message: `Model "${ref}" ${message}.`, file: SCENE, ref })
 const animated = (ref: string, message: string, file = SCENE) => ({ severity: 'warning', code: 'animated-model-versions', message: `Model "${ref}" ${message}`, file, ref })
-const whole = (ref: string, why: string, file = SCENE) => animated(ref, `does not use its lighter versions: ${why}, so it is drawn whole at any distance.`, file)
+const whole = (ref: string, why: string, file = SCENE) => animated(ref, `does not use its lighter versions: ${why}, so its own file is drawn at any distance, up to its drawDistance.`, file)
 const SKELETON = `"${RIG}" has a skeleton, and only that file is animated`
 
 describe('validate_project on the lighter versions of a Model (issue #487)', () => {

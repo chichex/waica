@@ -73,11 +73,11 @@ describe('what the scene draws from its camera (issue #487)', () => {
     expect([drawn('old-tree'), drawn('tree'), drawn('grass')]).toEqual([[0, 6], [1, 112], [16, 116]])
   })
 
-  it('has less than a quarter of the triangles it would have without them, as the README says', () => {
+  it('has less than a third of the triangles it would have without them, as the README says', () => {
     const total = modelTriangles(models, drawnModel)
-    expect(total).toBe(618_558)
-    expect(total).toBeLessThan(modelTriangles(propsOfAll('Model'), drawnModel) / 4)
-    expect(readFileSync(new URL('../../README.md', import.meta.url), 'utf8')).toContain('618,558 triangles')
+    expect(total).toBe(703_230)
+    expect(total).toBeLessThan(modelTriangles(propsOfAll('Model'), drawnModel) / 3)
+    expect(readFileSync(new URL('../../README.md', import.meta.url), 'utf8')).toContain('703,230 triangles')
   })
 })
 

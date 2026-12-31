@@ -10,7 +10,7 @@ A `Model` drew every triangle of its file at any distance, so the night forest o
 
 **What is not drawn is still the `Model`.** The Pointer, a click in the editor, `handle` and a `Collider` that takes its shape from the file keep to `src`, whatever is drawn and also when nothing is: physics and clicks cannot depend on where the camera is. The lighter files hang in a group that stops any ray.
 
-**A `Model` that moves draws no lighter version.** Only its own file is animated: a skeleton, or an `Animator` beside it, leaves it whole at any distance, with a warning at run time and in `validate_project`. Copies are never animated, so an `Animator` changes nothing for them. A file with a clip that nobody plays is like any other. `drawDistance` works for all of them, since hiding a model does not touch its pose.
+**An animated `Model` draws no lighter version.** Only its own file is animated: a skeleton, or an `Animator` beside it, keeps it on that file, with a warning at run time and in `validate_project`. Copies are never animated, so an `Animator` changes nothing for them. A file with a clip that nobody plays is like any other. `drawDistance` works for all of them, since hiding a model does not touch its pose.
 
 **Nothing disappears for a file that is missing.** Every version loads with the scene. While one has not arrived, or if it failed or has a skeleton, the one before it is drawn. A field that cannot be read counts as not being there.
 
@@ -33,4 +33,4 @@ A `Model` drew every triangle of its file at any distance, so the night forest o
 
 ## Consequences
 
-The benchmark's night forest draws a lighter old tree, pine and patch of grass, written by the generator of its art, and goes from 2,597,662 triangles to 618,558. Unit tests cover the choice, near and at the limit, with and without copies, and compare the shape of each lighter piece with its own from where it takes over. The `shadows` end-to-end group compares, on WebGL2, a near and a far copy with a `Model` for each. The WebGPU end-to-end groups and the benchmark run when the stage of #432 closes.
+The benchmark's night forest draws a lighter old tree, pine and patch of grass, written by the generator of its art, and goes from 2,597,662 triangles to 703,230. Unit tests cover the choice, near and at the limit, with and without copies, and compare the shape of each lighter piece with its own from where it takes over. The `shadows` end-to-end group compares, on WebGL2, a near and a far copy with a `Model` for each. The WebGPU end-to-end groups and the benchmark run when the stage of #432 closes.

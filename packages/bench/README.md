@@ -268,8 +268,9 @@ It repeats four pieces that `src/forest-art.ts` builds
 `pnpm --filter @waica/bench forest-art` writes these four files, the three of their lighter
 versions below and the scene, whose places come from a fixed seed. To swap a piece for a
 lighter, compressed or instanced one, change what builds it in `src/forest-art.ts` or how it
-is placed in `src/generate-forest.ts`, and run it again. `src/page/night-forest.test.ts` keeps the total, with every piece whole, within
-5% of 2,600,000 and the grass within 5% of 634,000.
+is placed in `src/generate-forest.ts`, and run it again. `src/page/night-forest.test.ts`
+keeps the total, with every piece whole, within 5% of 2,600,000 and the grass within 5% of
+634,000.
 
 Its frames are few, one of warmup and eight measured, because each one is slow without a
 GPU: the scenario takes about 40 seconds on the software renderer of the Linux host.
@@ -282,12 +283,12 @@ distance to its camera on (ADR 0082). The generator writes them too:
 
 | Lighter piece | Triangles | From | Drawn, of all |
 |---|---|---|---|
-| `old-tree-far.glb`: the same branches with fewer sides, and a quarter of the leaves, larger and in one triangle each | 16,480 | 24 | 6 of 6 |
+| `old-tree-far.glb`: the same branches with fewer sides, and half of the leaves, larger and in one triangle each | 30,592 | 24 | 6 of 6 |
 | `tree-far.glb`: the same tiers with the same rims, flat from the trunk to the rim | 906 | 18 | 112 of 113 |
 | `grass-far.glb`: the same blades in the same places, in one triangle each | 1,600 | 16 | 116 of 132 |
 
 From its camera, with nothing out of view and without the shadow maps, the scene drew
-2,597,662 triangles and now draws 618,558 triangles. `src/page/night-forest.test.ts` counts
+2,597,662 triangles and now draws 703,230 triangles. `src/page/night-forest.test.ts` counts
 them. `src/generate-forest.test.ts` draws the shape of each piece and of its lighter version
 from where it takes over, which `LIGHTER` in `src/generate-forest.ts` says, and compares
 them. It sees shapes and no light, so capture the scene before and after a change. The pines
@@ -304,6 +305,10 @@ to 53. Measured again side by side, on the same GPU, size and frames, the median
 47.4 to 49.7 ms on WebGPU and from 53.9 to 51.1 ms on WebGL2: this scene is held back by what
 the GPU fills and not by its draw calls, so what is left of the target is for the parts after
 this one.
+
+Since issue #487 it has the lighter pieces above: 179 draw calls. Measured side by side, on the
+same GPU and size and with other work running on the host, a frame went from 78.3 to 59.6 ms
+on WebGPU and from 77.9 to 61.2 ms on WebGL2.
 
 ### Recorded WebGL2 run
 

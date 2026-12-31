@@ -18,7 +18,7 @@ function chooseModelVersions({ space, camera, entities }: Game): void {
  * is in its place: the editor's in the editor. It comes before the shadow maps
  * of the frame, which draw the same versions the camera sees.
  */
-export function suitCamera(game: Game): void {
+export function prepareForCamera(game: Game): void {
   chooseModelVersions(game)
   faceParticles(game)
 }

@@ -38,7 +38,7 @@ export function checkModelVersions(components: readonly SceneComponentJson[], { 
   }
   const why = copies === '' ? whyDrawnWhole(src, components.some(({ type }) => type === 'Animator'), context) : null
   if (why !== null) {
-    add(context, 'warning', 'animated-model-versions', `Model "${ref}" does not use its lighter versions: ${why}, so it is drawn whole at any distance.`, file, ref)
+    add(context, 'warning', 'animated-model-versions', `Model "${ref}" does not use its lighter versions: ${why}, so its own file is drawn at any distance, up to its drawDistance.`, file, ref)
     return
   }
   for (const version of versions.filter((each) => hasSkeleton(each.src, context))) {

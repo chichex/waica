@@ -87,6 +87,8 @@ interface VersionHost {
   readonly root: THREE.Object3D
   /** Whether the copy at this place of the list draws the version now. */
   has(copy: number): boolean
+  /** Whether every copy does, as when there is no other version. */
+  hasAll(): boolean
   /** The camera saw another number of its copies, maybe. */
   counted(): void
 }
@@ -136,8 +138,8 @@ class VersionCopies {
   }
 
   /** The copies that draw this version now. */
-  private own(): PlacedCopy[] {
-    return this.copies.filter((_, copy) => this.host.has(copy))
+  private own(): readonly PlacedCopy[] {
+    return this.host.hasAll() ? this.copies : this.copies.filter((_, copy) => this.host.has(copy))
   }
 
   private makeRoom(capacity: number): void {
@@ -215,7 +217,7 @@ export class CopiesDrawing {
   /** Makes `model` one version of every copy: with no other, the one that all of them draw. */
   draw(model: THREE.Object3D, version = 0): void {
     this.versions.get(version)?.dispose()
-    const host: VersionHost = { root: this.root, has: (copy) => this.versionOf(copy) === version, counted: () => this.recount() }
+    const host: VersionHost = { root: this.root, has: (copy) => this.versionOf(copy) === version, hasAll: () => version === 0 && this.chosen.length === 0, counted: () => this.recount() }
     const copies = new VersionCopies(model, host, this.shadows)
     this.versions.set(version, copies)
     copies.place(this.places)

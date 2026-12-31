@@ -314,3 +314,21 @@ describe('a basic shape (issue #487)', () => {
     expect(model.drawnVersion).toBeNull()
   })
 })
+
+describe('a Model with lighter versions, while the game changes it (issue #487)', () => {
+  it('stays hidden when the game hides it', async () => {
+    const { from, model } = await loadedStage({ ...FULL, lighter: [MID] })
+    from(5)
+    defined(model.handle).root.visible = false
+    expect(from(6)).toEqual([])
+  })
+
+  it('takes a new distance, or the same list again, with nothing built again', async () => {
+    const { from, model } = await loadedStage({ ...FULL, lighter: [MID] })
+    const { handle } = model
+    model.lighter = [{ src: '/assets/mid.glb', from: 50 }]
+    expect([40, 60].map(from)).toEqual([['full'], ['mid']])
+    model.lighter = [...model.lighter]
+    expect([from(60), model.handle === handle]).toEqual([['mid'], true])
+  })
+})

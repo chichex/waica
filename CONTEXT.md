@@ -295,7 +295,7 @@ The many places where one **Model** draws its glb or its shape, thousands of the
 _Avoid_: instances (what a **Sprite Batch** and three have, and a prefab's too), clones, foliage, scatter
 
 **Lighter Version**:
-A glb of fewer triangles that a **Model** draws in place of its own from some distance to the camera on: the old tree at the end of the forest. It is made beforehand and declared in the scene, the nearest one first, and each of the **Model Copies** takes the one for its own distance. The change is a cut. Only the picture and its shadow change: a click, a Collider and the **Animator** know the Model's own file, so a Model that moves has none. Past its draw distance a Model draws none of them, and is still there.
+A glb of fewer triangles that a **Model** draws in place of its own from some distance to the camera on: the old tree at the end of the forest. It is made beforehand and declared in the scene, and each of the **Model Copies** takes the one for its own distance. The change is a cut. Only the picture and its shadow change: a click, a Collider and the **Animator** know the Model's own file, so a Model with a skeleton, or with an Animator beside it and no copies, has none. Past its draw distance a Model draws none of them, and is still there.
 _Avoid_: LOD, level (what a game plays), impostor (a flat image, which this is not), proxy
 
 **Animator**:
