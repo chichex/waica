@@ -35,10 +35,12 @@ const ARC = new THREE.AnimationClip('arc', 1, [
 ])
 const FORWARD = new THREE.AnimationClip('forward', 1, [new THREE.VectorKeyframeTrack('root.position', [0, 1], [0, 0, 0, 0, 0, 2])])
 
+const CONTROLLER_YAW = 2 * Math.PI / 3
+
 class StepTurn extends Component {
   static override componentName = 'StepTurn'
   static override updateAfter = ['Animator']
-  override onUpdate(): void { this.entity.node.rotation.y = 0.5 }
+  override onUpdate(): void { this.entity.node.quaternion.copy(quaternion(CONTROLLER_YAW)) }
 }
 
 class AimTurn extends StepTurn {
@@ -61,10 +63,10 @@ function turnRig(loop: boolean): SceneEntityJson {
   return rigEntity('Rig', { initialClip: 'turn', fade: 0, clips: { turn: { rootTurn: true, loop } } })
 }
 
-function expectFacing(game: Game, radians: number): void {
-  expect(yawOf(game)).toBeCloseTo(radians, 6)
+function expectFacing(game: Game, radians: number, drawnRadians = radians): void {
+  expect(Math.abs(rigOf(game).node.quaternion.dot(quaternion(radians)))).toBeCloseTo(1, 6)
   const drawn = rootOf(game).getWorldQuaternion(new THREE.Quaternion())
-  expect(Math.abs(drawn.dot(quaternion(radians)))).toBeCloseTo(1, 6)
+  expect(Math.abs(drawn.dot(quaternion(drawnRadians)))).toBeCloseTo(1, 6)
 }
 
 describe('turns extracted from base clips', () => {
@@ -96,20 +98,21 @@ describe('turns extracted from base clips', () => {
     const game = await turnGame(rig, [], [cross])
     step(game, 31)
     expect(animatorOf(game).inspectState().rootTurnRadians).toBeCloseTo((2 * Math.PI - 6) / 60, 7)
-    expectFacing(game, (2 * Math.PI - 6) * 31 / 60)
+    const turned = (2 * Math.PI - 6) * 31 / 60
+    expectFacing(game, turned, 3 + turned)
   })
+})
 
-  it.each(['fade', 'blend'])('weighs each source’s turn by its share in a %s', async (mix) => {
-    const blend = { param: 'mix', points: [{ clip: 'idle', at: 0 }, { clip: 'turn', at: 1 }], smoothing: 0 }
-    const game = await turnGame(rigEntity('Rig', { initialClip: 'idle', fade: 0.5, clips: { turn: { rootTurn: true } }, blends: { Mix: blend } }))
-    step(game, 1)
-    const animator = animatorOf(game)
-    animator.setParam('mix', 0.5)
-    animator.play(mix === 'fade' ? 'turn' : 'Mix')
-    step(game, 30)
-    // For a fade, sum step weights k/30; for a blend, the entering mix's turn point takes half of each weight.
-    expectFacing(game, QUARTER * (31 / 120) * (mix === 'fade' ? 1 : 0.5))
-  })
+it.each(['fade', 'blend'])('weighs each source’s turn by its share in a %s', async (mix) => {
+  const blend = { param: 'mix', points: [{ clip: 'idle', at: 0 }, { clip: 'turn', at: 1 }], smoothing: 0 }
+  const game = await turnGame(rigEntity('Rig', { initialClip: 'idle', fade: 0.5, clips: { turn: { rootTurn: true } }, blends: { Mix: blend } }))
+  step(game, 1)
+  const animator = animatorOf(game)
+  animator.setParam('mix', 0.5)
+  animator.play(mix === 'fade' ? 'turn' : 'Mix')
+  step(game, 30)
+  // For a fade, sum step weights k/30; for a blend, the entering mix's turn point takes half of each weight.
+  expectFacing(game, QUARTER * (31 / 120) * (mix === 'fade' ? 1 : 0.5))
 })
 
 it('removes the twist from the interpolated glTF cubic sample, preserving its tilt', async () => {
@@ -176,6 +179,19 @@ it('travels along the new facing once, both within a turning clip and after a cu
   expect(rigOf(game).position.toArray()).toEqual([match.closeTo(3, 6), 0, match.closeTo(0, 6)])
 })
 
+it('keeps the first sample’s facing in the pose and preserves the authored travel direction', async () => {
+  const initial = QUARTER / 2
+  const end = initial + QUARTER
+  const arc = new THREE.AnimationClip('arc', 1, [
+    yawTrack([0, 0.5, 1], [initial, end, end]),
+    new THREE.VectorKeyframeTrack('root.position', [0, 0.5, 1], [0, 0, 0, 0, 0, 0, Math.SQRT2, 0, -Math.SQRT2]),
+  ])
+  const game = await turnGame(rigEntity('Rig', ARC_PROPS), [], [arc])
+  step(game, 61)
+  expectFacing(game, QUARTER, end)
+  expect(rigOf(game).position.toArray()).toEqual([match.closeTo(Math.SQRT2, 6), 0, match.closeTo(-Math.SQRT2, 6)])
+})
+
 it('blends two traveling clips in a common frame after a turn', async () => {
   const clips = { ...ARC_PROPS.clips, forward: { rootMotion: true, fade: 0.25 } }
   const game = await turnGame(rigEntity('Rig', { ...ARC_PROPS, clips }))
@@ -201,7 +217,7 @@ it.each(['AimTurn', 'StepTurn'])('adds to %s in either update order, with or wit
   const walking = await turnGame(rig, [FLOOR])
   for (const game of [free, walking]) {
     step(game, 1)
-    expectFacing(game, 0.5 + QUARTER / 60)
+    expectFacing(game, CONTROLLER_YAW + QUARTER / 60)
   }
 })
 
@@ -229,14 +245,14 @@ it('updates a child sensor’s world pose before physics sees the root turn', as
   expect(shape.translation()).toMatchObject({ x: match.closeTo(Math.sin(QUARTER / 60), 6), z: match.closeTo(Math.cos(QUARTER / 60), 6) })
 })
 
-it.each(['fixed', 'dynamic'] as const)('reports but does not apply a turn for a %s body', async (type) => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+it('turns an entity with a fixed Collider without changing the body’s rotation', async () => {
   const rig = turnRig(false)
-  giveBody(rig, type)
+  giveBody(rig, 'fixed')
   const game = await turnGame(rig)
-  step(game, 10)
-  expect(yawOf(game)).toBe(0)
-  expect(animatorOf(game).inspectState().rootTurnRadians).toBeCloseTo(QUARTER / 60, 7)
+  step(game, 61)
+  expectFacing(game, QUARTER)
+  const record = defined(game.physics.recordOf(rigOf(game)))
+  expect(record.body.rotation()).toMatchObject({ x: 0, y: 0, z: 0, w: 1 })
 })
 
 it('does not move or turn the entity when a clip is played on a layer or previewed', async () => {
@@ -251,6 +267,16 @@ it('does not move or turn the entity when a clip is played on a layer or preview
   }
   expect(Math.abs(rootOf(layer).quaternion.y)).toBeGreaterThan(0.5)
   expectFacing(preview, 0)
+})
+
+it('does not extract a turn from a shadowed clip of the Model with the same name', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const translation = new THREE.AnimationClip('turn', 1, FORWARD.tracks)
+  const game = await turnGame(turnRig(false), [], [TURN, translation])
+  step(game, 30)
+  expect(yawOf(game)).toBe(0)
+  expect(animatorOf(game).inspectState().rootTurnRadians).toBe(0)
+  expect(rootOf(game).position.z).toBeCloseTo(1, 6)
 })
 
 it('ignores a non-boolean rootTurn loaded from scene props and warns once', async () => {

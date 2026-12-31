@@ -79,12 +79,13 @@ export class RootFrame {
     return 2 * Math.atan2(vertical, w)
   }
 
-  /** Removes that same twist in the joint's frame, leaving the swing in the blended pose. */
+  /** Removes only the twist transferred to the entity, keeping the initial facing and the swing. */
   holdTurn(track: THREE.KeyframeTrack): THREE.KeyframeTrack {
+    const initial = this.twistOf(rootInterpolant(track).evaluate(0))
     const unturn = new THREE.Quaternion()
     const pose = new THREE.Quaternion()
     return compensate(track, (sample, into) => {
-      const angle = this.twistOf(sample)
+      const angle = this.twistOf(sample) - initial
       unturn.setFromAxisAngle(this.upInParent, -angle)
       pose.fromArray(sample).premultiply(unturn).toArray(into)
     })

@@ -143,6 +143,17 @@ it.each(['', 'root'])('accepts a rotation-only clip on the selected root %j', as
   expect(turnFindings(result)).toEqual([])
 })
 
+it('checks only the last Model clip with the same name, not rotation channels in a shadowed clip', async () => {
+  const model = 'src/art/duplicate.gltf'
+  const duplicate = JSON.stringify({
+    scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0, skin: 0 }, { name: 'root' }], skins: [{ joints: [1] }],
+    animations: [{ name: 'pivot', channels: [{ target: { node: 1, path: 'rotation' } }] }, { name: 'pivot', channels: [translates(1)] }],
+  })
+  const result = await riggedProject({ [model]: duplicate, [PREFAB]: heroOf({ pivot: { rootTurn: true, rootMotion: true } }, model) })
+  expect(turnFindings(result)).toEqual([['warning', 'root-turn-without-root-track', 'characters/hero:Animator.clips.pivot.rootTurn']])
+  expect(rootMotion(result)).toEqual([])
+})
+
 it('checks the boolean with no asset and distinguishes a missing skeleton from a missing rotation track', async () => {
   const result = await riggedProject({
     [PREFAB]: heroOf({ unknown: { rootTurn: 'yes' } }, 'src/art/unknown.glb'),
@@ -189,9 +200,12 @@ it('checks the automatic root’s external rotation by its unique binding, not a
     scenes: [{ nodes: [0, 1] }], nodes: [{ name: 'Hip.01' }, { name: 'Hip01' }],
     animations: [{ name: 'wrong', channels: [rotate(0)] }, { name: 'right', channels: [rotate(1)] }],
   })
-  const marked = { wrong: { rootTurn: true }, right: { rootTurn: true } }
-  const result = await riggedProject({ [COLLISION]: model, [moves]: library, [PREFAB]: heroOf(marked, COLLISION, { animationFiles: [moves] }) })
+  const suffix = 'src/art/suffix.gltf'
+  const suffixOnly = JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Hip01_1' }], animations: [{ name: 'suffix', channels: [rotate(0)] }] })
+  const marked = { wrong: { rootTurn: true }, right: { rootTurn: true }, suffix: { rootTurn: true } }
+  const result = await riggedProject({ [COLLISION]: model, [moves]: library, [suffix]: suffixOnly, [PREFAB]: heroOf(marked, COLLISION, { animationFiles: [moves, suffix] }) })
   expect(turnFindings(result)).toEqual([['warning', 'root-turn-without-root-track', 'characters/hero:Animator.clips.wrong.rootTurn']])
+  expect(result.findings.filter(({ code }) => ['missing-clip', 'animation-file-skeleton-mismatch', 'animation-file-missing-bones'].includes(code))).toEqual([])
 })
 
 it('validates the original joint name despite a binding collision and judges only its own translation channel', async () => {

@@ -21,7 +21,7 @@ interface TrackNames {
 export interface ClipTracks {
   /** The normalized names the existing skeleton checks use. */
   readonly normalized: TrackNames
-  /** The unique names that actually bind, used for an explicitly selected root bone. */
+  /** The unique names that actually bind, used for direct files and root extraction. */
   readonly bindings: TrackNames
 }
 
@@ -86,8 +86,6 @@ interface JudgedFile {
   /** Its clips whose name is taken, and the file that has it. */
   readonly shadowed: ReadonlyMap<string, string>
 }
-
-const bonesOf = (src: string, facts: ModelFacts): ReadonlySet<string> => new Set(nodeNames(facts.modelNodes.get(src) ?? []))
 
 /** The names of a tree's nodes that are in `paired` or hold one that is: the movement of any of them reaches a paired one. */
 function drivingNodes(roots: readonly GltfNode[], paired: ReadonlySet<string>): ReadonlySet<string> {
@@ -206,7 +204,7 @@ interface RootTracksContext {
 
 function fitClip(tracks: ClipTracks, bones: ReadonlySet<string>, context: RootTracksContext): FittedClip {
   const { conversion } = context
-  const { nodes, turned } = tracks.normalized
+  const { nodes, turned } = conversion ? tracks.normalized : tracks.bindings
   const reaches = (node: string): boolean => (conversion?.reaching ?? bones).has(node) && (!conversion?.turnsOnly || turned.has(node))
   const missing = [...nodes].filter((node) => !reaches(node))
   const fits = missing.length < nodes.size
@@ -216,7 +214,8 @@ function fitClip(tracks: ClipTracks, bones: ReadonlySet<string>, context: RootTr
 
 function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: NamedRootMotion): JudgedFile[] {
   const model = facts.modelRootMotion.get(src)
-  const bones = bonesOf(src, facts)
+  // Include loader suffixes for direct files without removing existing name matches.
+  const bones = new Set([...nodeNames(facts.modelNodes.get(src) ?? []), ...(model ? sceneBindings(model) : [])])
   const root = model?.automatic?.rootBone ?? undefined
   const binding = named ? named.binding : model?.automatic?.binding
   /** The file each name plays from. */

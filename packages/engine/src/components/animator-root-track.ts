@@ -97,13 +97,14 @@ export class RootTrack {
   }
 
   private travelBetween(from: Sample, to: Sample, laps: number): PlanarTravel {
+    // Undo only the twist already transferred by the clip, not the first sample's facing.
+    const unturn = this.start.yaw - from.yaw
     if (this.lapTurn === 0 || laps === 0) {
-      return rotatedIfNeeded({ x: to.x - from.x + laps * this.lap.x, z: to.z - from.z + laps * this.lap.z }, -from.yaw)
+      return rotatedIfNeeded({ x: to.x - from.x + laps * this.lap.x, z: to.z - from.z + laps * this.lap.z }, unturn)
     }
     const whole = repeatedTravel(this.lap, this.lapTurn, laps)
     const end = rotated({ x: to.x - this.start.x, z: to.z - this.start.z }, laps * this.lapTurn)
-    // Express the net travel in the frame at the start of the step, so the entity turns it only once.
-    return rotated({ x: whole.x + end.x + this.start.x - from.x, z: whole.z + end.z + this.start.z - from.z }, -from.yaw)
+    return rotated({ x: whole.x + end.x + this.start.x - from.x, z: whole.z + end.z + this.start.z - from.z }, unturn)
   }
 }
 

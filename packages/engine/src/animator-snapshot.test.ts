@@ -11,6 +11,7 @@ import type { RuntimeSnapshot } from './runtime-inspection.js'
 import { runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
 import { Animator } from './components/animator.js'
 import { Collider } from './components/collider.js'
+import { RigidBody } from './components/rigid-body.js'
 import { rigEntity, rigGame } from './test-rig.js'
 import { defined, match } from './test-support.js'
 
@@ -122,12 +123,12 @@ it.each([false, true])('projects the originally named joint and zero travel with
   expect(projectedAnimator(bridge.inspect())).toMatchObject({ rootBone: 'leg.L', rootMotion: { x: 0, z: 0 } })
 })
 
-it('projects signed requested root turn even for a fixed collider, and resets it on the next step without a turn', async () => {
+it('projects signed requested root turn even for a dynamic body, and resets it on the next step without a turn', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const turn = new THREE.AnimationClip('turn', 1, [new THREE.QuaternionKeyframeTrack('root.quaternion', [0, 1], [0, 0, 0, 1, 0, -Math.SQRT1_2, 0, Math.SQRT1_2])])
   const rig = rigEntity('Walker', { initialClip: 'turn', fade: 0, clips: { turn: { rootTurn: true } } })
-  rig.components?.push({ type: 'Collider' })
-  const game = await rigGame([rig], { clips: [turn], components: { Collider } })
+  rig.components?.push({ type: 'Collider' }, { type: 'RigidBody', props: { type: 'dynamic' } })
+  const game = await rigGame([rig], { clips: [turn], components: { Collider, RigidBody } })
   const bridge = runtimeBridgeOf(game)
   await game.assets.ready()
   const entity = defined(game.find('Walker'))

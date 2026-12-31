@@ -7,6 +7,7 @@ import { Collider } from './collider.js'
 import { RigidBody } from './rigid-body.js'
 
 const NO_TRAVEL: Readonly<PlanarTravel> = Object.freeze({ x: 0, z: 0 })
+const UP = new THREE.Vector3(0, 1, 0)
 
 /** What building an Animator's root motion reads from it. */
 export interface RootMotionSource {
@@ -200,7 +201,9 @@ export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
     }
     frame ??= new RootFrame(bone, source.entity)
     const { played, root } = prepareClip(clip, { bone, frame, source }, wanted)
+    // The last Model clip of this name wins, including when it has no root track.
     if (root) tracks.set(clip.name, root)
+    else tracks.delete(clip.name)
     return played
   })
   const layerAnimations = automatic && Object.keys(layers ?? {}).length > 0 ? animations.map((clip) => {
@@ -290,12 +293,13 @@ export class AnimatorTravel {
     if (!local) return false
     if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
     if (local.turn === 0) return false
-    if (rootMotionUsesBody(entity) && entity.get(RigidBody)?.type !== 'kinematic') {
-      this.warn('root:turn-body', 'root turn changes the facing of a kinematic RigidBody or an entity without a Collider; this one stays as its body puts it')
+    if (entity.get(RigidBody)?.type === 'dynamic') {
+      this.warn('root:turn-body', 'root turn does not change the facing of a dynamic RigidBody; physics owns its pose')
       return false
     }
-    // Like a character motor, change only the entity's facing. Physics owns its existing body behavior.
-    entity.node.rotation.y += local.turn
+    // Compose around world up; an Euler Y component is not necessarily the entity's facing.
+    // Like a controller's turn, this changes the entity only, never the Rapier body's rotation.
+    entity.node.rotateOnWorldAxis(UP, local.turn)
     return true
   }
 

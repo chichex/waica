@@ -69,11 +69,15 @@ function rootTracksOf(document: Record<string, unknown>, node: number): Pick<Mod
   const rootTracks = new Set<string>()
   const turnTracks = new Set<string>()
   for (const [index, animation] of listOf(document.animations).entries()) {
+    // The last clip of this name in the Model wins. Do not combine tracks from both clips.
+    const name = names[index] ?? ''
+    rootTracks.delete(name)
+    turnTracks.delete(name)
     for (const channel of listOf(objectRecord(animation).channels)) {
       const target = objectRecord(objectRecord(channel).target)
       if (target.node !== node) continue
-      if (target.path === 'translation') rootTracks.add(names[index] ?? '')
-      if (target.path === 'rotation') turnTracks.add(names[index] ?? '')
+      if (target.path === 'translation') rootTracks.add(name)
+      if (target.path === 'rotation') turnTracks.add(name)
     }
   }
   return { rootTracks, turnTracks }
