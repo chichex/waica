@@ -1,4 +1,4 @@
-// Test support for the animation file tests (issue #441), excluded from builds:
+// Test support for the animation tests (issues #441 and #465), excluded from builds:
 // small glbs with clips and no mesh, built in the test. It imports nothing, so
 // any package's tests can use it.
 
@@ -9,6 +9,8 @@ export interface TestTrack {
   readonly path: 'translation' | 'rotation'
   readonly from: readonly number[]
   readonly to: readonly number[]
+  /** The tangents that leave the first key and reach the last one, which make the track a cubic spline (`CUBICSPLINE`). */
+  readonly tangents?: readonly [readonly number[], readonly number[]]
 }
 
 /** One clip of a test glb. */
@@ -35,19 +37,23 @@ function clipsDocument(clips: readonly TestClip[]): { json: object; floats: numb
   const floats: number[] = []
   const bufferViews: object[] = []
   const accessors: object[] = []
-  /** Two keys of `type`, written to the buffer; returns their accessor's index. */
-  const twoKeys = (values: readonly number[], type: string): number => {
+  /** `count` values of `type`, written to the buffer; returns their accessor's index. */
+  const written = (values: readonly number[], type: string, count = 2): number => {
     bufferViews.push({ buffer: 0, byteOffset: floats.length * 4, byteLength: values.length * 4 })
     floats.push(...values)
-    accessors.push({ bufferView: bufferViews.length - 1, componentType: FLOAT, count: 2, type })
+    accessors.push({ bufferView: bufferViews.length - 1, componentType: FLOAT, count, type })
     return accessors.length - 1
+  }
+  /** A track's two keys; a spline's are three values each, the ones before the first and after the last unused. */
+  const keys = ({ path, from, to, tangents }: TestTrack): { output: number; interpolation?: string } => {
+    const type = path === 'rotation' ? 'VEC4' : 'VEC3'
+    if (!tangents) return { output: written([...from, ...to], type) }
+    const none = from.map(() => 0)
+    return { output: written([none, from, ...tangents, to, none].flat(), type, 6), interpolation: 'CUBICSPLINE' }
   }
   const animations = clips.map(({ name, seconds, tracks }) => ({
     name,
-    samplers: tracks.map(({ path, from, to }) => ({
-      input: twoKeys([0, seconds], 'SCALAR'),
-      output: twoKeys([...from, ...to], path === 'rotation' ? 'VEC4' : 'VEC3'),
-    })),
+    samplers: tracks.map((track) => ({ input: written([0, seconds], 'SCALAR'), ...keys(track) })),
     channels: tracks.map(({ node, path }, sampler) => ({ sampler, target: { node: nodes.indexOf(node), path } })),
   }))
   const json = {

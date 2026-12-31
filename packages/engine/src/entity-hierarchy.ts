@@ -124,7 +124,7 @@ const keptNames = new WeakMap<THREE.Object3D, string>()
  * glTF scene's group and an object a script adds hold the nodes but are not
  * bones, so a path walks the tree `validate_project` reads.
  */
-function keptGltfName(node: THREE.Object3D): string {
+export function keptGltfName(node: THREE.Object3D): string {
   const known = keptNames.get(node)
   if (known !== undefined) return known
   const name: unknown = node.userData.name

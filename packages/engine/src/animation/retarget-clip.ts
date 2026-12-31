@@ -106,12 +106,6 @@ function nodesByName(root: THREE.Object3D, keep: (node: THREE.Object3D) => boole
   return nodes
 }
 
-/** What a Model's bones are, by name: its skeleton's or, for one of rigid pieces, which has none, all its nodes. */
-export function modelBones(model: THREE.Object3D): ReadonlyMap<string, THREE.Object3D> {
-  const bones = nodesByName(model, (node) => node instanceof THREE.Bone)
-  return bones.size > 0 ? bones : nodesByName(model)
-}
-
 /** The file's node each of the Model's follows (see `pairBones`). */
 function pairNodes(map: BoneMapPairs, model: ReadonlyMap<string, THREE.Object3D>, file: ReadonlyMap<string, THREE.Object3D>): Pairs {
   const pairs = new Map<THREE.Object3D, THREE.Object3D>()

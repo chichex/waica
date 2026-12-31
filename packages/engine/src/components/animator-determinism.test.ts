@@ -158,6 +158,35 @@ describe('the layers are deterministic (issue #460)', () => {
   })
 })
 
+/** What an additive layer does over the mixing script and under the layer of the other one: it fades in, its weight changes in the middle of fades, and a one-shot plays to its end. */
+const ADDITIVE_SCRIPT = new Map<number, (animator: Animator) => void>([
+  [5, (animator) => animator.playLayer('hit', 'walk')],
+  [9, (animator) => animator.setLayerWeight('hit', 0.4)],
+  [24, (animator) => animator.setLayerWeight('hit', 0.9)],
+  [44, (animator) => animator.playLayer('hit', 'jump')],
+  [50, (animator) => animator.setLayerWeight('hit', 0.3)],
+  [92, (animator) => animator.playLayer('hit', 'walk')],
+])
+
+describe('the additive layers are deterministic (issue #465)', () => {
+  it('gives two Games bit-identical bones after 100 steps of a base, an additive layer and one over it, with changes of weight', async () => {
+    const layers = { hit: { mode: 'additive', reference: 'idle' }, left: { bones: ['leg.L'] } }
+    const props = { clips: { jump: { fade: 0.3, loop: false }, Move: { fade: 0.1 } } }
+    const games = [await mixingRig({ ...props, layers }), await mixingRig({ ...props, layers }), await mixingRig({ ...props, layers: { left: layers.left } })]
+    for (const [index, game] of games.entries()) {
+      const animator = defined(defined(game.find('Walker')).get(Animator))
+      for (let frame = 0; frame < 100; frame += 1) {
+        for (const script of index < 2 ? [SCRIPT, LAYER_SCRIPT, ADDITIVE_SCRIPT] : [SCRIPT, LAYER_SCRIPT]) script.get(frame)?.(animator)
+        step(game, 1)
+      }
+    }
+    const [first, second, without] = games.map(poses)
+
+    expect(first).toEqual(second)
+    expect(first).not.toEqual(without)
+  })
+})
+
 const MOVES_URL = '/moves.glb'
 
 /** The Animator's pose hash after each of 40 frames from Assets Ready, with the rig and its animation file arriving in the given order. */

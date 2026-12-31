@@ -228,6 +228,8 @@ function BlendPointRow({ label, point, clips, onChange, onTypeAt, onConfirmAt, o
 }
 
 interface GlbClipFieldProps {
+  /** What the clip is for, where it is not the one that plays. */
+  label?: string
   clip: string
   clips: readonly string[] | null
   /** Offers "(none)", the empty name, where a clip may be left out. */
@@ -236,12 +238,12 @@ interface GlbClipFieldProps {
 }
 
 /** A clip of the glbs, a point's or a layer's: a select over them (a stored one they lack marked missing), or a typed name while they are unknown. */
-export function GlbClipField({ clip, clips, optional = false, onChange }: GlbClipFieldProps) {
+export function GlbClipField({ label = 'clip', clip, clips, optional = false, onChange }: GlbClipFieldProps) {
   const id = useId()
   if (!clips) {
     return (
       <label htmlFor={id}>
-        clip
+        {label}
         <TypedClipInput id={id} value={clip} onChange={(e) => onChange(e.target.value)} />
       </label>
     )
@@ -249,7 +251,7 @@ export function GlbClipField({ clip, clips, optional = false, onChange }: GlbCli
   const missing = !clips.includes(clip) && !(optional && clip === '')
   return (
     <label>
-      clip
+      {label}
       <select className={missingOptionClass(missing)} value={clip} onChange={(e) => onChange(e.target.value)}>
         {optional && <option value="">(none)</option>}
         {missing && <MissingOption value={clip} />}

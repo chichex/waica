@@ -1,10 +1,13 @@
 // The Animator's Layers section (issue #460, ADR 0068): one card per layer with
-// its name, the bones it takes and the clip it plays from the start, if any.
+// its name, whether it replaces the pose or adds to it (issue #465, ADR 0073),
+// the bones it takes, the clip it plays from the start, if any, and the
+// reference that an additive one measures its clips from.
 // The bones are typed, as the bone an entity hangs from is: validate_project
 // says which one the Model lacks. A layer is stored as a blend is, a record by
 // name, so its edits are the blends': each writes the whole `layers` object
 // once. The stage's preview shows the base alone.
 import { useState, type ReactNode } from 'react'
+import { missingOptionClass } from '../missing-option'
 import { EntryNameField, GlbClipField } from './animator-blend-rows'
 import {
   blendsOf as layersOf,
@@ -64,8 +67,9 @@ interface LayerCardProps {
   onRemove: () => void
 }
 
-/** One layer: its name, its bones and its clip. */
+/** One layer: its name, its mode, its bones, its clip and, when it is additive, its reference. */
 function LayerCard({ name, layer, clips, taken, onChange, onRename, onRemove }: LayerCardProps) {
+  const additive = layer.mode === 'additive'
   return (
     <div className="ed-blend" role="group" aria-label={`Layer ${name}`}>
       <div className="ed-blend-head">
@@ -75,15 +79,59 @@ function LayerCard({ name, layer, clips, taken, onChange, onRename, onRemove }: 
         </button>
       </div>
       <EntryNameField name={name} taken={taken} onRename={onRename} />
-      <LayerBonesField bones={bonesOf(layer)} onChange={(bones) => onChange({ ...layer, bones })} />
-      <div className="ed-blend-point">
-        <GlbClipField
-          clip={typeof layer.clip === 'string' ? layer.clip : ''}
-          clips={clips}
-          optional
-          onChange={(clip) => onChange(clip === '' ? omitting(layer, 'clip') : { ...layer, clip })}
-        />
-      </div>
+      <LayerModeField mode={layer.mode} onChange={(next) => onChange(next ? additiveLayer(layer) : replacingLayer(layer))} />
+      <LayerBonesField
+        bones={bonesOf(layer)}
+        placeholder={additive ? 'the whole body' : 'spine, tail'}
+        onChange={(bones) => onChange(additive && bones.length === 0 ? omitting(layer, 'bones') : { ...layer, bones })}
+      />
+      <LayerClipRow field="clip" layer={layer} clips={clips} onChange={onChange} />
+      {additive && <LayerClipRow field="reference" layer={layer} clips={clips} onChange={onChange} />}
+    </div>
+  )
+}
+
+/** The layer as one that adds its clip. With no bones named it takes the whole body, which is said by leaving `bones` out: an empty list does not play. */
+function additiveLayer(layer: StoredLayer): StoredLayer {
+  return { ...(bonesOf(layer).length === 0 ? omitting(layer, 'bones') : layer), mode: 'additive' }
+}
+
+/** The layer as one that replaces the pose of its bones, without what only an additive one reads. */
+function replacingLayer(layer: StoredLayer): StoredLayer {
+  return omitting(omitting(layer, 'mode'), 'reference')
+}
+
+/** Whether the layer replaces the pose of its bones or adds to it; a stored mode that is neither shows as it is until one is chosen. */
+function LayerModeField({ mode, onChange }: { mode: unknown; onChange: (additive: boolean) => void }) {
+  const known = mode === undefined || mode === 'additive'
+  return (
+    <label className="ed-row" title="Additive adds how far the clip goes from its reference to whatever the body is doing">
+      <span>mode</span>
+      <select className={missingOptionClass(!known)} value={known ? (mode ?? 'replace') : 'invalid'} onChange={(e) => onChange(e.target.value === 'additive')}>
+        {!known && <option value="invalid">{JSON.stringify(mode)} — invalid ⚠</option>}
+        <option value="replace">replace</option>
+        <option value="additive">additive</option>
+      </select>
+    </label>
+  )
+}
+
+interface LayerClipRowProps {
+  /** The layer's field that names the clip, which labels it. */
+  field: 'clip' | 'reference'
+  layer: StoredLayer
+  clips: readonly string[] | null
+  onChange: (layer: StoredLayer) => void
+}
+
+/** A clip that a layer names or leaves out, its row marked when the glbs have none of that name. */
+function LayerClipRow({ field, layer, clips, onChange }: LayerClipRowProps) {
+  const stored = layer[field]
+  const clip = typeof stored === 'string' ? stored : ''
+  const missing = clips !== null && clip !== '' && !clips.includes(clip)
+  return (
+    <div className={`ed-blend-point ${missing ? 'is-missing' : ''}`} title={field === 'reference' ? "The clip whose first frame is the pose to measure from; with none, the layer's own clip" : undefined}>
+      <GlbClipField label={field} clip={clip} clips={clips} optional onChange={(next) => onChange(next === '' ? omitting(layer, field) : { ...layer, [field]: next })} />
     </div>
   )
 }
@@ -95,7 +143,7 @@ function bonesOf(layer: StoredLayer): string[] {
 }
 
 /** The bones as one text, their names between commas, saved on Enter or when the field loses focus. */
-function LayerBonesField({ bones, onChange }: { bones: readonly string[]; onChange: (bones: string[]) => void }) {
+function LayerBonesField({ bones, placeholder, onChange }: { bones: readonly string[]; placeholder: string; onChange: (bones: string[]) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const saved = bones.join(', ')
   const commit = (): void => {
@@ -109,7 +157,7 @@ function LayerBonesField({ bones, onChange }: { bones: readonly string[]; onChan
       <span>bones</span>
       <input
         type="text"
-        placeholder="spine, tail"
+        placeholder={placeholder}
         value={draft ?? saved}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
