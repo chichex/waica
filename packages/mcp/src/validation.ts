@@ -17,6 +17,7 @@ import {
   validateComponentUpdateSchedule,
   validateParamReferences,
 } from './component-validation.js'
+import { checkHeightmapImages, checkHeightmaps } from './heightmap-validation.js'
 import { validateGltfResources } from './gltf-resource-validation.js'
 import { projectArtRefs } from './model-reference-validation.js'
 import { checkModelVersions } from './model-versions-validation.js'
@@ -105,6 +106,7 @@ function validatePrefab(
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  checkHeightmaps(components, { file, ref, space: context.manifest.space }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(
     components.map((component) => ({ component })),
@@ -202,6 +204,7 @@ export async function validateProject(
   validateParamsFile(fixed.get(PARAMS_FILE), context)
   findings.push(...(await desktopFindings(projectPath, fixed.get('src/game.json'), options.signal)))
   await validateGltfResources(projectPath, context)
+  await checkHeightmapImages(projectPath, context)
   return validationReport(findings, sources, check.notes)
 }
 

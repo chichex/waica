@@ -1,5 +1,6 @@
-import type { ArchetypeArt, ParamSpec, SceneComponentJson } from '@waica/engine'
-import { open } from 'node:fs/promises'
+import { groundTextureLabel, type ArchetypeArt, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { constants } from 'node:fs'
+import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { artGlobHint, filesUnder, projectArtFiles, type ProjectArtFiles } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
@@ -25,21 +26,34 @@ export interface TextureRefs {
 const PNG_DEPTH_OFFSET = 24
 const PNG_SIGNATURE = '89504e470d0a1a0a'
 
-async function isSixteenBitPng(file: string): Promise<boolean> {
-  if (!/\.png$/i.test(file)) return false
-  const handle = await open(file)
+/** Open only regular files whose resolved path stays inside the Project. */
+export async function withProjectImage<T>(project: string, file: string, read: (handle: FileHandle) => Promise<T>): Promise<T | null> {
+  const root = await realpath(project)
+  const target = await realpath(path.join(root, file)).catch(() => null)
+  if (!target) return null
+  const relative = path.relative(root, target)
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null
+  if (!(await stat(target).catch(() => null))?.isFile()) return null
+  const handle = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(() => null)
+  if (!handle) return null
   try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_DEPTH_OFFSET + 1), 0, PNG_DEPTH_OFFSET + 1, 0)
-    return bytesRead > PNG_DEPTH_OFFSET && buffer.toString('hex', 0, 8) === PNG_SIGNATURE && buffer[PNG_DEPTH_OFFSET] === 16
+    return (await handle.stat()).isFile() ? await read(handle) : null
   } finally {
     await handle.close()
   }
 }
 
-/** The names of `files`, each with its path on disk, that are such a PNG. */
-async function sixteenBitOf(files: ReadonlyMap<string, string>): Promise<Set<string>> {
+async function isSixteenBitPng(handle: FileHandle): Promise<boolean> {
+  const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_DEPTH_OFFSET + 1), 0, PNG_DEPTH_OFFSET + 1, 0)
+  return bytesRead > PNG_DEPTH_OFFSET && buffer.toString('hex', 0, 8) === PNG_SIGNATURE && buffer[PNG_DEPTH_OFFSET] === 16
+}
+
+/** The names of `files`, each with its path relative to the Project, that are such a PNG. */
+async function sixteenBitOf(project: string, files: ReadonlyMap<string, string>): Promise<Set<string>> {
   const found = new Set<string>()
-  for (const [name, file] of files) if (await isSixteenBitPng(file)) found.add(name)
+  for (const [name, file] of files) {
+    if (/\.png$/i.test(file) && await withProjectImage(project, file, isSixteenBitPng)) found.add(name)
+  }
   return found
 }
 
@@ -58,10 +72,10 @@ export async function projectTextureRefs(
   for (const image of images) refs.add(image)
   const served = (await filesUnder(path.join(projectPath, 'public'))).filter((file) => IMAGE_FILE_RE.test(file))
   const onDisk = new Map([
-    ...images.map((image): [string, string] => [image, path.join(projectPath, image)]),
-    ...served.map((file): [string, string] => [file, path.join(projectPath, 'public', file)]),
+    ...images.map((image): [string, string] => [image, image]),
+    ...served.map((file): [string, string] => [file, path.join('public', file)]),
   ])
-  return { art: refs, served: new Set(served), sixteenBit: await sixteenBitOf(onDisk) }
+  return { art: refs, served: new Set(served), sixteenBit: await sixteenBitOf(projectPath, onDisk) }
 }
 
 /** The file a served url asks for: without "./" or "/", query or fragment, and percent-decoded. */
@@ -129,7 +143,8 @@ export function checkTextureParams(check: TextureParamCheck, context: Validation
     const authored = Object.hasOwn(props, param) ? props[param] : defaults[param]
     if (!holdsTexture(component.type, param, Object.hasOwn(params, param) ? params[param] : undefined)) continue
     for (const [name, value] of textureValues(component.type, param, authored)) {
-      const found = { where: `Component "${component.type}" param "${name}"`, ref: `${component.type}.${name}`, value, file }
+      const safeLabel = component.type === 'Model' && typeof value === 'string' ? groundTextureLabel(value) : undefined
+      const found = { where: `Component "${component.type}" param "${name}"`, ref: `${component.type}.${name}`, value, file, safeLabel }
       reportTexture(found, context)
     }
   }
@@ -159,18 +174,19 @@ interface AuthoredTexture {
   ref: string
   value: unknown
   file: string
+  safeLabel?: string
 }
 
 /** Chrome cannot copy such an image to the GPU with WebGPU, and shows it black or white; with WebGL2 it does. */
-function reportSixteenBits({ where, ref, value, file }: AuthoredTexture & { value: string }, context: ValidationContext): void {
+function reportSixteenBits({ where, ref, value, file, safeLabel }:  AuthoredTexture & { value: string }, context: ValidationContext): void {
   const { art, sixteenBit } = context.textureRefs
   if (OUTSIDE_URL_RE.test(value) || !sixteenBit.has(art.has(value) ? value : servedPath(value))) return
-  const message = `${where} is "${value}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
+  const message = `${where} is "${safeLabel ?? value}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
   add(context, 'warning', 'texture-16-bit', message, file, ref)
 }
 
 function reportTexture(texture: AuthoredTexture, context: ValidationContext): void {
-  const { where, ref, value, file } = texture
+  const { where, ref, value, file, safeLabel } = texture
   if (typeof value !== 'string' || value === '') return
   if (resolvesTexture(value, context.textureRefs)) {
     reportSixteenBits({ ...texture, value }, context)
@@ -180,7 +196,7 @@ function reportTexture(texture: AuthoredTexture, context: ValidationContext): vo
     context,
     'error',
     'missing-texture',
-    `${where} references missing texture "${value}".${artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
+    `${where} references missing texture "${safeLabel ?? value}".${safeLabel && safeLabel !== value ? '' : artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
     file,
     ref,
   )

@@ -18,6 +18,7 @@ import {
   validateParamReferences,
 } from './component-validation.js'
 import { entityWiringFindings } from './behavior-wiring-validation.js'
+import { checkHeightmaps } from './heightmap-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
 import { namesModels } from './model-reference-validation.js'
 import { checkChangedVersions } from './model-versions-validation.js'
@@ -152,6 +153,7 @@ function validateSceneEntity(
   }
   validateEntitySpace({ entity, ref: entityRef, prefab }, space, scope)
   const composition = entityComposition(entity, entityRef, prefab)
+  checkHeightmaps(effectiveComponents(composition), { file, ref: entityRef, space, transform: entity }, context)
   // In a 2D scene the physics components are already space mismatches; a second finding would ask for a Collider that could not run there either.
   if (space === '3d') validateEntity3dComposition(composition, scope)
   validateEntityParamReferences(composition, scope)

@@ -154,7 +154,7 @@ export class PhysicsWorld {
     const source = modelShapeSource(collider)
     if (source.state !== 'ready') return this.leaveOut(entity, source)
     try {
-      this.keep(createBody(this.R, this.raw, { ...parts, geometry: source.geometry }))
+      this.keep(createBody(this.R, this.raw, { ...parts, geometry: source.geometry, translationOnly: source.translationOnly }))
     } catch (error: unknown) {
       const why = error instanceof Error ? error.message : String(error)
       this.leaveOut(entity, { state: 'refused', reason: `Rapier cannot make a ${collider.shape} of the file of its Model: ${why}` })
@@ -200,21 +200,21 @@ export class PhysicsWorld {
   }
 
   /**
-   * Moves the fixed body of every child to where its entity hangs now (ADR
-   * 0050), so a Collider on a child collides and senses where its parent
-   * carried it. It is put there, not swept: it carries and pushes nothing.
+   * Moves each fixed child body to where its entity hangs now (ADR 0050).
+   * Heightmaps, including roots, follow only translation. These bodies are
+   * put there, not swept: they carry and push nothing.
    */
   private followParents(): void {
     for (const record of this.records.values()) {
-      if (record.kind !== 'fixed' || !parentOf(record.entity)) continue
+      if (record.kind !== 'fixed' || (!record.translationOnly && !parentOf(record.entity))) continue
       const { position: t, node } = record.entity
       const q = node.quaternion
-      const pose = [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
+      const pose = record.translationOnly ? [t.x, t.y, t.z] : [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
       const last = this.carried.get(record)
       if (last && last.every((value, index) => value === pose[index])) continue
       this.carried.set(record, pose)
       record.body.setTranslation({ x: t.x, y: t.y, z: t.z }, true)
-      record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)
+      if (!record.translationOnly) record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)
       this.queriesStale = true
     }
   }

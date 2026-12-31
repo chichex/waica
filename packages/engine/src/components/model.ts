@@ -1,31 +1,20 @@
 import * as THREE from 'three/webgpu'
 import { assetName } from '../assets/asset-names.js'
-import type { ModelHandle } from '../assets/model-cache.js'
+import { followModel as follow, type ModelHandle } from '../assets/model-cache.js'
 import type { ComponentSpace, ParamSpec } from '../component.js'
+import { HEIGHTMAP_PARAMS } from '../heightmap-fields.js'
+import { buildHeightmap, dropHeightmap, hasHeightmap, placeHeightmap } from '../model-heightmap.js'
 import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
 import { readModelCopies, type CopyPlace, type ModelCopy } from '../model-copies.js'
 import { hasSkin, leavesSomethingOut } from '../model-parts.js'
 import { createPrimitive, disposePrimitive, MODEL_SHAPES, primitiveBounds, type ModelShape, type Primitive } from '../model-primitive.js'
 import { VersionSwitch } from '../model-version-switch.js'
 import { LIGHTER_VERSION_ITEM, readDrawDistance, readLighterVersions, type DrawnVersion, type LighterVersion } from '../model-versions.js'
-import { reportRejection } from '../report-rejection.js'
 import { normalizeShadowBoolean } from '../scene-shadows.js'
 import { ModelLook } from './model-look.js'
 
 /** Whether the file's clone is in its root already. */
 const hasArrived = ({ root }: ModelHandle): boolean => root.children.length > 0
-
-/** Calls `arrived` when the file's clone enters its root, and `settled` when nothing more will come, loaded or not. */
-function follow(file: ModelHandle, { arrived, settled }: { arrived: () => void; settled?: () => void }): void {
-  file.root.addEventListener('childadded', arrived)
-  reportRejection(
-    file.settled.finally(() => {
-      file.root.removeEventListener('childadded', arrived)
-      settled?.()
-    }),
-    'model file settle',
-  )
-}
 
 /**
  * A 3D thing an entity draws (3D scenes, ADR 0027): a glTF/glb from `src`
@@ -57,6 +46,7 @@ export class Model extends ModelLook {
     shape: { label: 'Shape', options: [...MODEL_SHAPES] },
     color: { label: 'Color', kind: 'color' },
     size: { label: 'Size', min: 0.01, step: 0.1 },
+    ...HEIGHTMAP_PARAMS,
     lighter: { label: 'Lighter versions', kind: 'list', item: LIGHTER_VERSION_ITEM },
     drawDistance: { label: 'Draw distance', min: 0, step: 1 },
     wind: { label: 'Wind', min: 0, step: 0.05 },
@@ -67,7 +57,7 @@ export class Model extends ModelLook {
   } satisfies Record<string, ParamSpec>
   static override transient = ['root', 'handle', 'copyCount', 'drawnVersion']
 
-  /** What this Model draws, under the entity's node; null until it is ready. The Pointer ray-casts against it, its copies and its lighter versions apart. */
+  /** What this Model draws; null until ready. A heightmap uses world position alone. The Pointer tests the root but not copies or lighter versions. */
   root: THREE.Group | null = null
   /**
    * The handle of the glTF it draws (issue #166 CA-6): `handle.root` is the
@@ -81,6 +71,15 @@ export class Model extends ModelLook {
   /** What its distance from the camera made it draw in the last frame, for `inspect_runtime`; null while it declares no lighter version and no draw distance. */
   drawnVersion: DrawnVersion | null = null
 
+  /** The static ground source, as authored (not its resolved asset URL). */
+  declare heightmap?: string
+  declare width?: number
+  declare length?: number
+  declare maxHeight?: number
+  declare texture?: string
+  declare texturePeriod?: number
+
+  private _wroteColor = false
   private _src = ''
   private _shape: ModelShape = 'box'
   private _color = 0xffffff
@@ -126,6 +125,7 @@ export class Model extends ModelLook {
   }
   set color(value: number) {
     this._color = value
+    this._wroteColor = true
     this._primitive?.material.color.setHex(value)
   }
 
@@ -219,17 +219,20 @@ export class Model extends ModelLook {
     if (this.game.space !== '3d') return
     this.root = new THREE.Group()
     this.root.name = 'waica:model'
+    if (buildHeightmap(this, this.root, this._wroteColor)) return
     this.entity.node.add(this.root)
     this.build()
   }
 
   override onDestroy(): void {
+    dropHeightmap(this)
     this.clear()
     this.root?.removeFromParent()
   }
 
   /** Internal: before each frame, makes room for the wind in what three culls it by, and picks what it draws by its distance from `eye`, where the camera is. `animated` is whether an Animator is beside it. */
   chooseVersion(eye: THREE.Vector3, animated: boolean): void {
+    if (placeHeightmap(this)) return
     this._materials.growBalls(this.root)
     const declares = this.declaresLighter || this._drawDistance > 0
     if (!declares && this.drawnVersion === null) return
@@ -351,7 +354,7 @@ export class Model extends ModelLook {
   }
 
   private rebuild(): void {
-    if (!this.root) return
+    if (!this.root || hasHeightmap(this)) return
     this.clear()
     this.build()
   }
@@ -370,7 +373,7 @@ export class Model extends ModelLook {
   }
 
   protected override dress(): void {
-    if (!this.root) return
+    if (!this.root || hasHeightmap(this)) return
     this._materials.dress({ root: this.root, shape: this._primitive?.material ?? null, bounds: () => this.bounds() })
     for (const missing of this._materials.missingNames()) this.warnOnce(missing, missing)
   }
