@@ -26,14 +26,22 @@ export function runSimulationPhases(game: Game): void {
   if (world && game.physics.world === world) dispatchSensorCollisions(game, world)
 }
 
-/** Only these component updates can submit Route intents for the imminent physics step. */
-export function runSimulationStep(game: Game, schedules: EntityUpdateSchedules, components?: SceneRegistry['components']): void {
+interface StepTail {
+  components?: SceneRegistry['components']
+  finish: () => void
+}
+
+/** Component and host updates share one Route search budget without changing their order. */
+export function runSimulationStep(game: Game, schedules: EntityUpdateSchedules, { components, finish }: StepTail): void {
   if (game.physics.world) game.physics.routes.begin()
   try {
     for (const entity of [...game.entities]) {
       for (const component of schedules.of(entity, components) ?? []) component.onUpdate?.(SIMULATION_STEP)
     }
     runSimulationPhases(game)
+    finish()
+    const world = game.physics.world
+    if (world) game.physics.routes.resolve(world, game.entities)
   } finally {
     game.physics.routes.end()
   }

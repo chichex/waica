@@ -102,9 +102,8 @@ export class PhysicsHost {
    */
   step(): PhysicsWorld | null {
     if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
-    const world = this.live
-    world?.step(() => this.routes.resolve(world, this.game.entities))
-    return world
+    this.live?.step()
+    return this.live
   }
 
   attach(entity: Entity): void {

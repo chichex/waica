@@ -793,7 +793,10 @@ export class Game {
     // Existing drains advance before entity updates, so one detached during
     // this step begins on the next Simulation Step (ADR 0022).
     sceneDrainsOf(this).advance(SIMULATION_STEP)
-    runSimulationStep(this, this.updateSchedules, this.registry?.components)
+    runSimulationStep(this, this.updateSchedules, { components: this.registry?.components, finish: () => this.finishSimulationStep() })
+  }
+
+  private finishSimulationStep(): void {
     this.updateSceneCamera(SIMULATION_STEP)
     this.interpolation?.cameraStepped()
     advanceCameraEffects(this.cameraEffects)

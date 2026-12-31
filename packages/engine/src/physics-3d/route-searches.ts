@@ -16,7 +16,7 @@ interface Turn {
 
 const byPriority = (a: Turn, b: Turn): number => a.search.since - b.search.since || a.order - b.order
 
-/** Collects live route followers during component updates and pays for their searches before physics integrates. */
+/** Collects live route followers during updates and pays for their searches in the same Simulation Step. */
 export class RouteSearches {
   readonly retrySteps: number
   private readonly budget: number

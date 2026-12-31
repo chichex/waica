@@ -119,7 +119,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
     if (this.blocked()) this.turnAround()
     const { dir } = this
     const forward = this.followEnd(dir, stride)
-    if (forward.way || forward.pending) {
+    if (forward.way || (forward.pending && !forward.arrived)) {
       this.queue(forward, () => this.followEnd(-dir, stride))
       return forward
     }

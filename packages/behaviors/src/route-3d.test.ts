@@ -241,9 +241,26 @@ describe('Route3d (issue #208)', () => {
     // Five steps away from its Route, and pushed past the wall meanwhile.
     fixture.step(5)
     ghoul.position.set(0, 0.9, 3)
+    expect(route.follow(ghoul, goal)).toMatchObject({ way: { x: 0, z: 1 }, pending: true })
     const way = defined(route.next(ghoul, goal))
 
     expect(way.x).toBeCloseTo(0, 6)
     expect(way.z).toBeCloseTo(1, 6)
+  })
+
+  it('discards old partial waypoints after a reset but does not retry the failed goal', async () => {
+    const fixture = await arena([
+      walker('Ghoul', [0, 0], { type: 'Chaser' }), box('Tower', [0, 4], [2, 3, 2]),
+    ])
+    const ghoul = defined(fixture.game.find('Ghoul'))
+    const route = new Route3d()
+    const goal = { x: 0, y: 3.9, z: 4 }
+    expect(route.next(ghoul, goal)).not.toBeNull()
+    route.reset()
+    ghoul.position.set(-2, 0.9, 0)
+    const cast = vi.spyOn(fixture.game.query, 'cast')
+    expect(route.next(ghoul, goal)).toBeNull()
+    expect(cast).not.toHaveBeenCalled()
+    cast.mockRestore()
   })
 })

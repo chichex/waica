@@ -138,21 +138,23 @@ interface RouteGoal {
 export interface RouteFollow {
   way: PlanarVelocity | null
   pending: boolean
+  arrived: boolean
   prepare: (level: object) => RouteSearch | undefined
   canWalk: () => boolean
 }
 
 /** A 3D Route's waypoints, waiting age, and Simulation Step cadence (ADR 0038). */
 export class Route3d {
-  private plan: RoutePlan = STRAIGHT
+  private plan: RoutePlan | null = null
   private plannedFor: GridPoint | null = null
   private plannedAt = -Infinity
   private failedLevel: object | null = null
   private waitingSince: number | undefined
   private lastStep = -Infinity
 
-  /** Cancels the turn and makes a successful plan due again, without forgetting an unreachable goal. */
+  /** Discards the old walk and its turn, but remembers an unreachable goal's retry delay. */
   reset(): void {
+    this.plan = null
     this.waitingSince = undefined
     if (this.failedLevel === null) this.plannedFor = null
   }
@@ -174,9 +176,11 @@ export class Route3d {
     const routes = entity.game.physics.routes
     const agent = navigationAgentOf(entity)
     const pending = agent !== null && this.due(aim.to, routes.level, routes.retrySteps)
+    const way = this.direction(entity, aim)
     return {
-      way: this.direction(entity, aim),
+      way,
       pending,
+      arrived: way === null && this.plan?.kind !== 'waypoints' && distance(groundPoint(entity), aim.to) <= aim.arrival,
       prepare: (level) => agent && this.due(aim.to, level, routes.retrySteps)
         ? { since: this.waitingSince ??= step, run: () => { this.replan(entity, aim, { agent, level }); return undefined } }
         : undefined,
@@ -185,7 +189,8 @@ export class Route3d {
   }
 
   private direction(entity: Entity, { to, arrival }: RouteGoal): PlanarVelocity | null {
-    const at = { x: entity.position.x, y: entity.position.z }
+    const at = groundPoint(entity)
+    if (!this.plan) return this.failedFor(to) ? null : toward(at, to, arrival)
     if (this.plan.kind === 'straight') return toward(at, to, arrival)
     const { waypoints, reaches } = this.plan
     while (waypoints.length > 1 && distance(at, waypoints[0] ?? at) <= WAYPOINT_REACHED) waypoints.shift()
@@ -195,6 +200,10 @@ export class Route3d {
     // At the goal's cell: the goal is in plain reach from here.
     this.plan = STRAIGHT
     return toward(at, to, arrival)
+  }
+
+  private failedFor(to: GridPoint): boolean {
+    return this.failedLevel !== null && this.plannedFor !== null && distance(this.plannedFor, to) <= REPLAN_DRIFT
   }
 
   private due(to: GridPoint, level: object, retrySteps: number): boolean {
@@ -213,6 +222,10 @@ export class Route3d {
     this.waitingSince = undefined
     this.failedLevel = this.plan.kind === 'waypoints' && !this.plan.reaches ? level : null
   }
+}
+
+function groundPoint(entity: Entity): GridPoint {
+  return { x: entity.position.x, y: entity.position.z }
 }
 
 function routeGoal(goal: Point3d, stride: number): RouteGoal {

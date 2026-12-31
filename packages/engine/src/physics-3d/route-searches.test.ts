@@ -26,7 +26,9 @@ it('keeps entity order and the fixed level through a physics rebuild, independen
     }))
   }
   game.physics.step()
-  expect(worldOf(game)).not.toBe(world)
+  const rebuilt = worldOf(game)
+  game.physics.routes.resolve(rebuilt, game.entities)
+  expect(rebuilt).not.toBe(world)
   expect(searched).toEqual(['A'])
 })
 

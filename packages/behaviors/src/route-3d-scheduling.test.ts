@@ -11,6 +11,7 @@ import { Component, installArchetype, RigidBody, type Game, type SceneEntityJson
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { worldOf } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
+import { Chaser } from './chaser.js'
 import { box, Driver, frame, prey, recordSearches, scheduledArena, walker } from './test-route-3d.js'
 
 use3dTestEnvironment()
@@ -46,17 +47,12 @@ it('gives twenty blocked Chasers a turn in step and entity order, independent of
   expect(await wakeTwenty(6)).toEqual(run)
   expect(run.searches.slice(0, 20).map(({ name, step }) => [name, step])).toEqual(group(20).map(({ name }, i) => [name, i + 1]))
   expect(new Set(run.searches.map(({ step }) => step)).size).toBe(run.searches.length)
-  // Until its turn it presses straight into the wall. Twenty steps after waking (1/3 s), it starts the detour.
-  const position = (step: number, index: number) => defined(defined(run.positions[step - 1])[index])
-  const planarMove = (step: number): number => {
-    const [x = 0, , z = 0] = position(step, 19)
-    const [px = 0, , pz = 0] = position(step - 1, 19)
-    return Math.hypot(x - px, z - pz)
-  }
-  expect(planarMove(20)).toBeLessThan(0.01)
-  expect(planarMove(21)).toBeGreaterThan(0.015)
+  const x = (step: number, mover: number) => defined(defined(defined(run.positions[step - 1])[mover])[0])
+  // The goal is straight across z. Check sideways movement, not just distance traveled.
+  expect(Math.abs(x(20, 19) - x(19, 19))).toBeLessThan(0.01)
+  expect(Math.abs(x(21, 19) - x(20, 19))).toBeGreaterThan(0.01)
   // Chaser-4's second search is due on step 20 but the first batch still owns it.
-  expect(Math.abs(defined(position(20, 4)[0]) - defined(position(19, 4)[0]))).toBeGreaterThan(0.01)
+  expect(Math.abs(x(20, 4) - x(19, 4))).toBeGreaterThan(0.01)
 })
 
 it.each([[2, [1, 1, 2, 2]], [Infinity, [1, 2, 3, 4]], [1.5, [1, 2, 3, 4]], [5, [1, 2, 3, 4]]] as const)(
@@ -113,7 +109,7 @@ it('plans for a lone Chaser the same step, but a later brake wins and the child 
   const world = worldOf(fixture.game)
   const step = world.step.bind(world)
   const seen: number[] = []
-  vi.spyOn(world, 'step').mockImplementation((prepare) => { seen.push(child.position.x); step(prepare) })
+  vi.spyOn(world, 'step').mockImplementation(() => { seen.push(child.position.x); step() })
   const log = recordSearches()
   fixture.step(1)
   expect(log.searches).toMatchObject([{ name: 'Ghoul', step: 1 }])
@@ -122,6 +118,21 @@ it('plans for a lone Chaser the same step, but a later brake wins and the child 
   expect(ghoul.node.rotation.y).toBeCloseTo(Math.PI / 20)
   expect(ghoul.position.x).toBe(0)
   expect(defined(ghoul.get(RigidBody)).desiredVelocity).toEqual({ x: 0, z: 0 })
+})
+
+it.each([[0, 1], [2, 3]])('lets a host-driven Chaser share a step budget with %s component followers', async (followers, searchStep) => {
+  const fixture = await scheduledArena([
+    ...group(followers), chase('Ghoul', [0.25, -1]), prey([0.25, 4]), box('Wall', [0, 0], [6, 2, 0.2]),
+  ])
+  const ghoul = defined(fixture.game.find('Ghoul'))
+  defined(ghoul.get(Driver)).active = false
+  fixture.game.onUpdate((dt) => defined(ghoul.get(Chaser)).step(dt))
+  const log = recordSearches()
+  fixture.step(searchStep)
+  expect(log.searches.filter(({ name }) => name === 'Ghoul')).toMatchObject([{ step: searchStep }])
+  expect(log.searches.map(({ step }) => step)).toEqual(Array.from({ length: searchStep }, (_, i) => i + 1))
+  fixture.step(1)
+  expect(Math.abs(defined(ghoul.get(RigidBody)).desiredVelocity.x)).toBeGreaterThan(0.5)
 })
 
 async function unreachable(retrySteps?: number) {
@@ -156,7 +167,7 @@ it('retries early when the goal moves by more than one unit from the failed atte
   expect(log.searches.map(({ step }) => step)).toEqual([1, 3])
 })
 
-it.each(['remove', 'disable', 'carry'] as const)('retries early when physics can %s a fixed obstruction', async (change) => {
+it.each(['remove', 'disable', 'carry', 'slide shape on its body'] as const)('retries early when physics can %s a fixed obstruction', async (change) => {
   const fixture = await unreachable()
   const { game } = fixture
   const obstacle = defined(game.find('Tower'))
@@ -166,6 +177,7 @@ it.each(['remove', 'disable', 'carry'] as const)('retries early when physics can
   fixture.step(1)
   if (change === 'remove') obstacle.destroy()
   else if (change === 'disable') defined(worldOf(game).recordOf(obstacle)).shape.setEnabled(false)
+  else if (change === 'slide shape on its body') defined(worldOf(game).recordOf(obstacle)).shape.setTranslationWrtParent({ x: 10, y: 0, z: 0 })
   else parent.position.x = 10
   fixture.step(1)
   expect(log.searches.map(({ step }) => step)).toEqual([1, 2])
@@ -230,6 +242,20 @@ it('tries straight while a Patrol waits at a column, then takes its original det
   expect(log.searches.find(({ name }) => name === 'Rat')).toEqual({ name: 'Rat', step: 4, goal: 3.25 })
   fixture.step(1)
   expect(Math.abs(defined(rat.get(RigidBody)).desiredVelocity.z)).toBeGreaterThan(3)
+})
+
+it('turns at the real end of a short open rail before its first search is served', async () => {
+  const fixture = await scheduledArena([
+    ...group(4), prey([0, -5]), walker('Rat', [6, 0.25], { type: 'Patrol', props: { distance: 0.5, speed: 15 } }),
+  ])
+  const log = recordSearches()
+  fixture.step(2)
+  const rat = defined(fixture.game.find('Rat'))
+  const end = rat.position.x
+  expect(end).toBeCloseTo(6.5, 1)
+  fixture.step(1)
+  expect(rat.position.x).toBeLessThan(end - 0.15)
+  expect(log.searches.some(({ name }) => name === 'Rat')).toBe(false)
 })
 
 function pen(name: string, x: number): SceneEntityJson[] {

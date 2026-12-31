@@ -56,16 +56,20 @@ eligible searches run on the step they are requested, even both ends of a Patrol
 Only the search is scheduled. Movers still set velocity and turn during their own
 update, following useful waypoints or trying to go straight before they have a Route.
 A mover at the end of a partial Route stays put while its retry waits. Searches run
-before physics integrates, and the next component update can use the result.
+at the end of the requesting Simulation Step, so calls from `game.onUpdate()` share
+the same budget as component updates. The next update can use the result. For example,
+with the default budget the last of twenty simultaneous requests can be searched on
+step 20 and use its detour on step 21.
 
 An unreachable goal is retried after `GameOptions.navigation3d.retrySteps` Simulation
 Steps (a positive safe integer, default 60), or sooner if the goal moves more than one
 unit or the world's effective fixed collision geometry changes. For example, removing
 an obstruction or moving a fixed Collider attached to a Child can reopen a route;
 moving the art on a fixed root or a moving body excluded from the grid does not. An
-early retry still uses the search budget. Patrol remembers failure separately at each
-end of its rail, even if it turns back. Invalid values for either setting use its
-own default. 2D navigation is unchanged.
+early retry still uses the search budget. Interrupting a Route discards its waypoints
+but not its failed attempt; it waits rather than following the old path to the same
+unreachable goal. Patrol remembers failure separately at each end of its rail.
+Invalid values for either setting use its own default. 2D navigation is unchanged.
 
 The search limit is per step, not per rendered frame. A catch-up frame can run up to
 six steps, and a drop to two followers during that frame can release more searches
