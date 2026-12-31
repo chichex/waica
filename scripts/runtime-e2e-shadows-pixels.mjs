@@ -30,6 +30,18 @@ export async function receiverSamples({ image, points }) {
   }))
 }
 
+// Serialized too. How many pixels are further apart than `apart` in some channel, and the first of them.
+export async function pixelsApart({ left, right, apart }) {
+  const [a, b] = [await globalThis.decodePng(left), await globalThis.decodePng(right)]
+  const result = { count: 0, first: null }
+  for (let index = 0; index < a.data.length; index += 4) {
+    if ([0, 1, 2].every((channel) => Math.abs(a.data[index + channel] - b.data[index + channel]) <= apart)) continue
+    result.count += 1
+    result.first ??= { x: (index / 4) % a.width, y: Math.floor(index / 4 / a.width) }
+  }
+  return result
+}
+
 export function assertReceiverPair(on, off, name = 'shadow') {
   const darkening = off.samples[name].brightness - on.samples[name].brightness
   const controlDelta = off.samples.control.brightness - on.samples.control.brightness

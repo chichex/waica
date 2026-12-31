@@ -255,12 +255,12 @@ pnpm --filter @waica/bench exec vite night-forest
 It repeats four pieces that `src/forest-art.ts` builds
 ([`ATTRIBUTION.md`](./night-forest/ATTRIBUTION.md)):
 
-| Piece | Triangles | Copies |
-|---|---|---|
-| `old-tree.glb`, built at full detail when the scene loads | 164,960 | 6 |
-| `tree.glb` | 7,308 | 113 |
-| `rock.glb` | 2,000 | 70 |
-| `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 |
+| Piece | Triangles | Times | Drawn by |
+|---|---|---|---|
+| `old-tree.glb`, built at full detail when the scene loads | 164,960 | 6 | a `Model` for each |
+| `tree.glb` | 7,308 | 113 | the copies of one `Model`, `Pines` |
+| `rock.glb` | 2,000 | 70 | the copies of one `Model`, `Rocks` |
+| `grass.glb`, a patch of 3.2 × 3.2 | 4,800 | 132 | the copies of one `Model`, `Grass` |
 
 `pnpm --filter @waica/bench forest-art` writes the four files and the scene, whose places
 come from a fixed seed. To swap a piece for a lighter, compressed or instanced one, change
@@ -278,6 +278,13 @@ First measurement, at `fe9e69f3`, before any of block C of #432: 927 draw calls 
 meshes. On the integrated AMD GPU of the Linux host, at 1920×1080, the median frame took
 48.3 ms on WebGPU and 55.2 ms on WebGL2, over eight frames and with other work running on
 the host. The target of that stage is 16.7 ms.
+
+Since issue #482 the pines, the rocks and the grass are copies (ADR 0078), in the same places
+as before and with the same shadows. It went from 927 draw calls to 172, and from 473 meshes
+to 53. Measured again side by side, on the same GPU, size and frames, the median went from
+47.4 to 49.7 ms on WebGPU and from 53.9 to 51.1 ms on WebGL2: this scene is held back by what
+the GPU fills and not by its draw calls, so what is left of the target is for the parts after
+this one.
 
 ### Recorded WebGL2 run
 

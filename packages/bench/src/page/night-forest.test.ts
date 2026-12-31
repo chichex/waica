@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FOREST_REGISTRY, FOREST_SCENE } from '../../night-forest/src/forest.ts'
 import { OLD_TREE_FULL, oldTreeGlb } from '../forest-art.ts'
 import { nightForest } from './night-forest.ts'
-import { modelTriangles, propsOfAll as propsIn, readModel } from './test-scene-triangles.ts'
+import { modelTriangles, propsOfAll as propsIn, readModel, timesDrawn } from './test-scene-triangles.ts'
 
 const PROJECT = new URL('../../night-forest/', import.meta.url)
 const OLD_TREE = 'src/art/old-tree.glb'
@@ -25,6 +25,15 @@ describe('the outdoor reference scene (issue #475)', () => {
     expect(total).toBeLessThan(2_600_000 * 1.05)
     expect(grass).toBeGreaterThan(634_000 * 0.95)
     expect(grass).toBeLessThan(634_000 * 1.05)
+  })
+
+  it('repeats its light pieces as copies, one entity for each piece, and draws its six old trees one by one (issue #482)', () => {
+    const drawn = (src: string): number[] => propsOfAll('Model').filter((props) => props.src === src).map(timesDrawn)
+
+    expect(drawn('src/art/tree.glb')).toEqual([113])
+    expect(drawn('src/art/rock.glb')).toEqual([70])
+    expect(drawn('src/art/grass.glb')).toEqual([132])
+    expect(drawn(OLD_TREE)).toEqual([1, 1, 1, 1, 1, 1])
   })
 
   it('is lit by a moon and eleven lanterns, and only the moon and one lantern cast shadows', () => {

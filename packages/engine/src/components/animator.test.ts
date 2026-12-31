@@ -189,6 +189,17 @@ describe('Animator guards (issue #166 CA-7)', () => {
     ])
   })
 
+  it('says that copies are not animated, and not that the src is missing, beside a Model that draws them (issue #482)', async () => {
+    const game = await rigGame([])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const crowd = game.spawn('Crowd')
+    crowd.add(Model, { src: '/rig.glb', copies: [] })
+    crowd.add(Animator)
+    await game.assets.ready()
+    step(game, 2)
+    const said = warn.mock.calls.map(([message]) => String(message)).filter((message) => message.endsWith('nothing plays'))
+    expect(said).toEqual(['[waica] "Crowd": the copies of a Model are not animated; nothing plays'])
+  })
 })
 
 describe('Animator attach order and destroy (issue #166 CA-7)', () => {

@@ -17,6 +17,7 @@ import type { PickTarget, ViewportFraction } from './pointer-raycast.js'
 import { loadScene, type SceneEntityJson } from './scene.js'
 import { StateMachine } from './state/state-machine.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment, type Game3d } from './test-game-3d.js'
+import { beforeRender, copyMeshes } from './test-model-copies.js'
 import { rigEntity, rigGame, step } from './test-rig.js'
 import { defined } from './test-support.js'
 
@@ -101,6 +102,24 @@ describe('raycast picking (CA-12)', () => {
     expect(game.pointer.takePending()).toBeNull()
     clickAt(400, 250)
     expect(game.pointer.takePending()).not.toBeNull()
+  })
+})
+
+describe('the copies of a Model (issue #482)', () => {
+  it('are never picked: a click goes through them to the ground, or to the Model behind', async () => {
+    const copies = '2 0 0 0 0 0 1 1 1;-3 0 0 0 0 0 1 1 1'
+    const { game } = await setup([{ name: 'Crates', components: [{ type: 'Model', props: { shape: 'box', size: 2, copies } }] }, box('Behind', [-3, 0, -4], 3)])
+    // Drawn once, so the meshes hold the copies a ray would hit.
+    game.scene.updateMatrixWorld(true)
+    game.camera.updateMatrixWorld()
+    const { seen } = copyMeshes(defined(defined(game.find('Crates')).get(Model)).root)
+    for (const mesh of seen) beforeRender(mesh, game.camera)
+    expect(seen.map(({ count }) => count)).toEqual([2])
+
+    const through = defined(pickAfterClick(game, { x: 2, y: 0.5, z: 1 }), 'a pick')
+    expect(through.entity).toBeNull()
+    expect(through.point.y).toBeCloseTo(0, 4)
+    expect(defined(raycastPick(lensOf(game), fractionAt(game, { x: -3, y: 0.5, z: 1 }), game.entities), 'a pick').entity?.name).toBe('Behind')
   })
 })
 

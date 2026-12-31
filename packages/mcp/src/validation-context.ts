@@ -85,6 +85,8 @@ export type FindingCode =
   | 'missing-model'
   | 'unsupported-model-extension'
   | 'model-shape-ignored'
+  | 'invalid-model-copies'
+  | 'skinned-model-copies'
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
   | 'unknown-achievement-id'
