@@ -72,12 +72,12 @@ describe('GltfModelBackend over the real GLTFLoader (CA-19)', () => {
     const { scene } = await new GltfModelBackend().load('/collision.gltf')
     const binding = 'Hip01_1'
     const stride = new THREE.AnimationClip('stride', 1, [new THREE.VectorKeyframeTrack(`${binding}.position`, [0, 1], [0, 0, 0, 0, 0, 1])])
-    const motion = buildRootMotion({ model: scene, animations: [stride], clips: { stride: { rootMotion: true } }, rootBone: 'Hip01', warn: vi.fn() })
+    const motion = buildRootMotion({ model: scene, entity: new THREE.Group().add(scene), animations: [stride], clips: { stride: { rootMotion: true } }, rootBone: 'Hip01', warn: vi.fn() })
 
-    expect(scene.getObjectByName('Hip01')).not.toBeInstanceOf(THREE.Bone)
-    expect(motion.bone).toBeInstanceOf(THREE.Bone)
-    expect(motion.bone?.name).toBe(binding)
-    expect(motion.tracks.get('stride')?.travel(0, 1, 0)).toEqual({ x: 0, z: 1 })
+    expect(motion.bone).toBe(scene.getObjectByName(binding))
+    const delta = { byFrame: new Map<THREE.Bone | 'entity', { x: number; z: number }>(), turn: 0 }
+    motion.tracks.get('stride')?.add(1, delta, { from: 0, to: 1, laps: 0 })
+    expect([...delta.byFrame.values()]).toEqual([{ x: 0, z: 1 }])
   })
 
   it('rejects a file that cannot be loaded, without throwing synchronously', async () => {

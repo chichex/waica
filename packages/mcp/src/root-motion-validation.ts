@@ -14,9 +14,13 @@ export interface ModelRootMotion {
   readonly rootBone: string | null
   /** The clips with a position track on the root bone, by name. */
   readonly rootTracks: ReadonlySet<string>
+  /** The clips with a rotation track on the same joint. */
+  readonly turnTracks: ReadonlySet<string>
+  /** The joint's unique loader binding, if named. */
+  readonly binding: string | undefined
 }
 
-const NO_SKELETON: ModelRootMotion = { rootBone: null, rootTracks: new Set() }
+const NO_SKELETON: ModelRootMotion = { rootBone: null, rootTracks: new Set(), turnTracks: new Set(), binding: undefined }
 
 /** The first node in the loaded scene that draws a mesh with a skin, in traversal order. */
 function firstSkinnedNode(document: Record<string, unknown>, nodes: readonly Record<string, unknown>[]): number | undefined {
@@ -60,12 +64,23 @@ function rootBoneIndex(document: Record<string, unknown>, nodes: readonly Record
   return bone
 }
 
-/** Whether a glTF animation moves `node`'s translation: three turns that channel into the node's position track. */
-function movesNode(animation: unknown, node: number): boolean {
-  return listOf(objectRecord(animation).channels).some((channel) => {
-    const target = objectRecord(objectRecord(channel).target)
-    return target.node === node && target.path === 'translation'
-  })
+function rootTracksOf(document: Record<string, unknown>, node: number): Pick<ModelRootMotion, 'rootTracks' | 'turnTracks'> {
+  const names = gltfClipNames(document)
+  const rootTracks = new Set<string>()
+  const turnTracks = new Set<string>()
+  for (const [index, animation] of listOf(document.animations).entries()) {
+    // The last clip of this name in the Model wins. Do not combine tracks from both clips.
+    const name = names[index] ?? ''
+    rootTracks.delete(name)
+    turnTracks.delete(name)
+    for (const channel of listOf(objectRecord(animation).channels)) {
+      const target = objectRecord(objectRecord(channel).target)
+      if (target.node !== node) continue
+      if (target.path === 'translation') rootTracks.add(name)
+      if (target.path === 'rotation') turnTracks.add(name)
+    }
+  }
+  return { rootTracks, turnTracks }
 }
 
 /**
@@ -76,17 +91,15 @@ function movesNode(animation: unknown, node: number): boolean {
  * still on x and z counts as moving it, as it does for the runtime, which
  * then moves the entity by nothing.
  */
-export function gltfRootMotion(document: Record<string, unknown>): ModelRootMotion | null {
+export function gltfRootMotion(document: Record<string, unknown>, bindings = bindingNames(document)): ModelRootMotion | null {
   // three's loader shows `scenes[scene || 0]`.
   const scene = listOf(document.scenes)[isIndex(document.scene) ? document.scene : 0]
   if (scene === undefined) return null
   const nodes = listOf(document.nodes).map(objectRecord)
   const root = rootBoneIndex(document, nodes)
   if (root === undefined) return NO_SKELETON
-  const names = gltfClipNames(document)
-  const rootTracks = new Set(listOf(document.animations).flatMap((animation, index) => (movesNode(animation, root) ? [names[index] ?? ''] : [])))
   const name = nodes[root]?.name
-  return { rootBone: typeof name === 'string' && name ? gltfNodeName(name) : `node ${root}`, rootTracks }
+  return { rootBone: typeof name === 'string' && name ? gltfNodeName(name) : `node ${root}`, binding: bindings.get(root), ...rootTracksOf(document, root) }
 }
 
 /** The loaded scene of a readable model, including the data needed to resolve an explicit name. */
@@ -108,13 +121,13 @@ export function projectModelRootMotion(documents: ReadonlyMap<string, Record<str
       if (name && !joints.has(name)) joints.set(name, id)
     }
     const parents = parentsOf(listOf(document.nodes).map(objectRecord))
-    return [key, { automatic: gltfRootMotion(document), document, bindings: bindingNames(document), joints, parents }]
+    const bindings = bindingNames(document)
+    return [key, { automatic: gltfRootMotion(document, bindings), document, bindings, joints, parents }]
   }))
 }
 
 /** An explicit selection: raw name for the user, binding name for external position tracks. */
 export interface NamedRootMotion extends ModelRootMotion {
-  readonly binding: string | undefined
   /** The mapped hips that could give this joint a position track (the joint itself, or hips below it). */
   readonly mappedHips: ReadonlySet<string>
 }
@@ -124,9 +137,7 @@ export function namedRootMotion(model: ProjectModelRoot | undefined, selection: 
   const root = model.joints.get(selection)
   if (root === undefined) return undefined
   const { document, bindings } = model
-  const names = gltfClipNames(document)
-  const rootTracks = new Set(listOf(document.animations).flatMap((animation, index) => (movesNode(animation, root) ? [names[index] ?? ''] : [])))
-  return { rootBone: selection, binding: bindings.get(root), mappedHips: mappedHipsOf(model, root), rootTracks }
+  return { rootBone: selection, binding: bindings.get(root), mappedHips: mappedHipsOf(model, root), ...rootTracksOf(document, root) }
 }
 
 /** A conversion emits a position track on the mapped hips and their top joint. */
@@ -152,23 +163,30 @@ interface RootMotionScope {
   readonly context: ValidationContext
 }
 
-/** The `rootMotion` of each `clips` entry that sets one, by clip name. */
-function rootMotionEntries(props: Record<string, unknown>): Array<[string, unknown]> {
-  return Object.entries(objectRecord(props.clips)).flatMap<[string, unknown]>(([name, override]) => {
+type RootOption = 'rootMotion' | 'rootTurn'
+
+/** Both root options of each clip override that sets one. */
+function rootMotionEntries(props: Record<string, unknown>) {
+  const fields: RootOption[] = ['rootMotion', 'rootTurn']
+  return Object.entries(objectRecord(props.clips)).flatMap(([name, override]) => {
     const record = objectRecord(override)
-    return Object.hasOwn(record, 'rootMotion') ? [[name, record.rootMotion]] : []
+    return fields.filter((field) => Object.hasOwn(record, field)).map((field) => ({ name, field, value: record[field] }))
   })
 }
 
 /**
- * `invalid-root-motion`: a `clips[name].rootMotion` that is not true or
- * false, which the runtime reads as false (the clip plays in place). Needs
- * no glb.
+ * `invalid-root-motion` or `invalid-root-turn` for a non-boolean option.
+ * The runtime ignores it. Needs no glTF file.
  */
 export function validateRootMotionValues(props: Record<string, unknown>, { file, ref, context }: RootMotionScope): void {
-  for (const [name, value] of rootMotionEntries(props)) {
+  for (const { name, field, value } of rootMotionEntries(props)) {
     if (typeof value === 'boolean') continue
-    add(context, 'error', 'invalid-root-motion', `Animator on "${ref}": clips.${name}.rootMotion must be true or false; got ${JSON.stringify(value)}, so the clip plays in place. Write true to move the entity by the clip, or remove it.`, file, `${ref}:Animator.clips.${name}.rootMotion`)
+    const path = `clips.${name}.${field}`
+    const reason = field === 'rootMotion'
+      ? `so the clip plays in place. Write true to move the entity by the clip, or remove it.`
+      : `so the clip does not turn the entity. Write true to turn the entity by the clip, or remove it.`
+    const code = field === 'rootMotion' ? 'invalid-root-motion' : 'invalid-root-turn'
+    add(context, 'error', code, `Animator on "${ref}": ${path} must be true or false; got ${JSON.stringify(value)}, ${reason}`, file, `${ref}:Animator.${path}`)
   }
 }
 
@@ -194,23 +212,34 @@ export interface RootMotionFile {
 }
 
 /**
- * A `rootMotion: true` the file cannot honour, as the runtime warns at the
- * first build: `root-motion-without-skeleton` when the Model's file has no
- * skeleton, `root-motion-without-root-track` when the clip has no position
- * track on its root bone. Both play the clip in place. Only clips of the
- * file are judged: a name that is not one is `missing-clip`, a blend's is
- * `blend-clip-override-ignored`. A file whose skeleton is unknown is not.
+ * Warns when a marked clip cannot travel or turn: the Model has no skeleton
+ * or the selected joint has no track of the requested kind. No judgment on
+ * unknown files, missing clips or blend-level overrides.
  */
 export function validateRootMotionClips(props: Record<string, unknown>, { model, clips }: RootMotionFile, { file, ref, context }: RootMotionScope): void {
   if (!model) return
-  for (const [name, value] of rootMotionEntries(props)) {
+  for (const { name, field, value } of rootMotionEntries(props)) {
     if (value !== true || !clips.has(name)) continue
-    const field = `${ref}:Animator.clips.${name}.rootMotion`
+    if (field === 'rootTurn') {
+      validateTurn(name, model, { file, ref, context })
+      continue
+    }
+    const path = `${ref}:Animator.clips.${name}.rootMotion`
     const subject = `Animator on "${ref}": clips.${name}.rootMotion is true, but`
     if (model.rootBone === null) {
-      add(context, 'warning', 'root-motion-without-skeleton', `${subject} the Model's file has no skeleton, so clip "${name}" plays in place. Remove rootMotion, or use a skinned model.`, file, field)
+      add(context, 'warning', 'root-motion-without-skeleton', `${subject} the Model's file has no skeleton, so clip "${name}" plays in place. Remove rootMotion, or use a skinned model.`, file, path)
     } else if (!model.rootTracks.has(name)) {
-      add(context, 'warning', 'root-motion-without-root-track', `${subject} clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.`, file, field)
+      add(context, 'warning', 'root-motion-without-root-track', `${subject} clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.`, file, path)
     }
+  }
+}
+
+function validateTurn(name: string, model: ModelRootMotion, { file, ref, context }: RootMotionScope): void {
+  const path = `${ref}:Animator.clips.${name}.rootTurn`
+  const subject = `Animator on "${ref}": clips.${name}.rootTurn is true, but`
+  if (model.rootBone === null) {
+    add(context, 'warning', 'root-turn-without-skeleton', `${subject} the Model's file has no skeleton, so clip "${name}" does not turn the entity. Remove rootTurn, or use a skinned model.`, file, path)
+  } else if (!model.turnTracks.has(name)) {
+    add(context, 'warning', 'root-turn-without-root-track', `${subject} clip "${name}" has no rotation track on the root bone "${model.rootBone}", so it does not turn the entity. Remove rootTurn, or pick a clip that turns the root.`, file, path)
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import type { MixSource } from './animator-mix.js'
-import type { RootTrack, RootTravel } from './animator-root-motion.js'
+import type { RootTrack, RootTravel } from './animator-root-track.js'
 
 /** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
 export interface AnimatorClipOverride {
@@ -14,9 +14,11 @@ export interface AnimatorClipOverride {
    * True moves the entity by the clip's root travel on x and z (issue #207,
    * ADR 0046): its root bone holds still there and the entity, or its
    * kinematic body through the character controller, travels instead, by the
-   * clip's weight in the mix. Its height and rotation stay in the pose.
+   * clip's weight in the mix. Its height stays in the pose.
    */
   rootMotion?: boolean
+  /** True transfers the root's turn around +Y to the entity, independently of travel, keeping tilt in the pose. */
+  rootTurn?: boolean
 }
 
 /** `action` with its clip's `loop` and `speed` overrides: a one-shot holds its last pose when it ends. */
@@ -85,7 +87,7 @@ export class ClipSource implements MixSource {
     if (!root) return
     const looping = this.action.loop !== THREE.LoopOnce && root.duration > 0
     const laps = looping ? Math.floor((this.from + this.advance) / root.duration) : 0
-    root.addTravel(weight, into, root.travel(this.from, this.action.time, laps))
+    root.add(weight, into, { from: this.from, to: this.action.time, laps })
   }
 }
 
@@ -178,8 +180,7 @@ export class BlendSource implements MixSource {
     for (const [index, point] of this.points.entries()) {
       const share = weight * (this.shares[index] ?? 0)
       if (!point.root || share <= 0) continue
-      const travel = point.root.travel(this.from * point.duration, this.phase * point.duration, this.laps)
-      point.root.addTravel(share, into, travel)
+      point.root.add(share, into, { from: this.from * point.duration, to: this.phase * point.duration, laps: this.laps })
     }
   }
 

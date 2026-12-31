@@ -10,6 +10,8 @@ import type { AnimatorState } from './components/animator.js'
 import type { RuntimeSnapshot } from './runtime-inspection.js'
 import { runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
 import { Animator } from './components/animator.js'
+import { Collider } from './components/collider.js'
+import { RigidBody } from './components/rigid-body.js'
 import { rigEntity, rigGame } from './test-rig.js'
 import { defined, match } from './test-support.js'
 
@@ -94,6 +96,7 @@ describe('Animator weights and params in the Runtime Snapshot (issue #205 CA-8)'
       params: { speed: 0.5 },
       rootBone: 'root',
       rootMotion: { x: 0, z: 0 },
+      rootTurnRadians: 0,
     })
   })
 
@@ -118,6 +121,25 @@ it.each([false, true])('projects the originally named joint and zero travel with
   bridge.control({ operation: 'step', frames: 6 })
 
   expect(projectedAnimator(bridge.inspect())).toMatchObject({ rootBone: 'leg.L', rootMotion: { x: 0, z: 0 } })
+})
+
+it('projects signed requested root turn even for a dynamic body, and resets it on the next step without a turn', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const turn = new THREE.AnimationClip('turn', 1, [new THREE.QuaternionKeyframeTrack('root.quaternion', [0, 1], [0, 0, 0, 1, 0, -Math.SQRT1_2, 0, Math.SQRT1_2])])
+  const rig = rigEntity('Walker', { initialClip: 'turn', fade: 0, clips: { turn: { rootTurn: true } } })
+  rig.components?.push({ type: 'Collider' }, { type: 'RigidBody', props: { type: 'dynamic' } })
+  const game = await rigGame([rig], { clips: [turn], components: { Collider, RigidBody } })
+  const bridge = runtimeBridgeOf(game)
+  await game.assets.ready()
+  const entity = defined(game.find('Walker'))
+
+  bridge.control({ operation: 'step', frames: 1 })
+  expect(projectedAnimator(bridge.inspect())).toMatchObject({ rootMotion: { x: 0, z: 0 }, rootTurnRadians: match.closeTo(-Math.PI / 120, 7) })
+  expect(entity.node.rotation.y).toBe(0)
+
+  defined(entity.get(Animator)).play('idle')
+  bridge.control({ operation: 'step', frames: 1 })
+  expect(projectedAnimator(bridge.inspect())).toMatchObject({ rootMotion: { x: 0, z: 0 }, rootTurnRadians: 0 })
 })
 
 describe('Animator layers in the Runtime Snapshot (issue #460)', () => {

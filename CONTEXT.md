@@ -163,7 +163,7 @@ The shape a platformer motor's hitbox takes while it stands on a Walkable Slope 
 _Avoid_: rounded bottom, capsule, slope foot
 
 **Moving Platform**:
-A Solid that travels a path of points, from where it starts through each point and back the way it came or round a loop, at a steady speed, pausing at each point. Moving, it carries its Riders and pushes the bodies it runs into out of its way; a Rider it pushes against another Solid with no room left is squashed, which is lethal damage. A One-way Solid can move too: it carries what stands on it and lifts what it rises into from above, and lets everything else through. 2D only: a 3D character does not ride.
+A Solid that travels a path of points, from where it starts through each point and back the way it came or round a loop, at a steady speed, pausing at each point. Moving, it carries its Riders and pushes the bodies it runs into out of its way; a Rider it pushes against another Solid with no room left is squashed, which is lethal damage. A One-way Solid can move too: it carries what stands on it and lifts what it rises into from above, and lets everything else through. In 3D it is a translating Collider instead: it carries characters and dynamic bodies and pushes what it reaches, but waits rather than squeezing a body against another solid.
 _Avoid_: mover, elevator (a lift is one path), kinematic platform
 
 **Rider**:

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 // @waica/engine resolves its own nested `three` copy, so the mock has to
 // target that exact module: the WebGPURenderer is the one thing happy-dom
@@ -11,7 +11,8 @@ vi.mock(
 )
 
 import { authoringDefaults, componentSpaceOf, installArchetype, resetRegistries } from '@waica/engine'
-import { MovingPlatform, pathPoints } from './moving-platform'
+import { runtimeBridgeOf } from '../../engine/src/test-game-3d.js'
+import { MovingPlatform, pathPoints, type PathPoint, type PathPoint3D } from './moving-platform'
 import { PlatformerMotor } from './platformer-motor'
 import { PLAYER_ROLE } from './player-states'
 import { disposeWorlds, movingPlatformWorld, platformAt, playerAt } from './test-moving-platform-world'
@@ -53,9 +54,32 @@ const expectAt = ([x, y]: [number, number], expected: [number, number]): void =>
 }
 
 describe('MovingPlatform: the component', () => {
-  it('is a 2D component with its documented defaults: four units right and back at 2 units a second', () => {
-    expect(componentSpaceOf(MovingPlatform)).toBe('2d')
+  it('works in both spaces and retains the authored XY defaults', () => {
+    expect(componentSpaceOf(MovingPlatform)).toBe('both')
     expect(authoringDefaults(MovingPlatform)).toEqual({ path: [[4, 0]], speed: 2, pause: 0, loop: false })
+  })
+
+  it('retains the public XY path type while allowing typed XYZ authoring', () => {
+    const lift = movingPlatformWorld([]).game.spawn('Lift')
+    expectTypeOf(lift.add(MovingPlatform).path).toEqualTypeOf<PathPoint[]>()
+    expectTypeOf(lift.get(MovingPlatform)?.path).toEqualTypeOf<PathPoint[] | undefined>()
+    const xyz = lift.add(MovingPlatform<PathPoint3D>, { path: [[0, 4, 0]] })
+    expectTypeOf(xyz.path).toEqualTypeOf<(PathPoint | PathPoint3D)[]>()
+  })
+
+  it('discovers a 2D subclass’s public fields alongside the existing path progress', () => {
+    class NamedPlatform extends MovingPlatform {
+      caption = 'Demo shuttle'
+    }
+    const world = movingPlatformWorld([])
+    const lift = world.game.spawn('Lift')
+    lift.position.set(0, 3, 0)
+    lift.add(NamedPlatform)
+    const bridge = runtimeBridgeOf(world.game)
+    bridge.control({ operation: 'step', frames: 1 })
+    expect(bridge.inspect().entities[0]?.components[0]?.state).toMatchObject({
+      caption: 'Demo shuttle', originX: 0, originY: 3, target: 1, forward: true, waiting: 0, offset: { y: 0 },
+    })
   })
 
   it('reads a path as its start and one point per entry, a missing or non-numeric coordinate as 0', () => {

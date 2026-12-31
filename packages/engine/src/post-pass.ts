@@ -17,10 +17,13 @@ import {
 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { FrameBloom } from './frame-bloom.js'
+import { FrameDepthOfField } from './frame-depth-of-field.js'
 import { FrameQuad } from './frame-quad.js'
 import type { PostEffectsState } from './scene-render-options.js'
 import { hexChannels } from './scene-lighting.js'
 import { drawLikeCanvas } from './render-output.js'
+
+type CompositeEffects = Pick<PostEffectsState, 'bloom' | 'colorGrade' | 'exposure' | 'gamma' | 'vignette'>
 
 /** The Post Effects' inputs, set every frame from `game.post`. */
 interface PostUniforms {
@@ -129,23 +132,34 @@ export class PostPass {
   readonly target: THREE.RenderTarget
   private readonly uniforms = createUniforms()
   private readonly quad: FrameQuad
+  private readonly source: THREE.RenderTarget
+  private readonly filter: FrameDepthOfField | null
   private bloom: { halo: FrameBloom; quad: FrameQuad } | null = null
 
   /**
    * `samples` is the target's MSAA. The Post Effects take the canvas's own (4 with `antialias`, else 0): geometry edges
-   * match the frame without post. `hdr` is the half-float target with ACES tone mapping.
+   * match the frame without post, unless the backend needs one sample for `readableDepth`.
+   * `hdr` is the half-float target with ACES tone mapping.
    */
-  constructor({ samples, hdr = false }: { samples: number; hdr?: boolean }) {
+  constructor({ samples, hdr = false, readableDepth = false }: { samples: number; hdr?: boolean; readableDepth?: boolean }) {
+    const depthTexture = readableDepth ? new THREE.DepthTexture(1, 1) : null
     this.target = drawLikeCanvas(
       new THREE.RenderTarget(1, 1, {
         type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
         depthBuffer: true,
+        ...(depthTexture ? { depthTexture } : {}),
         samples,
       }),
     )
-    this.quad = new FrameQuad(createPostMaterial(this.target.texture, this.uniforms, { hdr }))
+    this.filter = depthTexture ? new FrameDepthOfField(this.target, depthTexture) : null
+    this.source = this.filter?.output ?? this.target
+    this.quad = new FrameQuad(createPostMaterial(this.source.texture, this.uniforms, { hdr }))
+  }
+
+  focus(view: Parameters<FrameDepthOfField['adopt']>[0]): void {
+    this.filter?.adopt(view)
   }
 
   /** Sizes the target for this frame. */
@@ -154,10 +168,11 @@ export class PostPass {
   }
 
   /** Draws the target to whatever is bound now (the canvas), with this frame's effects. */
-  draw(renderer: THREE.WebGPURenderer, effects: PostEffectsState): void {
+  draw(renderer: THREE.WebGPURenderer, effects: CompositeEffects): void {
     this.setBrightness(effects)
     this.setVignette(effects.vignette)
     this.setColorGrade(effects.colorGrade)
+    this.filter?.draw(renderer)
     this.quadFor(effects.bloom).render(renderer)
   }
 
@@ -170,11 +185,11 @@ export class PostPass {
   }
 
   private createBloom(): { halo: FrameBloom; quad: FrameQuad } {
-    const halo = new FrameBloom(this.target)
-    return { halo, quad: new FrameQuad(createPostMaterial(this.target.texture, this.uniforms, { hdr: true, bloom: halo })) }
+    const halo = new FrameBloom(this.source)
+    return { halo, quad: new FrameQuad(createPostMaterial(this.source.texture, this.uniforms, { hdr: true, bloom: halo })) }
   }
 
-  private setBrightness({ exposure, gamma }: PostEffectsState): void {
+  private setBrightness({ exposure, gamma }: Pick<CompositeEffects, 'exposure' | 'gamma'>): void {
     const u = this.uniforms
     u.exposureOn.value = exposure === 1 ? 0 : 1
     u.exposure.value = exposure
@@ -202,6 +217,7 @@ export class PostPass {
 
   dispose(): void {
     this.target.dispose()
+    this.filter?.dispose()
     this.quad.dispose()
     this.bloom?.quad.dispose()
     this.bloom?.halo.dispose()

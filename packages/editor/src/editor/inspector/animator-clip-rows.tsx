@@ -4,7 +4,7 @@
 // editor can read them all, typed by hand when it cannot. A stored name the
 // glbs lack stays as it is, marked missing, and is never rewritten. An
 // override's fade (issue 205 CA-18) is empty when it inherits the Animator's;
-// its root motion (issue #207) is stored only when on.
+// its root motion (issue #207) and root turn (issue #509) are stored only when on.
 import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
@@ -15,7 +15,7 @@ import { SuggestedInput } from '../SuggestedInput'
 import { componentDefaults, playableClips } from './component-meta'
 import { RefTargetsContext } from './ref-targets-context'
 
-/** An override as stored: `loop`, `speed`, `fade` and `rootMotion` (AnimatorClipOverride), plus whatever else the JSON holds. */
+/** An override as stored: AnimatorClipOverride plus whatever else the JSON holds. */
 type StoredOverride = Record<string, unknown>
 type ClipOverrides = Record<string, StoredOverride>
 
@@ -140,15 +140,23 @@ export function omitting(stored: Record<string, unknown>, key: string): Record<s
   return Object.fromEntries(Object.entries(stored).filter(([name]) => name !== key))
 }
 
-/** An override's root motion (issue #207): checking it writes `rootMotion: true`, unchecking drops the key, so the clip plays in place again. */
-function RootMotionCheckbox({ override, onChange }: { override: StoredOverride; onChange: (override: StoredOverride) => void }) {
+const ROOT_OPTIONS = {
+  rootMotion: { label: 'root motion', title: "Moves the entity by the clip's root travel instead of playing it in place" },
+  rootTurn: { label: 'root turn', title: "Turns the entity by the clip's root rotation around Y" },
+}
+
+type RootOption = keyof typeof ROOT_OPTIONS
+
+/** Each option is stored independently, and only when checked. */
+function RootCheckbox({ field, override, onChange }: Pick<ClipOverrideProps, 'override' | 'onChange'> & { field: RootOption }) {
+  const { title, label } = ROOT_OPTIONS[field]
   return (
-    <label title="Moves the entity by the clip's root travel instead of playing it in place">
-      root motion
+    <label title={title}>
+      {label}
       <input
         type="checkbox"
-        checked={override.rootMotion === true}
-        onChange={(e) => onChange(e.target.checked ? { ...override, rootMotion: true } : omitting(override, 'rootMotion'))}
+        checked={override[field] === true}
+        onChange={(e) => onChange(e.target.checked ? { ...override, [field]: true } : omitting(override, field))}
       />
     </label>
   )
@@ -188,7 +196,7 @@ function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onR
           onChange={setFade}
         />
       </label>
-      <RootMotionCheckbox override={override} onChange={onChange} />
+      {(['rootMotion', 'rootTurn'] as const).map((field) => <RootCheckbox key={field} field={field} override={override} onChange={onChange} />)}
       <button className="ed-mini" aria-label={`Remove the ${name} override`} title="Remove this override" onClick={onRemove}>
         ✕
       </button>

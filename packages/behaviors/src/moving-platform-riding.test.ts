@@ -78,7 +78,8 @@ function press(world: MovingPlatformWorld, operation: 'hold' | 'release', ...act
 function carriesSideways(order: Order): void {
   const { world, player, motor, platform } = level(order, {
     player: [0.5, standingOn(1.25)],
-    platform: { at: [0, 1], solid: { width: 3, height: 0.5 }, platform: { path: [[4, 0]], speed: 2 } },
+    // The omitted path is still the XY shuttle, in either entity order.
+    platform: { at: [0, 1], solid: { width: 3, height: 0.5 }, platform: {} },
   })
   let airborne = 0
   world.step(60, () => {

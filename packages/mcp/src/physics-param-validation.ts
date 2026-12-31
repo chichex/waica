@@ -171,8 +171,10 @@ function modelShapeProblems(components: readonly SceneComponentJson[]): Array<[s
   const shape = MODEL_COLLIDER_SHAPES.find((candidate) => candidate === propsOf(components, 'Collider').shape)
   if (!shape) return []
   const problems: Array<[string, string]> = []
-  if (shape === 'mesh' && components.some(({ type }) => type === 'RigidBody')) {
-    problems.push(['shape', 'shape "mesh" is for the fixed things and the sensors of the level, so it creates no body beside a RigidBody; use "hull" for something that moves.'])
+  const platform = propsOf(components, 'Collider').sensor !== true && components.some(({ type }) => type === 'MovingPlatform')
+  if (shape === 'mesh' && (platform || components.some(({ type }) => type === 'RigidBody'))) {
+    const mover = platform ? 'MovingPlatform' : 'RigidBody'
+    problems.push(['shape', `shape "mesh" is for the fixed things and the sensors of the level, so it creates no body beside a ${mover}; use "hull" for something that moves.`])
   }
   const { src } = propsOf(components, 'Model')
   if (typeof src !== 'string' || src === '') {

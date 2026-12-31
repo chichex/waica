@@ -337,20 +337,21 @@ describe('the fade of a clip override (issue 205 CA-18)', () => {
   })
 })
 
-describe('the root motion of a clip override (issue #207)', () => {
-  it('shows it off by default, writes rootMotion: true into the whole clips object, and drops it when unchecked', async () => {
-    const fs = await rigProject()
-    const { props } = inspectHero(hero(RIG_PATH, { clips: { walk: { speed: 2 }, jump: { loop: false, rootMotion: true } } }), new GlbClipCache(fs))
-    await screen.findByRole('combobox', { name: 'Initial clip' })
-    const user = userEvent.setup()
-    const walk = within(overrides()).getByRole('group', { name: 'walk' })
-    const jump = within(overrides()).getByRole('group', { name: 'jump' })
-
-    expect(within(walk).getByRole('checkbox', { name: 'root motion' })).toHaveProperty('checked', false)
-    expect(within(jump).getByRole('checkbox', { name: 'root motion' })).toHaveProperty('checked', true)
-    await user.click(within(walk).getByRole('checkbox', { name: 'root motion' }))
-    expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'clips', { walk: { speed: 2, rootMotion: true }, jump: { loop: false, rootMotion: true } })
-    await user.click(within(jump).getByRole('checkbox', { name: 'root motion' }))
-    expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'clips', { walk: { speed: 2 }, jump: { loop: false } })
-  })
+it.each([
+  { label: 'root motion', field: 'rootMotion', other: 'rootTurn' },
+  { label: 'root turn', field: 'rootTurn', other: 'rootMotion' },
+])('writes and omits $field independently of other overrides', async ({ label, field, other }) => {
+  const fs = await rigProject()
+  const walk = { speed: 2, [other]: true }
+  const jump = { loop: false, [other]: true }
+  const { props } = inspectHero(hero(RIG_PATH, { clips: { walk, jump: { ...jump, [field]: true } } }), new GlbClipCache(fs))
+  await screen.findByRole('combobox', { name: 'Initial clip' })
+  const user = userEvent.setup()
+  const checkboxOf = (name: string) => within(within(overrides()).getByRole('group', { name })).getByRole('checkbox', { name: label })
+  expect(checkboxOf('walk')).toHaveProperty('checked', false)
+  expect(checkboxOf('jump')).toHaveProperty('checked', true)
+  await user.click(checkboxOf('walk'))
+  expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'clips', { walk: { ...walk, [field]: true }, jump: { ...jump, [field]: true } })
+  await user.click(checkboxOf('jump'))
+  expect(props.onProp).toHaveBeenLastCalledWith('Hero', 'Animator', 'clips', { walk, jump })
 })

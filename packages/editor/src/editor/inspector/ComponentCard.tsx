@@ -87,6 +87,7 @@ function ComponentRow({
     <Row
       label={propKey}
       spec={spec}
+      movingPlatformPath={comp.type === 'MovingPlatform' && propKey === 'path'}
       value={value}
       diagnostics={collisionParamDiagnostics(comp.type, propKey, value)}
       overridden={overridden}
@@ -95,6 +96,13 @@ function ComponentRow({
       onApply={apply}
     />
   )
+}
+
+function componentRowValue(comp: SceneComponentJson, defaults: Record<string, unknown>, key: string): unknown {
+  if (comp.props && Object.hasOwn(comp.props, key)) return comp.props[key]
+  // A platform path's omitted value gets its dimensional default in the row.
+  if (comp.type === 'MovingPlatform' && key === 'path') return undefined
+  return defaults[key] === undefined ? 0 : defaults[key]
 }
 
 export function ComponentRows({
@@ -121,7 +129,7 @@ export function ComponentRows({
           key={`${id}.${comp.type}.${key}`}
           comp={comp}
           propKey={key}
-          value={comp.props && Object.hasOwn(comp.props, key) ? comp.props[key] : (defaults[key] === undefined ? 0 : defaults[key])}
+          value={componentRowValue(comp, defaults, key)}
           spec={specs[key]}
           overridden={overridden?.has(key) ?? false}
           {...handlers}

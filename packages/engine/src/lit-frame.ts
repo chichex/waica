@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
+import { isPerspectiveCamera } from './camera-projection.js'
 import { Tilemap } from './components/tilemap.js'
 import type { Entity } from './entity.js'
+import { canResolvePostDepth } from './frame-depth-of-field.js'
 import { FrameOcclusion } from './frame-occlusion.js'
 import type { Game } from './game.js'
 import type { GameResolution } from './game-options.js'
@@ -85,6 +87,8 @@ export class FrameComposer {
   private pixelPass: PostPass | null = null
   /** The pass of a 3D scene in high dynamic range, over a half-float target. */
   private hdrPass: PostPass | null = null
+  /** A separate variant so a frame with no depth of field keeps its target and shaders. */
+  private focused: { pass: PostPass; hdr: boolean } | null = null
   /** What shades the corners of a 3D scene, built the first time a frame has an ambient occlusion. */
   private occlusion: FrameOcclusion | null = null
   private readonly fog: SceneFog3d
@@ -141,6 +145,7 @@ export class FrameComposer {
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
     const lowResolution = game.pixelFrame.lowResolution
     const post = game.post.active || lowResolution
+    const focused = this.focusedPass()
     if (!lit && !post) {
       this.clearLetterbox()
       this.drawScene()
@@ -152,7 +157,7 @@ export class FrameComposer {
       this.drawLit(width, height)
       return
     }
-    const pass = game.post.hdr ? this.highRangePass() : this.passFor(lowResolution)
+    const pass = focused ?? (game.post.hdr ? this.highRangePass() : this.passFor(lowResolution))
     this.drawThroughPost(pass, { width, height }, lit)
   }
 
@@ -167,6 +172,7 @@ export class FrameComposer {
     this.postPass = null
     this.pixelPass = null
     this.hdrPass = null
+    this.releaseFocusedPass()
   }
 
   private async prepareBatch({ mesh, texture }: PreparingSpriteBatch): Promise<void> {
@@ -211,6 +217,30 @@ export class FrameComposer {
   /** The high dynamic range pass, built on first use; prepare() never compiles for it, because only 3D scenes have it and they draw no sprite. */
   private highRangePass(): PostPass {
     return (this.hdrPass ??= new PostPass({ samples: this.canvasSamples, hdr: true }))
+  }
+
+  private focusedPass(): PostPass | null {
+    const { game } = this.surface
+    const { camera, post: { depthOfField, hdr } } = game
+    if (!depthOfField?.maxRadius || !isPerspectiveCamera(camera)) {
+      this.releaseFocusedPass()
+      return null
+    }
+    if (this.focused?.hdr !== hdr) {
+      this.releaseFocusedPass()
+      const samples = canResolvePostDepth(this.surface.renderer) ? this.canvasSamples : 0
+      this.focused = { pass: new PostPass({ hdr, samples, readableDepth: true }), hdr }
+    }
+    const { maxRadius, focusDistance } = depthOfField
+    const { near, far } = camera
+    const distance = focusDistance ?? game.cameraRig.drawnLookDistance(game.stepFraction)
+    this.focused.pass.focus({ near, far, distance, maxRadius })
+    return this.focused.pass
+  }
+
+  private releaseFocusedPass(): void {
+    this.focused?.pass.dispose()
+    this.focused = null
   }
 
   /** The canvas's MSAA samples. */

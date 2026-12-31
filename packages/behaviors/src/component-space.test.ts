@@ -45,7 +45,6 @@ const TWO_D_BEHAVIORS = [
   'Hazard',
   'Interactable',
   'IsoMotor',
-  'MovingPlatform', // Issue #315: it moves its Solid through the 2D solver.
   'PlatformerMotor',
   'SwingSparks',
   'TopDownMotor',
@@ -64,6 +63,7 @@ const NEUTRAL_BEHAVIORS = [
   'Health',
   'Lifetime',
   'MeleeAttack',
+  'MovingPlatform',
   'OutOfBounds',
   'Patrol',
   'Projectile', // Issue #201: flies and finds walls by query in either space, as does

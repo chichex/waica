@@ -290,6 +290,29 @@ function positionDigest(game: Game): string {
   return md5(defined(game.find('Walker')).position.toArray().map(rounded).join(','))
 }
 
+it('repeats travel, facing and pose hash on every step of a traveling turn (issue #509)', async () => {
+  const clip = new THREE.AnimationClip('turn', 1, [
+    new THREE.VectorKeyframeTrack('root.position', [0, 1], [0, 0, 0, 1, 0.2, 1]),
+    new THREE.QuaternionKeyframeTrack('root.quaternion', [0, 1], [0, 0, 0, 1, 0.1, 0.7, 0.1, 0.7]),
+  ])
+  const trace = async () => {
+    const rig = rigEntity('Walker', { initialClip: 'turn', clips: { turn: { rootTurn: true, rootMotion: true } } })
+    const game = await rigGame([rig], { clips: [clip] })
+    await game.assets.ready()
+    const walker = defined(game.find('Walker'))
+    const animator = defined(walker.get(Animator))
+    return Array.from({ length: 95 }, () => {
+      step(game, 1)
+      return { at: walker.position.toArray(), facing: walker.node.quaternion.toArray(), poseHash: animator.inspectState().poseHash }
+    })
+  }
+  const first = await trace()
+  expect(await trace()).toEqual(first)
+  expect(first[0]?.facing).not.toEqual(first.at(-1)?.facing)
+  expect(first[0]?.at).not.toEqual(first.at(-1)?.at)
+  expect(new Set(first.map(({ poseHash }) => poseHash)).size).toBeGreaterThan(10)
+})
+
 describe('root motion is deterministic (issue #207)', () => {
   it('gives two Games bit-identical positions after 150 steps of root motion through the controller, fades and a blend, at the committed digest', async () => {
     const games = [await rootMotionRig(), await rootMotionRig()]

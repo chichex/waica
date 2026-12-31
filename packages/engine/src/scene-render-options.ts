@@ -1,3 +1,4 @@
+import { depthOfFieldIssues, resolveDepthOfField, type DepthOfFieldEffect } from './depth-of-field-options.js'
 import { isFiniteNumber, shown } from './scene-field-issues.js'
 import {
   block, colorIssue, hexColorOr, imageIssue, isImagePath, isRecord, rangedOr, rangeIssue, recordOf, switchIssue, type SceneRenderIssue,
@@ -117,6 +118,8 @@ export interface PostEffectsState {
   bloom: BloomEffect | null
   /** The shade of corners and contacts in the Ambient Light; only a 3D scene has it. */
   ambientOcclusion: AmbientOcclusionEffect | null
+  /** A 3D effect, omitted when not configured. */
+  depthOfField?: DepthOfFieldEffect
   /** A multiplier of the frame's light: 1 leaves it unchanged. */
   exposure: number
   /** The midtones' brightness: 1 leaves them unchanged, above 1 brightens them. */
@@ -263,12 +266,14 @@ export function resolveGamma(value: unknown): number {
 /** The scene's starting Post Effects: every one off unless `render.post` turns it on. */
 export function resolvePostEffects(json: ScenePostJson | undefined): PostEffectsState {
   const post = recordOf(json)
+  const depthOfField = resolveDepthOfField(post.depthOfField)
   return {
     vignette: resolveVignette(post.vignette),
     colorGrade: resolveColorGrade(post.colorGrade),
     hdr: post.hdr === true,
     bloom: resolveBloom(post.bloom),
     ambientOcclusion: resolveAmbientOcclusion(post.ambientOcclusion),
+    ...(depthOfField ? { depthOfField } : {}),
     exposure: resolveExposure(post.exposure),
     gamma: resolveGamma(post.gamma),
   }
@@ -381,6 +386,7 @@ function postIssues(render: Record<string, unknown>, issues: SceneRenderIssue[])
   switchIssue('render.post.hdr', post.hdr, issues)
   bloomIssues(post, issues)
   ambientOcclusionIssues(post, issues)
+  issues.push(...depthOfFieldIssues(post.depthOfField))
   if (post.exposure !== undefined) rangeIssue('render.post.exposure', post.exposure, issues)
   if (post.gamma !== undefined) rangeIssue('render.post.gamma', post.gamma, issues)
   const vignette = block(post, 'render.post.vignette', issues)

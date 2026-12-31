@@ -66,7 +66,7 @@ function liveComponents<T extends Component>(game: Game, Class: abstract new (..
 }
 
 /** One overlay object per live component, created on first sight and dropped with its component. */
-function perComponent<T extends Component, O extends THREE.Object3D>(game: Game, create: () => O) {
+export function perComponent<T extends Component, O extends THREE.Object3D>(game: Game, create: () => O) {
   const objects = new Map<T, O>()
   return (live: Array<{ entity: Entity; component: T }>): Array<{ entity: Entity; component: T; object: O }> => {
     const present = new Set(live.map(({ component }) => component))

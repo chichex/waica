@@ -42,44 +42,35 @@ export function VectorParamRow({
   )
 }
 
-type ListPoint = [number, number]
-
-/** The `[x, y]` points of a `vector2-list` value, a missing or non-numeric coordinate read as 0. */
-const listPoints = (value: unknown): ListPoint[] =>
-  Array.isArray(value)
-    ? value.map((point): ListPoint => {
-      const pair = Array.isArray(point) ? point : []
-      return [finiteOr0(pair[0]), finiteOr0(pair[1])]
-    })
-    : []
+/** Missing or non-numeric coordinates are shown as 0. */
+function listPoints(value: unknown, axes: readonly string[]): number[][] {
+  if (!Array.isArray(value)) return []
+  return value.map((point: unknown) => axes.map((_axis, index) => finiteOr0(Array.isArray(point) ? point[index] : undefined)))
+}
 
 /**
- * A `vector2-list` param (a MovingPlatform's `path`): one row of x and y per
- * point, each named `<label> <n> x|y`, and buttons that add a point one unit
+ * One row of XY or XYZ per point, each field named `<label> <n> <axis>`,
+ * and buttons that add a point one unit
  * right of the last or drop the last; at least one point stays.
  */
-export function VectorListParamRow({ label, name, value, onChange }: ParamKindRowProps & { label: string }) {
-  const points = listPoints(value)
-  const last = points.at(-1) ?? [0, 0]
-  const setAxis = (index: number, axis: 0 | 1, text: string): void =>
-    onChange(points.map((point, at): ListPoint => {
-      if (at !== index) return point
-      return axis === 0 ? [Number(text), point[1]] : [point[0], Number(text)]
-    }))
+export function VectorListParamRow({ label, name, value, axes = ['x', 'y'], onChange }: ParamKindRowProps & { label: string; axes?: readonly string[] }) {
+  const points = listPoints(value, axes)
+  const last = points.at(-1) ?? axes.map(() => 0)
+  const setAxis = (index: number, axis: number, text: string): void =>
+    onChange(points.map((point, at) => at === index ? point.map((part, i) => i === axis ? Number(text) : part) : point))
   return (
     <div className="ed-param-block">
       <div className="ed-row">{name}</div>
       {points.map((point, index) => (
-        <div key={index} className="ed-row ed-row-xy">
+        <div key={index} className={`ed-row ${axes.length === 3 ? 'ed-row-xyz' : 'ed-row-xy'}`}>
           <span>{`point ${index + 1}`}</span>
-          <NumberField aria-label={`${label} ${index + 1} x`} step={0.5} value={point[0]} onChange={(text) => setAxis(index, 0, text)} />
-          <NumberField aria-label={`${label} ${index + 1} y`} step={0.5} value={point[1]} onChange={(text) => setAxis(index, 1, text)} />
+          {axes.map((axis, at) => <NumberField key={axis} aria-label={`${label} ${index + 1} ${axis}`} step={0.5} value={point[at] ?? 0} onChange={(text) => setAxis(index, at, text)} />)}
         </div>
       ))}
       <div className="ed-poly-tools">
         <div className="ed-hint">from where it starts</div>
         <div>
-          <button className="ed-mini" type="button" onClick={() => onChange([...points, [last[0] + 1, last[1]]])}>
+          <button className="ed-mini" type="button" onClick={() => onChange([...points, last.map((part, index) => index === 0 ? part + 1 : part)])}>
             + point
           </button>
           <button className="ed-mini" type="button" disabled={points.length <= 1} onClick={() => onChange(points.slice(0, -1))}>

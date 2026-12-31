@@ -1,3 +1,4 @@
+import { patchDepthOfField, type DepthOfFieldEffect } from './depth-of-field-options.js'
 import {
   resolveAmbientOcclusion,
   resolveBloom,
@@ -18,12 +19,11 @@ import type { SceneRenderJson } from './scene.js'
 /**
  * `game.post` (issue #78): the live scene's Post Effects — a vignette, a
  * color grade, an exposure, a gamma and, in a 3D scene, high dynamic range,
- * the bloom that needs it and an ambient occlusion — each off unless its
+ * the bloom that needs it, ambient occlusion and depth of field — each off unless its
  * scene declares it or a game turns it on; high dynamic range only its scene
- * can. With any on but the ambient occlusion, which the materials apply as
- * they are drawn, the frame renders through a render target and one
- * full-screen pass; with all off, it draws straight to the canvas. Camera
- * Effects (ADR 0020) sit above and are never altered. They die with their scene.
+ * can. With any on but ambient occlusion, the finished frame goes through
+ * PostPass; ambient occlusion is applied by the scene materials. Camera
+ * Effects (ADR 0020) sit above and are never altered. Post Effects die with their scene.
  */
 export class GamePost {
   private state: PostEffectsState = resolvePostEffects(undefined)
@@ -107,6 +107,23 @@ export class GamePost {
     else this.state = { ...this.state, ambientOcclusion }
   }
 
+  /** The configured depth of field, a copy; null when off. */
+  get depthOfField(): DepthOfFieldEffect | null {
+    const { depthOfField } = this.state
+    return depthOfField ? { ...depthOfField } : null
+  }
+
+  /** Updates a field at a time in 3D. Null turns it off; a null focus distance follows the camera again. */
+  set depthOfField(value: Partial<DepthOfFieldEffect> | null) {
+    if (value !== null && !this.threeD) {
+      this.refuse('depthOfField', 'a 3D scene')
+      return
+    }
+    const effect = patchDepthOfField(value, this.state.depthOfField ?? null)
+    if (effect) this.state.depthOfField = effect
+    else delete this.state.depthOfField
+  }
+
   private refuse(effect: string, needs: string): void {
     if (this.refused.has(effect)) return
     this.refused.add(effect)
@@ -135,8 +152,8 @@ export class GamePost {
 
   /** Whether any Post Effect that needs the finished frame is on: every one but the ambient occlusion. */
   get active(): boolean {
-    const { vignette, colorGrade, hdr, exposure, gamma } = this.state
-    return vignette !== null || colorGrade !== null || hdr || exposure !== 1 || gamma !== 1
+    const { vignette, colorGrade, hdr, exposure, gamma, depthOfField } = this.state
+    return vignette !== null || colorGrade !== null || hdr || exposure !== 1 || gamma !== 1 || (depthOfField?.maxRadius ?? 0) > 0
   }
 
   /** Adopts a scene's `render.post`, replacing whatever the previous scene left. Called by Game. */
@@ -144,6 +161,7 @@ export class GamePost {
     const declared = resolvePostEffects(render?.post)
     this.threeD = resolveSceneSpace(render) === '3d'
     this.state = { ...declared, hdr: declared.hdr && this.threeD, bloom: null, ambientOcclusion: null }
+    if (!this.threeD) delete this.state.depthOfField
     this.refused.clear()
     this.bloom = declared.bloom
     this.ambientOcclusion = declared.ambientOcclusion
