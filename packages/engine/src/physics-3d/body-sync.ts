@@ -19,6 +19,7 @@ export interface BodyParts {
   readonly rigid: RigidBody | null
   /** The triangles of the Model beside it, for a Collider that takes its shape from them; null for any other. */
   readonly geometry: ModelGeometry | null
+  readonly translationOnly?: boolean
 }
 
 /** One entity's body in the world: its components and the Rapier handles built from them. */
@@ -27,6 +28,7 @@ export interface BodyRecord {
   readonly collider: Collider
   readonly rigid: RigidBody | null
   readonly kind: BodyKind
+  readonly translationOnly: boolean
   /** Whether its Rapier colliders were built as sensors; frozen here because `Collider.sensor` is a plain field a script may flip later. */
   readonly sensor: boolean
   /** The `shape` of the Collider it was built with, then those of its extra shapes; frozen for the same reason. */
@@ -94,10 +96,13 @@ function sizedDesc(R: RapierModule, sized: PlacedColliderShape): RapierColliderD
   }
 }
 
+const UNIT_SCALE = { x: 1, y: 1, z: 1 }
+const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 }
+
 /** The Rapier shape of a Collider's own: from the triangles of its Model, or from its sizes, centred on its offset. */
-function ownShape(R: RapierModule, { entity, collider, geometry }: BodyParts, sized: PlacedColliderShape | null): PlacedShape {
+function ownShape(R: RapierModule, { entity, collider, geometry, translationOnly }: BodyParts, sized: PlacedColliderShape | null): PlacedShape {
   const { shape } = collider
-  if (geometry && (shape === 'mesh' || shape === 'hull')) return modelShapeDesc(R, { shape, geometry }, entity.scale)
+  if (geometry && (shape === 'mesh' || shape === 'hull')) return modelShapeDesc(R, { shape, geometry }, translationOnly ? UNIT_SCALE : entity.scale)
   if (!sized) throw new TypeError(`a ${shape} is built from its Model`)
   return { desc: sizedDesc(R, sized), centre: { x: 0, y: 0, z: 0 } }
 }
@@ -107,7 +112,7 @@ function colliderDescs(R: RapierModule, parts: BodyParts, { own, extras }: Retur
   const { entity, collider, rigid } = parts
   const { desc, centre } = ownShape(R, parts, own)
   const [ox, oy, oz] = collider.offset
-  const { x, y, z } = entity.scale
+  const { x, y, z } = parts.translationOnly ? UNIT_SCALE : entity.scale
   desc.setTranslation(ox * x + centre.x, oy * y + centre.y, oz * z + centre.z)
   if (rigid) desc.setMass(rigid.mass)
   const others = extras.map((extra) => sizedDesc(R, extra).setTranslation(...extra.offset).setRotation(extra.rotation).setMass(0))
@@ -165,12 +170,12 @@ export function bodyKind(rigid: RigidBody | null): BodyKind {
   return rigid.type === 'kinematic' ? 'kinematic' : 'dynamic'
 }
 
-function bodyDesc(R: RapierModule, entity: Entity, rigid: RigidBody | null) {
+function bodyDesc(R: RapierModule, { entity, rigid, translationOnly }: BodyParts) {
   const kind = bodyKind(rigid)
   const desc =
     kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed()
   const { x, y, z } = entity.position
-  const q = entity.node.quaternion
+  const q = translationOnly ? NO_ROTATION : entity.node.quaternion
   desc.setTranslation(x, y, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
   if (kind === 'dynamic' && rigid) {
     const [vx, vy, vz] = rigid.velocity
@@ -209,7 +214,7 @@ function activeCollisionTypes(R: RapierModule, sensor: boolean): number {
 export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts): BodyRecord {
   const { entity, collider, rigid } = parts
   const placed = colliderShapes(collider)
-  const descs = { body: bodyDesc(R, entity, rigid), colliders: colliderDescs(R, parts, placed) }
+  const descs = { body: bodyDesc(R, parts), colliders: colliderDescs(R, parts, placed) }
   const body = world.createRigidBody(descs.body)
   const shapes = collidersOn(world, body, { descs: descs.colliders, isHull: collider.shape === 'hull' })
   if (rigid) shareMass(rigid.mass, body, { descs: descs.colliders, shapes })
@@ -218,6 +223,7 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     collider,
     rigid,
     kind: bodyKind(rigid),
+    translationOnly: parts.translationOnly === true,
     sensor: collider.sensor,
     forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],
     descs,

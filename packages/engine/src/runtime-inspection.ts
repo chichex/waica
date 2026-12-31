@@ -3,6 +3,8 @@ import type { CameraEffectsState } from './camera-effects.js'
 import type { SceneSpace } from './scene-space.js'
 import { viewSnapshot, type RuntimeSnapshotView } from './runtime-view-snapshot.js'
 import type { Component } from './component.js'
+import { Model } from './components/model.js'
+import { inspectHeightmap } from './model-heightmap.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
 import type { RuntimeMetadata } from './runtime-bridge.js'
@@ -360,6 +362,8 @@ function componentState(
     }
   }
 
+  const ground = component instanceof Model ? inspectHeightmap(component) : undefined
+  if (ground) return projectValue(ground, path, context)
   const keys = new Set(Object.keys(component))
   for (
     let prototype = Object.getPrototypeOf(component) as object | null;

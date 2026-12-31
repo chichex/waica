@@ -1,7 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { clone as cloneWithSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { retargetClips, type RetargetedClips } from '../animation/retarget-clip.js'
+import { reportRejection } from '../report-rejection.js'
 import { assetName } from './asset-names.js'
+import { HeightmapPngError, type HeightmapImage } from './heightmap-png.js'
+import { loadHeightmap, type HeightmapRequest } from './heightmap-source.js'
 import type { LoadedModel, ModelBackend } from './model-backend.js'
 import { isMesh, readModelGeometry, type ModelGeometry } from './model-geometry.js'
 
@@ -23,6 +26,15 @@ export interface ClipsHandle {
  */
 export interface ModelHandle extends ClipsHandle {
   readonly root: THREE.Group
+}
+
+/** Observe insertion before Assets Ready, and stop listening when the handle settles. */
+export function followModel(file: ModelHandle, { arrived, settled }: { arrived: () => void; settled?: () => void }): void {
+  file.root.addEventListener('childadded', arrived)
+  reportRejection(file.settled.finally(() => {
+    file.root.removeEventListener('childadded', arrived)
+    settled?.()
+  }), 'model file settle')
 }
 
 /** Which clips `game.assets.retargetedClips` converts: a file's, to the Model of another, by a bone map (unchecked JSON). */
@@ -48,6 +60,12 @@ export interface ModelCounts {
   pending: number
   loaded: number
   failed: number
+}
+
+interface HeightmapEntry {
+  settled: Promise<HeightmapImage | null>
+  pending: boolean
+  readonly abort: AbortController
 }
 
 type LoadAttempt = { outcome: 'loaded'; model: LoadedModel } | { outcome: 'failed'; error: unknown }
@@ -79,6 +97,7 @@ function disposeScene(scene: THREE.Object3D): void {
  */
 export class ModelCache {
   private readonly entries = new Map<string, ModelEntry>()
+  private readonly heightmaps = new Map<string | null, HeightmapEntry>()
   /** The converted clips, by the two urls and the content of the bone map. */
   private readonly retargets = new Map<string, RetargetedClips>()
   private pendingCount = 0
@@ -151,15 +170,50 @@ export class ModelCache {
     return this.request(url).settled
   }
 
+  /** Requests a generated source ahead of time or for an instance. Only the samples are cached. */
+  heightmap(request: HeightmapRequest): Promise<HeightmapImage | null> {
+    const existing = this.heightmaps.get(request.url)
+    if (existing) return existing.settled
+    const entry: HeightmapEntry = { settled: Promise.resolve(null), pending: true, abort: new AbortController() }
+    this.heightmaps.set(request.url, entry)
+    this.pendingCount += 1
+    entry.settled = this.loadHeightmap(request, entry)
+    return entry.settled
+  }
+
+  private async loadHeightmap({ url, label }: HeightmapRequest, entry: HeightmapEntry): Promise<HeightmapImage | null> {
+    try {
+      const image = await loadHeightmap(url, entry.abort.signal)
+      if (entry.abort.signal.aborted) return null
+      this.loadedCount += 1
+      return image
+    } catch (error: unknown) {
+      if (!entry.abort.signal.aborted) {
+        const reason = error instanceof HeightmapPngError ? error.message : 'could not decode project PNG'
+        console.warn(`[waica] assets: failed to load heightmap "${label}": ${reason}`)
+        this.failedCount += 1
+      }
+      return null
+    } finally {
+      if (!entry.abort.signal.aborted) this.pendingCount -= 1
+      entry.pending = false
+    }
+  }
+
   /** The settlements of every file that has not settled yet, for Assets Ready. */
-  inFlight(): Promise<ModelOutcome>[] {
-    return [...this.entries.values()].filter((entry) => entry.outcome === null).map((entry) => entry.settled)
+  inFlight(): Promise<unknown>[] {
+    return [
+      ...[...this.entries.values()].filter((entry) => entry.outcome === null).map((entry) => entry.settled),
+      ...[...this.heightmaps.values()].filter((entry) => entry.pending).map((entry) => entry.settled),
+    ]
   }
 
   /** Disposes every cached glTF exactly once and forgets everything. */
   dispose(): void {
     for (const entry of this.entries.values()) if (entry.base) disposeScene(entry.base.scene)
     this.entries.clear()
+    for (const entry of this.heightmaps.values()) if (entry.pending) entry.abort.abort()
+    this.heightmaps.clear()
     this.retargets.clear()
     this.pendingCount = 0
     this.loadedCount = 0

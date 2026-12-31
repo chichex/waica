@@ -1,6 +1,7 @@
 import type { ModelGeometry } from '../assets/model-geometry.js'
 import type { Collider } from '../components/collider.js'
 import { Model } from '../components/model.js'
+import { hasHeightmap, heightmapSurface } from '../model-heightmap.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { RapierColliderDesc, RapierModule } from './rapier-module.js'
 
@@ -28,13 +29,15 @@ export interface ModelShapeGap {
 }
 
 /** What a Collider that takes its Model's shape is built from, or why there is nothing to build it from. */
-export type ModelShapeSource = { readonly state: 'ready'; readonly geometry: ModelGeometry } | ModelShapeGap
+export type ModelShapeSource = { readonly state: 'ready'; readonly geometry: ModelGeometry; readonly translationOnly?: boolean } | ModelShapeGap
 
 /** Looks for the triangles of the Model beside a Collider of shape `mesh` or `hull`. */
 export function modelShapeSource({ shape, entity, game }: Collider): ModelShapeSource {
   if (shape === 'mesh' && entity.has(RigidBody)) {
     return { state: 'refused', reason: 'a mesh is for the fixed things and the sensors of the level; a hull is the shape for a RigidBody' }
   }
+  const ground = entity.components.find(hasHeightmap)
+  if (ground) return heightmapSurface(ground)
   const src = entity.get(Model)?.src
   if (!src) return { state: 'unpaired', reason: `a ${shape} needs a Model with a glb (src) on the same entity` }
   const geometry = game.assets.modelGeometry(src)
