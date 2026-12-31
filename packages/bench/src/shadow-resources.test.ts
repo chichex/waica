@@ -41,7 +41,7 @@ function memory() {
 }
 
 function gpuBoundary() {
-  const info = { memory: memory(), render: { drawCalls: 0 } }
+  const info = { memory: memory(), render: { drawCalls: 0, triangles: 0 } }
   const live = new Set<THREE.Texture>()
   const backend = {
     createTexture(this: void, texture: THREE.Texture) { live.add(texture); info.memory.textures++ },
@@ -56,7 +56,7 @@ it('copies actual renderer memory and rejects missing/nonfinite metrics instead 
   expect(result).toEqual(memory())
   renderer.info.memory.textures = 99
   expect(result.textures).toBe(4)
-  expect(() => readRendererMemory({ info: { render: { drawCalls: 0 } }, backend: {} })).toThrow(/memory/)
+  expect(() => readRendererMemory({ info: { render: { drawCalls: 0, triangles: 0 } }, backend: {} })).toThrow(/memory/)
   renderer.info.memory.total = Number.NaN
   expect(() => readRendererMemory(renderer)).toThrow(/total/)
   renderer.info.memory.total = Number.POSITIVE_INFINITY

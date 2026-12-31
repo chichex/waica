@@ -11,7 +11,6 @@ import type { Component } from './component.js'
 import { Entity } from './entity.js'
 import { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { Emitter } from './events.js'
-import { faceParticles } from './components/particle-emitter-3d.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
 import { consumeSimulationSteps, MAX_CHAINED_HOPS, SIMULATION_STEP, snapElapsedToStep } from './fixed-step.js'
@@ -54,6 +53,7 @@ import { createSpriteBatches, type SpriteBatches } from './sprite-batches.js'
 import { createSpatialQuery, type SpatialQuery } from './spatial-query.js'
 import { Stats } from './stats.js'
 import { StepInterpolation } from './step-interpolation.js'
+import { prepareForCamera } from './prepare-for-camera.js'
 import { resolveTransforms } from './transform-resolve.js'
 import { anchoredPiecesOf, GameUi } from './ui.js'
 import { componentClassOf } from './component-registry.js'
@@ -874,9 +874,9 @@ export class Game {
       // Before ready() the frame simulated, but three cannot draw yet.
       if (!this.readiness.isReady) return
       // Before the shadows, which make uniforms of their own for the scene's lights.
-      if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera)
+      if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera, this.frame)
+      prepareForCamera(this)
       this.shadows.sync(this.renderer)
-      faceParticles(this)
       this.frame.draw()
       if (this.sceneSpace === '3d') this.programs.frameDrawn()
       this.spriteBatches.frameDrawn()

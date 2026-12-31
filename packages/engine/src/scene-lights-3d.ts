@@ -1,5 +1,6 @@
 import { normalWorld } from 'three/tsl'
 import * as THREE from 'three/webgpu'
+import type { FrameComposer } from './lit-frame.js'
 import { reportRejection } from './report-rejection.js'
 import type { SceneSpace } from './scene-space.js'
 import type { AmbientLight } from './scene-render-options.js'
@@ -49,18 +50,26 @@ export class SceneAmbientLight3d {
    * the camera's outlive the scene: made as the first one is drawn, they would
    * come after its lights there and before them from the next scene on, and
    * every lit shader would be another text, to compile again (ADR 0080). So
-   * this makes them first, compiling a triangle that is never drawn.
+   * this makes them first, compiling a triangle that is never drawn. When an
+   * image is being prepared right then it cannot, and the first scene that
+   * takes the place of this one compiles again.
    */
-  prepare(renderer: THREE.WebGPURenderer, camera: THREE.Camera): void {
+  prepare(renderer: THREE.WebGPURenderer, camera: THREE.Camera, frame: Pick<FrameComposer, 'compileNow'>): void {
     if (this.isPrepared) return
     this.isPrepared = true
+    frame.compileNow(() => this.compileTriangle(renderer, camera))
+  }
+
+  private compileTriangle(renderer: THREE.WebGPURenderer, camera: THREE.Camera): Promise<void> {
     const triangle = litTriangle()
     const compiled = renderer.compileAsync(new THREE.Scene().add(this.light, triangle), camera)
     // three has read its scene by the time the call returns: the frame about to be drawn needs the light back.
     this.scene.add(this.light)
-    reportRejection(compiled.finally(() => {
+    const done = compiled.finally(() => {
       triangle.geometry.dispose()
       triangle.material.dispose()
-    }), 'first 3D shader')
+    })
+    reportRejection(done, 'first 3D shader')
+    return done
   }
 }

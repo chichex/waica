@@ -144,7 +144,7 @@ async function restartDemo({ scene, steps }) {
   }
 }
 
-/** What is alive after one restart of the demo, after `restarts` of them, and with no scene. */
+/** What is alive after one restart of the demo, after `restarts` of them, and with no scene, and the calls of all but the first. */
 async function restartMany({ scene, restarts, steps }) {
   const { __gpuCalls: calls, __play: play, __waica: { game } } = globalThis
   const alive = () => ({ ...calls.alive(), geometries: game.renderer.info.memory.geometries })
@@ -155,11 +155,13 @@ async function restartMany({ scene, restarts, steps }) {
   }
   await play.stepped(game, 2 * steps)
   const once = await restart()
+  calls.take()
   for (let count = 2; count < restarts; count += 1) await restart()
   const many = await restart()
+  const again = calls.take()
   game.unloadScene()
   await play.stepped(game, 2)
-  return { backend: game.backend, once, many, unloaded: alive() }
+  return { backend: game.backend, once, many, again, unloaded: alive() }
 }
 
 /** For each part, the calls of its first load, with nothing left of the part before, how many of its shaders no part before it compiled, and the calls of the load that replaces it. */
@@ -205,13 +207,14 @@ export function assertDemo(result) {
 
 /** Many restarts leave no more alive than one. They may leave fewer programs: those the first load alone used go at the second. */
 export function assertNothingGrows(result) {
-  const { backend, once, many, unloaded } = result
+  const { backend, once, many, again, unloaded } = result
   const detail = JSON.stringify(result)
   assert.equal(backend, 'webgl2', `many restarts: the counts are of WebGL2 calls; ${detail}`)
   for (const kind of ['geometries', 'textures', 'programs']) {
     assert.ok(many[kind] <= once[kind], `many restarts must leave no more ${kind} than one; ${detail}`)
   }
-  for (const kind of ['geometries', 'programs']) {
+  for (const cost of COSTS) assert.equal(again[cost], 0, `many restarts: none after the first may have ${cost}; ${detail}`)
+  for (const kind of ['geometries', 'textures', 'programs']) {
     assert.ok(unloaded[kind] < many[kind], `many restarts: unloadScene() must free ${kind}, or nothing shows that the count sees them go; ${detail}`)
   }
 }

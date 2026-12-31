@@ -61,6 +61,12 @@ describe('parseScenarioResult', () => {
     expect(parseScenarioResult(noGc)).toEqual(noGc)
   })
 
+  it('keeps the triangles of a result that has them, and takes a baseline from before them (issue #487)', () => {
+    expect(parseScenarioResult({ ...valid, triangles: 3600 })).toEqual({ ...valid, triangles: 3600 })
+    expect(parseScenarioResult(valid)).not.toHaveProperty('triangles')
+    expect(() => parseScenarioResult({ ...valid, triangles: 'many' })).toThrow(/result.triangles/)
+  })
+
   it('rejects an unknown scenario', () => {
     expect(() => parseScenarioResult({ ...valid, scenario: 'tilemap' })).toThrow(/scenario/)
   })

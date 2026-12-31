@@ -132,3 +132,29 @@ it.each([
   expect(logged.mock.calls).toEqual(failure ? [['[waica] first 3D shader failed: shader lost']] : [])
   game.dispose()
 })
+
+it('leaves the triangle out while an image is being prepared, and an image prepared after it waits for it', async () => {
+  // The fake renderer refuses a compile that starts before the last one settled, as three breaks.
+  const { game } = await ready3dGame()
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const prepared = watchCompiles()
+  let open = (): void => {}
+  fakeRendering.compileGate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  const image = game.assets.prepare(['/sheet.png'], { pixelArt: true })
+  await vi.waitFor(() => expect(prepared).toHaveLength(1))
+  enter(game)
+  open()
+  await image
+  expect(prepared.filter(({ inScene }) => inScene.length > 0)).toEqual([])
+  game.dispose()
+
+  const { game: other } = await ready3dGame()
+  const later = watchCompiles()
+  enter(other)
+  await other.assets.prepare(['/sheet.png'], { pixelArt: true })
+  expect(later.map(({ inScene }) => inScene.length)).toEqual([2, 0, 0])
+  expect(logged).not.toHaveBeenCalled()
+  other.dispose()
+})

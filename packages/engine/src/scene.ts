@@ -462,8 +462,8 @@ function resolveRenderImage(render: SceneRenderJson | undefined, registry: Scene
  * Game is disposed. Its Environment Light and its sky are freed as soon as the
  * new scene has its entities, unless both scenes use the same images.
  *
- * If the load throws, all of that is freed before the error goes on, but the
- * shader programs that the scene it was replacing used.
+ * If the load throws, what waited for the new scene to draw is freed before the
+ * error goes on; the shader programs of the scene it was replacing are not.
  */
 export function loadScene(game: Game, scene: SceneJson, registry: SceneRegistry): void {
   game.shadows.validateScene(scene, registry)

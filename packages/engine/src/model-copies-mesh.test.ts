@@ -112,6 +112,61 @@ describe.each(Object.entries(LIGHTS))('the copies in the shadow map of %s (issue
   })
 })
 
+const LIMITS = { starts: [30], end: 60 }
+
+/** Copies along the z axis under a root, with a lighter version of another size, and the origin they are seen from. */
+function versionsAt(z: number[]) {
+  const { drawing, root } = boxesAt(z.map((each, index) => [index, each]))
+  drawing.draw(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial()), 1)
+  const { seen, casting } = copyMeshes(root)
+  /** The x of the copies that the full version and the lighter one draw. */
+  const drawn = (): number[][] => {
+    for (const mesh of seen) beforeRender(mesh, lookingFrom([0, 0, 0], [0, 0, -1]))
+    return seen.map(drawnAt)
+  }
+  return { drawing, root, casting, eye: new THREE.Vector3(), drawn }
+}
+
+describe('copies with a lighter version (issue #487)', () => {
+  it('draw each its own, near and far, and none past the end', () => {
+    const { drawing, eye, drawn } = versionsAt([-10, -29, -31, -59, -61])
+
+    expect(drawing.choose(eye, LIMITS)).toEqual({ versions: [2, 2], none: 1 })
+    expect(drawn()).toEqual([[0, 1], [2, 3]])
+    expect(drawing.count).toEqual({ total: 5, drawn: 4 })
+  })
+
+  it('are measured where the entity puts them, whatever its scale', () => {
+    const { drawing, root, eye } = versionsAt([-10, -20])
+    root.scale.setScalar(2)
+    expect(drawing.choose(eye, LIMITS)).toEqual({ versions: [1, 1], none: 0 })
+    root.scale.setScalar(1)
+    root.position.z = -45
+    expect(drawing.choose(eye, LIMITS)).toEqual({ versions: [0, 1], none: 1 })
+  })
+
+  it('keep theirs near the limit, also when the game gives them other places or the file arrives again', () => {
+    const { drawing, eye, drawn } = versionsAt([-31, -29])
+    drawing.choose(eye, LIMITS)
+    drawing.place(placesAt([[0, -29], [1, -29.5]]))
+    expect(drawn()).toEqual([[1], [0]])
+
+    expect(drawing.choose(eye, LIMITS)).toEqual({ versions: [1, 1], none: 0 })
+    drawing.draw(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshStandardMaterial()))
+    expect(drawing.choose(eye, LIMITS)).toEqual({ versions: [1, 1], none: 0 })
+  })
+
+  it('cast the shadow of the version the camera draws, however near the light is, and none past the end', () => {
+    const { drawing, eye, casting } = versionsAt([-10, -40, -80])
+    drawing.choose(eye, LIMITS)
+    // Right over each copy.
+    const over = (x: number, z: number): THREE.Camera => lookingFrom([x, 5, z], [x, 0, z], new THREE.PerspectiveCamera(30, 1, 0.1, 60))
+    const cast = (x: number, z: number): number[][] => casting.map((mesh) => inShadowMap(mesh, over(x, z), () => drawnAt(mesh)))
+
+    expect([cast(0, -10), cast(1, -40), cast(2, -80)]).toEqual([[[0], []], [[], [1]], [[], []]])
+  })
+})
+
 it('each shadow map of a frame has its own copies, one light after another (issue #482)', () => {
   const { casting } = boxesAt([[0, 0], [100, 0], [50, 0]])
   const over = (x: number): THREE.Camera => lookingFrom([x, 10, 0], [x, 0, 0], new THREE.OrthographicCamera(-2, 2, 2, -2, 0.1, 20))

@@ -5,8 +5,9 @@ import { eulerOf } from './entity-transform.js'
 import { frustumOf } from './in-view.js'
 import type { CopyPlace } from './model-copies.js'
 import { joinModelParts, type ModelPart } from './model-parts.js'
+import { readyVersion, versionAt, type DrawnCopies, type VersionLimits, type VersionPlace } from './model-versions.js'
 
-/** How many copies a Model has, and how many of them the camera saw in the last frame that drew it. */
+/** How many copies a Model has, and how many of them the camera saw in the last frame that drew it, in any version. */
 export interface ModelCopyCount {
   readonly total: number
   readonly drawn: number
@@ -81,44 +82,47 @@ class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Materia
   }
 }
 
+/** What a version of the model asks of the drawing it belongs to. */
+interface VersionHost {
+  readonly root: THREE.Object3D
+  /** Whether the copy at this place of the list draws the version now. */
+  has(copy: number): boolean
+  /** Whether every copy does, as when there is no other version. */
+  hasAll(): boolean
+  /** The camera saw another number of its copies, maybe. */
+  counted(): void
+}
+
 /**
- * The copies of a Model under its root. `place` says where they are and `draw`
- * what each one is, in any order: a file arrives after its places. Each
+ * What draws one version of the model, at the copies that have it now. Each
  * material has two meshes over one geometry, one that the camera draws and one
  * for the shadow maps: three draws the maps in the middle of the camera's
  * pass, and on WebGPU a buffer written for a light would show its copies in
  * the frame too. The second one has no copies but while a map is being drawn,
  * so the camera draws none of it.
  */
-export class CopiesDrawing {
-  readonly count = { total: 0, drawn: 0 }
-  private places: readonly CopyPlace[] = []
+class VersionCopies {
+  /** How many of its copies the camera saw. */
+  drawn = 0
   private copies: readonly PlacedCopy[] = []
-  private parts: readonly ModelPart[] = []
+  private readonly parts: readonly ModelPart[]
   /** The box around the model, in its own frame. */
-  private readonly bounds = new THREE.Box3()
+  private readonly bounds: THREE.Box3
   /** How many copies the meshes have room for: a buffer never grows. */
   private capacity = 0
   private seen: CopiesMesh[] = []
   private casting: CopiesMesh[] = []
 
-  constructor(private readonly root: THREE.Object3D, private shadows: CopiesShadows) {}
-
-  /** Puts the copies in these places, instead of wherever there were any. */
-  place(places: readonly CopyPlace[]): void {
-    this.places = places
-    // Twice the room at least, so a game that adds copies one by one does not make new meshes for each.
-    if (places.length > this.capacity) this.makeRoom(Math.max(places.length, this.capacity * 2))
-    this.arrange()
+  /** `model` is only read: the geometry of the copies is their own, and the materials are its. */
+  constructor(model: THREE.Object3D, private readonly host: VersionHost, private shadows: CopiesShadows) {
+    this.parts = joinModelParts(model)
+    this.bounds = new THREE.Box3().setFromObject(model, true)
   }
 
-  /** Makes each copy one of `model`, which is only read: the geometry of the copies is their own, and the materials are its. */
-  draw(model: THREE.Object3D): void {
-    this.dispose()
-    this.parts = joinModelParts(model)
-    this.bounds.setFromObject(model, true)
-    this.makeRoom(this.places.length)
-    this.arrange()
+  place(places: readonly CopyPlace[]): void {
+    // Twice the room at least, so a game that adds copies one by one does not make new meshes for each.
+    if (places.length > this.capacity) this.makeRoom(Math.max(places.length, this.capacity * 2))
+    this.arrange(places)
   }
 
   takePart(shadows: CopiesShadows): void {
@@ -130,24 +134,29 @@ export class CopiesDrawing {
 
   dispose(): void {
     this.removeMeshes()
-    this.freeParts()
+    for (const part of this.parts) part.dispose()
+  }
+
+  /** The copies that draw this version now. */
+  private own(): readonly PlacedCopy[] {
+    return this.host.hasAll() ? this.copies : this.copies.filter((_, copy) => this.host.has(copy))
   }
 
   private makeRoom(capacity: number): void {
     this.removeMeshes()
     this.capacity = capacity
-    if (capacity === 0) return
     this.seen = this.parts.map((part) => this.seenMesh(part, capacity))
     this.casting = this.parts.map((part) => this.castingMesh(part, capacity))
-    for (const mesh of [...this.seen, ...this.casting]) this.root.add(mesh)
+    for (const mesh of [...this.seen, ...this.casting]) this.host.root.add(mesh)
     this.takePart(this.shadows)
   }
 
   private seenMesh(part: ModelPart, capacity: number): CopiesMesh {
     const mesh = new CopiesMesh(part, capacity)
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      mesh.show(camera, this.copies)
-      this.count.drawn = mesh.count
+      mesh.show(camera, this.own())
+      this.drawn = mesh.count
+      this.host.counted()
     }
     return mesh
   }
@@ -156,7 +165,7 @@ export class CopiesDrawing {
     const mesh = new CopiesMesh(part, capacity)
     mesh.castShadow = true
     // The camera of the map: a light's, or the one of a side of a PointLight's.
-    mesh.onBeforeShadow = (_renderer, _scene, camera) => mesh.show(camera, this.copies)
+    mesh.onBeforeShadow = (_renderer, _scene, camera) => mesh.show(camera, this.own())
     mesh.onAfterShadow = () => {
       mesh.count = 0
     }
@@ -164,14 +173,13 @@ export class CopiesDrawing {
   }
 
   /** Works out where each copy is and what holds them all, which is what the editor frames and outlines. */
-  private arrange(): void {
+  private arrange(places: readonly CopyPlace[]): void {
     const ball = this.bounds.getBoundingSphere(new THREE.Sphere())
-    this.copies = this.places.map((place) => placedCopy(place, ball))
+    this.copies = places.map((place) => placedCopy(place, ball))
     const around = new THREE.Box3()
     for (const { matrix } of this.copies) around.union(this.bounds.clone().applyMatrix4(matrix))
     for (const mesh of [...this.seen, ...this.casting]) mesh.boundingBox = around
-    this.count.total = this.places.length
-    this.count.drawn = 0
+    this.drawn = 0
   }
 
   private removeMeshes(): void {
@@ -182,9 +190,72 @@ export class CopiesDrawing {
     this.seen = []
     this.casting = []
   }
+}
 
-  private freeParts(): void {
-    for (const part of this.parts) part.dispose()
-    this.parts = []
+/**
+ * The copies of a Model under its root. `place` says where they are and `draw`
+ * what each one is, in any order: a file arrives after its places. With
+ * lighter versions, `choose` gives each copy one of them before every frame.
+ */
+export class CopiesDrawing {
+  readonly count = { total: 0, drawn: 0 }
+  private places: readonly CopyPlace[] = []
+  private readonly versions = new Map<number, VersionCopies>()
+  /** The version each copy is far enough for, by its place in the list: whatever moves the copies or arrives, it stays until the next choice. */
+  private chosen: readonly VersionPlace[] = []
+
+  constructor(private readonly root: THREE.Object3D, private shadows: CopiesShadows) {}
+
+  /** Puts the copies in these places, instead of wherever there were any. */
+  place(places: readonly CopyPlace[]): void {
+    this.places = places
+    this.count.total = places.length
+    for (const copies of this.versions.values()) copies.place(places)
+    this.recount()
+  }
+
+  /** Makes `model` one version of every copy: with no other, the one that all of them draw. */
+  draw(model: THREE.Object3D, version = 0): void {
+    this.versions.get(version)?.dispose()
+    const host: VersionHost = { root: this.root, has: (copy) => this.versionOf(copy) === version, hasAll: () => version === 0 && this.chosen.length === 0, counted: () => this.recount() }
+    const copies = new VersionCopies(model, host, this.shadows)
+    this.versions.set(version, copies)
+    copies.place(this.places)
+    this.recount()
+  }
+
+  /** Gives each copy the version for its own distance from `eye`, in the world, and counts them. */
+  choose(eye: THREE.Vector3, limits: VersionLimits): DrawnCopies {
+    this.root.updateWorldMatrix(true, false)
+    const origin = new THREE.Vector3()
+    this.chosen = this.places.map(({ position }, copy) => {
+      const distance = origin.set(...position).applyMatrix4(this.root.matrixWorld).distanceTo(eye)
+      return versionAt(distance, limits, this.chosen[copy])
+    })
+    const drawn = this.places.map((_, copy) => this.versionOf(copy))
+    const countOf = (version: VersionPlace): number => drawn.filter((each) => each === version).length
+    return { versions: [0, ...limits.starts].map((_, version) => countOf(version)), none: countOf(null) }
+  }
+
+  takePart(shadows: CopiesShadows): void {
+    this.shadows = shadows
+    for (const copies of this.versions.values()) copies.takePart(shadows)
+  }
+
+  dispose(): void {
+    for (const copies of this.versions.values()) copies.dispose()
+    this.versions.clear()
+  }
+
+  /** The version a copy draws, null for none. */
+  private versionOf(copy: number): VersionPlace {
+    const chosen = this.chosen[copy]
+    return readyVersion(chosen === undefined ? 0 : chosen, this.isReady)
+  }
+
+  private readonly isReady = (version: number): boolean => this.versions.has(version)
+
+  private recount(): void {
+    this.count.drawn = [...this.versions.values()].reduce((sum, { drawn }) => sum + drawn, 0)
   }
 }

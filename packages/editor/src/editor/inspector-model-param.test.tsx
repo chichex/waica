@@ -71,6 +71,23 @@ describe('the copies of a Model in the inspector (issue #482)', () => {
   })
 })
 
+describe('the lighter versions of a Model in the inspector (issue #487)', () => {
+  it('are added, each a file of the project’s model art and a distance', () => {
+    const lighter = [{ src: 'src/art/rock.gltf', from: 40 }]
+    const props = renderInspector({ kind: 'entity', sceneName: 'main', entity: crate({ src: 'src/art/tree.glb', lighter }) }, { art: ART })
+    const version = within(screen.getByRole('group', { name: 'lighter[0]' }))
+    const file = version.getByRole<HTMLSelectElement>('combobox', { name: 'File' })
+    expect(file.value).toBe('src/art/rock.gltf')
+
+    fireEvent.change(file, { target: { value: 'src/art/tree.glb' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Crate', 'Model', 'lighter', [{ src: 'src/art/tree.glb', from: 40 }])
+    fireEvent.change(version.getByRole('spinbutton', { name: 'From distance' }), { target: { value: '55' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Crate', 'Model', 'lighter', [{ src: 'src/art/rock.gltf', from: 55 }])
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Lighter versions' }))
+    expect(props.onProp).toHaveBeenLastCalledWith('Crate', 'Model', 'lighter', [...lighter, { src: '', from: 30 }])
+  })
+})
+
 describe('Model picker (issue #154 CA-15)', () => {
   it('offers only the models validate_project and the build resolve: shipped src/art files and the archetype\'s own', () => {
     const skipped: ArtItem = { ...TREE, label: 'pine.glb', uri: 'src/art/models/pine.glb', path: 'src/art/models/pine.glb', unbuilt: true }

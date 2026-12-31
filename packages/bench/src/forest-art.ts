@@ -1,8 +1,10 @@
 // The four pieces that the night forest repeats (issue #475): a pine, an old
 // broad-leaved tree, a rock and a patch of grass. Geometry and PBR factors only, no
-// textures, and always the same ones. It runs in Node, where generate-forest.ts
-// writes the Project's files with it, and in the page, which builds the old tree at
-// full detail when the scene loads: that one is too heavy to commit.
+// textures, and always the same ones. The pine, the old tree and the grass have a
+// lighter version too, for the ones far from the camera (issue #487). It runs in
+// Node, where generate-forest.ts writes the Project's files with it, and in the page,
+// which builds the old tree at full detail when the scene loads: that one is too heavy
+// to commit.
 import * as THREE from 'three'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { glb, type GlbPart, type GltfMaterial } from './glb-writer.ts'
@@ -48,6 +50,13 @@ function surface(points: THREE.Vector3[], index: number[]): THREE.BufferGeometry
   return geometry
 }
 
+/** A blade or a leaf, before it is sized, turned and put in its place. */
+interface PieceShape {
+  corners: readonly Vec3[]
+  /** Three corners per triangle, by their place in `corners`. */
+  triangles: readonly number[]
+}
+
 interface LooseShape {
   /** Three corners per triangle, by their place in what `corners` returns. */
   triangles: readonly number[]
@@ -70,23 +79,31 @@ function loosePieces(count: number, { triangles, corners }: LooseShape): THREE.B
 export const GRASS_PATCH_SIDE = 3.2
 const BLADES = 1600
 /** A blade as [across, up, forward]: two corners on the ground, two halfway up and the tip. */
-const BLADE: readonly Vec3[] = [[-1, 0, 0], [1, 0, 0], [-0.7, 0.55, 0.3], [0.7, 0.55, 0.3], [0, 1, 1]]
-const BLADE_TRIANGLES = [0, 1, 2, 2, 1, 3, 2, 3, 4]
+const BLADE: PieceShape = {
+  corners: [[-1, 0, 0], [1, 0, 0], [-0.7, 0.55, 0.3], [0.7, 0.55, 0.3], [0, 1, 1]],
+  triangles: [0, 1, 2, 2, 1, 3, 2, 3, 4],
+}
+/** The same blade in one triangle, wider by what it takes to cover as much. */
+const FAR_BLADE: PieceShape = { corners: [[-1.25, 0, 0], [1.25, 0, 0], [0, 1, 1]], triangles: [0, 1, 2] }
 
-function bladeCorners(random: Random): THREE.Vector3[] {
+function bladeCorners({ corners }: PieceShape, random: Random): THREE.Vector3[] {
   const half = GRASS_PATCH_SIDE / 2
   const root = new THREE.Vector3(random(-half, half), 0, random(-half, half))
   const turn = random(0, 2 * Math.PI)
   const height = random(0.2, 0.48)
   const size = new THREE.Vector3(random(0.02, 0.035), height, height * random(0.15, 0.6))
-  return BLADE.map((corner) => new THREE.Vector3(...corner).multiply(size).applyAxisAngle(UP, turn).add(root))
+  return corners.map((corner) => new THREE.Vector3(...corner).multiply(size).applyAxisAngle(UP, turn).add(root))
 }
 
-export function grassGlb(): Uint8Array<ArrayBuffer> {
+function grassOf(name: string, blade: PieceShape): Uint8Array<ArrayBuffer> {
   const random = seededRandom(1)
-  const blades = loosePieces(BLADES, { triangles: BLADE_TRIANGLES, corners: () => bladeCorners(random) })
-  return pieceGlb('grass', [{ material: GRASS, geometries: [blades] }])
+  const blades = loosePieces(BLADES, { triangles: blade.triangles, corners: () => bladeCorners(blade, random) })
+  return pieceGlb(name, [{ material: GRASS, geometries: [blades] }])
 }
+
+export const grassGlb = (): Uint8Array<ArrayBuffer> => grassOf('grass', BLADE)
+/** The lighter patch: every blade where the other has it, in a third of the triangles. */
+export const grassFarGlb = (): Uint8Array<ArrayBuffer> => grassOf('grass-far', FAR_BLADE)
 
 /** A ball of radius 1 cut by random planes, then flattened: every vertex slides along its own radius, so no triangle folds. */
 export function rockGlb(): Uint8Array<ArrayBuffer> {
@@ -111,11 +128,21 @@ export function rockGlb(): Uint8Array<ArrayBuffer> {
 const PINE_TIERS = 16
 /** Around a tier: the tip of a branch, the notch before the next one, and so on. */
 const TIER_SIDES = 56
-/** From the trunk to the rim. */
-const TIER_RINGS = 4
+
+/** How finely a pine is built. The rim of every tier is the same at any detail, and so is what the pine looks like against the sky. */
+interface PineDetail {
+  /** From the trunk to the rim of a tier. */
+  rings: number
+  /** Around the trunk, and along it. */
+  trunkSides: number
+  trunkSegments: number
+}
+
+const PINE_FULL: PineDetail = { rings: 4, trunkSides: 14, trunkSegments: 5 }
+const PINE_FAR: PineDetail = { rings: 1, trunkSides: 5, trunkSegments: 1 }
 
 /** One tier of a pine: a drooping skirt of needles around the trunk. `along` goes from 0, the lowest, to 1. */
-function needleTier(along: number, random: Random): THREE.BufferGeometry {
+function needleTier(along: number, rings: number, random: Random): THREE.BufferGeometry {
   const top = 1.5 + 5.6 * along
   const reach = 0.25 + 1.6 * (1 - along)
   const drop = 0.5 + 0.7 * (1 - along)
@@ -125,25 +152,36 @@ function needleTier(along: number, random: Random): THREE.BufferGeometry {
   const spokes = Array.from({ length: TIER_SIDES }, (_, side) => reach * (side % 2 === 0 ? random(0.9, 1.1) : random(notch - 0.05, notch + 0.05)))
   const points: THREE.Vector3[] = []
   const index: number[] = []
-  for (let ring = 0; ring <= TIER_RINGS; ring++) {
-    const out = ring / TIER_RINGS
+  for (let ring = 0; ring <= rings; ring++) {
+    const out = ring / rings
     for (const [side, spoke] of spokes.entries()) {
       const corner = points.length
       const next = corner - side + ((side + 1) % TIER_SIDES)
-      if (ring < TIER_RINGS) index.push(corner, corner + TIER_SIDES, next + TIER_SIDES, corner, next + TIER_SIDES, next)
+      if (ring < rings) index.push(corner, corner + TIER_SIDES, next + TIER_SIDES)
+      // With one ring this one would be a sliver from the trunk to the rim, too thin to see.
+      if (ring < rings && rings > 1) index.push(corner, next + TIER_SIDES, next)
       points.push(new THREE.Vector3().setFromCylindricalCoords(0.04 + out * spoke, turn + (2 * Math.PI * side) / TIER_SIDES, top - drop * out ** 1.4))
     }
   }
   return surface(points, index)
 }
 
-/** The light tree: a pine 7 high. */
-export function treeGlb(): Uint8Array<ArrayBuffer> {
+function pineOf(name: string, { rings, trunkSides, trunkSegments }: PineDetail): Uint8Array<ArrayBuffer> {
   const random = seededRandom(3)
-  const trunk = new THREE.CylinderGeometry(0.05, 0.2, 7, 14, 5, true).translate(0, 3.4, 0)
-  const tiers = Array.from({ length: PINE_TIERS }, (_, tier) => needleTier(tier / (PINE_TIERS - 1), random))
-  return pieceGlb('tree', [{ material: BARK, geometries: [trunk] }, { material: NEEDLES, geometries: tiers }])
+  const trunk = new THREE.CylinderGeometry(0.05, 0.2, 7, trunkSides, trunkSegments, true).translate(0, 3.4, 0)
+  const tiers = Array.from({ length: PINE_TIERS }, (_, tier) => needleTier(tier / (PINE_TIERS - 1), rings, random))
+  return pieceGlb(name, [{ material: BARK, geometries: [trunk] }, { material: NEEDLES, geometries: tiers }])
 }
+
+/** The light tree: a pine 7 high. */
+export const treeGlb = (): Uint8Array<ArrayBuffer> => pineOf('tree', PINE_FULL)
+/** The lighter pine: the same tiers, each one flat from the trunk to its rim, in an eighth of the triangles. */
+export const treeFarGlb = (): Uint8Array<ArrayBuffer> => pineOf('tree-far', PINE_FAR)
+
+/** A leaf folded along its middle, as [across, along, up], of length 1. */
+const LEAF: PieceShape = { corners: [[0, 0, 0], [0.32, 0.5, 0.12], [0, 1, 0], [-0.32, 0.5, 0.12]], triangles: [0, 1, 2, 0, 2, 3] }
+/** A leaf in one triangle, so a far tree has twice the leaves that it would have of two for the same triangles. */
+const FAR_LEAF: PieceShape = { corners: [[0, 0, 0], [0.5, 0.7, 0.1], [-0.3, 1, 0]], triangles: [0, 1, 2] }
 
 /** How finely the old tree is built. Its branches grow the same way at any detail: only their roundness and the leaves change. */
 export interface TreeDetail {
@@ -153,12 +191,15 @@ export interface TreeDetail {
   leavesPerTwig: number
   /** The length of a leaf: fewer of them are larger, so the crown stays about as full. */
   leafSize: number
+  leaf: PieceShape
 }
 
-/** About 165,000 triangles: what the scene draws. */
-export const OLD_TREE_FULL: TreeDetail = { sides: 16, segments: 10, leavesPerTwig: 525, leafSize: 0.2 }
+/** About 165,000 triangles: what the scene draws near the camera. */
+export const OLD_TREE_FULL: TreeDetail = { sides: 16, segments: 10, leavesPerTwig: 525, leafSize: 0.2, leaf: LEAF }
+/** Under a fifth of them: what the scene draws far from the camera. With half these leaves, twice as large, they show as torn paper. */
+export const OLD_TREE_FAR: TreeDetail = { sides: 4, segments: 2, leavesPerTwig: 252, leafSize: 0.276, leaf: FAR_LEAF }
 /** Under 6,000: the file that the Project commits. */
-export const OLD_TREE_LIGHT: TreeDetail = { sides: 5, segments: 2, leavesPerTwig: 10, leafSize: 1.1 }
+export const OLD_TREE_LIGHT: TreeDetail = { sides: 5, segments: 2, leavesPerTwig: 10, leafSize: 1.1, leaf: LEAF }
 
 /** What grows at each level, from the trunk to the twigs, which carry the leaves. */
 const GROWTH = [{ length: 4.4, forks: 7 }, { length: 3.8, forks: 4 }, { length: 2.3, forks: 4 }, { length: 1.5, forks: 0 }]
@@ -219,15 +260,11 @@ function branchTube({ path, radius, tipRadius }: Branch, { sides, segments }: Tr
   return tube
 }
 
-/** A leaf folded along its middle, as [across, along, up], of length 1. */
-const LEAF: readonly Vec3[] = [[0, 0, 0], [0.32, 0.5, 0.12], [0, 1, 0], [-0.32, 0.5, 0.12]]
-const LEAF_TRIANGLES = [0, 1, 2, 0, 2, 3]
-
-function leafCorners({ path }: Branch, leafSize: number, random: Random): THREE.Vector3[] {
+function leafCorners({ path }: Branch, { leaf, leafSize }: TreeDetail, random: Random): THREE.Vector3[] {
   const stem = path.getPoint(random(0.2, 1)).add(new THREE.Vector3(random(-0.55, 0.55), random(-0.4, 0.4), random(-0.55, 0.55)))
   const turn = new THREE.Euler(random(-1.2, 1.2), random(0, 2 * Math.PI), random(-1.2, 1.2))
   const size = leafSize * random(0.7, 1.2)
-  return LEAF.map((corner) => new THREE.Vector3(...corner).multiplyScalar(size).applyEuler(turn).add(stem))
+  return leaf.corners.map((corner) => new THREE.Vector3(...corner).multiplyScalar(size).applyEuler(turn).add(stem))
 }
 
 /** The heavy tree: broad-leaved, about 10 high and as wide. */
@@ -235,7 +272,7 @@ export function oldTreeGlb(detail: TreeDetail): Uint8Array<ArrayBuffer> {
   const branches = grow({ level: 0, from: new THREE.Vector3(0, -0.2, 0), direction: UP, radius: 0.42 }, seededRandom(4))
   const random = seededRandom(5)
   const crown = branches.filter(({ isTwig }) => isTwig).map((twig) =>
-    loosePieces(detail.leavesPerTwig, { triangles: LEAF_TRIANGLES, corners: () => leafCorners(twig, detail.leafSize, random) }))
+    loosePieces(detail.leavesPerTwig, { triangles: detail.leaf.triangles, corners: () => leafCorners(twig, detail, random) }))
   return pieceGlb('old-tree', [
     { material: BARK, geometries: branches.map((branch) => branchTube(branch, detail)) },
     { material: LEAVES, geometries: crown },
