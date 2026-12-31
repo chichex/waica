@@ -56,6 +56,7 @@ const SKY = `data:image/png;base64,${columnsPng({ width: 64, height: 32 }, (x) =
 /**
  * Every part, with the scene that loads first and, where it is not the same again, the one that takes its place. In this
  * order each one compiles a shader of its own: `shadows` has the lights of `lights`, and `maxLights` those of `shadows`.
+ * `fog` has them too: its uniforms outlive the scene, and must come before those of a shadow in the first load as well.
  * `post` leaves out hdr and bloom, whose pass lives as long as the Game: the demo compiled it as it started, and its own
  * restart covers it.
  */
@@ -69,7 +70,7 @@ const PARTS = {
   particles: { scene: sceneOf([sparks('Dust', -1, 'normal'), sparks('Sparks', 1, 'additive')]) },
   environment: { scene: sceneOf([], { lighting: { environment: {} } }) },
   sky: { scene: sceneOf([], { lighting: { sky: { image: SKY } } }) },
-  fog: { scene: sceneOf([], { lighting: { fog: { near: 5, far: 30 } } }) },
+  fog: { scene: sceneOf(lights(1, -2), { shadows: { quality: 'medium' }, lighting: { fog: { near: 5, far: 30 } } }) },
   occlusion: { scene: sceneOf([], { post: { ambientOcclusion: {} } }) },
   post: { scene: sceneOf([], { post: { vignette: { intensity: 0.5, radius: 0.5 } } }) },
   'another scene': {

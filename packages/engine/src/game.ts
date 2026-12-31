@@ -873,6 +873,8 @@ export class Game {
       anchoredPiecesOf(this.ui).place()
       // Before ready() the frame simulated, but three cannot draw yet.
       if (!this.readiness.isReady) return
+      // Before the shadows, which make uniforms of their own for the scene's lights.
+      if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera)
       this.shadows.sync(this.renderer)
       faceParticles(this)
       this.frame.draw()
