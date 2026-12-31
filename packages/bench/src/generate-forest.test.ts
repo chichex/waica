@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OLD_TREE_FAR, OLD_TREE_FULL, grassFarGlb, grassGlb, oldTreeGlb, treeFarGlb, treeGlb } from './forest-art.ts'
-import { LIGHTER, forestArt, forestScene, sceneText } from './generate-forest.ts'
+import { LIGHTER, WIND, forestArt, forestScene, sceneText } from './generate-forest.ts'
 import { flippedTriangles, loadMeshes, makeup, meshNumbers } from './test-glb.ts'
 import { compareSilhouettes, silhouette } from './test-silhouette.ts'
 
@@ -55,6 +55,21 @@ describe('the lighter versions of the pieces of the forest (issue #487)', () => 
     expect(Math.abs(area - 1)).toBeLessThan(0.05)
     // Of the picture of the piece, how much is in another square of 8 x 8 pixels.
     expect(moved).toBeLessThan(0.1)
+  })
+})
+
+describe('the wind of the forest (issue #490)', () => {
+  const pieces = [
+    { name: 'old tree', files: ['old-tree.glb', 'old-tree-far.glb'], wind: WIND.oldTree, still: ['bark'] },
+    { name: 'pine', files: ['tree.glb', 'tree-far.glb'], wind: WIND.pine, still: ['bark'] },
+    { name: 'grass', files: ['grass.glb', 'grass-far.glb'], wind: WIND.grass, still: [] },
+  ]
+
+  it.each(pieces)('moves the $name by materials that each of its files has, and leaves only its bark', async ({ files, wind, still }) => {
+    for (const file of files) {
+      const meshes = await loadMeshes(new Map(ART).get(file) ?? new Uint8Array())
+      expect(meshes.map(({ material }) => material.name), file).toEqual([...still, ...wind.windMaterials])
+    }
   })
 })
 

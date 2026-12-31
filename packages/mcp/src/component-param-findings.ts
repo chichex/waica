@@ -6,6 +6,7 @@ import { lightParamFindings } from './light-param-validation.js'
 import { checkSkinnedCopies, modelCopiesFindings } from './model-copies-validation.js'
 import { checkModelShapeIgnored } from './model-reference-validation.js'
 import { modelVersionsFindings } from './model-versions-validation.js'
+import { modelWindFindings } from './model-wind-validation.js'
 import { movingPlatformParamFindings } from './moving-platform-param-validation.js'
 import { characterMotorParamFindings, colliderParamFindings, rigidBodyParamFindings } from './physics-param-validation.js'
 import { sunParamFindings } from './sun-param-validation.js'
@@ -18,7 +19,7 @@ import type { ValidationContext, ValidationFinding } from './validation-context.
 
 type ParamFindings = (props: unknown, file: string, ref: string) => ValidationFinding[]
 
-const modelParamFindings: ParamFindings = (props, file, ref) => [...modelCopiesFindings(props, file, ref), ...modelVersionsFindings(props, file, ref)]
+const modelParamFindings: ParamFindings = (...args) => [...modelCopiesFindings(...args), ...modelVersionsFindings(...args), ...modelWindFindings(...args)]
 
 /** The specialized param checks by component type, for authored components and instance overrides alike, in report order. */
 const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
@@ -41,7 +42,7 @@ const PARAM_FINDINGS: ReadonlyMap<string, ParamFindings> = new Map([
  * Validates specialized authored component data at the scene/prefab boundary,
  * including collision/physics, spawn offsets, spawners, moving platforms,
  * Tall Tiles, lighting/shadow parameters, a Model's copies, its
- * lighter versions and its ignored shape.
+ * lighter versions, its wind and its ignored shape.
  */
 export function checkComponentParams(
   component: SceneComponentJson,

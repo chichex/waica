@@ -91,6 +91,7 @@ export type FindingCode =
   | 'invalid-model-versions'
   | 'animated-model-versions'
   | 'model-versions-ignored'
+  | 'invalid-model-wind'
   | 'gltf-external-resource'
   | 'invalid-desktop-config'
   | 'unknown-achievement-id'

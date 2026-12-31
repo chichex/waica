@@ -3,12 +3,13 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three/webgpu'
 import { isMesh, type SceneMesh } from './assets/model-geometry.js'
+import { MaterialVariants } from './material-variants.js'
 
 /** All that a model draws with one material, where the model draws it. */
 export interface ModelPart {
   readonly geometry: THREE.BufferGeometry
   readonly material: THREE.Material
-  /** Frees what was made for the part. The model's own material and textures stay. */
+  /** Frees the geometry made for the part. The material stays, also one without tangents, which other copies of the model draw with. */
   dispose(): void
 }
 
@@ -84,27 +85,22 @@ function placedGeometry(mesh: SceneMesh, layout: ReadonlyMap<string, number>): T
  * copy from the wrong side; without them three works them out on the screen.
  * GLTFLoader turns the normal map's green over for a file that has none.
  */
-function withoutTangents(material: THREE.Material): THREE.Material {
-  const own = material.clone()
+const withoutTangents = new MaterialVariants((variant) => {
   for (const name of ['normalScale', 'clearcoatNormalScale']) {
-    const scale: unknown = Reflect.get(own, name)
+    const scale: unknown = Reflect.get(variant, name)
     if (scale instanceof THREE.Vector2) scale.y *= -1
   }
-  return own
-}
+})
 
 function partOf(material: THREE.Material, meshes: readonly SceneMesh[]): ModelPart {
   const layout = layoutOf(meshes)
   const pieces = meshes.map((mesh) => placedGeometry(mesh, layout))
   const geometry = mergeGeometries(pieces)
-  const own = meshes.some((mesh) => mesh.geometry.hasAttribute('tangent')) ? withoutTangents(material) : null
+  const hasTangents = meshes.some((mesh) => mesh.geometry.hasAttribute('tangent'))
   return {
     geometry,
-    material: own ?? material,
-    dispose() {
-      geometry.dispose()
-      own?.dispose()
-    },
+    material: hasTangents ? withoutTangents.of(material) : material,
+    dispose: () => geometry.dispose(),
   }
 }
 

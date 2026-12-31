@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
-import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, localRangeRoom, model, POINTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene } from './runtime-e2e-shadows-fixtures.mjs'
+import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, localRangeRoom, model, POINTS, POSTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene, WIND_FRAMES, WIND_POINTS, windScene } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
@@ -219,6 +219,26 @@ export async function versionsByDistance(context) {
   assert.ok(same.count <= SAME.pixels, `each piece must look like a Model of the file it draws; ${JSON.stringify(same)}`)
   assert.ok(changed.count >= 3 * SAME.pixels, `the far pieces must not look like the whole file; ${JSON.stringify(changed)}`)
   return { darkening, same, changed, screenshots: [versions.filename, expected.filename, whole.filename, off.filename] }
+}
+
+/**
+ * Issue #490: between two instants the top of a Model in the wind is somewhere else and its base is not, and so does its
+ * shadow, for a Model alone and for copies. Where each top has to be is worked out in the world, so one that leaned by its
+ * own turn or its own scale would not be there.
+ */
+export async function windyPosts(context) {
+  const { on, off } = await capturePair(context, { scene: windScene(), points: WIND_POINTS, variant: 'wind', frames: WIND_FRAMES })
+  const isPost = ({ samples }, name) => samples[name].rgb[0] - samples[name].rgb[1] >= 40
+  const shadows = {}
+  for (const post of Object.keys(POSTS)) {
+    const drawn = Object.fromEntries(['Base', 'Here', 'There'].map((part) => [part, on.map((capture) => isPost(capture, `${post}${part}`))]))
+    assert.deepEqual(drawn, { Base: [true, true], Here: [true, false], There: [false, true] }, `the ${post} post must stand still at its base and lean by the wind at its top; ${JSON.stringify(on.map(({ samples }) => samples))}`)
+    // The base of the shadow is there at both instants. A post leans whole, so low down its shadow still goes a little to each side: how dark its edge is may change.
+    shadows[post] = [['ShadowBase', 0], ['ShadowBase', 1], ['ShadowHere', 0], ['ShadowThere', 1]].map(([part, at]) => assertReceiverPair(on[at], off[at], `${post}${part}`).darkening)
+    assertUnshadowed(on[1], off[1], `${post}ShadowHere`)
+    assertUnshadowed(on[0], off[0], `${post}ShadowThere`)
+  }
+  return { shadows, screenshots: on.map(({ filename }) => filename) }
 }
 
 /** Only rounding may differ when the same room is drawn with the native and optimized shaders. */

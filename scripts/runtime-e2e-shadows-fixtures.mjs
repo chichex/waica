@@ -183,6 +183,63 @@ export function versionsScene(kind) {
   }
 }
 
+/**
+ * Issue #490. The engine's wind, as model-wind.ts has it: where it blows to, and how much later the sway comes for each
+ * unit along it. The posts of `windScene` stand half a wave apart, `at` so many halves from the origin, so the middle one
+ * goes one way while the others go the other. A sway takes a second, and its two captures are half of one apart.
+ */
+const WIND = { x: 0.8, z: 0.6, wave: 0.5, reach: 0.6 }
+export const WIND_FRAMES = [FRAME, FRAME + 30]
+export const POSTS = { middle: { at: 0, height: 3 }, right: { at: 1, height: 1.8 }, left: { at: -1, height: 2.4 } }
+const POST_SIDE = 0.4
+const alongWind = (units) => [units * WIND.x, units * WIND.z]
+const footOf = ({ at }) => alongWind(at * Math.PI / WIND.wave)
+
+/** Where the axis of a post is at a frame, `part` of the way up, and where the Sun draws its shadow: across the wind, towards the camera. A box has corners at its base and its top alone, so it leans whole. */
+function leaning(post, part, frame) {
+  const sway = part * WIND.reach * Math.sin(2 * Math.PI * frame / 60 - post.at * Math.PI)
+  const [x, z] = footOf(post).map((foot, axis) => foot + alongWind(sway)[axis])
+  const up = part * post.height
+  return { post: [x, up, z], shadow: [x - 0.6 * up, 0, z + 0.8 * up] }
+}
+
+/** Of each post and of its shadow: near the base, and near the top where it is in the first capture (`Here`) and in the second (`There`). */
+export const WIND_POINTS = Object.fromEntries([['control', [2.5, 0, 1.9]], ...Object.entries(POSTS).flatMap(([name, post]) => {
+  const [here, there] = WIND_FRAMES.map((frame) => leaning(post, 0.85, frame))
+  // In between the two captures, where a base that stands still is in both.
+  const still = (part) => leaning(post, part, 0)
+  return [
+    [`${name}Base`, still(0.1).post], [`${name}Here`, here.post], [`${name}There`, there.post],
+    [`${name}ShadowBase`, still(0.2).shadow], [`${name}ShadowHere`, here.shadow], [`${name}ShadowThere`, there.shadow],
+  ]
+})])
+
+/**
+ * Red posts in a wind across the camera's view. The middle and the right one are copies, each with a turn and a size of its
+ * own, of an entity that is turned and twice as large; the left one is a Model alone, turned and stretched. All of them
+ * have to lean the same way and by the same metres.
+ */
+export function windScene() {
+  const wind = { shape: 'box', color: '#ff2010', wind: WIND.reach, windSpeed: 1 }
+  const copyOf = (post, turn) => {
+    const [x, z] = footOf(post)
+    return [-z / 2, post.height / 4, x / 2, 0, turn, 0, POST_SIDE / 2, post.height / 2, POST_SIDE / 2].join(' ')
+  }
+  const [leftX, leftZ] = footOf(POSTS.left)
+  return {
+    waicaScene: 3,
+    render: { space: '3d', shadows: { quality: 'medium' }, lighting: { ambient: { intensity: 0.4 } } },
+    camera: { kind: 'perspective', position: [-6.6, 6, 8.8], target: [0, 0.8, 0], fov: 50 },
+    entities: [
+      { name: 'Diagnostics', components: [{ type: 'ShadowDiagnostics' }] },
+      model('Ground', [0, 0, 0], { shape: 'plane', size: 60, castShadows: false }),
+      { ...model('Posts', [0, 0, 0], { ...wind, copies: [copyOf(POSTS.middle, 0), copyOf(POSTS.right, 40)].join(';') }), rotation: [0, 90, 0], scale: [2, 2, 2] },
+      { ...model('Post', [leftX, POSTS.left.height / 2, leftZ], wind), rotation: [0, 215, 0], scale: [POST_SIDE, POSTS.left.height, POST_SIDE] },
+      { name: 'Light', components: [{ type: 'Sun', props: { intensity: 2, direction: [-0.6, -1, 0.8] } }] },
+    ],
+  }
+}
+
 /** The same room through the native and range-limited shaders. Two lamps reach the middle; the rest are dispersed. */
 export function localRangeRoom({ post, count = 10, overlapping = false }) {
   const scene = shadowScene('point')
