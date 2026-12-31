@@ -174,6 +174,53 @@ it('judges the binding of direct external tracks on the selected joint, ignoring
   ])
 })
 
+it('does not change clip availability on a rootBone-only override with colliding names', async () => {
+  const model = JSON.stringify({
+    scenes: [{ nodes: [0] }, { nodes: [1] }], scene: 1,
+    nodes: [{ name: 'Hip.01' }, { name: 'Hip01' }], skins: [{ joints: [1] }],
+  })
+  const travel = 'src/art/travel.gltf'
+  const result = await riggedProject({
+    [COLLISION]: model,
+    [travel]: JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Hip01' }], animations: [{ name: 'travel', channels: [translates(0)] }] }),
+    [PREFAB]: heroOf({}, COLLISION, { animationFiles: [travel], initialClip: 'travel' }),
+    [SCENE]: sceneOf([{ name: 'Named', prefab: 'characters/hero', overrides: { Animator: { rootBone: 'Hip01' } } }]),
+  })
+
+  expect(result.findings.filter(({ code }) => ['missing-clip', 'animation-file-skeleton-mismatch'].includes(code))).toEqual([])
+})
+
+it('keeps other scenes’ joints eligible for legacy mapped clip checks with a named root', async () => {
+  const model = JSON.stringify({
+    scenes: [{ nodes: [0] }, { nodes: [1] }],
+    nodes: [{ name: 'Root' }, { name: 'Spare' }], skins: [{ joints: [0] }, { joints: [1] }],
+  })
+  const moves = 'src/art/moves.gltf'
+  const result = await riggedProject({
+    [COLLISION]: model,
+    [moves]: JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Foreign' }], animations: [{ name: 'wave', channels: [translates(0)] }] }),
+    [PREFAB]: heroOf({}, COLLISION, { rootBone: 'Root', initialClip: 'wave', animationFiles: [{ file: moves, boneMap: 'library' }] }),
+    'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'platformer', boneMaps: { library: { hips: 'Root', bones: { Foreign: 'Spare' } } } }),
+  })
+
+  expect(result.findings.filter(({ code }) => ['missing-clip', 'animation-file-skeleton-mismatch', 'bone-map-unknown-bone', 'invalid-root-motion'].includes(code))).toEqual([])
+})
+
+it('does not let an earlier mesh name reserve a later joint’s track binding', async () => {
+  const file = 'src/art/travel.gltf'
+  const model = JSON.stringify({
+    scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0 }, { name: 'Hip.01' }],
+    skins: [{ joints: [1] }], meshes: [{ name: 'Hip01', primitives: [{ attributes: {} }] }],
+  })
+  const result = await riggedProject({
+    [COLLISION]: model,
+    [file]: JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ name: 'Hip01' }], animations: [{ name: 'travel', channels: [translates(0)] }] }),
+    [PREFAB]: heroOf({ travel: { rootMotion: true } }, COLLISION, { rootBone: 'Hip.01', animationFiles: [file] }),
+  })
+
+  expect(rootMotion(result)).toEqual([])
+})
+
 it('checks the selected joint without marked clips or with a missing animation file', async () => {
   const result = await riggedProject({
     [COLLISION]: COLLIDING_RIG,

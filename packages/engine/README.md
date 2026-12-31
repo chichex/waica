@@ -396,6 +396,10 @@ A 3D clip can move its entity (issue #207, ADR 0046). Every scene file loads as 
 
 The base now holds the root-motion joint at its rest X/Z, not the first key's X/Z. Clips that already start there need no changes. To keep a deliberate visual offset, key it on a visual-only node that wraps the mesh and armature in the glTF, **only in the affected clip**. For example, if the joint is at X = 0.1 at rest and X = 0.4 at the first key, add +0.3 X in that clip to the visual node (convert to its local axes if needed). Leave the node at its rest offset in other clips so the compensation fades in and out with the affected clip. Do not change the joint's travel curve or the capsule.
 
+For a clip that uses `boneMap`, first bake the retargeted animation onto the destination rig, then add the visual offset track. Play that baked clip from the Model or as a matching `animationFiles` entry without a `boneMap`. The conversion itself only transfers bone motion, so it would discard a visual offset track added to the source clip.
+
+Choose the joint that actually carries the planar travel in the clip that plays. Root motion does not remove translation from its ancestors: if travel is split across several nodes, bake it onto one joint. In particular, a bone map can put the planar travel on the top joint above the hips; select that top joint, not the hips, to extract it.
+
 ## Migrating to 0.33.0: touch controls
 
 A game can be played on a phone or a tablet (issue #298, ADR 0045). A project whose `src/controls.json` binds no `Touch:` code shows and plays exactly as before; what changes:

@@ -28,6 +28,22 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('reserves a joint name before building an earlier mesh with the same name', async () => {
+  const document = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { name: 'Hip.01' }],
+    meshes: [{ name: 'Hip01', primitives: [{ attributes: {} }] }],
+    skins: [{ joints: [1] }],
+  }
+  serveRig({ '/mesh-names.gltf': textBytes(JSON.stringify(document)) })
+
+  const { scene } = await new GltfModelBackend().load('/mesh-names.gltf')
+
+  expect(scene.children.map((node) => node.name)).toEqual(['Hip01_1', 'Hip01'])
+  expect(scene.getObjectByName('Hip01')).toBeInstanceOf(THREE.Bone)
+})
+
 describe('GltfModelBackend over the real GLTFLoader (CA-19)', () => {
   it('parses a glb into a THREE.Group whose material is a MeshStandardMaterial of the engine THREE', async () => {
     serveFixture('/unit-box.glb')

@@ -145,13 +145,7 @@ interface ConversionNodes {
   readonly driving: (paired: ReadonlySet<string>) => ReadonlySet<string>
 }
 
-function conversionNodes({ src, file, named }: { src: string; file: string; named: boolean }, facts: ModelFacts): ConversionNodes {
-  const target = facts.modelRootMotion.get(src)
-  const source = facts.modelRootMotion.get(file)
-  if (named && target && source) {
-    const joints = sceneBindings(target, true)
-    return { model: joints, file: sceneBindings(source), turnsOnly: false, driving: (paired) => drivingBindings(source, paired) }
-  }
+function conversionNodes({ src, file }: { src: string; file: string }, facts: ModelFacts): ConversionNodes {
   const roots = facts.modelNodes.get(file) ?? []
   return { model: pairableNodes(src, facts), file: new Set(nodeNames(roots)), turnsOnly: !facts.modelBones.get(src)?.size, driving: (paired) => drivingNodes(roots, paired) }
 }
@@ -163,38 +157,55 @@ function conversionOf(map: BoneMapPairs, { model, file, driving, turnsOnly }: Co
   return { reaching: turnsOnly ? paired : driving(paired), hips, turnsOnly }
 }
 
+/** Binding names matter to extraction, but must not change which clips the validator joins. */
+function boundConversionOf(map: BoneMapPairs, { src, file }: { src: string; file: string }, facts: ModelFacts): Conversion | undefined {
+  const target = facts.modelRootMotion.get(src)
+  const source = facts.modelRootMotion.get(file)
+  if (!target || !source) return undefined
+  return conversionOf(map, {
+    model: sceneBindings(target, true), file: sceneBindings(source), turnsOnly: false,
+    driving: (paired) => drivingBindings(source, paired),
+  })
+}
+
 interface AnimatorFiles {
   readonly src: string
   readonly files: readonly AnimationFileEntry[]
   readonly rootBone?: unknown
 }
 
+function movesNamedRoot(track: TrackNames, named: NamedRootMotion, conversion: Conversion | undefined): boolean {
+  if (!conversion) return named.binding !== undefined && track.translated.has(named.binding)
+  const { hips, reaching } = conversion
+  return hips !== undefined && named.mappedHips.has(hips) && [...track.nodes].some((node) => reaching.has(node))
+}
+
 /** Whether a playable clip has a position track on the resolved joint after any conversion. */
-function movesRoot(track: TrackNames, { root, named, conversion }: RootTracksContext): boolean {
-  if (conversion) return conversion.hips !== undefined && (named?.mappedHips.has(conversion.hips) ?? true)
-  const binding = named ? named.binding : root
-  return binding !== undefined && track.translated.has(binding)
+function movesRoot(tracks: ClipTracks, { root, named, conversion, boundConversion }: RootTracksContext): boolean {
+  if (named) return movesNamedRoot(tracks.bindings, named, boundConversion)
+  if (conversion) return conversion.hips !== undefined
+  return root !== undefined && tracks.normalized.translated.has(root)
 }
 
 interface RootTracksContext {
   readonly root: string | undefined
   readonly named: NamedRootMotion | undefined
   readonly conversion: Conversion | undefined
+  readonly boundConversion: Conversion | undefined
 }
 
 function fitClip(tracks: ClipTracks, bones: ReadonlySet<string>, context: RootTracksContext): FittedClip {
-  const { named, conversion } = context
-  const track = named ? tracks.bindings : tracks.normalized
-  const { nodes, turned } = track
+  const { conversion } = context
+  const { nodes, turned } = tracks.normalized
   const reaches = (node: string): boolean => (conversion?.reaching ?? bones).has(node) && (!conversion?.turnsOnly || turned.has(node))
   const missing = [...nodes].filter((node) => !reaches(node))
   const fits = missing.length < nodes.size
-  return { fits, missing, travels: fits && movesRoot(track, context) }
+  return { fits, missing, travels: (fits || context.named !== undefined) && movesRoot(tracks, context) }
 }
 
 function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: NamedRootMotion): JudgedFile[] {
   const model = facts.modelRootMotion.get(src)
-  const bones = named && model ? sceneBindings(model) : bonesOf(src, facts)
+  const bones = bonesOf(src, facts)
   const root = model?.automatic?.rootBone ?? undefined
   /** The file each name plays from. */
   const owners = new Map((facts.modelClips.get(src) ?? []).map((clip) => [clip, src]))
@@ -202,8 +213,11 @@ function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: Na
     const loaded = facts.modelTracks.get(file)
     if (!loaded) return []
     const map = boneMapOf(boneMap, facts.boneMaps)
-    const conversion = map && conversionOf(boneMapPairs(map), conversionNodes({ src, file, named: named !== undefined }, facts))
-    const fitted = [...loaded].map(([clip, tracks]): [string, FittedClip] => [clip, fitClip(tracks, bones, { root, named, conversion })])
+    const pairs = map && boneMapPairs(map)
+    const conversion = pairs && conversionOf(pairs, conversionNodes({ src, file }, facts))
+    const boundConversion = named && pairs ? boundConversionOf(pairs, { src, file }, facts) : undefined
+    const travel = { root, named, conversion, boundConversion }
+    const fitted = [...loaded].map(([clip, tracks]): [string, FittedClip] => [clip, fitClip(tracks, bones, travel)])
     const fits = fitted.some(([, clip]) => clip.fits)
     const clips = fits ? fitted : []
     const added = new Map(clips.filter(([clip]) => !owners.has(clip)))
@@ -253,11 +267,11 @@ export function joinedClips(spec: AnimatorFiles, facts: ModelFacts): JoinedClips
  * cannot be parsed is not reported, as for a Model.
  */
 export function validateAnimationFiles(spec: AnimatorFiles, { file: carrier, ref, context }: AnimationFilesScope): void {
-  const { src, rootBone } = spec
+  const { src } = spec
   if (!context.modelNodes.has(src)) return
-  const named = namedRootMotion(context.modelRootMotion.get(src), rootBone)
+  // Compatibility and clip ownership are independent of rootBone, including on prefab instances.
   const field = `${ref}:Animator.animationFiles`
-  for (const { file, fits, added, shadowed } of judgeFiles(spec, context, named)) {
+  for (const { file, fits, added, shadowed } of judgeFiles(spec, context)) {
     const subject = `Animator on "${ref}": animation file "${file}"`
     if (!fits) {
       add(context, 'error', 'animation-file-skeleton-mismatch', `${subject} has no clip that moves a node of "${src}", so none of its clips plays. Use a file whose bones have the Model's names, or say which bone is which in a map of boneMaps in src/game.json and name it in the entry: { "file": "${file}", "boneMap": <name> }.`, carrier, field)

@@ -95,24 +95,25 @@ export class GlbClipCache {
 
   /** The resolved URL is also the cache identity: a new catalogue can resolve the same URI differently. */
   loadCatalogue(url: string): void {
-    this.loadFrom(`waica:${url}`, () => catalogueBytes(url))
+    this.loadFrom(`waica:${url}`, () => catalogueBytes(url), null)
   }
 
-  private loadFrom(path: string, read: () => Promise<Uint8Array | null>): void {
+  private loadFrom(path: string, read: () => Promise<Uint8Array | null>, onFailure: ModelFacts | null = NO_FACTS): void {
     if (this.reads.has(path)) return
     const reading: ClipRead = { state: 'reading' }
     this.reads.set(path, reading)
-    const settle = (facts: ModelFacts): void => {
+    const settle = (facts: ModelFacts | null): void => {
       // A write while reading dropped this read: its bytes may be stale.
       if (this.reads.get(path) !== reading) return
-      this.reads.set(path, { state: 'read', facts })
+      if (facts) this.reads.set(path, { state: 'read', facts })
+      else this.reads.delete(path) // A failed catalogue fetch can retry on the next selection.
       this.previous.delete(path)
       this.notify()
     }
     reportRejection(
       read().then(
-        (bytes) => settle(readModelFacts(bytes)),
-        () => settle(NO_FACTS),
+        (bytes) => settle(bytes ? readModelFacts(bytes) : onFailure),
+        () => settle(onFailure),
       ),
       `read model metadata for ${path}`,
     )

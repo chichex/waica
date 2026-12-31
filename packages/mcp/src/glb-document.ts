@@ -87,14 +87,18 @@ interface BindingWalk {
   readonly nodes: readonly unknown[]
   readonly skins: readonly Record<string, unknown>[]
   readonly seen: Set<number>
+  readonly seenSkins: Set<number>
   readonly shallow: (node: number) => void
 }
 
 /** Loads nodes depth first, reserving skin joint names after the children of each skinned node. */
-function visitBindingNodes(roots: unknown, { nodes, skins, seen, shallow }: BindingWalk): void {
+function visitBindingNodes(roots: unknown, { nodes, skins, seen, seenSkins, shallow }: BindingWalk): void {
   const stack: (number | { skin: number })[] = listOf(roots).filter(isIndex).reverse()
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     if (typeof next !== 'number') {
+      // GLTFLoader caches each skin dependency, including its shallow joint loads.
+      if (seenSkins.has(next.skin)) continue
+      seenSkins.add(next.skin)
       for (const joint of listOf(skins[next.skin]?.joints).filter(isIndex)) shallow(joint)
       continue
     }
@@ -107,7 +111,7 @@ function visitBindingNodes(roots: unknown, { nodes, skins, seen, shallow }: Bind
   }
 }
 
-/** Reserves node names in GLTFLoader order: all scenes first, then animation-only targets. */
+/** Reserves node names in GLTFLoader order, before asynchronous mesh construction reserves mesh names. */
 export function bindingNames(document: Record<string, unknown>): ReadonlyMap<number, string> {
   const nodes = listOf(document.nodes)
   const skins = listOf(document.skins).map(objectRecord)
@@ -125,7 +129,7 @@ export function bindingNames(document: Record<string, unknown>): ReadonlyMap<num
       reserve(cameras[camera]?.name)
     }
   }
-  const walk = { nodes, skins, seen, shallow }
+  const walk = { nodes, skins, seen, seenSkins: new Set<number>(), shallow }
   for (const scene of listOf(document.scenes).map(objectRecord)) {
     reserve(scene.name)
     visitBindingNodes(scene.nodes, walk)

@@ -10,7 +10,7 @@ import { renderInspectorWithClips } from './inspector-test-support'
 
 const MODEL = 'src/art/hero.gltf'
 const OTHER_MODEL = 'src/art/other.gltf'
-const hero = (src: string, rootBone = '') => ({
+const hero = (src: string, rootBone: unknown = '') => ({
   name: 'Hero', components: [{ type: 'Model', props: { src } }, { type: 'Animator', props: { rootBone } }],
 })
 const selectionOf = (entity: ReturnType<typeof hero>) => ({ kind: 'entity', entity, sceneName: 'main', space: '3d' }) as const
@@ -41,7 +41,7 @@ it('re-reads a glTF after a write and keeps the unavailable selection without ed
   await act(async () => writes.writeText(MODEL, jointsGltf('Hip.02')))
 
   await vi.waitFor(() => expect(options()).toEqual(['Automatic', 'Hip.01 — unavailable', 'Hip.02']))
-  expect(rootBoneSelect()).toHaveProperty('value', 'Hip.01')
+  expect(within(rootBoneSelect()).getByRole('option', { selected: true }).textContent).toBe('Hip.01 — unavailable')
   expect(props.onProp).not.toHaveBeenCalled()
 })
 
@@ -54,11 +54,42 @@ it('follows a Model.src override and can override an inherited rootBone back to 
 
   rerender({ ...selection, entity: { ...selection.entity, overrides: { Model: { src: OTHER_MODEL } } } })
   await vi.waitFor(() => expect(options()).toEqual(['Automatic', 'Hip.01 — unavailable', 'Hip01']))
-  expect(rootBoneSelect()).toHaveProperty('value', 'Hip.01')
+  expect(within(rootBoneSelect()).getByRole('option', { selected: true }).textContent).toBe('Hip.01 — unavailable')
   expect(props.onProp).not.toHaveBeenCalled()
 
   await userEvent.setup().selectOptions(rootBoneSelect(), '')
   expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'rootBone', '']])
+})
+
+it('shows non-string selections as invalid and can repair them to Automatic', async () => {
+  const cache = new GlbClipCache(new MemFS('bones', { [MODEL]: jointsGltf('invalid') }))
+  const { props } = renderInspectorWithClips(selectionOf(hero(MODEL, null)), cache)
+  await vi.waitFor(() => expect(options()).toEqual(['Automatic', 'Invalid root motion bone', 'invalid']))
+  expect(rootBoneSelect().getAttribute('aria-invalid')).toBe('true')
+  expect(within(rootBoneSelect()).getByRole('option', { selected: true }).textContent).toBe('Invalid root motion bone')
+  expect(props.onProp).not.toHaveBeenCalled()
+
+  await userEvent.setup().selectOptions(rootBoneSelect(), 'Automatic')
+  expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'rootBone', '']])
+})
+
+it('retries an unsuccessful catalogue fetch when revisiting the model', async () => {
+  const fetchAsset = vi.fn(() => Promise.resolve(new Response(jointsGltf('Hip.01'))))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  vi.stubGlobal('fetch', fetchAsset)
+  const cache = new GlbClipCache(new MemFS('bones', {}))
+  const src = 'waica:tp-knight'
+  const urlFor = vi.fn((uri: string) => `https://example.test/${uri}.gltf`)
+  const { rerender } = renderInspectorWithClips(selectionOf(hero(src, 'Hip.01')), cache, { urlFor, archetype: 'third-person' })
+  await vi.waitFor(() => expect(cache.revision).toBe(1))
+  expect(options()).toEqual(['Automatic', 'Hip.01 — unavailable'])
+  expect(fetchAsset).toHaveBeenCalledTimes(1)
+
+  rerender(selectionOf(hero('/other.glb')))
+  rerender(selectionOf(hero(src, 'Hip.01')))
+
+  await vi.waitFor(() => expect(options()).toEqual(['Automatic', 'Hip.01']))
+  expect(fetchAsset).toHaveBeenCalledTimes(2)
 })
 
 it('fetches only declared waica: models through the asset resolver', async () => {

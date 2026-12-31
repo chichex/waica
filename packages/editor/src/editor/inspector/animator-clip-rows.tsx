@@ -108,20 +108,28 @@ interface ClipOverrideProps {
   onRemove: () => void
 }
 
+const JOINT_PREFIX = 'joint:'
+
+/** A separate option value for an invalid prop, even if the file has a joint named "invalid". */
+function rootBoneSelection(value: unknown, bones: readonly string[] | null): { key: string; unavailable?: string } {
+  if (value === undefined || value === '') return { key: '' }
+  if (typeof value !== 'string') return { key: 'invalid', unavailable: 'Invalid root motion bone' }
+  return { key: `${JOINT_PREFIX}${value}`, unavailable: bones?.includes(value) ? undefined : `${value} — unavailable` }
+}
+
 /** `Animator.rootBone`: automatic or an authored joint name of the sibling Model. */
 export function AnimatorRootBoneRow({ name, value, onChange }: ClipRowProps) {
   const archetype = useArchetype()
   const { entity, texture } = useContext(RefTargetsContext)
   const bones = useModelBones(entity?.components ?? [], archetype.art, texture.urlFor)
-  const bone = typeof value === 'string' ? value : ''
-  const unavailable = bone !== '' && !bones?.includes(bone)
+  const { key, unavailable } = rootBoneSelection(value, bones)
   return (
     <label className="ed-row">
       {name}
-      <select className={missingOptionClass(unavailable)} value={bone} onChange={(e) => onChange(e.target.value)}>
+      <select className={missingOptionClass(unavailable !== undefined)} aria-invalid={unavailable !== undefined} value={key} onChange={(e) => onChange(e.target.value.slice(JOINT_PREFIX.length))}>
         <option value="">Automatic</option>
-        {unavailable && <option value={bone}>{bone} — unavailable</option>}
-        {bones?.map((option) => <option key={option} value={option}>{option}</option>)}
+        {unavailable && <option value={key} disabled>{unavailable}</option>}
+        {bones?.map((option) => <option key={option} value={`${JOINT_PREFIX}${option}`}>{option}</option>)}
       </select>
     </label>
   )

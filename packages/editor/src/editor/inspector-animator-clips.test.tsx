@@ -163,7 +163,8 @@ it('offers only the Model GLB joint names and writes just Animator.rootBone', as
   const select = screen.getByRole('combobox', { name: 'Root motion bone' })
   await vi.waitFor(() => expect(optionsOf(select)).toEqual(['Automatic', 'root', 'leg.L', 'leg.R']))
 
-  await userEvent.setup().selectOptions(select, 'leg.L')
+  expect(within(select).getByRole('option', { selected: true }).textContent).toBe('Automatic')
+  await userEvent.setup().selectOptions(select, within(select).getByRole('option', { name: 'leg.L' }))
 
   expect(props.onProp.mock.calls).toEqual([['Hero', 'Animator', 'rootBone', 'leg.L']])
 })
