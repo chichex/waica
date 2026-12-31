@@ -1,3 +1,6 @@
+import type { Lighting, Scene } from 'three/webgpu'
+import type { SceneSpace } from './scene-space.js'
+
 /**
  * The GPU API a Game draws through (CONTEXT.md): `webgpu` when the browser
  * offers it, otherwise three's own WebGL2 fallback. The browser decides; no
@@ -11,6 +14,7 @@ export interface InitializingRenderer {
   dispose(): Promise<void>
   /** After init(), the backend it settled on: the WebGPU one, or the WebGL2 fallback. */
   readonly backend: object
+  readonly lighting?: Lighting
 }
 
 type ReadinessState =
@@ -36,6 +40,8 @@ function describeCause(cause: unknown): string {
 export class RenderReadiness {
   readonly promise: Promise<void>
   private state: ReadinessState = { status: 'pending' }
+  private localLights: 'idle' | { pending: Promise<void> } | 'settled' = 'idle'
+  private disposed = false
 
   constructor(
     private readonly renderer: InitializingRenderer,
@@ -60,9 +66,31 @@ export class RenderReadiness {
     this.promise.catch(() => {})
   }
 
-  /** Runs `then` once the renderer is ready; never after a failed init. */
-  whenReady(then: () => void): void {
-    this.promise.then(then, () => {})
+  /** Request the optional shader hook only at the first 3D scene, before three caches a lit program. */
+  prepare3d(scene: Scene): void {
+    const { lighting } = this.renderer
+    if (!lighting || this.disposed || this.localLights !== 'idle') return
+    const pending = import('./local-light-range-3d.js').then(({ installLocalLightRange }) => {
+      if (!this.disposed) installLocalLightRange(lighting, scene)
+    }).catch((error: unknown) => {
+      console.warn('[waica] could not load local light range shaders; using native lighting', error)
+    }).finally(() => { this.localLights = 'settled' })
+    this.localLights = { pending }
+  }
+
+  forScene(space: SceneSpace): Promise<void> {
+    return space === '3d' && typeof this.localLights === 'object'
+      ? Promise.all([this.promise, this.localLights.pending]).then(() => undefined)
+      : this.promise
+  }
+
+  /** Runs `then` once the scene can draw; never after a failed renderer init. */
+  whenReady(space: SceneSpace, then: () => void): void {
+    this.forScene(space).then(then, () => {})
+  }
+
+  canDraw(space: SceneSpace): boolean {
+    return this.isReady && (space === '2d' || typeof this.localLights !== 'object')
   }
 
   /** True once the renderer can draw. */
@@ -81,6 +109,7 @@ export class RenderReadiness {
    * after a failed init (nothing was allocated).
    */
   disposeRenderer(): void {
+    this.disposed = true
     const dispose = (): void => {
       this.renderer.dispose().catch((error: unknown) => {
         console.error('[waica] could not dispose the renderer', error)

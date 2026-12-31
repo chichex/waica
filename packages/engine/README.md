@@ -27,9 +27,23 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 
 ## 0.37.0: local lights in busy 3D scenes
 
-No migration or setting is needed (issue #491). On WebGL2 and WebGPU, the engine skips the direct lighting work for a pixel outside a Point Light's reach or a Spot Light's reach or cone. It starts at **10** eligible lights in three's draw list, including lights at zero intensity, and keeps the native shader below that count. Lights that cast shadows, project a texture or use a custom light node stay native. Unrecognized backends, lighting models other than the built-in physical and Phong models, and draw lists with more than 40 lights also stay native. The optimization adds no GPU feature requirement. Each eligible light still costs a short test per pixel; this is not a clustered light list.
+No migration or setting is needed (issue #491). On WebGL2 and WebGPU, the engine skips the
+direct lighting work for a pixel outside a Point Light's reach or a Spot Light's reach or
+cone. It starts at **10** eligible lights in three's draw list, including lights at zero
+intensity, and keeps the native shader below that count. Lights that cast shadows, project a
+texture or use a custom light node stay native. So do unrecognized backends and lighting
+models other than the built-in physical and Phong models. The shader hook loads with the
+first 3D scene, not in a 2D-only game. If it fails to load, the renderer uses native lighting.
+The optimization adds no GPU feature requirement. Each eligible light still costs a short
+test per pixel; this is not a clustered light list.
 
-Unlimited range (`distance: 0`) does not cut off a light. A Spot Light whose cone and penumbra cosines coincide (including `penumbra: 0`) uses the native calculation. Range, cone, movement and intensity use live uniforms and do not change the shader variant. Adding or removing lights, or changing which cast shadows, can change the shader as before. The first draw at a new list size, including crossing the cutoff at 10, can compile; already-drawn variants are reused while the scene's programs are retained, including across equivalent scene restarts.
+Unlimited range (`distance: 0`) does not cut off a light. A Spot Light whose cone and
+penumbra cosines coincide (including `penumbra: 0`) still skips pixels beyond its range,
+but uses the native cone calculation for pixels within it. Range, cone, movement and
+intensity use live uniforms and do not change the shader variant. Adding or removing lights,
+or changing which cast shadows, can change the shader as before. The first draw at a new
+list size, including crossing the cutoff at 10, can compile; already-drawn variants are
+reused while the scene's programs are retained, including across equivalent scene restarts.
 
 In a hand test of the point-light distance branch in the benchmark forest at 1080p on an integrated AMD GPU, frame time went from 60 to 37 ms on WebGPU and from 62 to 38 ms on WebGL2 in the same run. About 200 of two million pixels differed by more than 1%. These are prototype measurements, not a result for this implementation or a validated crossover point. The installed variant and cutoff are measured when this stage of #432 closes.
 

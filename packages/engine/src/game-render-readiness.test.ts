@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
+import { Lighting } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
+
+const localLights = vi.hoisted(() => ({ load: vi.fn<() => Promise<void>>(), install: vi.fn() }))
+vi.mock('./local-light-range-3d.js', async () => {
+  await localLights.load()
+  return { installLocalLightRange: localLights.install }
+})
 
 import {
   Game,
@@ -108,6 +115,32 @@ describe('game.ready(): the renderer initializes asynchronously (ADR 0025)', () 
     expect(game.ready()).toBe(first)
   })
 
+})
+
+it('leaves local range shaders unloaded in 2D and installs them before the first paused 3D draw', async () => {
+  let finishImport = (): void => {}
+  localLights.load.mockReturnValueOnce(new Promise<void>((resolve) => { finishImport = resolve }))
+  installActivation()
+  const game = makeGame()
+  const lighting = new Lighting()
+  const renderer = Object.assign(lastFakeRenderer(), { lighting })
+  await game.ready()
+  expect(localLights.load).not.toHaveBeenCalled()
+
+  game.setSceneRender({ space: '3d' })
+  game.start()
+  await vi.waitFor(() => expect(localLights.load).toHaveBeenCalledTimes(1))
+  expect(renderer.renders).toBe(0)
+  expect(localLights.install).not.toHaveBeenCalled()
+
+  finishImport()
+  await game.ready()
+  expect(localLights.install).toHaveBeenCalledExactlyOnceWith(lighting, game.scene)
+  expect(renderer.renders).toBe(1)
+  game.setSceneRender({ space: '3d' })
+  await game.ready()
+  expect(localLights.install).toHaveBeenCalledTimes(1)
+  game.dispose()
 })
 
 describe('a renderer that cannot initialize (ADR 0025)', () => {

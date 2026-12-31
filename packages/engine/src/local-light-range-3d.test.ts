@@ -47,7 +47,7 @@ describe.each(backends)('$backend local light range', ({ forceWebGL }) => {
     const fixture = room(forceWebGL)
     const lights = points(9)
     const native = fixture.build(lights).fragmentShader
-    installLocalLightRange(fixture.renderer, fixture.scene)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
     expect(fixture.build(lights).fragmentShader).toBe(native)
     lights.push(new THREE.PointLight(0xffffff, 0))
     const optimized = fixture.build(lights).fragmentShader
@@ -60,16 +60,34 @@ describe.each(backends)('$backend local light range', ({ forceWebGL }) => {
     expect(optimized).toMatch(/distance\s*>=\s*cutoff/)
   })
 
-  it('keeps the native route for shadows, projected spots and oversized lists', () => {
+  it('keeps the native route for shadowed and projected lights, without counting them at the cutoff', () => {
     const fixture = room(forceWebGL)
-    installLocalLightRange(fixture.renderer, fixture.scene)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
     const shadow = new THREE.PointLight()
     shadow.castShadow = true
     const projector = new THREE.SpotLight()
     projector.map = new THREE.Texture()
     expect(branches(fixture.build([...points(9), shadow, projector]).fragmentShader)).toHaveLength(0)
     expect(branches(fixture.build([...points(10), shadow, projector]).fragmentShader)).toHaveLength(10)
-    expect(branches(fixture.build(points(41)).fragmentShader)).toHaveLength(0)
+  })
+})
+
+describe.each(backends)('$backend local light reach', ({ forceWebGL }) => {
+  it('keeps discarding out-of-range contributions in large lists', () => {
+    const fixture = room(forceWebGL)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
+    expect(branches(fixture.build(points(41)).fragmentShader)).toHaveLength(41)
+    const ambient = Array.from({ length: 31 }, () => new THREE.AmbientLight())
+    expect(branches(fixture.build([...ambient, ...points(10)]).fragmentShader)).toHaveLength(10)
+  })
+
+  it('requires radial reach even when a hard-edged spot bypasses the cone test', () => {
+    const fixture = room(forceWebGL)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
+    const spots = Array.from({ length: 10 }, () => new THREE.SpotLight(0xffffff, 4, 8, Math.PI / 6, 0))
+    const conditions = branches(fixture.build(spots).fragmentShader)
+    expect(conditions).toHaveLength(10)
+    for (const condition of conditions) expect(condition[0]).toMatch(/waicaLocalLightRange.*&&\s*\(.*>.*\|\|.*<=/)
   })
 })
 
@@ -77,7 +95,7 @@ describe.each(backends)('$backend direct lighting inputs', ({ forceWebGL }) => {
   it('samples normal maps outside the divergent branch', () => {
     const material = new THREE.MeshPhysicalMaterial({ normalMap: new THREE.Texture(), clearcoat: 1, clearcoatNormalMap: new THREE.Texture() })
     const fixture = room(forceWebGL, material)
-    installLocalLightRange(fixture.renderer, fixture.scene)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
     const source = fixture.build(points(10)).fragmentShader
     const first = branches(source)[0]?.index ?? 0
     expect(first).toBeGreaterThan(0)
@@ -89,13 +107,12 @@ describe.each(backends)('$backend direct lighting inputs', ({ forceWebGL }) => {
       expect(match[1]).not.toMatch(/texture\w*\(|d[FP]d[xy]\(/i)
     }
   })
-
 })
 
 describe.each(backends)('$backend live local lights', ({ forceWebGL }) => {
   it('uses the same program and live uniforms when a spot moves or goes hard, unlimited or dark', () => {
     const fixture = room(forceWebGL)
-    installLocalLightRange(fixture.renderer, fixture.scene)
+    installLocalLightRange(fixture.renderer.lighting, fixture.scene)
     const spot = new THREE.SpotLight(0xffffff, 3, 8, Math.PI / 6, 0.001)
     const lights = [...points(9), spot]
     const baked = fixture.build(lights)

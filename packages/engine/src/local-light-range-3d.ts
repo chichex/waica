@@ -2,8 +2,6 @@ import { clearcoatNormalView, Fn, If, lightTargetDirection, normalView } from 't
 import * as THREE from 'three/webgpu'
 
 const MIN_LOCAL_LIGHTS = 10
-// Bound the additional shader code, including in scenes with many other native lights.
-const MAX_LIGHTS_IN_VARIANT = 40
 
 type LocalLightNode = THREE.PointLightNode | THREE.SpotLightNode
 
@@ -26,8 +24,8 @@ function reachesFragment(builder: THREE.NodeBuilder, node: LocalLightNode, direc
   const cone = node.coneCosNode as Float
   const penumbra = node.penumbraCosNode as Float
   const angle = (direction as THREE.Node<'vec3'>).dot(lightTargetDirection(node.light))
-  // With equal (or reversed) edges, native smoothstep has no defined result. Leave that light native.
-  return penumbra.greaterThan(cone).not().or(radial.and(angle.lessThanEqual(cone).not()))
+  // Equal (or reversed) edges cannot justify a cone cutoff. The radial cutoff still applies.
+  return radial.and(penumbra.greaterThan(cone).not().or(angle.lessThanEqual(cone).not()))
 }
 
 function usesNativeSurfaceLighting(model: unknown): model is THREE.PhysicalLightingModel | THREE.PhongLightingModel {
@@ -36,7 +34,7 @@ function usesNativeSurfaceLighting(model: unknown): model is THREE.PhysicalLight
 }
 
 function prepareBranch(builder: THREE.NodeBuilder, lights: THREE.Light[]): boolean {
-  if (lights.length < MIN_LOCAL_LIGHTS || lights.length > MAX_LIGHTS_IN_VARIANT) return false
+  if (lights.length < MIN_LOCAL_LIGHTS) return false
   const { backend } = builder.renderer
   if (!(backend instanceof THREE.WebGPUBackend || backend instanceof THREE.WebGLBackend)) return false
   const { lightingModel } = builder.context as { lightingModel?: unknown }
@@ -51,8 +49,8 @@ function prepareBranch(builder: THREE.NodeBuilder, lights: THREE.Light[]): boole
 const installed = new WeakSet<THREE.LightsNode>()
 
 /** Extend only the Game's own scene node. three still owns the light list, order, uniforms and program keys. */
-export function installLocalLightRange(renderer: THREE.WebGPURenderer, scene: THREE.Scene): void {
-  const lights = renderer.lighting?.getNode?.(scene)
+export function installLocalLightRange(lighting: THREE.Lighting, scene: THREE.Scene): void {
+  const lights = lighting.getNode?.(scene)
   if (!lights || installed.has(lights)) return
   if (typeof lights.setupDirectLight !== 'function' || typeof lights.getBuiltinLights !== 'function') return
   installed.add(lights)
