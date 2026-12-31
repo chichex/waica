@@ -49,6 +49,17 @@ export class Runner extends Component {
   }
 }
 
+/** Runs `work` once, in the component updates of the next step: before the camera moves. */
+export class Once extends Component {
+  static override componentName = 'Once'
+  work: (() => void) | null = null
+  override onUpdate(): void {
+    const { work } = this
+    this.work = null
+    work?.()
+  }
+}
+
 /** A camera that is on the Hero, or on `follow`, at the end of every step. */
 export const tightCamera = (follow = 'Hero'): OrthographicSceneCameraJson =>
   ({ follow, deadzoneWidth: 0, deadzoneHeight: 0, lookahead: 0, smoothing: 1e6 })
@@ -112,6 +123,11 @@ export const drawnAt = (name: string) => (shot: Shot): Point => defined(shot.ent
 /** A point as `toEqual` compares one that went through float arithmetic. */
 export const near = ({ x, y }: Point): unknown => ({ x: match.closeTo(x, 9), y: match.closeTo(y, 9) })
 
+/** Gives `work` to the Hero's `Once`. */
+export const once = (game: Game, work: () => void): void => {
+  defined(defined(game.find('Hero')).get(Once)).work = work
+}
+
 /** Runs `work` once, in the host's callback at the end of the next Simulation Step. */
 export function atStepEnd(game: Game, work: () => void): void {
   const off = game.onUpdate(() => {
@@ -119,6 +135,13 @@ export function atStepEnd(game: Game, work: () => void): void {
     work()
   })
 }
+
+/** When a game may move something: what takes `work` runs it then. */
+export const MOMENTS = [
+  { moment: 'in a component’s update', when: once },
+  { moment: 'in the host’s update, after the camera moved', when: atStepEnd },
+  { moment: 'between frames', when: (_game: Game, work: () => void) => work() },
+]
 
 /** A clean DOM and fake renderer around every test, whose Games it disposes. */
 export function useStepInterpolationEnvironment(): void {

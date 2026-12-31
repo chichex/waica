@@ -524,7 +524,7 @@ export class Game {
 
   /**
    * Frames the scene camera on what it follows (orbit or 2D center); loadScene calls it after the spawns (issue #181),
-   * a load after restoring (#300). With `GameOptions.interpolate`, a game that moves a 2D camera itself calls it to cut
+   * a load after restoring (#300). With `GameOptions.interpolate`, a game that moves the camera itself calls it to cut
    * to the new place: a camera that follows nothing stays where it is, and no frame is drawn on the way.
    */
   placeSceneCamera(): void {
@@ -614,11 +614,11 @@ export class Game {
   /**
    * Where between the last two Simulation Steps this frame is drawn, from 0 (the one before the last) to 1 (the last
    * one): what an `onFrame` hook draws its own work at, to stay with the entity it belongs to. It stands still while
-   * the game is paused. Always 1 where the last step is drawn exactly: without `GameOptions.interpolate`, in a 3D
-   * scene, in the editor's edit mode and in a Run Session.
+   * the game is paused. Always 1 where the last step is drawn exactly: without `GameOptions.interpolate`, in the
+   * editor's edit mode and in a Run Session.
    */
   get stepFraction(): number {
-    if (this.sceneSpace === '3d' || this.editing || this.runtimeBridge) return 1
+    if (this.editing || this.runtimeBridge) return 1
     return this.interpolation?.fraction ?? 1
   }
 
@@ -849,7 +849,8 @@ export class Game {
     const back = 1 - this.stepFraction
     try {
       this.interpolation?.takeBack(back)
-      this.drawSurface(back)
+      // That took a 3D camera back too: only a 2D one still stands at the last step.
+      this.drawSurface(this.sceneSpace === '3d' ? 0 : back)
     } finally {
       this.interpolation?.putBack()
     }

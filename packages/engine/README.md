@@ -25,6 +25,18 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## Migrating to 0.36.0: drawing 3D scenes between two steps
+
+`GameOptions.interpolate` now works in 3D scenes too (issue #464, ADR 0071): entities, particles and the camera are drawn between the last two Simulation Steps, in their position and their rotation. A game that does not set the option draws exactly as before and has nothing to migrate. In a game that already sets it, this changes in its 3D scenes:
+
+- **What is seen is up to one step late**, 17 ms at normal speed, as in 2D. Steps, and everything the game reads, are the same as before. The pose of a skeleton still changes once per step.
+- **`game.stepFraction`** is no longer always 1.
+- **An entity that jumps to another place** needs `entity.markTeleport()`, or one step of the jump is drawn as a sweep. A respawn, a scene load and a restored Save do not need it.
+- **A camera without `follow` that the game moves from one place to another at once**, such as a cut between two shots, needs `game.placeSceneCamera()` after the move, or it sweeps too. `markTeleport()` does not cover it.
+- **What the game places itself in `onFrame` from `entity.position`** no longer matches its entity, which is drawn up to one step behind it, so it can shake against it as it moves. Hang an object from `entity.node`, or draw it at `game.stepFraction`. Move the camera in `game.onUpdate` instead, and it is drawn between the two steps with the entity.
+
+[Drawing between two steps](#drawing-between-two-steps) has the details and an example.
+
 ## Migrating to 0.36.0: a kinematic body gets out of a wall
 
 A 3D kinematic body that starts partly inside a wall (a spawn, a teleport, a save) gets out of it by itself while it stands still, by the shortest level way (issue #459, ADR 0069). Before, it stayed in until it walked out. There is nothing to turn on, and a body that overlaps nothing moves as before. If a scene starts a body inside something solid:
@@ -158,7 +170,7 @@ A 2D game can draw between its last two Simulation Steps, so movement looks even
 - **`entity.markTeleport()`** (new) says that an entity goes to another place at once. Without it, one step of that jump is drawn as a sweep.
 - **`game.stepFraction`** (new) reads where between the two steps a frame is drawn, for work of your own in `onFrame`.
 
-See [Drawing between two steps](#drawing-between-two-steps-2d).
+See [Drawing between two steps](#drawing-between-two-steps).
 
 ## Migrating to 0.34.0: time scale
 
@@ -634,7 +646,7 @@ const flame = torch.add(ParticleEmitter3D, {
 
 - **World axes.** The vectors are along the world's axes: turning or scaling the entity, or the parent it hangs from, never changes the direction or the length of `velocity`, `gravity` or the spreads. Particles come out of where the entity stands in the world, so turning or scaling a parent can still move a child placed away from it, such as a torch in a hand, and the emission point with it.
 - **Spread.** With every spread at its default of 0, all the particles come out of one point and move together. Set one to give the effect volume.
-- **Drawing.** Solid objects in front hide the particles. They are not lit, cast no shadow and receive none. With `blend: 'normal'` an emitter draws its particles from back to front; with `'additive'` the order changes nothing, so it is not computed. They are drawn where the last Simulation Step left them, as everything in a 3D scene is.
+- **Drawing.** Solid objects in front hide the particles. They are not lit, cast no shadow and receive none. With `blend: 'normal'` an emitter draws its particles from back to front; with `'additive'` the order changes nothing, so it is not computed. They are drawn where the last Simulation Step left them, or on their way there in a game that [draws between two steps](#drawing-between-two-steps).
 - **Color.** A tint shows as it does on the 2D emitter: without a texture, a middle tone comes out lighter than its hex (`0x808080` looks like `0xbcbcbc`).
 - **Brighter than white.** `intensity` multiplies the color, not the alpha, of the particles emitted from then on, with either `blend`. It goes from 0 to 100: a value outside is clamped, because a much greater one overflows the frame. In a scene with `render.post.hdr` and `bloom` ([Lighting and Post Effects](#lighting-and-post-effects)), a particle brighter than white glows: try 4 for a spark. Without `hdr`, white is the brightest a particle shows.
 - **In the editor.** In edit mode the 3D viewport plays the particles of the selected entity, not those of its children. A value changed in the inspector shows in the particles that come out after it. With `rate` at 0, as in an emitter that only bursts, it shows nothing.
@@ -878,24 +890,25 @@ Only classes whose prototype chain implements `onUpdate` participate in the upda
 Which work goes in each hook:
 
 - **`onUpdate`: everything that changes the simulation.** It runs once per Simulation Step: up to six times in a late frame, and not at all in a frame with no step due.
-- **`onFrame`: work that only feeds the picture**, such as rain, wind or smoke. It runs once per drawn frame, also with zero steps and while the game is paused (`game.simulate = false`). It receives nothing: read `game.time.now`, which stands still during the pause, and `game.stepFraction` in a game that [draws between two steps](#drawing-between-two-steps-2d). In the editor, a component's `onFrame` runs in Play and not in edit mode.
+- **`onFrame`: work that only feeds the picture**, such as rain, wind or smoke. It runs once per drawn frame, also with zero steps and while the game is paused (`game.simulate = false`). It receives nothing: read `game.time.now`, which stands still during the pause, and `game.stepFraction` in a game that [draws between two steps](#drawing-between-two-steps). In the editor, a component's `onFrame` runs in Play and not in edit mode.
 
 `onFrame` reads the simulation and never changes it: a change made there would depend on the frame rate (ADR 0014), and nothing checks it at run time. Move render objects of your own, such as a mesh added to `entity.node`, not `entity.position`.
 
-## Drawing between two steps (2D)
+## Drawing between two steps
 
-The simulation runs at 60 steps per second. By default each frame draws the last step, so on a 144 Hz display a moving entity stands still for one or two frames and then jumps. With `interpolate: true` a 2D scene, orthogonal or isometric, is drawn between its last two steps instead:
+The simulation runs at 60 steps per second. By default each frame draws the last step, so on a 144 Hz display a moving entity stands still for one or two frames and then jumps. With `interpolate: true` a scene, 2D or 3D, is drawn between its last two steps instead:
 
 ```ts
 const game = new Game({ canvas, interpolate: true })
 ```
 
-- **What it moves.** The position of the entities, of the engine's particles and of the camera. What is drawn with an entity follows it: its children, its lights, its Anchored Pieces and its place in the y-sort. Rotation, scale, zoom and the CSS animations inside an Anchored Piece still change once per step.
-- **Only the picture changes.** `entity.position`, `game.query`, the Pointer, saves and `inspect_runtime` always read the last step, in `onFrame` too.
-- **It draws up to one step behind:** 17 ms, or 17 ms divided by the [time scale](#time-scale-slow-motion-and-double-speed), so 67 ms at 0.25. While the game is paused it holds the frame it paused on. A 3D scene, the editor's edit mode and a Run Session draw the last step exactly.
+- **What it moves.** The position of the entities, of the engine's particles and of the camera and, in a 3D scene, the rotation of the entities and of the camera, the short way. What is drawn with an entity follows it: its children, its lights and their shadows, its Anchored Pieces and its place in the y-sort. The rotation in a 2D scene, scale, zoom and the CSS animations inside an Anchored Piece still change once per step.
+- **Skeletons keep the pose of the last step** in a 3D scene: the character moves in every frame, and its pose changes once per step. What hangs from a bone goes with that pose.
+- **Only the picture changes.** `entity.position`, `entity.node.rotation`, `game.query`, the Pointer, saves and `inspect_runtime` always read the last step, in `onFrame` too.
+- **It draws up to one step behind:** 17 ms, or 17 ms divided by the [time scale](#time-scale-slow-motion-and-double-speed), so 67 ms at 0.25. While the game is paused it holds the frame it paused on. The editor's edit mode and a Run Session draw the last step exactly.
 - **What moves outside a step** (in `onFrame`, or while the game is paused) is drawn where it was put, as long as it stood still in the last step.
 
-An entity that goes to another place at once says so, right next to the write that moves it. The call moves nothing, and it covers what hangs from the entity and the 2D camera that follows it:
+An entity that goes to another place at once says so, right next to the write that moves it. The call moves nothing, and it covers the entity's rotation, what hangs from it and the camera that follows it:
 
 ```ts
 hero.position.set(40, 2, 0)
@@ -904,7 +917,7 @@ hero.markTeleport()
 
 Do not leave the call for later in the step: the camera follows after the component updates, so a call from `game.onUpdate` for a move made in a component cuts the entity and still sweeps the camera.
 
-The engine does it for a scene load, a spawn, a `Respawnable` and a restored Save. A game that moves the camera itself, in a scene whose camera has no `follow`, calls `game.placeSceneCamera()` after the move to cut to the new place. With a `follow`, that call centers the camera on the entity it follows instead. `game.setSceneCamera()` always cuts.
+The engine does it for a scene load, a spawn, a `Respawnable` and a restored Save. A game that moves the camera itself, in a scene whose camera has no `follow`, calls `game.placeSceneCamera()` after the move to cut to the new place. With a `follow`, that call puts the camera on the entity it follows instead. `game.setSceneCamera()` always cuts.
 
 An object you add to `entity.node` already follows the entity. One you add to `game.scene` follows it by keeping the entity's last two positions and drawing at `game.stepFraction`, which is 1 wherever the last step is drawn exactly:
 
@@ -945,7 +958,7 @@ export class Halo extends Component {
 
 `updateAfter` has to name the component that moves the body. If it does not, the names of the two decide which runs first (see [Declaring update constraints](#declaring-update-constraints)), and the object can stay a step behind. What moves the body outside its own components, such as a parent or a platform that carries it, can also come later: add the object to `entity.node` then.
 
-Keep the two positions in a component's `onUpdate`, not in `game.onUpdate`: that one also runs on paused frames, where it would lose the earlier position and move the object. After a teleport, copy the new position to both. In an isometric scene, project the result with `projectIsometric`.
+Keep the two positions in a component's `onUpdate`, not in `game.onUpdate`: that one also runs on paused frames, where it would lose the earlier position and move the object. After a teleport, copy the new position to both. In an isometric scene, project the result with `projectIsometric`. In a 3D scene, keep the last two `entity.node.quaternion` too if the object turns, and draw it with `slerpQuaternions`.
 
 ## Declaring update constraints
 
@@ -1113,7 +1126,7 @@ function heavyHit(): void {
 - **It goes back to 1** when a scene loads, the first one and a restart included, and on `unloadScene()`, so a game whose timer died with its scene is not left slow. A "speed x2" setting sets it again in each scene: on [`'sceneLoaded'`](#gamesaves-save-and-load) for scenes loaded by name, or right after the call for a direct `loadScene()`, which emits nothing.
 - **When it applies.** From the next frame on: the steps a frame already had due still run.
 - **Above 1 the cap still holds.** A frame runs at most 6 steps and drops the rest, so a 60 Hz display reaches x6 at most and a 30 Hz one x3.
-- **Below 1 there are frames with no step**, so movement looks stepped unless a 2D game [draws between two steps](#drawing-between-two-steps-2d) with `interpolate: true`. A [3D scene](#3d-scenes) always draws the last step, and looking around with the mouse advances once per step too: the Orbit Camera turns by all the movement since the last step at once, about 15 times a second at 0.25. No movement is lost.
+- **Below 1 there are frames with no step**, so movement looks stepped unless the game [draws between two steps](#drawing-between-two-steps) with `interpolate: true`. Looking around with the mouse in a [3D scene](#3d-scenes) advances once per step too: the Orbit Camera turns by all the movement since the last step, about 15 times a second at 0.25. Without the option it turns at once, and with it the turn is spread over the frames of the step. No movement is lost.
 
 ## game.cameraEffects: shake, fade and flash
 

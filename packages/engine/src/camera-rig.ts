@@ -42,7 +42,7 @@ function hasTeleported(entity: Entity): boolean {
  */
 export class CameraRig {
   readonly orthographic = new THREE.OrthographicCamera()
-  /** What the orthographic camera moved in the last Simulation Step, read by a frame drawn between two steps (`GameOptions.interpolate`). */
+  /** What the scene camera moved in the last Simulation Step, read by a frame drawn between two steps (`GameOptions.interpolate`). */
   readonly motion = new StepMotion()
   private perspective: THREE.PerspectiveCamera | null = null
   private current: GameCamera = this.orthographic
@@ -149,6 +149,7 @@ export class CameraRig {
    */
   step(cam: ResolvedSceneCamera | null, host: CameraFollowHost, dt: number): void {
     if (this.orbit && this.perspective && this.current === this.perspective) {
+      this.cutWith(host.find(this.orbit.settings.follow))
       // Only a placed camera looks at the orbit's distance; with no followed entity it keeps its declared pose.
       if (this.orbit.step(this.perspective, host, dt)) this.distance = this.orbit.distanceActual
       return
@@ -245,7 +246,7 @@ export class CameraRig {
   follow(cam: ResolvedSceneCamera, host: CameraFollowHost, dt: number): void {
     const camera = this.orthographic
     const followed = cam.follow ? host.find(cam.follow) : undefined
-    if (followed && hasTeleported(followed)) this.motion.cut()
+    this.cutWith(followed)
     const provider = followed?.components.find(
       (c): c is Component & CameraVelocityProvider => isCameraVelocityProvider(c),
     )
@@ -264,6 +265,11 @@ export class CameraRig {
     })
     camera.position.x = next.x
     camera.position.y = next.y
+  }
+
+  /** The view goes to the new place at once with a followed entity that did. */
+  private cutWith(followed: Entity | undefined): void {
+    if (followed && hasTeleported(followed)) this.motion.cut()
   }
 
   /** Puts the orthographic camera at `drawn` for one draw; most frames neither shake nor snap, and move nothing. */

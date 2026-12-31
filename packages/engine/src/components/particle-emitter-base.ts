@@ -95,6 +95,8 @@ export abstract class ParticleEmitterBase<Batch extends ParticleBatchBase> exten
   }
 
   protected _batch?: Batch
+  /** The Game Time of the last Simulation Step that moved the particles. */
+  private _movedAt = 0
   private _emissionRemainder = 0
   private _destroyed = false
 
@@ -105,6 +107,7 @@ export abstract class ParticleEmitterBase<Batch extends ParticleBatchBase> exten
   override onUpdate(dt: number): void {
     if (this._destroyed) return
     this.advanceParticles(dt)
+    this._movedAt = this.game.time.now
     if (!this.emitting) return
     const rate = Number.isFinite(this.rate) ? Math.max(0, this.rate) : 0
     if (rate === 0) return
@@ -132,6 +135,14 @@ export abstract class ParticleEmitterBase<Batch extends ParticleBatchBase> exten
     if (!batch) return
     if (this.destroyMode === 'drain' && batch.active > 0) this.drain(batch)
     else batch.dispose()
+  }
+
+  /** @internal Shows the particles `behind` seconds before the last Simulation Step, around where the entity is drawn: a frame between two steps. */
+  abstract syncDrawn(behind: number): void
+
+  /** Whether the particles moved in the last Simulation Step: a frame between two steps draws those that did not where they stand. */
+  protected get movedInLastStep(): boolean {
+    return this._movedAt === this.game.time.now
   }
 
   /** Moves the live particles one Simulation Step on. */

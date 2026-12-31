@@ -11,6 +11,7 @@ import { Component } from './component.js'
 import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
+import { frameMs } from './fixed-step-test-support.js'
 import type { Game } from './game.js'
 import type { SaveValue } from './saves/save-file.js'
 import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
@@ -292,4 +293,31 @@ describe('the steps, not the frames', () => {
     expect(weightOf(lampOf(game, 'Left'))).toBe(paused)
     expect(paused).toBeGreaterThan(0)
   })
+})
+
+/** Of each frame of a 144 Hz display with two lights that rise: how far under its light the map in use is drawn, how far back the frame is, and the turns. */
+async function risingFrames(interpolate: boolean): Promise<{ under: number; back: number; turns: unknown[] }[]> {
+  const { game } = await ready3dGame(undefined, undefined, { interpolate })
+  loadScene(game, scene3d([lampAt('Left', -4), lampAt('Right', 4)], { shadows: { maxLights: 1 } }), LIGHTS)
+  const [left, right] = [lampOf(game, 'Left'), lampOf(game, 'Right')]
+  let steps = 0
+  game.onUpdate(() => {
+    steps += 1
+    for (const { entity } of [left, right]) entity.position.y += 0.1
+    lookAcross(game, steps > 10 ? 6 : -6)
+  })
+  return Array.from({ length: 120 }, (_, frame) => {
+    ;(game as unknown as { tick(time: number): void }).tick(frame * frameMs(144))
+    const map = (shadowNodes(left)[0] as THREE.PointShadowNode).light.getWorldPosition(new THREE.Vector3())
+    return { under: left.entity.position.y - map.y, back: 1 - game.stepFraction, turns: [casting(game, 'Left', 'Right'), weightOf(left), weightOf(right)] }
+  })
+}
+
+it('draws a map from where its light is drawn between two steps, and gives the turns of the steps (issue #464)', async () => {
+  const [between, off] = [await risingFrames(true), await risingFrames(false)]
+  for (const { under, back } of between.slice(6)) expect(under).toBeCloseTo(0.1 * back, 9)
+  expect(between.some(({ back }) => back > 0.5)).toBe(true)
+  expect(off.every(({ under }) => under === 0)).toBe(true)
+  expect(between.map(({ turns }) => turns)).toEqual(off.map(({ turns }) => turns))
+  expect(new Set(between.map(({ turns }) => String(turns))).size).toBeGreaterThan(20)
 })

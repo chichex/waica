@@ -10,7 +10,6 @@ import { ParticleEmitter } from './components/particle-emitter.js'
 import { Solid } from './components/solid.js'
 import type { Game } from './game.js'
 import type { GameOptions } from './game-options.js'
-import { loadRapier } from './physics-3d/rapier-module.js'
 import { projectIsometric } from './projection.js'
 import { RUNTIME_BRIDGE_SYMBOL, type RuntimeBridge } from './runtime-bridge.js'
 import type { SceneJson } from './scene.js'
@@ -34,7 +33,8 @@ import { defined } from './test-support.js'
 // Issue #411: with GameOptions.interpolate, a 2D frame is drawn between the
 // last two Simulation Steps, and only the picture knows. What cuts instead
 // of sweeping is in game-step-interpolation-cuts.test.ts, and what is drawn
-// with an entity in game-step-interpolation-attached.test.ts.
+// with an entity in game-step-interpolation-attached.test.ts. A 3D scene has its
+// own, game-step-interpolation-3d.test.ts.
 
 useStepInterpolationEnvironment()
 
@@ -69,6 +69,33 @@ it.each([
   const even = shots.slice(1).map(() => near({ x: step.x * travel, y: step.y * travel }))
   expect(travels(shots, hero)).toEqual(even)
   expect(travels(shots, (shot) => shot.camera)).toEqual(even)
+})
+
+/** Turns and changes its depth as it goes. */
+class Tumbler extends Component {
+  static override componentName = 'Tumbler'
+  override onUpdate(): void {
+    const { position, node } = this.entity
+    position.x += 0.6
+    position.z += 0.1
+    node.rotation.z += 0.3
+  }
+}
+
+it('draws the rotation and the z of the last step: a 2D scene only moves in x and y between two', async () => {
+  const show = await play({ waicaScene: 3, entities: [{ name: 'Hero', components: [{ type: 'Tumbler' }] }] }, { Tumbler })
+  const { node } = defined(show.game.find('Hero'))
+  const drawn: unknown[] = []
+  const shoot = fakeRendering.onRender
+  fakeRendering.onRender = (scene, camera) => {
+    shoot?.(scene, camera)
+    drawn.push([node.position.z, node.quaternion.toArray(), node.rotation.toArray()])
+  }
+  for (let count = 0; count < 24; count += 1) {
+    show.frames(1)
+    expect(drawn.at(-1)).toEqual([node.position.z, node.quaternion.toArray(), node.rotation.toArray()])
+  }
+  expect(node.position.z).toBeGreaterThan(0.5)
 })
 
 /** Walks between the walls, turning at each one. */
@@ -244,12 +271,6 @@ function expectExact(game: Game, frames: () => readonly Omit<Shot, 'particles'>[
 it.each([
   { where: 'without the option', options: { interpolate: false }, scene: RUN, editing: false },
   { where: 'in the editor’s edit mode', options: {}, scene: RUN, editing: true },
-  {
-    where: 'in a 3D scene',
-    options: { physics: loadRapier },
-    scene: { ...RUN, camera: { kind: 'perspective' as const }, render: { space: '3d' as const } },
-    editing: false,
-  },
 ])('draws the last step exactly $where', async ({ options, scene, editing }) => {
   const show = await play(scene, {}, options)
   show.game.editing = editing

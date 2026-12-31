@@ -19,6 +19,8 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
   private readonly center = new THREE.Vector3()
   private readonly halfAcross = new THREE.Vector3()
   private readonly halfUp = new THREE.Vector3()
+  /** Seconds before the last Simulation Step the next `face` shows the particles at. */
+  private behind = 0
 
   constructor(options: ParticleBatchBaseOptions) {
     super(options, { axes: 3, depthWrite: false })
@@ -38,15 +40,22 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
     return this.active > 0
   }
 
-  /** Writes every quad for a frame drawn from `camera`, whose world matrix is current; `owner` is where the entity stands. */
+  /** Shows the next frame `behind` seconds before the last Simulation Step: `face`, which knows the camera, writes it. */
+  syncDrawn(behind: number): void {
+    this.behind = behind
+  }
+
+  /** Writes every quad for a frame drawn from `camera`, whose world matrix is current; `owner` is where the entity is drawn. */
   face(camera: THREE.Camera, owner: ParticlePoint = ORIGIN): void {
+    const { behind } = this
+    this.behind = 0
     this.showActive()
     if (this.active === 0) return
     camera.matrixWorld.extractBasis(this.right, this.up, this.backward)
     const positions = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute
     const colors = this.mesh.geometry.getAttribute('color') as THREE.BufferAttribute
     for (let slot = 0; slot < this.active; slot += 1) {
-      this.placeCenter(slot, owner)
+      this.placeCenter(slot, owner, behind)
       this.readLife(slot)
       this.writeCorners(positions, slot)
       this.writeColor(colors, slot)
@@ -59,9 +68,15 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
   }
 
   /** The particle's place in the world, and its depth: along the view, not to the camera's point, because the quads are parallel to the screen. */
-  private placeCenter(slot: number, owner: ParticlePoint): void {
-    const { x, y, z, local, sortZ } = this.pool.arrays
-    this.center.set(particleValueAt(x, slot), particleValueAt(y, slot), particleValueAt(z, slot))
+  private placeCenter(slot: number, owner: ParticlePoint, behind: number): void {
+    const { x, y, z, vx, vy, vz, age, local, sortZ } = this.pool.arrays
+    // One emitted in the last step has not moved yet: it shows where it came out.
+    const since = particleValueAt(age, slot) > 0 ? behind : 0
+    this.center.set(
+      particleValueAt(x, slot) - particleValueAt(vx, slot) * since,
+      particleValueAt(y, slot) - particleValueAt(vy, slot) * since,
+      particleValueAt(z, slot) - particleValueAt(vz, slot) * since,
+    )
     if (local[slot] === 1) this.center.add(owner)
     // Growing toward the camera, so the farthest quad sorts first.
     sortZ[slot] = this.center.dot(this.backward)
