@@ -23,6 +23,8 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
   private drainProjection: 'isometric' | null = null
   /** Of the quad being written: one point for all of them. */
   private readonly center: ProjectedPoint = { x: 0, y: 0 }
+  /** The y-sort entry of each rank, the same objects on every frame. */
+  private readonly entries: YSortEntry[] = []
 
   constructor({ layer, ...options }: ParticleBatchOptions) {
     super(options, { axes: 2, depthWrite: true })
@@ -72,13 +74,16 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
     this.showActive()
   }
 
+  /** One entry per live particle, in order of birth; the next call writes over them. */
   ySortEntries(): readonly YSortEntry[] {
     this.sortEntrySlots()
     const { entrySlots, renderY } = this.pool.arrays
-    return Array.from({ length: this.active }, (_, rank) => {
-      const slot = particleValueAt(entrySlots, rank)
-      return { layer: this._layer, y: particleValueAt(renderY, slot) }
-    })
+    for (let rank = 0; rank < this.active; rank += 1) {
+      const entry = (this.entries[rank] ??= { layer: 0, y: 0 })
+      entry.layer = this._layer
+      entry.y = particleValueAt(renderY, particleValueAt(entrySlots, rank))
+    }
+    return this.entries.slice(0, this.active)
   }
 
   setSortZ(z: number): void {

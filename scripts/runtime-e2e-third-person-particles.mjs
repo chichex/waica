@@ -9,12 +9,18 @@ const COVER = { name: 'Cover', position: [2, 6, 2], components: [{ type: 'Model'
 const PARTICLE_VIEWS = { front: { camera: [0, 6, 6], right: [1, 0, 0] }, side: { camera: [-6, 6, 0], right: [0, 0, 1] } }
 const PARTICLE_SIDES = { left: [-1, 0], right: [1, 0], top: [0, 1], bottom: [0, -1] }
 const PARTICLE_TOLERANCE = 4
-/** Issue #453: a small additive particle eight times brighter than white, where PARTICLE stands. */
-const GLOWING = { width: 0.3, height: 0.3, startColor: 0xffffff, endColor: 0xffffff, blend: 'additive', intensity: 8 }
+/**
+ * Issue #453: a small additive particle where PARTICLE stands, eight times brighter than white by its intensity alone:
+ * its dark grey (a fifth of white) leaves the sky behind it under the bloom's threshold, where a white one would not.
+ */
+const GLOWING = { width: 0.3, height: 0.3, startColor: 0x333333, endColor: 0x333333, blend: 'additive', intensity: 40 }
 /** From its centre, in world units across and up: the sky just past its edge, and the sky by the corner of the frame. */
 const GLOW_POINTS = { beside: [0.4, 0], far: [5, 2.5] }
-/** How much the bloom must brighten the sky beside it, summed over RGB: a margin, not a tolerance. */
-const MIN_GLOW = 30
+/**
+ * How much the bloom must brighten the sky beside it, summed over RGB: a margin under the 401 that a probe of the same
+ * light, sky and camera measured on WebGL2, and over the 100 or so expected of a particle whose color stopped at white.
+ */
+const MIN_GLOW = 200
 
 /** What a particle color looks like on the canvas: like a 2D emitter's, it is written as a linear value, which the output encodes to sRGB. */
 const particlePixel = (color) => [color >> 16, (color >> 8) & 0xff, color & 0xff].map((byte) => Math.round(255 * (1.055 * (byte / 255) ** (1 / 2.4) - 0.055)))
