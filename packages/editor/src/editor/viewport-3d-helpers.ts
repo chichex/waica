@@ -3,7 +3,8 @@
 // direction, each PointLight's range, each SpotLight's cone and each Collider's
 // shape (sensors alike).
 // They are drawn from the scene JSON and the live components every frame.
-import { Collider, placePerspectiveCamera, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Component, type Entity, type Game } from '@waica/engine'
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
+import { Collider, Model, MODEL_COLLIDER_SHAPES, placePerspectiveCamera, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Component, type Entity, type Game, type ModelGeometry } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
 import { addOverlay } from './viewport-selection-gizmos'
 
@@ -12,6 +13,7 @@ const COLLIDER_COLOR = 0x6fe3a5
 const SUN_ARROW_LENGTH = 2
 const CIRCLE_SEGMENTS = 48
 const CONE_SPOKES = 8
+const CYLINDER_SIDES = 16
 /** The axis a unit wire cone points along before it is aimed at a light's direction. */
 const CONE_AXIS = new THREE.Vector3(0, 0, 1)
 
@@ -104,30 +106,71 @@ function createFrustum(game: Game) {
   }
 }
 
-/** A wire for a Collider's shape, in its entity's local frame. */
-function colliderWire(collider: Collider): THREE.LineSegments {
-  const material = new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8 })
-  if (collider.shape === 'sphere') {
-    const wire = new THREE.LineSegments(wireSphere(), material)
-    wire.scale.setScalar(collider.radius)
-    return wire
-  }
-  if (collider.shape === 'capsule') {
-    const length = Math.max(collider.height - 2 * collider.radius, 0)
-    return new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.CapsuleGeometry(collider.radius, length, 2, 12)), material)
-  }
-  return new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...collider.size)), material)
+/** Every edge of a Model's triangles. */
+function meshEdges({ vertices, indices }: ModelGeometry): THREE.BufferGeometry {
+  const triangles = new THREE.BufferGeometry()
+  triangles.setAttribute('position', new THREE.BufferAttribute(vertices, 3))
+  triangles.setIndex(new THREE.BufferAttribute(indices, 1))
+  return new THREE.WireframeGeometry(triangles)
 }
 
-/** The fields of a Collider that decide its wire's geometry. */
+/** The edges of the convex hull of a Model's vertices, worked out here: the physics may join a face or two in another way. */
+function hullEdges({ vertices }: ModelGeometry): THREE.BufferGeometry {
+  const points = Array.from({ length: vertices.length / 3 }, (_, at) => new THREE.Vector3().fromArray(vertices, at * 3))
+  return new THREE.EdgesGeometry(new ConvexGeometry(points))
+}
+
+/** The lines of a Collider's shape, in its entity's local frame; null for one that takes its Model's while it has none. */
+function colliderEdges({ shape, size, radius, height, model }: WireShape): THREE.BufferGeometry | null {
+  switch (shape) {
+    case 'box':
+      return new THREE.EdgesGeometry(new THREE.BoxGeometry(...size))
+    case 'sphere':
+      return wireSphere().scale(radius, radius, radius)
+    case 'capsule':
+      return new THREE.WireframeGeometry(new THREE.CapsuleGeometry(radius, Math.max(height - 2 * radius, 0), 2, 12))
+    case 'cylinder':
+      return new THREE.EdgesGeometry(new THREE.CylinderGeometry(radius, radius, height, CYLINDER_SIDES))
+    case 'mesh':
+      return model && meshEdges(model)
+    case 'hull':
+      return model && hullEdges(model)
+  }
+}
+
+/** What decides the geometry of a Collider's wire. */
 interface WireShape {
   shape: Collider['shape']
   size: [number, number, number]
   radius: number
   height: number
+  /** The triangles of the Model beside it, for a shape taken from them; null for any other and while it has none. */
+  model: ModelGeometry | null
 }
 
-const shapeOf = (collider: Collider): WireShape => ({ shape: collider.shape, size: [...collider.size], radius: collider.radius, height: collider.height })
+/** The triangles of the Model beside a Collider that takes its shape from them, once its file has any. */
+function modelOf({ shape, entity, game }: Collider): ModelGeometry | null {
+  const model = MODEL_COLLIDER_SHAPES.includes(shape) ? game.assets.modelGeometry(entity.get(Model)?.src ?? '') : null
+  return model && model.indices.length > 0 ? model : null
+}
+
+const shapeOf = (collider: Collider): WireShape => ({
+  shape: collider.shape,
+  size: [...collider.size],
+  radius: collider.radius,
+  height: collider.height,
+  model: modelOf(collider),
+})
+
+/** Draws a Collider's shape again under `holder`. */
+function rebuildWire(holder: THREE.Object3D, collider: Collider): void {
+  for (const stale of holder.children) disposeObject(stale)
+  holder.clear()
+  const shape = shapeOf(collider)
+  holder.userData.shape = shape
+  const edges = colliderEdges(shape)
+  if (edges) holder.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: COLLIDER_COLOR, transparent: true, opacity: 0.8 })))
+}
 
 /** True when `holder`'s wire was built for the Collider's current shape. */
 function wireMatches(holder: THREE.Object3D, collider: Collider): boolean {
@@ -137,6 +180,7 @@ function wireMatches(holder: THREE.Object3D, collider: Collider): boolean {
     built.shape === collider.shape &&
     built.radius === collider.radius &&
     built.height === collider.height &&
+    built.model === modelOf(collider) &&
     built.size.every((value, axis) => value === collider.size[axis])
   )
 }
@@ -184,12 +228,7 @@ function createColliderWires(game: Game) {
     for (const { entity, component, object } of place(liveComponents(game, Collider))) {
       object.visible = visible
       if (!visible) continue
-      if (!wireMatches(object, component)) {
-        for (const stale of object.children) disposeObject(stale)
-        object.clear()
-        object.add(colliderWire(component))
-        object.userData.shape = shapeOf(component)
-      }
+      if (!wireMatches(object, component)) rebuildWire(object, component)
       object.children[0]?.position.set(...component.offset)
       entity.node.updateWorldMatrix(true, false)
       object.matrix.copy(entity.node.matrixWorld)

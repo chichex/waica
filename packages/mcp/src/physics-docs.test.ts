@@ -48,6 +48,30 @@ describe('the 3D simulation docs (issue #159 CA-25)', () => {
   })
 })
 
+describe('the docs of a Collider with the shape of a glb (issue #466)', () => {
+  it('record the decision and its limits in ADR 0070, which ADR 0028 names', async () => {
+    const adr = await text('docs/adr/0070-a-collider-takes-the-shape-of-its-model.md')
+
+    for (const topic of [/`cylinder`/, /`mesh`/, /`hull`/, /`await game\.assets\.ready\(\)`/, /preload/, /surface, not a solid/, /order of the scene's entities/, /EXT_mesh_gpu_instancing/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0028-3d-scenes-simulate-with-rapier.md')).toContain('0070-a-collider-takes-the-shape-of-its-model.md')
+  })
+
+  it('name the shapes, how a scene is ready and what a mesh has not, in the README and its 0.36.0 note', async () => {
+    const readme = await text('packages/engine/README.md')
+    const note = readme.slice(readme.indexOf('## Migrating to 0.36.0: cylinders'), readme.indexOf('## Migrating to 0.36.0: a kinematic body'))
+
+    for (const section of [note, await bulletOf('Collider')]) {
+      for (const said of [/cylinder/, /`(shape: ')?mesh/, /`(shape: ')?hull/, /game\.assets\.ready\(\)/, /game\.assets\.preload\(\[/, /surface with no inside/, /`invalid-collider-param`/]) {
+        expect(section, String(said)).toMatch(said)
+      }
+    }
+    expect(await bulletOf('Runtime Snapshot')).toMatch(/`noBody`/)
+    expect(await text('packages/mcp/README.md')).toMatch(/`mesh` beside a `RigidBody`/)
+  })
+})
+
 /** One bullet of the README's 3D scenes section, by its bold lead. */
 async function bulletOf(name: string): Promise<string> {
   const readme = await text('packages/engine/README.md')

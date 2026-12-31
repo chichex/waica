@@ -13,6 +13,7 @@ import { loadScene } from './scene.js'
 import type { SceneEntityJson } from './scene.js'
 import type { EntityWith } from './spatial-query.js'
 import { ready3dGame, registryOf, use3dTestEnvironment } from './test-game-3d.js'
+import { modelledFixture, solidOf } from './physics-3d/test-model-collider.js'
 import { FLOOR, physicsFixture } from './test-physics-3d.js'
 import { defined } from './test-support.js'
 
@@ -107,6 +108,52 @@ describe('game.query.area and point in a 3D scene (CA-21)', () => {
     expect(game.query.point({ x: 0.5, y: 1.5, z: -0.5 }).map((entity) => entity.name)).toEqual(['Zone'])
     expect(game.query.point({ x: 3, y: 1, z: 0 })).toEqual([])
     expect(game.query.point({ x: 5, y: 1, z: 0 })).toEqual([])
+  })
+})
+
+describe('game.query.ray and point on the shapes that are not a box (issue #466)', () => {
+  const at = [0, 1, 0] as [number, number, number]
+  const size = [2, 2, 2] as [number, number, number]
+  const EAST = { x: 1, y: 0, z: 0 }
+  const RAYS: [Point3d, Point3d][] = [
+    [{ x: 0.3, y: 6, z: 0.2 }, DOWN],
+    [{ x: -6, y: 1.4, z: 0 }, EAST],
+    [{ x: 0, y: 1.4, z: 6 }, { x: 0, y: 0, z: -1 }],
+  ]
+
+  it.each(['cylinder', 'mesh', 'hull'] as const)('a ray from outside meets a %s where it meets a box', async (shape) => {
+    const box = await modelledFixture([solidOf('box', { name: 'Solid', position: at, size })])
+    const other = await modelledFixture([solidOf(shape, { name: 'Solid', position: at, size })])
+
+    for (const [origin, direction] of RAYS) {
+      const expected = defined(box.game.query.ray(origin, direction, 20))
+      const hit = defined(other.game.query.ray(origin, direction, 20))
+      expect(hit.distance).toBeCloseTo(expected.distance, 4)
+      for (const axis of ['x', 'y', 'z'] as const) expect(hit.normal[axis]).toBeCloseTo(expected.normal[axis], 4)
+    }
+    expect(other.game.query.ray({ x: -6, y: 5, z: 0 }, EAST, 20)).toBeNull()
+  })
+
+  it('a ray that starts inside meets the far side of a mesh, and a solid shape where it starts', async () => {
+    const [mesh, hull, cylinder] = await Promise.all(
+      (['mesh', 'hull', 'cylinder'] as const).map(async (shape) => {
+        const { game } = await modelledFixture([solidOf(shape, { name: 'Solid', position: at, size })])
+        return game.query.ray({ x: 0, y: 1, z: 0 }, EAST, 20)?.distance
+      }),
+    )
+
+    expect([mesh, hull, cylinder]).toEqual([expect.closeTo(1, 5), 0, 0])
+  })
+
+  it('a point is inside a sensor that is a hull or a cylinder, and never inside a mesh', async () => {
+    const found = await Promise.all(
+      (['mesh', 'hull', 'cylinder'] as const).map(async (shape) => {
+        const { game } = await modelledFixture([solidOf(shape, { name: shape, position: at, size, sensor: true })])
+        return game.query.point({ x: 0.2, y: 1.2, z: 0.1 }).map((entity) => entity.name)
+      }),
+    )
+
+    expect(found).toEqual([[], ['hull'], ['cylinder']])
   })
 })
 

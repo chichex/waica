@@ -13,6 +13,7 @@ import { loadScene } from './scene.js'
 import type { SceneEntityJson } from './scene.js'
 import type { EntityWith } from './spatial-query.js'
 import { ready3dGame, registryOf, use3dTestEnvironment } from './test-game-3d.js'
+import { modelledFixture, solidOf } from './physics-3d/test-model-collider.js'
 import { FLOOR, physicsFixture } from './test-physics-3d.js'
 import { defined } from './test-support.js'
 
@@ -76,6 +77,24 @@ describe('game.query.cast in a 3D scene (issue #208)', () => {
     expect(game.query.cast(slab(0, 3, 0), DOWN, 2)).toBeNull()
   })
 
+})
+
+describe('game.query.cast on the shapes that are not a box (issue #466)', () => {
+  const size: [number, number, number] = [2, 2, 2]
+
+  it.each(['cylinder', 'mesh', 'hull'] as const)('a sweep from outside meets a %s where it meets a box', async (shape) => {
+    const box = await modelledFixture([solidOf('box', { name: 'Solid', position: [0, 1, 0], size })])
+    const other = await modelledFixture([solidOf(shape, { name: 'Solid', position: [0, 1, 0], size })])
+    const ball: CastVolume3d = { shape: 'sphere', center: { x: -6, y: 1, z: 0 }, radius: 0.5 }
+
+    for (const [volume, direction] of [[slab(0.2, 4, 0.1), DOWN], [ball, { x: 1, y: 0, z: 0 }]] as const) {
+      const expected = defined(box.game.query.cast(volume, direction, 20))
+      const hit = defined(other.game.query.cast(volume, direction, 20))
+      expect(hit.distance).toBeCloseTo(expected.distance, 3)
+      for (const axis of ['x', 'y', 'z'] as const) expect(hit.normal[axis]).toBeCloseTo(expected.normal[axis], 3)
+    }
+    expect(other.game.query.cast(slab(4, 4, 0), DOWN, 20)).toBeNull()
+  })
 })
 
 describe('game.query.cast filters (issue #208)', () => {

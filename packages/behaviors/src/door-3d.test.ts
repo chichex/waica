@@ -9,6 +9,7 @@ vi.mock(
 )
 
 import { installArchetype, StateMachine, type SceneEntityJson, type StatValue } from '@waica/engine'
+import { boxMesh, modelled, modelledFixture, ShapedModels, solidOf } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -106,6 +107,27 @@ it('reaches around its Collider as placed: offset, scale and yaw', async () => {
   expect(area.center.z).toBeCloseTo(0, 6)
   const size = area.shape === 'box' ? area.size : null
   expect(size).toEqual({ x: expect.closeTo(4.54, 6) as number, y: expect.closeTo(2.54, 6) as number, z: expect.closeTo(0.94, 6) as number })
+})
+
+it('reaches around a cylinder, and around the box of the Model a hull takes its shape from (issue #466)', async () => {
+  const models = new ShapedModels({ '/gate.glb': () => [boxMesh([2, 3, 0.4], [1, 1.5, 0])] })
+  const drum = solidOf('cylinder', { name: 'Drum', position: [0, 0, 0], size: [2, 3, 2] })
+  const gate = modelled('Gate', '/gate.glb', { shape: 'hull', position: [3, 0, 0] })
+  const { game } = await modelledFixture([{ ...drum, scale: [1, 1, 2] }, { ...gate, rotation: [0, 90, 0] }], { models })
+  const near = (value: number): number => expect.closeTo(value, 5) as number
+
+  // The scale widens a cylinder by the larger of x and z, as the engine does.
+  expect(reachArea3d(defined(game.find('Drum')), 0)).toMatchObject({ center: { x: 0, y: 0, z: 0 }, size: { x: near(4.04), y: near(3.04), z: near(4.04) } })
+  // The file's box is centred at (1, 1.5, 0), which a yaw of 90 degrees turns to world -z.
+  expect(reachArea3d(defined(game.find('Gate')), 0)).toMatchObject({ center: { x: near(3), y: near(1.5), z: near(-1) }, size: { x: near(2.04), y: near(3.04), z: near(0.44) } })
+})
+
+it('reaches no one while the Model its Collider takes its shape from loads (issue #466)', async () => {
+  const models = new ShapedModels()
+  models.hold('/gate.glb')
+  const { game } = await modelledFixture([modelled('Gate', '/gate.glb', { shape: 'hull' })], { models, settle: false })
+
+  expect(reachArea3d(defined(game.find('Gate')), 0.25)).toBeNull()
 })
 
 it('reaches no one without a solid Collider: a sensor blocks nothing', async () => {

@@ -199,7 +199,10 @@ export class CharacterMotion {
    * first way that leaves it in no wall, or nowhere, neither falling nor
    * snapping, when no way does. The walls are read from where the snap lifted
    * it out of its ground, unless what the snap climbs is itself a wall. A
-   * sensor is never pushed, so it stays where it was put.
+   * sensor is never pushed, so it stays where it was put. A `mesh` may be the
+   * floor as well as the wall (a level of a single glb): what it has under the
+   * centre still is ground, and the way out of it is read from resting height,
+   * where the floor does not stop it (ADR 0070).
    */
   private freed(record: Character, landing: Landing, snaps: boolean): Landing | null {
     if (record.sensor) return null
@@ -208,13 +211,19 @@ export class CharacterMotion {
     if (overlap.walls.length === 0) return null
     const left = new Set(overlap.walls.map(({ solid }) => solid.handle))
     // From its resting height at least: closer to the floor, the controller's casts hit it.
-    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle))
+    const grounds = this.groundsUnder(record).filter(({ solid }) => !left.has(solid.handle) || this.isMesh(solid))
     const y = Math.max(lifted, ...grounds.map(({ gap }) => REST_GAP - gap))
-    for (const { x, z } of this.overlap.waysOut(overlap, SKIN)) {
+    const raised = overlap.walls.some(({ solid }) => this.isMesh(solid)) ? this.overlap.read(record, { x: 0, y, z: 0 }) : overlap
+    for (const { x, z } of this.overlap.waysOut(raised, SKIN)) {
       const moved = this.swept(record, { x, y, z }, left)
       if (this.overlap.read(record, moved).walls.length === 0) return this.landed(record, moved, snaps)
     }
     return { moved: { ...STILL }, footing: this.footingUnder(record.shape, STILL, record.rigid) }
+  }
+
+  /** Whether a solid is a Model's triangles, a surface with no inside, which may have both walls and floors. */
+  private isMesh(solid: RapierCollider): boolean {
+    return solid.shapeType() === this.R.ShapeType.TriMesh
   }
 
   /**

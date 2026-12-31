@@ -8,6 +8,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 import type { QueryVolume3d } from './index.js'
 import type { SceneEntityJson } from './scene.js'
 import { use3dTestEnvironment } from './test-game-3d.js'
+import { modelledFixture, solidOf } from './physics-3d/test-model-collider.js'
 import { physicsFixture } from './test-physics-3d.js'
 
 // Issue #181 CA-16: a yawed box and the solid colliders, so a 3D melee strike finds bodies through game.query.area.
@@ -36,6 +37,16 @@ it('turns a box by its yaw in degrees about +y (CA-16)', async () => {
 
   expect(names(game.query.area(long))).toEqual(['South'])
   expect(names(game.query.area({ ...long, yaw: 90 }))).toEqual(['East'])
+})
+
+it('meets the surface of a cylinder, a mesh or a hull, and the inside of all but the mesh (issue #466)', async () => {
+  const size: [number, number, number] = [2, 2, 2]
+  const { game } = await modelledFixture((['cylinder', 'mesh', 'hull'] as const).map((shape, index) => solidOf(shape, { name: shape, position: [index * 10, 0, 0], size })))
+  const found = (x: number, radius: number): string[] => names([0, 10, 20].flatMap((centre) => game.query.area({ shape: 'sphere', center: { x: centre + x, y: 0, z: 0 }, radius, colliders: 'all' })))
+
+  expect(found(1.2, 0.5)).toEqual(['cylinder', 'mesh', 'hull'])
+  expect(found(0, 0.5)).toEqual(['cylinder', 'hull'])
+  expect(found(3, 0.5)).toEqual([])
 })
 
 it('finds nothing for a malformed yaw or collider domain (CA-16)', async () => {

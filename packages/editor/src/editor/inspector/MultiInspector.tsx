@@ -3,7 +3,7 @@ import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { resolveComponents } from '../../scene/ops'
 import { collisionParamDiagnostics, type ParamDiagnostic } from '../collision-category-diagnostics'
 import { entityIcon } from '../icons'
-import { ANIMATION_KEYS, componentDefaults, componentKeys, componentLabel } from './component-meta'
+import { ANIMATION_KEYS, componentDefaults, componentKeys, componentLabel, isUnusedSize } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { PropRow } from './PropRow'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow } from './light-shadow-overrides'
@@ -98,7 +98,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
   const valueOf = (comp: SceneComponentJson, key: string): unknown =>
     comp.props && Object.hasOwn(comp.props, key) ? comp.props[key] : defaults[key]
   const keys = [...new Set(comps.flatMap((c) => componentKeys(c, archetype)))].filter((key) => {
-    if (isLightShadowOverride(type, key)) return false
+    if (isLightShadowOverride(type, key) || comps.some((comp) => isUnusedSize(comp, key))) return false
     const paramKind = specs[key]?.kind
     if (hidesInBulk(type, key, paramKind)) return false
     if (paramKind === 'string-list' || paramKind === 'models' || paramKind === 'vector2') return true

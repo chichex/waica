@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { clone as cloneWithSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { retargetClips, type RetargetedClips } from '../animation/retarget-clip.js'
 import type { LoadedModel, ModelBackend } from './model-backend.js'
+import { isMesh, readModelGeometry, type ModelGeometry } from './model-geometry.js'
 
 export type ModelOutcome = 'loaded' | 'failed'
 
@@ -37,6 +38,8 @@ interface ModelEntry {
   base: LoadedModel | null
   outcome: ModelOutcome | null
   settled: Promise<ModelOutcome>
+  /** Its triangles, once something asked for them. */
+  geometry: ModelGeometry | null
 }
 
 /** The cache's counters, summed into `game.assets.status` beside the textures'. */
@@ -47,12 +50,6 @@ export interface ModelCounts {
 }
 
 type LoadAttempt = { outcome: 'loaded'; model: LoadedModel } | { outcome: 'failed'; error: unknown }
-
-type SceneMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>
-
-function isMesh(object: THREE.Object3D): object is SceneMesh {
-  return object instanceof THREE.Mesh
-}
 
 /** The textures a material references, for disposal. */
 function texturesOf(material: THREE.Material): THREE.Texture[] {
@@ -137,6 +134,17 @@ export class ModelCache {
     return converted
   }
 
+  /**
+   * The triangles of a file where it is drawn (issue #466), read once and
+   * shared: null until it settles, and none for one that failed.
+   */
+  geometry(url: string): ModelGeometry | null {
+    const entry = this.entries.get(url)
+    if (!entry || entry.outcome === null) return null
+    entry.geometry ??= readModelGeometry(entry.base?.scene ?? null)
+    return entry.geometry
+  }
+
   /** Requests `url` ahead of time; resolves with its outcome. */
   preload(url: string): Promise<ModelOutcome> {
     return this.request(url).settled
@@ -160,7 +168,7 @@ export class ModelCache {
   private request(url: string): ModelEntry {
     const existing = this.entries.get(url)
     if (existing) return existing
-    const entry: ModelEntry = { base: null, outcome: null, settled: Promise.resolve('failed') }
+    const entry: ModelEntry = { base: null, outcome: null, settled: Promise.resolve('failed'), geometry: null }
     // Registered and counted before the backend runs, so a backend that
     // throws synchronously still settles this very entry.
     this.entries.set(url, entry)

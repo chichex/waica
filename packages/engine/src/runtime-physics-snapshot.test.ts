@@ -10,6 +10,7 @@ import { loadScene } from './scene.js'
 import { ready3dGame, registryOf, runtimeBridgeOf, use3dTestEnvironment } from './test-game-3d.js'
 import { crate, FLOOR, physicsFixture } from './test-physics-3d.js'
 import { loadRapier } from './physics-3d/rapier-module.js'
+import { modelled, modelledFixture, ShapedModels, solidOf } from './physics-3d/test-model-collider.js'
 import { defined } from './test-support.js'
 
 use3dTestEnvironment()
@@ -41,6 +42,48 @@ describe('Runtime Snapshot physics section (CA-17)', () => {
     body.linearVelocity = { x: 0.123456789, y: -2.0000004, z: 1e-9 }
 
     expect(snapshot().physics?.bodies[0]?.velocity).toEqual([0.123457, -2, 0])
+  })
+})
+
+describe('Runtime Snapshot physics section: cylinders, meshes and hulls (issue #466)', () => {
+  const still = { velocity: [0, 0, 0], grounded: false }
+
+  it('names the shape of each, and of no other', async () => {
+    const shapes = ['box', 'cylinder', 'mesh', 'hull'] as const
+    const { snapshot } = await modelledFixture(shapes.map((shape, index) => solidOf(shape, { name: shape, position: [index * 5, 0, 0], size: [1, 1, 1] })))
+
+    expect(snapshot().physics?.bodies).toEqual([
+      { entity: 'box', id: 'entity-1', type: 'fixed', ...still },
+      { entity: 'cylinder', id: 'entity-2', type: 'fixed', ...still, shape: 'cylinder' },
+      { entity: 'mesh', id: 'entity-3', type: 'fixed', ...still, shape: 'mesh' },
+      { entity: 'hull', id: 'entity-4', type: 'fixed', ...still, shape: 'hull' },
+    ])
+  })
+
+  it('says why a Collider that takes its Model’s shape has no body, and creates none', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const models = new ShapedModels()
+    models.hold('/slow.glb')
+    models.failUrl('/missing.glb')
+    const { game, snapshot } = await modelledFixture(
+      [
+        modelled('Slow', '/slow.glb', { shape: 'mesh' }),
+        FLOOR,
+        modelled('Missing', '/missing.glb', { shape: 'hull', extra: [{ type: 'RigidBody' }] }),
+        { name: 'Bare', components: [{ type: 'Collider', props: { shape: 'hull' } }] },
+      ],
+      { models, settle: false },
+    )
+    const missing = () => snapshot().physics?.bodies.find(({ entity }) => entity === 'Missing')?.noBody
+    await vi.waitFor(() => expect(missing()).toMatch(/failed to load/))
+
+    expect(snapshot().physics?.bodies).toEqual([
+      { entity: 'Slow', id: 'entity-1', type: 'fixed', ...still, shape: 'mesh', noBody: 'the file of its Model is still loading' },
+      { entity: 'Floor', id: 'entity-2', type: 'fixed', ...still },
+      { entity: 'Missing', id: 'entity-3', type: 'dynamic', ...still, shape: 'hull', noBody: 'the file of its Model failed to load, is damaged or has no triangles' },
+      { entity: 'Bare', id: 'entity-4', type: 'fixed', ...still, shape: 'hull', noBody: 'a hull needs a Model with a glb (src) on the same entity' },
+    ])
+    expect(game.physics.world?.raw.bodies.len()).toBe(1)
   })
 })
 

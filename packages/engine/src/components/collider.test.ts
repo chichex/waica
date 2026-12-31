@@ -6,7 +6,8 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import { authoringDefaults } from '../authoring-defaults.js'
-import { loadScene } from '../scene.js'
+import { boxFile, boxMesh, modelled, modelledFixture, ShapedModels } from '../physics-3d/test-model-collider.js'
+import { loadScene, type SceneEntityJson } from '../scene.js'
 import { ready3dGame, registryOf, use3dTestEnvironment } from '../test-game-3d.js'
 import { crate, FLOOR, physicsFixture, worldOf } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
@@ -21,7 +22,7 @@ afterEach(() => {
 describe('Collider (CA-13)', () => {
   it('declares the 3D space and the documented defaults', () => {
     expect(Collider.space).toBe('3d')
-    expect(Collider.params.shape.options).toEqual(['box', 'sphere', 'capsule'])
+    expect(Collider.params.shape.options).toEqual(['box', 'sphere', 'capsule', 'cylinder', 'mesh', 'hull'])
     expect(authoringDefaults(Collider)).toEqual({
       shape: 'box',
       size: [1, 1, 1],
@@ -85,6 +86,19 @@ describe('Collider shapes and placement (CA-13)', () => {
     const plain = defined(world.recordOf(defined(game.find('Plain'))))
     // Total end-to-end height 1.8 = a straight part of 1.8 - 2 * 0.4 capped by two hemispheres.
     expect(plain.shape.halfHeight()).toBeCloseTo(0.5, 6)
+  })
+
+  it('builds a cylinder as tall as its height, end to end, and scales it as a capsule (issue #466)', async () => {
+    const props = { shape: 'cylinder', radius: 0.4, height: 1.8 }
+    const { game } = await physicsFixture([
+      { name: 'Plain', components: [{ type: 'Collider', props }] },
+      { name: 'Scaled', scale: [2, 3, 1], components: [{ type: 'Collider', props }] },
+    ])
+
+    const plain = defined(worldOf(game).recordOf(defined(game.find('Plain')))).shape
+    expect([plain.radius(), plain.halfHeight()]).toEqual([expect.closeTo(0.4, 6), expect.closeTo(0.9, 6)])
+    const scaled = defined(worldOf(game).recordOf(defined(game.find('Scaled')))).shape
+    expect([scaled.radius(), scaled.halfHeight()]).toEqual([expect.closeTo(0.8, 6), expect.closeTo(2.7, 6)])
   })
 
   it('places the shape at its offset in the entity local frame', async () => {
@@ -167,16 +181,57 @@ describe('Collider params the runtime refuses (PR #161 review)', () => {
       { name: 'Slick', components: [{ type: 'Collider', props: { friction: 'high' } }] },
       { name: 'Bouncy', components: [{ type: 'Collider', props: { restitution: 2 } }] },
       { name: 'Ball', components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.5, height: 1 } }] },
+      { name: 'Coin', components: [{ type: 'Collider', props: { shape: 'cylinder', radius: 0.5, height: 0 } }] },
     ])
 
     const world = worldOf(game)
-    for (const name of ['Squat', 'Slick', 'Bouncy']) expect(world.recordOf(defined(game.find(name))), name).toBeUndefined()
+    for (const name of ['Squat', 'Slick', 'Bouncy', 'Coin']) expect(world.recordOf(defined(game.find(name))), name).toBeUndefined()
     expect(world.recordOf(defined(game.find('Ball')))?.shape.halfHeight()).toBe(0)
     expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
       expect.stringContaining('Collider on "Squat" creates no body: a capsule needs a height of at least twice its radius'),
       expect.stringContaining('Collider on "Slick" creates no body: friction and restitution need numbers from 0 to 1'),
       expect.stringContaining('Collider on "Bouncy" creates no body: friction and restitution need numbers from 0 to 1'),
+      expect.stringContaining('Collider on "Coin" creates no body: a cylinder needs a positive radius and height'),
     ])
   })
 
+})
+
+describe('a Collider that cannot take the shape of its Model (issue #466)', () => {
+  const BOX = boxFile([1, 1, 1])
+  const FILES = {
+    '/flat.glb': () => [boxMesh([2, 0, 2])],
+    '/empty.glb': () => [],
+    '/damaged.glb': () => {
+      const mesh = boxMesh([1, 1, 1])
+      defined(mesh.geometry.index).setX(0, 999)
+      return [mesh]
+    },
+  }
+  const rigid = (type: string) => ({ shape: 'mesh' as const, extra: [{ type: 'RigidBody', props: { type } }] })
+
+  it.each<[string, SceneEntityJson, RegExp]>([
+    ['a mesh beside a dynamic body', modelled('Odd', BOX, rigid('dynamic')), /a mesh is for the fixed things/],
+    ['a mesh beside a kinematic body', modelled('Odd', BOX, rigid('kinematic')), /a mesh is for the fixed things/],
+    ['no Model', { name: 'Odd', components: [{ type: 'Collider', props: { shape: 'hull' } }] }, /a hull needs a Model with a glb/],
+    ['a primitive Model', { name: 'Odd', components: [{ type: 'Model' }, { type: 'Collider', props: { shape: 'mesh' } }] }, /a mesh needs a Model with a glb/],
+    ['a file that failed', modelled('Odd', '/missing.glb', { shape: 'hull' }), /failed to load, is damaged or has no triangles/],
+    ['a file with no triangles', modelled('Odd', '/empty.glb', { shape: 'mesh' }), /failed to load, is damaged or has no triangles/],
+    ['a damaged file', modelled('Odd', '/damaged.glb', { shape: 'mesh' }), /failed to load, is damaged or has no triangles/],
+    ['a flat hull', modelled('Odd', '/flat.glb', { shape: 'hull', extra: [{ type: 'RigidBody' }] }), /Rapier cannot make a hull/],
+    ['a scale that is not finite', { ...modelled('Odd', BOX, { shape: 'mesh' }), scale: [1, 1e39, 1] }, /Rapier cannot make a mesh/],
+  ])('%s: warns once, leaves no body behind and lets the rest simulate', async (_name, odd, reason) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const models = new ShapedModels(FILES)
+    models.failUrl('/missing.glb')
+    const { game, step } = await modelledFixture([FLOOR, odd, crate('Crate', 1)], { models })
+
+    step(60)
+
+    expect(worldOf(game).recordOf(defined(game.find('Odd')))).toBeUndefined()
+    expect(worldOf(game).raw.bodies.len()).toBe(2)
+    expect(game.find('Crate')?.position.y).toBeCloseTo(0.5, 2)
+    const said = warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes('Collider on'))
+    expect(said).toEqual([expect.stringMatching(reason)])
+  })
 })

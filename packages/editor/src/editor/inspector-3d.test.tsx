@@ -56,6 +56,36 @@ describe('entity transform rows in a 3D scene (CA-21)', () => {
   })
 })
 
+describe('the size rows of a Collider (issue #466)', () => {
+  const solid = (name: string, shape?: string): SceneEntityJson => ({ name, components: [{ type: 'Collider', props: { ...(shape && { shape }), size: [1, 2, 3] } }] })
+  const shownSizes = (): string[] => ['Size', 'Radius', 'Height'].filter((label) => screen.queryByText(label, { selector: 'span' }) !== null || screen.queryByText(`${label} (mixed)`, { selector: 'span' }) !== null)
+
+  it.each<[string | undefined, string[]]>([
+    [undefined, ['Size']],
+    ['box', ['Size']],
+    ['sphere', ['Radius']],
+    ['capsule', ['Radius', 'Height']],
+    ['cylinder', ['Radius', 'Height']],
+    ['mesh', []],
+    ['hull', []],
+    ['cone', ['Size', 'Radius', 'Height']],
+  ])('with the shape %s are %j', (shape, sizes) => {
+    renderInspector({ kind: 'entity', entity: solid('Solid', shape), sceneName: 'main', space: '3d' })
+
+    expect(shownSizes()).toEqual(sizes)
+    expect(row('Offset')).toBeDefined()
+  })
+
+  it('of several entities are the ones that every shape reads', () => {
+    renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Ball', 'sphere'), solid('Drum', 'cylinder')] })
+    expect(shownSizes()).toEqual(['Radius'])
+    cleanup()
+
+    renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Rock', 'hull'), solid('Drum', 'cylinder')] })
+    expect(shownSizes()).toEqual([])
+  })
+})
+
 describe('SceneInspector (CA-21)', () => {
   const SCENE_3D: SceneJson = {
     waicaScene: 3,

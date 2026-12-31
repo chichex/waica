@@ -86,13 +86,25 @@ export class PhysicsHost {
     return loading ? Promise.all([rendering, loading]).then(() => undefined) : rendering
   }
 
-  /** One Simulation Step of the world, when there is one. */
-  step(): void {
+  /**
+   * One Simulation Step of the world, when there is one, which it returns. A
+   * scene whose bodies came as their files arrived is built once more before
+   * its first step, in the order of its entities, so whatever order the files
+   * came in it simulates the same (ADR 0070).
+   */
+  step(): PhysicsWorld | null {
+    if (this.live?.shuffled && this.module) this.createWorld(this.module)
     this.live?.step()
+    return this.live
   }
 
   attach(entity: Entity): void {
     this.live?.attach(entity)
+  }
+
+  /** The entity's Model is ready, draws something else or settled its file (issue #466): a Collider that takes its shape may get its body now. */
+  modelChanged(entity: Entity): void {
+    this.live?.modelChanged(entity)
   }
 
   detach(entity: Entity): void {
@@ -178,13 +190,15 @@ export class PhysicsHost {
 
   /**
    * The world of the live 3D scene, with a body for every Collider already
-   * spawned (a load that finished late). A body that cannot be built costs
-   * that entity its body, never the rest of the scene or the load itself
-   * (spawnFromJson's rule for a throwing component).
+   * spawned (a load that finished late), in place of a shuffled one if there
+   * is one. A body that cannot be built costs that entity its body, never the
+   * rest of the scene or the load itself (spawnFromJson's rule for a throwing
+   * component).
    */
   private createWorld(module: RapierModule): void {
-    if (this.live || this.disposed) return
-    const world = new PhysicsWorld(module, this.gravity)
+    const before = this.live
+    if (this.disposed || (before && !before.shuffled)) return
+    const world = new PhysicsWorld(module, this.gravity, before?.warned)
     this.live = world
     for (const entity of this.game.entities) {
       try {
@@ -194,5 +208,6 @@ export class PhysicsHost {
         console.warn(`[waica] "${entity.name}": no physics body was created (${message})`)
       }
     }
+    if (before) world.replace(before)
   }
 }
