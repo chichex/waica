@@ -43,7 +43,7 @@ describe('Runtime Snapshot lighting in a 3D scene (CA-16)', () => {
 
     expect(lighting.ambient).toEqual({ color: '#223344', intensity: 0.3 })
     expect(lighting.lights).toEqual([])
-    expect(lighting.shadows).toEqual({ quality: 'medium', maxDistance: 40 })
+    expect(lighting.shadows).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
     const sun = lighting.sun ?? []
     const lamps = lighting.pointLights ?? []
     expect(sun).toEqual([
@@ -58,6 +58,18 @@ describe('Runtime Snapshot lighting in a 3D scene (CA-16)', () => {
     expect([...sun, ...lamps].every(({ id }) => id.startsWith('entity-'))).toBe(true)
   })
 
+})
+
+it('reports the effective shadow filter of each newly loaded scene', async () => {
+  const { game } = await ready3dGame()
+  const bridge = runtimeBridgeOf(game)
+  loadScene(game, scene3d([], { shadows: { filter: 'fast' } }), REGISTRY)
+  expect(bridge.inspect().lighting.shadows?.filter).toBe('fast')
+  loadScene(game, scene3d([]), REGISTRY)
+  expect(bridge.inspect().lighting.shadows?.filter).toBe('soft')
+  const malformed: unknown = JSON.parse('{"space":"3d","shadows":{"filter":"unknown"}}')
+  loadScene(game, { ...scene3d([]), render: malformed as NonNullable<ReturnType<typeof scene3d>['render']> }, REGISTRY)
+  expect(bridge.inspect().lighting.shadows?.filter).toBe('soft')
 })
 
 it('Runtime Snapshot lighting: reports the Environment Light, its intensity now, and null without one (issue #447)', async () => {
@@ -101,7 +113,7 @@ describe('Runtime Snapshot lighting, empty and 2D (CA-16)', () => {
     const { lighting } = runtimeBridgeOf(game).inspect({})
     expect(lighting.sun).toEqual([])
     expect(lighting.pointLights).toEqual([])
-    expect(lighting.shadows).toEqual({ quality: 'medium', maxDistance: 40 })
+    expect(lighting.shadows).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   })
 
   it('leaves a 2D snapshot as it was: only ambient and lights', async () => {

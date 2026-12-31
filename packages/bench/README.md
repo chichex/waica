@@ -340,6 +340,19 @@ baseline is the same. Side by side with the commit before, on the integrated AMD
 and with other work running on the host, a frame took the same with the wind as without it: 59.9
 against 60.4 ms on WebGPU and 62.8 against 61.9 ms on WebGL2, which is within what two runs differ by.
 
+### Fast shadow filter (issue #501)
+
+The night forest sets `render.shadows.filter` to `fast`: the moon and the lantern's shared
+map each take one depth comparison instead of five per receiving pixel. The shadow quality,
+map sizes, and limit of one lantern are unchanged.
+
+Before marking the PR ready, measure `night-forest-1` before and after on the same GPU,
+Chrome version, and resolution with `pnpm bench --backend=both --gpu`. Compare counters
+between the two runs; `--check` only compares to the committed baselines. Do not update
+baselines as part of this change.
+
+Median time per frame (pending): WebGPU **TBD → TBD ms**; WebGL2 **TBD → TBD ms**.
+
 ### Local light range (issue #491, pending the close of this stage of #432)
 
 On the same GPU and at the same resolution, run the following at the base and the new

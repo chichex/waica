@@ -75,6 +75,8 @@ describe('the wind of the forest (issue #490)', () => {
 
 describe('the scene of the night forest', () => {
   it('is committed as the script writes it (pnpm --filter @waica/bench forest-art)', () => {
-    expect(committed('scenes/main.scene.json').toString('utf8')).toBe(sceneText(forestScene()))
+    const scene = forestScene()
+    expect(scene.render?.shadows?.filter).toBe('fast')
+    expect(committed('scenes/main.scene.json').toString('utf8')).toBe(sceneText(scene))
   })
 })

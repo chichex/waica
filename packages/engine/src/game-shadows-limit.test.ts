@@ -205,6 +205,34 @@ describe('the shared map, from a light to another', () => {
   })
 })
 
+it.each(['PointLight', 'SpotLight'] as const)('renews shared %s readers while paused without restarting a Shadow Turn', async (type) => {
+  const game = await gameWith([lampAt('Left', -4, { type, shadowMapSize: 256 }), lampAt('Right', 4, { type })], { maxLights: 1 })
+  const left = lampOf(game, 'Left')
+  const light = threeLight(left)
+  const disposed = vi.spyOn(light, 'dispose')
+  lookAcross(game, 4)
+  step(game, SHADOW_FADE_STEPS / 2)
+  game.simulate = false
+  expect(weightOf(left)).toBe(0.5)
+
+  let previous = sharedMap(left)
+  for (const filter of ['fast', 'soft']) {
+    game.shadows.filter = filter
+    renderFrame(game)
+    const map = sharedMap(left)
+    expect(map).not.toBe(previous)
+    expect(map.mapSize.x).toBe(256)
+    expect(weightOf(left)).toBe(0.5)
+    expect(casting(game, 'Left', 'Right')).toEqual(['Left'])
+    game.shadows.filter = filter
+    renderFrame(game)
+    expect(sharedMap(left)).toBe(map)
+    previous = map
+  }
+  expect(disposed).toHaveBeenCalledTimes(2)
+  expect(game.shadows.policy).toMatchObject({ quality: 'medium', maxLights: 1, filter: 'soft' })
+})
+
 describe('the shared map, for three', () => {
   it('is not drawn while no light has it', async () => {
     const game = await gameWith([lampAt('Bulb', 1), lampAt('Beam', 4, { type: 'SpotLight' })], { maxLights: 1 })

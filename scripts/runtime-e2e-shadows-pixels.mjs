@@ -31,13 +31,17 @@ export async function receiverSamples({ image, points }) {
 }
 
 // Serialized too. How many pixels are further apart than `apart` in some channel, and the first of them.
-export async function pixelsApart({ left, right, apart }) {
+export async function pixelsApart({ left, right, apart, region }) {
   const [a, b] = [await globalThis.decodePng(left), await globalThis.decodePng(right)]
   const result = { count: 0, first: null }
-  for (let index = 0; index < a.data.length; index += 4) {
-    if ([0, 1, 2].every((channel) => Math.abs(a.data[index + channel] - b.data[index + channel]) <= apart)) continue
-    result.count += 1
-    result.first ??= { x: (index / 4) % a.width, y: Math.floor(index / 4 / a.width) }
+  const { x = 0, y = 0, width = a.width, height = a.data.length / (4 * a.width) } = region ?? {}
+  for (let row = y; row < y + height; row += 1) {
+    for (let col = x; col < x + width; col += 1) {
+      const index = (row * a.width + col) * 4
+      if ([0, 1, 2].every((channel) => Math.abs(a.data[index + channel] - b.data[index + channel]) <= apart)) continue
+      result.count += 1
+      result.first ??= { x: col, y: row }
+    }
   }
   return result
 }

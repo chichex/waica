@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three/webgpu'
+import { BasicShadowFilter } from 'three/tsl'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { loadScene } from './scene.js'
+import { loadScene, type SceneShadowsJson } from './scene.js'
 import { PointLight } from './components/point-light.js'
 import { Sun } from './components/sun.js'
 import { ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
@@ -20,17 +21,17 @@ it('loads independent scene shadow defaults and updates policy without changing 
   const { game } = await ready3dGame()
   loadScene(game, scene3d([]), registryOf({}))
 
-  expect(game.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   game.shadows.quality = 'low'
   game.shadows.maxDistance = 12
-  expect(game.shadows.policy).toEqual({ quality: 'low', maxDistance: 12 })
+  expect(game.shadows.policy).toEqual({ quality: 'low', filter: 'soft', maxDistance: 12 })
   expect(game.lighting.ambient).toEqual({ color: '#ffffff', intensity: 1 })
 
   loadScene(game, scene3d([], { shadows: { quality: 'off', maxDistance: 8 } }), registryOf({}))
-  expect(game.shadows.policy).toEqual({ quality: 'off', maxDistance: 8 })
+  expect(game.shadows.policy).toEqual({ quality: 'off', filter: 'soft', maxDistance: 8 })
   game.unloadScene()
   loadScene(game, scene3d([]), registryOf({}))
-  expect(game.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
 })
 
 it('resets the scene-scoped shadow policy when the live scene is unloaded (CA-8)', async () => {
@@ -39,7 +40,7 @@ it('resets the scene-scoped shadow policy when the live scene is unloaded (CA-8)
 
   game.unloadScene()
 
-  expect(game.shadows.policy).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(game.shadows.policy).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   expect(game.shadows.quality).toBe('medium')
   renderFrame(game)
   expect(lastFakeRenderer().shadowMap.enabled).toBe(false)
@@ -147,6 +148,45 @@ it('applies both light shadow profiles before rendering without a Simulation Ste
   lamp.castShadows = true
   renderFrame(game)
   expect([defined(lamp.light).castShadow, defined(lamp.light).shadow.bias, defined(lamp.light).shadow.radius]).toEqual([true, 0, 0])
+})
+
+it('draws an unreadable filter as Soft and renews Sun and PointLight readers only when the filter changes', async () => {
+  const { game } = await ready3dGame()
+  const shadows = { filter: 'unknown' } as unknown as SceneShadowsJson
+  loadScene(game, scene3d([], { shadows }), registryOf({ Sun, PointLight }))
+  const sun = defined(game.spawn('Sun').add(Sun).light)
+  const lamp = defined(game.spawn('Lamp').add(PointLight, { distance: 9, shadowMaxDistance: 2 }).light)
+  const sunDisposed = vi.spyOn(sun, 'dispose')
+  const lampDisposed = vi.spyOn(lamp, 'dispose')
+  game.simulate = false
+  renderFrame(game)
+
+  const softNode = defined(lamp.shadow.shadowNode)
+  expect(game.shadows.filter).toBe('soft')
+  expect(sun.shadow).not.toHaveProperty('filterNode')
+  game.shadows.filter = 'soft'
+  renderFrame(game)
+  expect(lamp.shadow.shadowNode).toBe(softNode)
+
+  game.shadows.filter = 'fast'
+  renderFrame(game)
+  expect(sun.shadow).toHaveProperty('filterNode', BasicShadowFilter)
+  const fastNode = defined(lamp.shadow.shadowNode)
+  expect(fastNode).not.toBe(softNode)
+  game.shadows.filter = 'fast'
+  renderFrame(game)
+  expect(lamp.shadow.shadowNode).toBe(fastNode)
+  expect(sunDisposed).toHaveBeenCalledTimes(1)
+  expect(lampDisposed).toHaveBeenCalledTimes(1)
+
+  game.shadows.filter = 'soft'
+  renderFrame(game)
+  expect(sun.shadow).not.toHaveProperty('filterNode')
+  expect(lamp.shadow.shadowNode).not.toBe(fastNode)
+  expect(sunDisposed).toHaveBeenCalledTimes(2)
+  expect(lampDisposed).toHaveBeenCalledTimes(2)
+  expect([sun.shadow.mapSize.x, lamp.shadow.mapSize.x, lamp.shadow.camera.far]).toEqual([2048, 512, 2])
+  expect(lastFakeRenderer().shadowMap.type).toBe(THREE.PCFShadowMap)
 })
 
 it('keeps the shadow range when Three reapplies a finite luminous distance at render (CA-7)', async () => {

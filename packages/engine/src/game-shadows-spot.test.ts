@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three/webgpu'
+import { BasicShadowFilter } from 'three/tsl'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -51,6 +52,41 @@ it('casts a SpotLight shadow by default at the Medium spot profile before render
   expect(light.shadow.camera.far).toBe(2)
   expect(light.distance).toBe(9)
   expect(game.shadows.resolve(spot)).toMatchObject({ enabled: true, mapSize: 1024, maxDistance: 2 })
+})
+
+it('renews the SpotLight reader when switching filters but keeps the range and map size', async () => {
+  const game = await limitedGame()
+  const light = defined(game.spawn('Spot').add(SpotLight, { distance: 9, shadowMaxDistance: 2 }).light)
+  const disposed = vi.spyOn(light, 'dispose')
+  renderFrame(game)
+  expect(light.shadow).not.toHaveProperty('filterNode')
+
+  game.shadows.filter = 'fast'
+  renderFrame(game)
+  expect(light.shadow).toHaveProperty('filterNode', BasicShadowFilter)
+  expect([light.shadow.camera.far, light.shadow.mapSize.x]).toEqual([2, 1024])
+  renderFrame(game)
+  expect(disposed).toHaveBeenCalledTimes(1)
+
+  game.shadows.filter = 'soft'
+  renderFrame(game)
+  expect(light.shadow).not.toHaveProperty('filterNode')
+  expect([light.shadow.camera.far, light.shadow.mapSize.x]).toEqual([2, 1024])
+  expect(disposed).toHaveBeenCalledTimes(2)
+})
+
+it('updates a SpotLight whose overlay prepared it before the first render', async () => {
+  const game = await limitedGame()
+  const spot = game.spawn('Spot').add(SpotLight)
+  const light = defined(spot.light)
+  expect(game.shadows.prepareSpotCamera(spot)).not.toBeNull()
+  expect(light.castShadow).toBe(false)
+
+  game.shadows.filter = 'fast'
+  renderFrame(game)
+
+  expect(light.castShadow).toBe(true)
+  expect(light.shadow).toHaveProperty('filterNode', BasicShadowFilter)
 })
 
 it('keeps the spot shadow range when Three updates its shadow matrices at render (issue #204 CA-6)', async () => {

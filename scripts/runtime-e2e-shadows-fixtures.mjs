@@ -301,6 +301,15 @@ class ShadowLimit extends Component {
   static componentName = 'ShadowLimit'
   onUpdate() { this.game.shadows.maxLights ??= 1 }
 }
+class ShadowFilterSwitch extends Component {
+  static componentName = 'ShadowFilterSwitch'
+  steps = 0
+  onUpdate() {
+    this.steps += 1
+    if (this.steps === ${FRAME + 1}) this.game.shadows.filter = 'fast'
+    if (this.steps === ${FRAME + 2}) this.game.shadows.filter = 'soft'
+  }
+}
 class ShadowTeleport extends Component {
   static componentName = 'ShadowTeleport'
   onUpdate() { this.entity.position.set(500, 0, 500) }
@@ -350,7 +359,7 @@ const game = new Game({ canvas, resolution: { width: 640, height: 360 }, backgro
 game.registerSceneCatalog({
   scenes: { main: scene },
   registry: {
-    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowMover, ShadowTeleport, ShadowDiagnostics },
+    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowFilterSwitch, ShadowMover, ShadowTeleport, ShadowDiagnostics },
     resolveAsset: (uri) => uri.startsWith('src/') ? '/' + uri : uri,
   },
 })

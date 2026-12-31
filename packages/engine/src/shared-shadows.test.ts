@@ -3,13 +3,16 @@
 // Backends. Building them needs no GPU; the end-to-end checks compile them in a browser and look at the pixels.
 import * as THREE from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ResolvedLightShadow } from './scene-shadows.js'
+import { createRangedPointShadow } from './point-shadow.js'
+import type { ResolvedLightShadow, ShadowFilter } from './scene-shadows.js'
 import { SharedShadows, type SharingLight } from './shared-shadows.js'
+import { setPlanarShadowFilter } from './spot-shadow.js'
 
 /** The slice of three's NodeBuilder a build needs filled in, as its renderer does before each one. */
 interface ShaderBuilder {
   readonly context: Record<string, unknown>
   readonly fragmentShader: string
+  readonly updateNodes: readonly THREE.Node[]
   build(): void
 }
 
@@ -31,7 +34,7 @@ afterEach(() => {
 })
 
 /** One wall under `lights`, in a renderer that never starts, with the shadows the engine turns on. */
-function wallUnder(lights: SharingLight[], forceWebGL: boolean): { shader(): string; key(): number } {
+function wallUnder(lights: THREE.Light[], forceWebGL: boolean) {
   const renderer = new THREE.WebGPURenderer({ canvas: document.createElement('canvas'), forceWebGL })
   Object.assign(renderer, { _bindings: undefined })
   Object.assign(renderer.shadowMap, { enabled: true, type: THREE.PCFShadowMap })
@@ -45,16 +48,14 @@ function wallUnder(lights: SharingLight[], forceWebGL: boolean): { shader(): str
   wall.receiveShadow = true
   const lightsNode = lighting.getNode(scene, camera)
   lightsNode.setLights(lights)
-  return {
-    shader() {
-      const builder = backend.createNodeBuilder(wall, renderer)
-      Object.assign(builder, { scene, material, camera, lightsNode, environmentNode: null, fogNode: null, clippingContext: null })
-      builder.context.material = material
-      builder.build()
-      return builder.fragmentShader
-    },
-    key: () => lightsNode.getCacheKey(true),
+  const build = (): ShaderBuilder => {
+    const builder = backend.createNodeBuilder(wall, renderer)
+    Object.assign(builder, { scene, material, camera, lightsNode, environmentNode: null, fogNode: null, clippingContext: null })
+    builder.context.material = material
+    builder.build()
+    return builder
   }
+  return { build, shader: () => build().fragmentShader, key: () => lightsNode.getCacheKey(true) }
 }
 
 const KINDS = [
@@ -118,6 +119,71 @@ describe.each(CASES)('$kind lights on $backend', ({ readsPerMap, light, forceWeb
     expect(gates).not.toContain(undefined)
     expect(new Set(gates).size).toBe(2)
   })
+})
+
+function readsRadius(builder: ShaderBuilder): boolean {
+  return builder.updateNodes.some((node) => node instanceof THREE.ReferenceNode && node.property === 'radius')
+}
+
+describe.each(CASES)('$kind lights on $backend with the Fast filter', ({ kind, light, forceWebGL }) => {
+  it('uses one comparison per shared map, with no PCF loop or radius uniform', () => {
+    const lights = lightsOf(3, light)
+    const soft = new SharedShadows(2, 'soft')
+    const wall = wallUnder(lights, forceWebGL)
+    for (const each of lights) soft.attach(each)
+    const before = wall.build()
+    const firstKey = wall.key()
+
+    for (const each of lights) {
+      soft.detach(each)
+      each.dispose()
+    }
+    const fast = new SharedShadows(2, 'fast')
+    for (const each of lights) fast.attach(each)
+    const after = wall.build()
+    const shader = after.fragmentShader
+    expect(wall.key()).not.toBe(firstKey)
+    expect(readsRadius(before)).toBe(true)
+    expect(readsRadius(after)).toBe(false)
+    expect(mapsOf(shader)).toHaveLength(2)
+    expect(readsOf(shader)).toHaveLength(2)
+    expect(shader).not.toMatch(/for\s*\(/)
+    if (kind === 'point') expect(before.fragmentShader).toMatch(/for\s*\(/)
+    else expect(readsOf(before.fragmentShader)).toHaveLength(10)
+  })
+})
+
+/** Install the filter for a private map, then notify the light node on removal as GameShadows does. */
+function installFilter(light: THREE.PointLight | THREE.DirectionalLight | THREE.SpotLight, filter: ShadowFilter): () => void {
+  const shadow = light instanceof THREE.PointLight ? createRangedPointShadow(light, filter) : null
+  if (!shadow) setPlanarShadowFilter(light.shadow, filter)
+  return () => {
+    if (shadow) shadow.dispose()
+    else setPlanarShadowFilter(light.shadow, 'soft')
+    light.dispose()
+  }
+}
+
+it.each(BACKENDS)('switches existing Sun, PointLight and SpotLight shaders on $backend (Soft → Fast → Soft)', ({ forceWebGL }) => {
+  for (const light of [new THREE.DirectionalLight(), new THREE.PointLight(), new THREE.SpotLight()]) {
+    light.castShadow = true
+    const wall = wallUnder([light], forceWebGL)
+    const keys: number[] = []
+    const read = (filter: ShadowFilter) => {
+      const remove = installFilter(light, filter)
+      const builder = wall.build()
+      const { fragmentShader: shader } = builder
+      keys.push(wall.key())
+      expect(light.shadow.map?.depthTexture).toMatchObject({ minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })
+      remove()
+      return { comparisons: readsOf(shader).length, loop: /for\s*\(/.test(shader), radius: readsRadius(builder) }
+    }
+    const soft = light instanceof THREE.PointLight ? { comparisons: 1, loop: true, radius: true } : { comparisons: 5, loop: false, radius: true }
+    expect(read('soft')).toEqual(soft)
+    expect(read('fast')).toEqual({ comparisons: 1, loop: false, radius: false })
+    expect(read('soft')).toEqual(soft)
+    expect(new Set(keys).size).toBe(3)
+  }
 })
 
 describe.each(CASES)('$kind lights on $backend, as the owners change', ({ light, forceWebGL }) => {

@@ -1,5 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { float, Fn, PointShadowFilter, positionWorld, renderGroup, uniform } from 'three/tsl'
+import type { BasicPointShadowFilter as BasicPointComparator } from 'three/src/nodes/lighting/PointShadowNode.js'
+import type { ShadowFilter } from './scene-shadows.js'
+
+// The bundled TSL namespace has the cube comparator; @types/three omits it from that namespace.
+const { BasicPointShadowFilter } = THREE.TSL as typeof THREE.TSL & { BasicPointShadowFilter: typeof BasicPointComparator }
 
 export interface RangedPointShadow {
   /** What a material reads the shadow through. */
@@ -10,7 +15,8 @@ export interface RangedPointShadow {
   dispose(): void
 }
 
-type PointShadowFilterCallback = (inputs: Parameters<typeof PointShadowFilter>[0]) => THREE.Node
+type PointFilterInputs = Parameters<typeof PointShadowFilter>[0] & Parameters<typeof BasicPointShadowFilter>[0]
+type PointShadowFilterCallback = (inputs: PointFilterInputs) => THREE.Node
 
 function installShadowHooks(
   shadow: THREE.PointLightShadow,
@@ -30,10 +36,10 @@ function installShadowHooks(
 /**
  * Keeps the shadow camera independent of the real light's attenuation.
  * The unparented proxy is never added to the scene and cannot illuminate it.
- * Three's stock node still renders all six faces and its stock PCF does the
- * filtering; the extra TSL gate clips receivers to an Euclidean world radius.
+ * Three's stock node still renders all six faces and supplies the comparison
+ * depth; the extra TSL gate clips receivers to an Euclidean world radius.
  */
-export function createRangedPointShadow(light: THREE.PointLight): RangedPointShadow {
+export function createRangedPointShadow(light: THREE.PointLight, filter: ShadowFilter = 'soft'): RangedPointShadow {
   const shadow = light.shadow
   const proxy = new THREE.PointLight()
   // lightShadowMatrix must use PointShadowNode's cubemap matrix, never LightShadow's target path.
@@ -46,10 +52,11 @@ export function createRangedPointShadow(light: THREE.PointLight): RangedPointSha
   const radius = uniform(0).setGroup(renderGroup)
   // Fn parameters are proxy arrays: nested functions need a fresh named-argument object.
   // Three 0.187's stock PCF compares each sample at its own depth, from the fragment's distance to the light, not one shared dp.
-  const filterNode: PointShadowFilterCallback = Fn(({ depthTexture, bd3D, distance, shadow: filterShadow }: Parameters<typeof PointShadowFilter>[0]) =>
-    positionWorld.sub(center).length().lessThanEqual(radius).select(
-      PointShadowFilter({ depthTexture, bd3D, distance, shadow: filterShadow }), float(1),
-    ),
+  const sample: PointShadowFilterCallback = filter === 'fast'
+    ? ({ depthTexture, bd3D, dp }) => BasicPointShadowFilter({ depthTexture, bd3D, dp })
+    : ({ depthTexture, bd3D, distance, shadow: filterShadow }) => PointShadowFilter({ depthTexture, bd3D, distance, shadow: filterShadow })
+  const filterNode: PointShadowFilterCallback = Fn((inputs: PointFilterInputs) =>
+    positionWorld.sub(center).length().lessThanEqual(radius).select(sample(inputs), float(1)),
   )
   const unlinkHooks = installShadowHooks(shadow, node, filterNode)
   let disposed = false

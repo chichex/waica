@@ -1,4 +1,12 @@
 import * as THREE from 'three/webgpu'
+import { BasicShadowFilter } from 'three/tsl'
+import type { ShadowFilter } from './scene-shadows.js'
+
+/** One comparison on a 2D map, without changing the renderer's PCF texture filtering. */
+export function setPlanarShadowFilter(shadow: THREE.LightShadow, filter: ShadowFilter): void {
+  if (filter === 'fast') Object.assign(shadow, { filterNode: BasicShadowFilter })
+  else if ('filterNode' in shadow && shadow.filterNode === BasicShadowFilter) Reflect.deleteProperty(shadow, 'filterNode')
+}
 
 export interface RangedSpotShadow {
   /** Call before rendering, with the resolved finite, positive shadow range (already capped by the light's distance). */
@@ -17,8 +25,9 @@ type UpdateMatrices = THREE.SpotLightShadow['updateMatrices']
  * light keeps its distance. Receivers beyond `far` fail the shadow node's
  * frustum test, so the limit is depth along the cone's axis, not a radius.
  */
-export function createRangedSpotShadow(light: THREE.SpotLight): RangedSpotShadow {
+export function createRangedSpotShadow(light: THREE.SpotLight, filter: ShadowFilter = 'soft'): RangedSpotShadow {
   const shadow = light.shadow
+  if (filter === 'fast') setPlanarShadowFilter(shadow, 'fast')
   const camera = shadow.camera
   let range = camera.far
   let disposed = false
@@ -49,6 +58,7 @@ export function createRangedSpotShadow(light: THREE.SpotLight): RangedSpotShadow
     dispose() {
       if (disposed) return
       disposed = true
+      if (filter === 'fast') setPlanarShadowFilter(shadow, 'soft')
       if (shadow.updateMatrices === updateMatrices) Reflect.deleteProperty(shadow, 'updateMatrices')
     },
   }

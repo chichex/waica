@@ -65,15 +65,17 @@ it('follows a rotated and scaled parent and the latest local offset before rende
   adapter.dispose()
 })
 
-it('installs a world-space range filter without replacing the stock point shadow node', () => {
+it.each(['soft', 'fast'] as const)('installs a %s world-space range filter on the stock point shadow node', (filter) => {
   const light = new THREE.PointLight(0xffffff, 7, 9)
-  const adapter = createRangedPointShadow(light)
+  const adapter = createRangedPointShadow(light, filter)
   adapter.sync(2)
 
   expect(light.shadow).toHaveProperty('filterNode', expect.any(Function))
   expect(installedShadowNode(light)).toBeInstanceOf(THREE.PointShadowNode)
   expect(light.shadow.camera.fov).toBe(90)
   expect(light.shadow.camera.aspect).toBe(1)
+  expect(light.shadow.camera.far).toBe(2)
+  expect(light.distance).toBe(9)
   adapter.dispose()
 })
 
