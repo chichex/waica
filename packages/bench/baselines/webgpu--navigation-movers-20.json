@@ -1,0 +1,35 @@
+{
+  "scenario": "navigation-movers-20",
+  "commit": "cbdd4eb3",
+  "backend": "webgpu",
+  "host": {
+    "platform": "linux",
+    "cpus": 8,
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "WebGPU: nvidia blackwell"
+  },
+  "counters": {
+    "drawCalls": 27,
+    "meshes": 27,
+    "visibleMeshes": 27,
+    "geometries": 27,
+    "materials": 27,
+    "textures": 0,
+    "textureSources": 0,
+    "entitiesSpawned": 29,
+    "entitiesDestroyed": 0,
+    "materialsCreated": 27,
+    "geometriesCreated": 27
+  },
+  "triangles": 324,
+  "timings": {
+    "frames": 20,
+    "medianMs": 5.5,
+    "p95Ms": 7.900000095367432,
+    "overBudget": false,
+    "gcPauses": {
+      "count": 7,
+      "totalMs": 3.115
+    }
+  }
+}

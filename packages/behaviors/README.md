@@ -44,6 +44,45 @@ both. `validate_project` keeps each one out of the other space's scenes.
 | `ClickToMove` | Pointer-issued Move Orders over a Navigation Grid, which walks through one-way Solids but never steps down into one. | 2d |
 | `SwingSparks`, `DamagePuff`, `DustPuffs`, `DustTrail` | Particle cues on a sibling `ParticleEmitter`. | 2d |
 
+## 3D navigation
+
+`Chaser` and `Patrol` plan Routes around the fixed level. With more than two movers
+following Routes, `GameOptions.navigation3d.searches` limits **searches per Simulation
+Step**: an integer from 1 to 4, default 1. For example, set it to 2 and four Chasers
+that wake together get two searches on their first step and two on the next. The oldest
+request goes first; ties use `Game.entities` order. With one or two followers, all
+eligible searches run on the step they are requested, even both ends of a Patrol.
+
+Only the search is scheduled. Movers still set velocity and turn during their own
+update, following useful waypoints or trying to go straight before they have a Route.
+A mover at the end of a partial Route stays put while its retry waits. Searches run
+at the end of the requesting Simulation Step, so calls from `game.onUpdate()` share
+the same budget as component updates. The next update can use the result. For example,
+with the default budget the last of twenty simultaneous requests can be searched on
+step 20 and use its detour on step 21.
+
+A mover stepped from somewhere else, as from a `game.time` timer, asks outside the
+updates of a step: it has no batch to share a budget with, so it plans at once.
+
+**Changed in 0.38.0:** a mover used to plan inside its own update and walk its Route
+in that same step. Now it walks it from the next step on, one sixtieth of a second
+later, also when it is alone.
+
+An unreachable goal is retried after `GameOptions.navigation3d.retrySteps` Simulation
+Steps (a positive safe integer, default 60), or sooner if the goal moves more than one
+unit or the world's effective fixed collision geometry changes. For example, removing
+an obstruction or moving a fixed Collider attached to a Child can reopen a route;
+moving the art on a fixed root or a moving body excluded from the grid does not. An
+early retry still uses the search budget. Interrupting a Route discards its waypoints
+but not its failed attempt; it waits rather than following the old path to the same
+unreachable goal. Patrol remembers failure separately at each end of its rail.
+Invalid values for either setting use its own default. 2D navigation is unchanged.
+
+The search limit is per step, not per rendered frame. A catch-up frame can run up to
+six steps, and a drop to two followers during that frame can release more searches
+in the last step than the group budget allows. There is no wall-clock bound for an
+individual search or a catch-up frame.
+
 ## Armor and shields
 
 Every hit goes through the target's `Health.damage(amount, source?)`: a

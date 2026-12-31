@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { SCENARIOS } from '../sweep.ts'
+import { CAPTURE_SCENARIOS, SCENARIOS } from '../sweep.ts'
 import { planFor } from './scenarios.ts'
+
+it('puts the mixed 3D navigation workload behind walls, outside the capture list', () => {
+  const plan = planFor('navigation-movers-20')
+  expect(plan.warmupFrames).toBe(5)
+  expect(plan.steps).toBe(20)
+  expect(CAPTURE_SCENARIOS).not.toContain('navigation-movers-20')
+  for (const type of ['Chaser', 'Patrol']) {
+    const movers = plan.scene.entities.filter(({ components }) => components?.some((component) => component.type === type))
+    expect(movers).toHaveLength(10)
+  }
+  expect(plan.scene.entities.filter(({ name }) => name.endsWith('partition')).map(({ components }) => components?.[0]?.type)).toEqual(['Collider', 'Collider'])
+})
 
 describe('shadow scenarios in the benchmark sweep', () => {
   it('adds the complete paired 50/200 matrix after the unchanged seventeen scenarios', () => {

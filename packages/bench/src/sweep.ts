@@ -6,7 +6,8 @@
  * skinned-characters and blended-characters sizes are animated rig counts;
  * shadows sizes count all casters, including the animated rig; solid-movers
  * sizes are still Solid counts; the indoor-room and night-forest sizes are
- * their animated characters. One baseline per backend and id.
+ * their animated characters. Navigation-movers counts Chasers and Patrols.
+ * One baseline per backend and id.
  */
 export const SCENARIOS = [
   'static-sprites-1000',
@@ -48,6 +49,7 @@ export const SCENARIOS = [
   'solid-movers-500',
   'indoor-room-1',
   'night-forest-1',
+  'navigation-movers-20',
 ] as const
 export type ScenarioName = (typeof SCENARIOS)[number]
 
@@ -74,6 +76,7 @@ export type ScenarioKind =
   | 'solid-movers'
   | 'indoor-room'
   | 'night-forest'
+  | 'navigation-movers'
 
 export interface SweepEntry {
   kind: ScenarioKind
@@ -120,6 +123,7 @@ export const SWEEP: Record<ScenarioName, SweepEntry> = {
   'solid-movers-500': { kind: 'solid-movers', n: 500 },
   'indoor-room-1': { kind: 'indoor-room', n: 1 },
   'night-forest-1': { kind: 'night-forest', n: 1 },
+  'navigation-movers-20': { kind: 'navigation-movers', n: 20 },
 }
 
 /** The view the grid fills: the default 10-unit-high camera, 16:9, with a margin. */

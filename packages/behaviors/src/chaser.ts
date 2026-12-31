@@ -70,7 +70,9 @@ export class Chaser extends Component {
   private step3d(dt: number): void {
     const target = this.inSight()
     if (!target) this.route.reset()
-    const way = target ? this.route.next(this.entity, feetOf(target)) : null
+    const follow = target ? this.route.follow(this.entity, feetOf(target)) : null
+    if (follow) this.game.physics.routes.request(this.entity, follow.prepare)
+    const way = follow?.way
     drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
   }
 
