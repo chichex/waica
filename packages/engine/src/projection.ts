@@ -21,12 +21,11 @@ export function screenInputToLogical(ix: number, iy: number): ProjectedPoint {
   return { x: cleanZero(x), y: cleanZero(y) }
 }
 
-/** Fixed 2:1 map from logical world coordinates to render coordinates. */
-export function projectIsometric(lx: number, ly: number): ProjectedPoint {
-  return {
-    x: cleanZero(lx - ly),
-    y: cleanZero(-(lx + ly) / 2),
-  }
+/** Fixed 2:1 map from logical world coordinates to render coordinates: a new point, or `target` with them written in it. */
+export function projectIsometric(lx: number, ly: number, target: ProjectedPoint = { x: 0, y: 0 }): ProjectedPoint {
+  target.x = cleanZero(lx - ly)
+  target.y = cleanZero(-(lx + ly) / 2)
+  return target
 }
 
 /** Exact inverse of projectIsometric. */

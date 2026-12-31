@@ -59,6 +59,12 @@ describe('isometric projection', () => {
     expect(unprojectIsometric(x, y)).toEqual({ x: lx, y: ly })
   })
 
+  it('writes the projected point into the one it is given (issue #453)', () => {
+    const target = { x: 9, y: 9 }
+    expect(projectIsometric(2, 1, target)).toBe(target)
+    expect(target).toEqual({ x: 1, y: -1.5 })
+  })
+
   it('round-trips deterministic pseudo-random points within 1e-9', () => {
     let state = 0x1a2b3c4d
     const random = (): number => {

@@ -23,6 +23,8 @@ export interface ParticleSpawn {
   endColor: number
   startAlpha: number
   endAlpha: number
+  /** What multiplies the color, from 0 to MAX_INTENSITY; without it, 1. */
+  intensity?: number
 }
 
 export interface ParticleArrays {
@@ -45,6 +47,7 @@ export interface ParticleArrays {
   endColor: Uint32Array
   startAlpha: Float64Array
   endAlpha: Float64Array
+  intensity: Float64Array
   local: Uint8Array
   ordinal: Float64Array
   renderY: Float64Array
@@ -74,6 +77,7 @@ function particleArrays(capacity: number): ParticleArrays {
     endColor: new Uint32Array(capacity),
     startAlpha: new Float64Array(capacity),
     endAlpha: new Float64Array(capacity),
+    intensity: new Float64Array(capacity),
     local: new Uint8Array(capacity),
     ordinal: new Float64Array(capacity),
     renderY: new Float64Array(capacity),
@@ -104,6 +108,13 @@ function alpha(value: number, fallback: number): number {
   return Math.min(1, finiteNonNegative(value, fallback))
 }
 
+/** The most a particle's color is multiplied by: a much greater one overflows the half-float frame it is drawn into. */
+export const MAX_INTENSITY = 100
+
+function lightOf(intensity = 1): number {
+  return Math.min(MAX_INTENSITY, finiteNonNegative(intensity, 1))
+}
+
 function color(value: number): number {
   return Number.isFinite(value) ? Math.min(0xffffff, Math.max(0, Math.trunc(value))) : 0xffffff
 }
@@ -117,7 +128,7 @@ function stateArrays(arrays: ParticleArrays): Array<Float64Array | Uint32Array |
     arrays.x, arrays.y, arrays.z, arrays.vx, arrays.vy, arrays.vz, arrays.gx, arrays.gy, arrays.gz,
     arrays.age, arrays.lifetime, arrays.width, arrays.height,
     arrays.startScale, arrays.endScale, arrays.startColor, arrays.endColor,
-    arrays.startAlpha, arrays.endAlpha, arrays.local, arrays.ordinal,
+    arrays.startAlpha, arrays.endAlpha, arrays.intensity, arrays.local, arrays.ordinal,
     arrays.renderY, arrays.sortZ,
   ]
 }
@@ -256,6 +267,7 @@ export class ParticlePool {
     arrays.endColor[slot] = color(config.endColor)
     arrays.startAlpha[slot] = alpha(config.startAlpha, 1)
     arrays.endAlpha[slot] = alpha(config.endAlpha, 0)
+    arrays.intensity[slot] = lightOf(config.intensity)
     arrays.local[slot] = local ? 1 : 0
     arrays.ordinal[slot] = this.nextOrdinal
     this.nextOrdinal += 1

@@ -1,7 +1,7 @@
 import type * as THREE from 'three/webgpu'
 import { ParticleBatchBase, type ParticleBatchBaseOptions } from './particle-batch-base.js'
 import { particleValueAt } from './particle-pool.js'
-import { projectIsometric } from './projection.js'
+import { projectIsometric, type ProjectedPoint } from './projection.js'
 import { refreshParticleSortBounds } from './particle-sort-bounds.js'
 import type { YSortBatchParticipant, YSortEntry } from './render-sort.js'
 import type { SceneDrain } from './scene-drains.js'
@@ -17,17 +17,14 @@ interface ParticleBatchOptions extends ParticleBatchBaseOptions {
   layer: number
 }
 
-interface SyncSlotOptions {
-  positions: THREE.BufferAttribute
-  colors: THREE.BufferAttribute
-  slot: number
-  context: ParticleRenderContext
-}
-
 /** The particles of a 2D emitter: upright quads in its layer band, each with a y-sort entry of its own. */
 export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSortBatchParticipant {
   private _layer: number
   private drainProjection: 'isometric' | null = null
+  /** Of the quad being written: one point for all of them. */
+  private readonly center: ProjectedPoint = { x: 0, y: 0 }
+  /** The y-sort entry of each rank, the same objects on every frame. */
+  private readonly entries: YSortEntry[] = []
 
   constructor({ layer, ...options }: ParticleBatchOptions) {
     super(options, { axes: 2, depthWrite: true })
@@ -66,7 +63,9 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
     const positions = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute
     const colors = this.mesh.geometry.getAttribute('color') as THREE.BufferAttribute
     for (let slot = 0; slot < this.active; slot += 1) {
-      this.syncSlot({ positions, colors, slot, context })
+      this.readLife(slot)
+      this.syncSlot(positions, slot, context)
+      this.writeColor(colors, slot)
     }
     refreshParticleSortBounds(this.mesh.geometry, this.active, this._layer * 0.01)
     positions.needsUpdate = true
@@ -75,13 +74,16 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
     this.showActive()
   }
 
+  /** One entry per live particle, in order of birth; the next call writes over them. */
   ySortEntries(): readonly YSortEntry[] {
     this.sortEntrySlots()
     const { entrySlots, renderY } = this.pool.arrays
-    return Array.from({ length: this.active }, (_, rank) => {
-      const slot = particleValueAt(entrySlots, rank)
-      return { layer: this._layer, y: particleValueAt(renderY, slot) }
-    })
+    for (let rank = 0; rank < this.active; rank += 1) {
+      const entry = (this.entries[rank] ??= { layer: 0, y: 0 })
+      entry.layer = this._layer
+      entry.y = particleValueAt(renderY, particleValueAt(entrySlots, rank))
+    }
+    return this.entries.slice(0, this.active)
   }
 
   setSortZ(z: number): void {
@@ -105,15 +107,21 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
     this.sortIndices()
   }
 
-  private syncSlot({ positions, colors, slot, context }: SyncSlotOptions): void {
-    const arrays = this.pool.arrays
+  /** Places the quad of the particle `life` was read for. */
+  private syncSlot(positions: THREE.BufferAttribute, slot: number, context: ParticleRenderContext): void {
+    const { arrays } = this.pool
+    const { center } = this
+    const { halfWidth, halfHeight } = this.life
     const local = arrays.local[slot] === 1
     // One emitted in the last step has not moved yet: it shows where it came out.
     const behind = particleValueAt(arrays.age, slot) > 0 ? context.behind ?? 0 : 0
     const logicalX = particleValueAt(arrays.x, slot) - particleValueAt(arrays.vx, slot) * behind + (local ? context.owner[0] : 0)
     const logicalY = particleValueAt(arrays.y, slot) - particleValueAt(arrays.vy, slot) * behind + (local ? context.owner[1] : 0)
-    const center = context.projection === 'isometric' ? projectIsometric(logicalX, logicalY) : { x: logicalX, y: logicalY }
-    const { progress, halfWidth, halfHeight } = this.lifeOf(slot)
+    if (context.projection === 'isometric') projectIsometric(logicalX, logicalY, center)
+    else {
+      center.x = logicalX
+      center.y = logicalY
+    }
     const vertex = slot * 4
     const z = this._layer * 0.01
     arrays.renderY[slot] = center.y
@@ -122,7 +130,6 @@ export class ParticleBatch extends ParticleBatchBase implements SceneDrain, YSor
     positions.setXYZ(vertex + 1, center.x + halfWidth, center.y - halfHeight, z)
     positions.setXYZ(vertex + 2, center.x + halfWidth, center.y + halfHeight, z)
     positions.setXYZ(vertex + 3, center.x - halfWidth, center.y + halfHeight, z)
-    this.writeColor({ colors, vertex, slot, progress, arrays })
   }
 
   private writeSortZ(positions: THREE.BufferAttribute, slot: number, z: number): void {
