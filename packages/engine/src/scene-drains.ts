@@ -5,7 +5,7 @@ import { isYSortBatchParticipant, type YSortBatchParticipant } from './render-so
 /** A detached render batch that advances only on Simulation Steps. It y-sorts if it is a YSortBatchParticipant too. */
 export interface SceneDrain {
   advanceDrain(dt: number): boolean
-  /** In 2D, shows its items `behind` seconds before its last Simulation Step, for a frame drawn between two steps. */
+  /** Shows its items `behind` seconds before its last Simulation Step, for a frame drawn between two steps. */
   syncDrawn?(behind: number): void
   /** In 3D, turns its items to the camera of the frame about to be drawn. */
   face?(camera: GameCamera): void

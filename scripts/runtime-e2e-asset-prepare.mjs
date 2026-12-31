@@ -268,7 +268,16 @@ export function assertRelease(result) {
   assert.ok(result.colors.every(isRed), `the sheet on screen must still show; ${detail}`)
 }
 
-/** The page's project, served by Vite as a Project's dev server serves it. */
+/** Serves a Project with Vite, as its dev server does, to a page that no Run Session drives. */
+export async function serveProject(project, viteBin) {
+  const viteRoot = path.dirname(path.dirname(viteBin))
+  const { createServer } = await import(pathToFileURL(path.join(viteRoot, 'dist/node/index.js')).href)
+  const server = await createServer({ root: project, configFile: false, logLevel: 'error', server: { host: '127.0.0.1' } })
+  await server.listen()
+  return server
+}
+
+/** The page's project, served. */
 async function servePage({ parent, viteBin, engineRoot, helpers }) {
   const project = path.join(parent, 'waica-asset-prepare')
   await mkdir(path.join(project, 'src'), { recursive: true })
@@ -276,11 +285,7 @@ async function servePage({ parent, viteBin, engineRoot, helpers }) {
   await writeFile(path.join(project, 'index.html'), PAGE)
   await writeFile(path.join(project, 'src/main.js'), `import * as waica from '@waica/engine'\nglobalThis.__waica = waica\n`)
   await helpers.materializeRuntimeDependencies(project, engineRoot)
-  const viteRoot = path.dirname(path.dirname(viteBin))
-  const { createServer } = await import(pathToFileURL(path.join(viteRoot, 'dist/node/index.js')).href)
-  const server = await createServer({ root: project, configFile: false, logLevel: 'error', server: { host: '127.0.0.1' } })
-  await server.listen()
-  return server
+  return serveProject(project, viteBin)
 }
 
 /** Runs `run` in a fresh load of the page, so each has a Game, a context and counters of its own. */
