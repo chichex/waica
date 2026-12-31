@@ -346,10 +346,22 @@ The night forest sets `render.shadows.filter` to `fast`: the moon and the lanter
 map each take one depth comparison instead of five per receiving pixel. The shadow quality,
 map sizes, and limit of one lantern are unchanged.
 
-Before marking the PR ready, measure `night-forest-1` before and after on the same GPU,
-Chrome version, and resolution with `pnpm bench --backend=both --gpu`. Compare counters
-between the two runs; `--check` only compares to the committed baselines. Do not update
-baselines as part of this change.
+Before marking the PR ready, measure only `night-forest-1` on the base and PR revisions,
+using the same GPU, Chrome version, and resolution. In each checkout, run
+`pnpm --filter @waica/bench exec vite` and open `/?scenario=night-forest-1` on the printed
+URL. This runs the benchmark page's warmup and GPU-synchronized measurement for just the
+forest. Use a fresh Chrome process per Render Backend (`--enable-unsafe-webgpu` for WebGPU,
+`--disable-features=WebGPUService` for WebGL2). Read the result in the browser console:
+
+```js
+const { backend, renderer, counters, frameMs } = await window.__waicaBench.result
+const { summarizeFrames } = await import('/src/timings.ts')
+console.log({ backend, renderer, counters, ...summarizeFrames(frameMs) })
+```
+
+Check that the reported backend and hardware renderer match the intended ones and compare
+counters between revisions. Leave baselines untouched and defer the full sweep
+(`pnpm bench --backend=both --gpu --check`) to the close of this stage of #432.
 
 Median time per frame (pending): WebGPU **TBD → TBD ms**; WebGL2 **TBD → TBD ms**.
 

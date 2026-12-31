@@ -7,10 +7,16 @@ export type { SceneShadowsJson, ShadowFilter, ShadowQuality } from './scene.js'
 
 export interface ResolvedSceneShadows {
   quality: ShadowQuality
-  filter: ShadowFilter
+  /** Omit to use Soft. Resolved runtime policies always include the effective value. */
+  filter?: ShadowFilter
   maxDistance: number
   /** How many lights cast at once, the Sun apart; absent without a limit. */
   maxLights?: number
+}
+
+/** A policy after the scene-wide filter default has been applied. */
+export interface EffectiveSceneShadows extends ResolvedSceneShadows {
+  filter: ShadowFilter
 }
 
 /**
@@ -47,7 +53,7 @@ export interface ResolvedLightShadow {
 
 export const SHADOW_DEFAULTS = {
   quality: 'medium', filter: 'soft', maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1,
-} as const satisfies ResolvedSceneShadows & Pick<ResolvedLightShadow, 'bias' | 'normalBias' | 'radius'>
+} as const satisfies EffectiveSceneShadows & Pick<ResolvedLightShadow, 'bias' | 'normalBias' | 'radius'>
 
 const PROFILE_MAP_SIZES = {
   sun: { low: 1024, medium: 2048, high: 4096 },
@@ -98,7 +104,7 @@ export function normalizeShadowOverride(name: ShadowOverrideName, value: unknown
 }
 
 /** Resolves the shadows block itself, independently of lighting or GPU state. An absent or unreadable `maxLights` is no limit. */
-export function resolveSceneShadows(value: unknown): ResolvedSceneShadows {
+export function resolveSceneShadows(value: unknown): EffectiveSceneShadows {
   const block = isRecord(value) ? value : {}
   return {
     quality: isQuality(block.quality) ? block.quality : SHADOW_DEFAULTS.quality,
@@ -109,7 +115,7 @@ export function resolveSceneShadows(value: unknown): ResolvedSceneShadows {
 }
 
 /** Effective policy; a point or spot light's existing distance bounds its independent shadow range. */
-export function resolveLightShadow(kind: ShadowLightKind, scene: Omit<ResolvedSceneShadows, 'filter'>, overrides: LightShadowOverrides & { distance?: number }): ResolvedLightShadow {
+export function resolveLightShadow(kind: ShadowLightKind, scene: ResolvedSceneShadows, overrides: LightShadowOverrides & { distance?: number }): ResolvedLightShadow {
   const quality = scene.quality === 'off' ? 'medium' : scene.quality
   const maxDistance = normalizeShadowOverride('shadowMaxDistance', overrides.shadowMaxDistance) ?? scene.maxDistance
   return {

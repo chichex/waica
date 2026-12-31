@@ -4,12 +4,12 @@ import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { ShadowLight } from './components/shadow-light.js'
 import type { Game } from './game.js'
-import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ResolvedSceneShadows, type ShadowFilter, type ShadowQuality } from './scene-shadows.js'
+import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type EffectiveSceneShadows, type LightShadowOverrides, type ResolvedLightShadow, type ShadowFilter, type ShadowQuality } from './scene-shadows.js'
 import { hasCoverage, isShadowCaster, sceneLights, shadowKind, type ShadowCaster } from './shadow-casters.js'
 import type { SharingLight } from './shared-shadows.js'
 import { advanceRendererFrame, shadowTextureLimit } from './shadow-renderer.js'
 import { createRangedPointShadow, type RangedPointShadow } from './point-shadow.js'
-import { createRangedSpotShadow, setPlanarShadowFilter, type RangedSpotShadow } from './spot-shadow.js'
+import { createRangedSpotShadow, installFastPlanarShadowFilter, type RangedSpotShadow } from './spot-shadow.js'
 import { LimitedShadows } from './limited-shadows.js'
 import { fitSunShadow } from './sun-shadow-camera.js'
 import type { SceneJson, SceneRegistry } from './scene.js'
@@ -22,6 +22,7 @@ export class GameShadows {
   private renderer: THREE.WebGPURenderer | null = null
   private readonly pointShadows = new Map<PointLight, RangedPointShadow>()
   private readonly spotShadows = new Map<SpotLight, RangedSpotShadow>()
+  private readonly sunFilterCleanups = new WeakMap<THREE.DirectionalLight, () => void>()
   private readonly composing = new WeakSet<ShadowLight>()
   private readonly lastValid = new WeakMap<ShadowCaster, ResolvedLightShadow>()
   private readonly capacityErrors = new WeakMap<ShadowCaster, string>()
@@ -36,7 +37,7 @@ export class GameShadows {
     this.renderer = renderer
   }
 
-  get policy(): ResolvedSceneShadows {
+  get policy(): EffectiveSceneShadows {
     return { ...this.state }
   }
 
@@ -238,7 +239,7 @@ export class GameShadows {
 
   private setCasting(light: THREE.DirectionalLight | SharingLight, enabled: boolean): void {
     if (light instanceof THREE.DirectionalLight && enabled && !light.castShadow && this.state.filter === 'fast') {
-      setPlanarShadowFilter(light.shadow, 'fast')
+      this.sunFilterCleanups.set(light, installFastPlanarShadowFilter(light.shadow))
     }
     light.castShadow = enabled
   }
@@ -323,20 +324,21 @@ export class GameShadows {
     const light = component.light
     if (!light) return
     if (light instanceof THREE.DirectionalLight) {
-      if (this.appliedFilter === 'fast') setPlanarShadowFilter(light.shadow, 'soft')
+      this.sunFilterCleanups.get(light)?.()
+      this.sunFilterCleanups.delete(light)
     } else this.limited.letGo(light)
     light.dispose()
     light.shadow.map = null
     light.castShadow = false
   }
 
-  private adopt(policy: ResolvedSceneShadows): void {
+  private adopt(policy: EffectiveSceneShadows): void {
     this.validatePolicy(policy)
     this.state = policy
     this.limited.restart()
   }
 
-  private validatePolicy(policy: ResolvedSceneShadows): void {
+  private validatePolicy(policy: EffectiveSceneShadows): void {
     if (!this.renderer || !this.game.backend || this.game.space !== '3d') return
     const limit = shadowTextureLimit(this.renderer.backend)
     for (const light of this.lights()) {

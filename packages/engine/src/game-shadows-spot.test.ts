@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three/webgpu'
-import { BasicShadowFilter } from 'three/tsl'
+import { BasicShadowFilter, float } from 'three/tsl'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -73,6 +73,22 @@ it('renews the SpotLight reader when switching filters but keeps the range and m
   expect(light.shadow).not.toHaveProperty('filterNode')
   expect([light.shadow.camera.far, light.shadow.mapSize.x]).toEqual([2, 1024])
   expect(disposed).toHaveBeenCalledTimes(2)
+})
+
+it.each([Sun, SpotLight])('restores a custom $componentName comparator when switching back to Soft', async (Light) => {
+  const game = await limitedGame()
+  const light = defined(game.spawn('Light').add<SpotLight | Sun>(Light).light)
+  const customFilter = () => float(1)
+  const hooks = Object.assign(light.shadow, { filterNode: customFilter })
+  renderFrame(game)
+  expect(hooks.filterNode).toBe(customFilter)
+
+  game.shadows.filter = 'fast'
+  renderFrame(game)
+  expect(hooks.filterNode).toBe(BasicShadowFilter)
+  game.shadows.filter = 'soft'
+  renderFrame(game)
+  expect(hooks.filterNode).toBe(customFilter)
 })
 
 it('updates a SpotLight whose overlay prepared it before the first render', async () => {

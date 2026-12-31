@@ -32,6 +32,14 @@ it('exports the shadow policy, typed scene block, numeric metadata and helpers t
   expect(() => engine.assertShadowMapCapacity(resolved, 4096)).not.toThrow()
 })
 
+it('accepts existing shadow policies with no filter and literals with the filter', () => {
+  const existing: ResolvedSceneShadows = { quality: 'medium', maxDistance: 40 }
+  const resolved = engine.resolveLightShadow('sun', existing, {})
+  expect(engine.resolveLightShadow('sun', { quality: 'medium', filter: 'fast', maxDistance: 40 }, {})).toEqual(resolved)
+  const effective: ShadowFilter = engine.resolveSceneShadows(existing).filter
+  expect(effective).toBe('soft')
+})
+
 it('exports the SpotLight component, its shadow kind and its snapshot type through the engine entry point (issue #204 CA-4)', () => {
   const kind: engine.ShadowLightKind = 'spot'
   const entry: engine.RuntimeSnapshotSpotLight['angle'] = 30

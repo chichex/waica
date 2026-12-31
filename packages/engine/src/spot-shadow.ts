@@ -2,16 +2,22 @@ import * as THREE from 'three/webgpu'
 import { BasicShadowFilter } from 'three/tsl'
 import type { ShadowFilter } from './scene-shadows.js'
 
-/** One comparison on a 2D map, without changing the renderer's PCF texture filtering. */
-export function setPlanarShadowFilter(shadow: THREE.LightShadow, filter: ShadowFilter): void {
-  if (filter === 'fast') Object.assign(shadow, { filterNode: BasicShadowFilter })
-  else if ('filterNode' in shadow && shadow.filterNode === BasicShadowFilter) Reflect.deleteProperty(shadow, 'filterNode')
+/** Installs one comparison on a 2D map without changing the renderer's PCF texture filtering. */
+export function installFastPlanarShadowFilter(shadow: THREE.LightShadow): () => void {
+  const ownFilter = Object.hasOwn(shadow, 'filterNode')
+  const previous = 'filterNode' in shadow ? shadow.filterNode : undefined
+  const hooks = Object.assign(shadow, { filterNode: BasicShadowFilter })
+  return () => {
+    if (hooks.filterNode !== BasicShadowFilter) return
+    if (ownFilter) Object.assign(shadow, { filterNode: previous })
+    else Reflect.deleteProperty(shadow, 'filterNode')
+  }
 }
 
 export interface RangedSpotShadow {
   /** Call before rendering, with the resolved finite, positive shadow range (already capped by the light's distance). */
   sync(maxDistance: number): void
-  /** Restores Three's stock shadow update. */
+  /** Restores the previous shadow update and filter hooks. */
   dispose(): void
 }
 
@@ -27,7 +33,7 @@ type UpdateMatrices = THREE.SpotLightShadow['updateMatrices']
  */
 export function createRangedSpotShadow(light: THREE.SpotLight, filter: ShadowFilter = 'soft'): RangedSpotShadow {
   const shadow = light.shadow
-  if (filter === 'fast') setPlanarShadowFilter(shadow, 'fast')
+  const unlinkFilter = filter === 'fast' ? installFastPlanarShadowFilter(shadow) : undefined
   const camera = shadow.camera
   let range = camera.far
   let disposed = false
@@ -58,7 +64,7 @@ export function createRangedSpotShadow(light: THREE.SpotLight, filter: ShadowFil
     dispose() {
       if (disposed) return
       disposed = true
-      if (filter === 'fast') setPlanarShadowFilter(shadow, 'soft')
+      unlinkFilter?.()
       if (shadow.updateMatrices === updateMatrices) Reflect.deleteProperty(shadow, 'updateMatrices')
     },
   }

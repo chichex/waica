@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRangedPointShadow } from './point-shadow.js'
 import type { ResolvedLightShadow, ShadowFilter } from './scene-shadows.js'
 import { SharedShadows, type SharingLight } from './shared-shadows.js'
-import { setPlanarShadowFilter } from './spot-shadow.js'
+import { installFastPlanarShadowFilter } from './spot-shadow.js'
 
 /** The slice of three's NodeBuilder a build needs filled in, as its renderer does before each one. */
 interface ShaderBuilder {
@@ -156,10 +156,10 @@ describe.each(CASES)('$kind lights on $backend with the Fast filter', ({ kind, l
 /** Install the filter for a private map, then notify the light node on removal as GameShadows does. */
 function installFilter(light: THREE.PointLight | THREE.DirectionalLight | THREE.SpotLight, filter: ShadowFilter): () => void {
   const shadow = light instanceof THREE.PointLight ? createRangedPointShadow(light, filter) : null
-  if (!shadow) setPlanarShadowFilter(light.shadow, filter)
+  const unlinkFilter = !shadow && filter === 'fast' ? installFastPlanarShadowFilter(light.shadow) : undefined
   return () => {
-    if (shadow) shadow.dispose()
-    else setPlanarShadowFilter(light.shadow, 'soft')
+    shadow?.dispose()
+    unlinkFilter?.()
     light.dispose()
   }
 }
