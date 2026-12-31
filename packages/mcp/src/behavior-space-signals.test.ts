@@ -24,6 +24,8 @@ const TWO_D_SIGNALS: readonly { signal: string; pattern: RegExp }[] = [
   { signal: '2D render component', pattern: /(?<!['"])\b(?:Sprite|AnimatedSprite|Tilemap|Light|ParticleEmitter)\b(?!['"])/ },
 ]
 
+const SPACE_BRANCHES = new Set(['moving-platform.ts']) // Its Solid move runs only in the 2D branch.
+
 /** A source that declares a component class: a named concrete one, or an abstract base that extends Component. */
 const DECLARES_COMPONENT = /static override componentName\b|abstract class \w+\s+extends Component\b|\n {2}extends Component\b/
 
@@ -70,6 +72,7 @@ async function exportedClasses(file: string): Promise<{ name: string; space: str
 async function untaggedClasses(): Promise<string[]> {
   const untagged: string[] = []
   for (const { file, shown } of flaggedSources()) {
+    if (SPACE_BRANCHES.has(file)) continue
     for (const { name, space } of await exportedClasses(file)) {
       if (space !== '2d') untagged.push(`${file} (${name}, ${space}): ${shown.join(', ')}`)
     }

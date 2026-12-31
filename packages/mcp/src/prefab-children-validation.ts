@@ -7,6 +7,7 @@ import { checkComponent, componentList, validateComponentUpdateSchedule, validat
 import { checkHeightmaps } from './heightmap-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
 import { checkChangedVersions, checkModelVersions } from './model-versions-validation.js'
+import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
@@ -148,7 +149,7 @@ function validateOverriddenChild(subject: InstanceSubject, { child, patches, mer
   const { file, entityRef, prefabRef } = subject
   const { context, space } = scope
   const ref = `${entityRef} › ${child.name}`
-  context.findings.push(...overrideParamFindings(patches, file, ref))
+  context.findings.push(...overrideParamFindings(patches, { file, ref, space }))
   const types = new Set(merged.map((component) => component.type))
   for (const type of Object.keys(patches).filter((each) => !types.has(each))) {
     add(context, 'warning', 'override-key-not-in-prefab', `Child override "${type}" of "${child.name}" is not a component of that child in prefab "${prefabRef}".`, file, prefabRef)
@@ -187,8 +188,10 @@ export function validateInstanceChildren(subject: InstanceSubject, scope: Instan
     reached.add(child.name)
     const merged = mergedComponents(child, patches)
     if (Object.keys(patches).length > 0) validateOverriddenChild(subject, { child, patches, merged }, scope)
-    if (scope.space !== '3d') continue
     const ref = `${subject.entityRef} › ${child.name}`
+    const platform = merged.find(({ type }) => type === 'MovingPlatform')
+    scope.context.findings.push(...inheritedPlatformPathFindings(platform?.props, patches.MovingPlatform, { file: subject.file, ref, space: scope.space }))
+    if (scope.space !== '3d') continue
     scope.context.findings.push(...physicsCompositionFindings(merged, subject.file, ref), ...animatorCompositionFindings(merged, subject.file, ref))
   }
 }

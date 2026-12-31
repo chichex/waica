@@ -15,7 +15,7 @@ interface LevelMove {
   z: number
 }
 
-/** A record the character controller moves: a kinematic body always has its RigidBody. */
+/** A record the character controller moves: a kinematic body with its own RigidBody. */
 export interface Character extends BodyRecord {
   readonly rigid: RigidBody
 }
