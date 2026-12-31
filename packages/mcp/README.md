@@ -136,7 +136,7 @@ Subfolders count when the project's `src/main.ts` globs them (`import.meta.glob(
 
 ## Texture path validation
 
-`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` or `ParticleEmitter3D` texture, `ClickToMove.markerTexture`, any param a project component declares with `kind: 'texture'`, the image of a scene's `render.lighting.environment`, or the images of its `render.lighting.sky`, those of a cube map each by its place (`render.lighting.sky.faces[2]`). It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances.
+`validate_project` reports an error-severity `missing-texture` finding, like `missing-sound`, when a texture the game could not load is authored: a `Sprite`, `AnimatedSprite` (its `extraSheets` too), `Tilemap` tileset, `ParticleEmitter` or `ParticleEmitter3D` texture, `ClickToMove.markerTexture`, any param a project component declares with `kind: 'texture'`, the image of a scene's `render.lighting.environment`, or the images of its `render.lighting.sky`, those of a cube map each by its place (`render.lighting.sky.faces[2]`). It checks prefabs, inline scene components and instance overrides, and a prefab's finding is not repeated by its instances. One that loads but is a PNG of 16 bits per channel is a `texture-16-bit` warning: with WebGPU, Chrome cannot copy such an image to the GPU and draws it black or white, so save it with 8. The images inside a glb are not affected.
 
 A value is valid when it is:
 
