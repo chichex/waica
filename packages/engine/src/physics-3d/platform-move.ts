@@ -26,18 +26,30 @@ interface PlatformMotion {
 const motions = new WeakMap<Entity, { component: Component; motion: PlatformMotion }>()
 
 /** Makes the entity's solid Collider a translating platform; its behavior supplies a path one step at a time. */
-export function registerPlatformMotion(component: Component, motion: PlatformMotion): void {
+export function registerPlatformMotion(component: Component, motion: PlatformMotion): () => void {
   const { entity } = component
-  motions.set(entity, { component, motion })
+  const registration = { component, motion }
+  motions.set(entity, registration)
   entity.game.physics.attach(entity)
+  return () => {
+    if (motions.get(entity) !== registration) return
+    motions.delete(entity)
+    if (entity.alive) entity.game.physics.attach(entity)
+  }
 }
 
-export const platformMotionOf = (entity: Entity): PlatformMotion | undefined => motions.get(entity)?.motion
+export function platformMotionOf(entity: Entity): PlatformMotion | undefined {
+  const registered = motions.get(entity)
+  if (!registered) return undefined
+  if (entity.components.includes(registered.component)) return registered.motion
+  motions.delete(entity)
+  return undefined
+}
 
 /** The registered inspection hook belongs to the behavior, not to authored props. */
 export function platformInspectorOf(component: Component): PlatformMotion['inspect'] | undefined {
   const registered = motions.get(component.entity)
-  return registered?.component === component ? registered.motion.inspect : undefined
+  return registered?.component === component ? platformMotionOf(component.entity)?.inspect : undefined
 }
 
 const STILL = { x: 0, y: 0, z: 0 }
@@ -58,9 +70,9 @@ function rising(record: BodyRecord): boolean {
   return record.kind === 'kinematic' ? record.vy > 0 : record.body.linvel().y > SUPPORT_GAP / SIMULATION_STEP
 }
 
-/** A jump faster than the deck's rise already clears the deck in the character's own move. */
-function jumpingClear(record: BodyRecord, delta: PlatformPosition): boolean {
-  return record.kind === 'kinematic' && record.vy > 0 && record.vy * SIMULATION_STEP > delta.y
+interface Impact {
+  fraction: number
+  normal: Vector3
 }
 
 interface PosedShape {
@@ -74,14 +86,17 @@ function posed(shape: RapierCollider, offset: PlatformPosition): PosedShape {
 }
 
 /** A cast whose initial contact is tangent to the motion (or moving away) is not a stop. */
-function sweptFraction(a: PosedShape, b: PosedShape, delta: PlatformPosition): number {
+function cast(a: PosedShape, b: PosedShape, delta: PlatformPosition): Impact | null {
   const hit = a.shape.castShape(a.at, a.rotation, delta, b.shape, b.at, b.rotation, STILL, 0, 1, false)
-  if (!hit) return 1
-  if (hit.time_of_impact <= TOUCH) {
-    const normal = new Vector3(hit.normal1.x, hit.normal1.y, hit.normal1.z).applyQuaternion(a.rotation)
-    if (normal.dot(delta) <= TOUCH * length(delta)) return 1
-  }
-  return hit.time_of_impact
+  if (!hit || hit.time_of_impact >= 1) return null
+  const normal = new Vector3(hit.normal1.x, hit.normal1.y, hit.normal1.z).applyQuaternion(a.rotation)
+  if (hit.time_of_impact <= TOUCH && normal.dot(delta) <= TOUCH * length(delta)) return null
+  return { fraction: hit.time_of_impact, normal }
+}
+
+function stoppedMove(record: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition {
+  const skin = record.kind === 'kinematic' ? CHARACTER_SKIN : TOUCH
+  return times(wanted, Math.max(0, stop.fraction - skin / length(wanted)))
 }
 
 function restsOn(foot: PosedShape, floor: PosedShape, up: number): boolean {
@@ -93,31 +108,63 @@ function restsOn(foot: PosedShape, floor: PosedShape, up: number): boolean {
 class PlatformSweep {
   constructor(private readonly solids: readonly BodyRecord[], private readonly moves: Moves, private readonly platform: BodyRecord) {}
 
-  leg(delta: PlatformPosition): Moves | null {
+  leg(delta: PlatformPosition, gravity: number): Moves | null {
     const moved: Moves = new Map()
     for (const other of this.solids) {
       if (!movesWithPlatform(other)) continue
-      const supported = this.supported(other)
-      if (supported && jumpingClear(other, delta)) continue
-      const rider = supported && !rising(other)
-      const hit = rider ? 0 : this.sweep(this.platform, other, delta)
-      if (hit === 1) continue
-      const wanted = times(delta, 1 - hit)
-      const allowed = this.clearance(other, wanted)
-      // If it only lost some carry, check whether the platform can indeed pass under it.
-      if (allowed < 1 && this.squeezes(other, rider, times(delta, 1 - allowed))) return null
-      moved.set(other, times(wanted, allowed))
+      const carry = this.passengerMove(other, delta, gravity)
+      if (!carry) return null
+      if (carry !== STILL) moved.set(other, carry)
     }
     moved.set(this.platform, delta)
     return moved
   }
 
-  private squeezes(other: BodyRecord, rider: boolean, remainder: PlatformPosition): boolean {
-    return !rider || this.sweep(this.platform, other, remainder) < 1 - TOUCH
+  private passengerMove(other: BodyRecord, delta: PlatformPosition, gravity: number): PlatformPosition | null {
+    const supported = this.supported(other)
+    if (supported && this.jumpClears(other, delta.y, gravity)) return STILL
+    const rider = supported && !rising(other)
+    const hit = rider ? 0 : this.sweep(this.platform, other, { delta })?.fraction ?? 1
+    if (hit === 1) return STILL
+    const wanted = times(delta, 1 - hit)
+    const stop = this.clearance(other, wanted)
+    if (!stop) return wanted
+    return rider ? this.riderMove(other, wanted, stop) : null
   }
 
-  private shapes(record: BodyRecord, walking: boolean): PosedShape[] {
-    const offset = offsetOf(this.moves, record)
+  private riderMove(other: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition | null {
+    const allowed = this.slideRider(other, wanted, stop)
+    // Check whether the platform itself is free to continue underneath the rider.
+    const squeeze = this.sweep(this.platform, other, { delta: minus(wanted, allowed) })
+    return squeeze && squeeze.fraction < 1 - TOUCH ? null : allowed
+  }
+
+  private jumpClears(record: BodyRecord, rise: number, gravity: number): boolean {
+    const { rigid, vy } = record
+    if (record.kind !== 'kinematic' || !rigid || vy <= 0) return false
+    if (rise <= 0) return true
+    const jump = {
+      x: rigid.desiredVelocity.x * SIMULATION_STEP + record.displacement.x,
+      y: (vy + gravity * rigid.gravityScale * SIMULATION_STEP) * SIMULATION_STEP,
+      z: rigid.desiredVelocity.z * SIMULATION_STEP + record.displacement.z,
+    }
+    if (jump.y <= rise) return false
+    const stop = this.clearance(record, jump)
+    return (stop ? stoppedMove(record, jump, stop).y : jump.y) >= rise
+  }
+
+  private slideRider(other: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition {
+    const moved = stoppedMove(other, wanted, stop)
+    // A wall can stop the normal part of carry without stopping the movement along it.
+    if (Math.abs(stop.normal.y) > TOUCH) return moved
+    const left = minus(wanted, moved)
+    const slide = minus(left, times(stop.normal, stop.normal.dot(left)))
+    const next = this.clearance(other, slide, moved)
+    return add(moved, next ? stoppedMove(other, slide, next) : slide)
+  }
+
+  private shapes(record: BodyRecord, walking: boolean, start = STILL): PosedShape[] {
+    const offset = add(offsetOf(this.moves, record), start)
     const shapes = walking && record.kind === 'kinematic' && !record.platform ? [record.shape] : record.shapes
     return shapes.filter((shape) => shape.isEnabled()).map((shape) => posed(shape, offset))
   }
@@ -129,24 +176,26 @@ class PlatformSweep {
     return this.shapes(this.platform, false).some((floor) => feet.some((foot) => restsOn(foot, floor, up)))
   }
 
-  private sweep(from: BodyRecord, to: BodyRecord, delta: PlatformPosition): number {
-    if (length(delta) === 0) return 1
-    let fraction = 1
-    for (const a of this.shapes(from, true)) {
-      for (const b of this.shapes(to, from === this.platform)) fraction = Math.min(fraction, sweptFraction(a, b, delta))
+  private sweep(from: BodyRecord, to: BodyRecord, { delta, start }: { delta: PlatformPosition; start?: PlatformPosition }): Impact | null {
+    if (length(delta) <= Number.EPSILON) return null
+    let first: Impact | null = null
+    for (const a of this.shapes(from, true, start)) {
+      for (const b of this.shapes(to, from === this.platform)) {
+        const hit = cast(a, b, delta)
+        if (hit && (!first || hit.fraction < first.fraction)) first = hit
+      }
     }
-    return fraction
+    return first
   }
 
-  private clearance(other: BodyRecord, wanted: PlatformPosition): number {
-    let fraction = 1
+  private clearance(other: BodyRecord, wanted: PlatformPosition, start = STILL): Impact | null {
+    let first: Impact | null = null
     for (const stop of this.solids) {
       if (stop === other || stop === this.platform) continue
-      fraction = Math.min(fraction, this.sweep(other, stop, wanted))
+      const hit = this.sweep(other, stop, { delta: wanted, start })
+      if (hit && (!first || hit.fraction < first.fraction)) first = hit
     }
-    if (fraction === 1) return 1
-    const skin = other.kind === 'kinematic' ? CHARACTER_SKIN : TOUCH
-    return Math.max(0, fraction - skin / length(wanted))
+    return first
   }
 }
 
@@ -155,7 +204,7 @@ function accumulate(into: Moves, from: Moves): void {
 }
 
 /** Plans all legs without changing Rapier, so even a block late in a step has no side effects. */
-function plan(platform: BodyRecord, solids: readonly BodyRecord[], accepted: Moves): void {
+function plan(platform: BodyRecord, solids: readonly BodyRecord[], { accepted, gravity }: { accepted: Moves; gravity: number }): void {
   const step = platformMotionOf(platform.entity)?.prepare(platform.body.translation(), SIMULATION_STEP)
   if (!step) return
   const moves = new Map(accepted)
@@ -164,7 +213,7 @@ function plan(platform: BodyRecord, solids: readonly BodyRecord[], accepted: Mov
     const delta = minus(destination, add(platform.body.translation(), offsetOf(moves, platform)))
     if (!fitsRapier(destination) || !fitsRapier(delta)) return
     if (length(delta) === 0) continue
-    const leg = sweep.leg(delta)
+    const leg = sweep.leg(delta, gravity)
     if (!leg) return
     accumulate(moves, leg)
   }
@@ -172,23 +221,35 @@ function plan(platform: BodyRecord, solids: readonly BodyRecord[], accepted: Mov
   step.commit()
 }
 
-/** Poses for character queries are projected first; Rapier still integrates the platform and boxes over the actual step. */
-export function preparePlatformMoves(raw: RapierWorld, records: readonly BodyRecord[]): {
+interface PlatformIntegration {
   beforeStep(): void
   afterStep(): void
-} | null {
-  const solids = records.filter((record) => !record.sensor && record.body.isEnabled())
-  const moves: Moves = new Map()
-  raw.propagateModifiedBodyPositionsToColliders()
-  for (const record of solids) if (record.platform) plan(record, solids, moves)
-  if (moves.size === 0) return null
+}
+
+type Drift = { body: BodyRecord['body']; velocity: PlatformPosition; damping: number }
+
+function startDrift({ body, velocity, damping }: Drift): void {
+  // Carry is a change of frame, not velocity for Rapier to damp.
+  if (damping > 0) body.setLinearDamping(0)
+  body.setLinvel(add(body.linvel(), velocity), true)
+}
+
+function finishDrift({ body, velocity, damping }: Drift): void {
+  if (damping > 0) body.setLinearDamping(damping)
+  const relative = minus(body.linvel(), velocity)
+  body.setLinvel(times(relative, 1 / (1 + damping * SIMULATION_STEP)), true)
+}
+
+/** Poses for character queries are projected first; Rapier still integrates the platform and boxes over the actual step. */
+function integrateMoves(raw: RapierWorld, moves: Moves): PlatformIntegration {
   const platforms: { record: BodyRecord; from: PlatformPosition; to: PlatformPosition }[] = []
-  const drifts: Moves = new Map()
+  const drifts: Drift[] = []
   for (const [record, delta] of moves) {
     const from = record.body.translation()
     const to = add(from, delta)
-    if (record.kind === 'dynamic') drifts.set(record, times(delta, 1 / SIMULATION_STEP))
-    else {
+    if (record.kind === 'dynamic') {
+      drifts.push({ body: record.body, velocity: times(delta, 1 / SIMULATION_STEP), damping: record.body.linearDamping() })
+    } else {
       record.body.setTranslation(to, true)
       record.body.setNextKinematicTranslation(to)
       if (record.platform) platforms.push({ record, from, to })
@@ -201,11 +262,19 @@ export function preparePlatformMoves(raw: RapierWorld, records: readonly BodyRec
         record.body.setTranslation(from, true)
         record.body.setNextKinematicTranslation(to)
       }
-      for (const [record, drift] of drifts) record.body.setLinvel(add(record.body.linvel(), drift), true)
+      for (const drift of drifts) startDrift(drift)
       raw.propagateModifiedBodyPositionsToColliders()
     },
     afterStep() {
-      for (const [record, drift] of drifts) record.body.setLinvel(minus(record.body.linvel(), drift), true)
+      for (const drift of drifts) finishDrift(drift)
     },
   }
+}
+
+export function preparePlatformMoves(raw: RapierWorld, records: readonly BodyRecord[]): PlatformIntegration | null {
+  const solids = records.filter((record) => !record.sensor && record.body.isEnabled())
+  const moves: Moves = new Map()
+  raw.propagateModifiedBodyPositionsToColliders()
+  for (const record of solids) if (record.platform) plan(record, solids, { accepted: moves, gravity: raw.gravity.y })
+  return moves.size === 0 ? null : integrateMoves(raw, moves)
 }

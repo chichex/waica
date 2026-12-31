@@ -3,7 +3,8 @@ import { THREE, type Game } from '@waica/engine'
 import { prefabGroup } from './prefab-groups'
 import { helperLineMaterial, perComponent } from './viewport-3d-helpers'
 
-function pathVertices({ path, loop }: MovingPlatform): number[] {
+function pathVertices(platform: MovingPlatform): number[] {
+  const path = platform.pathIn3D()
   if (!Array.isArray(path)) return []
   const points: number[] = []
   let last = [0, 0, 0]
@@ -15,7 +16,7 @@ function pathVertices({ path, loop }: MovingPlatform): number[] {
     points.push(...last, ...xyz)
     last = xyz
   }
-  if (loop === true && points.length > 0) points.push(...last, 0, 0, 0)
+  if (platform.loop === true && points.length > 0) points.push(...last, 0, 0, 0)
   return points
 }
 

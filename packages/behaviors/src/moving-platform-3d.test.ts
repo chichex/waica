@@ -29,9 +29,9 @@ const walker = (position: Vec3Json = [0, 0.82, 0]): SceneEntityJson => ({
   components: [{ type: 'Collider', props: { shape: 'capsule', radius: 0.3, height: 1.2 } }, { type: 'RigidBody', props: { type: 'kinematic' } }],
 })
 
-const box = (name: string, position: Vec3Json): SceneEntityJson => ({
+const box = (name: string, position: Vec3Json, linearDamping = 0): SceneEntityJson => ({
   name, position,
-  components: [{ type: 'Collider', props: { size: [0.6, 0.6, 0.6], friction: 0 } }, { type: 'RigidBody', props: { lockRotations: true } }],
+  components: [{ type: 'Collider', props: { size: [0.6, 0.6, 0.6], friction: 0 } }, { type: 'RigidBody', props: { lockRotations: true, linearDamping } }],
 })
 
 const games: Game[] = []
@@ -111,6 +111,22 @@ it('a jump that clears a rising lift gains only the character’s own vertical v
   expect(rider.y - before).toBeCloseTo((5 - 9.81 / 60) / 60, 3)
 })
 
+it('rejects a lift step when a ceiling cuts a jump short', async () => {
+  const fixture = await course([
+    platform({ path: [[0, 4, 0]], speed: 12 }), walker(), block('Ceiling', [0, 1.85, 0], [4, 0.2, 4]),
+  ])
+  fixture.step(1)
+  const body = walkerBody(fixture)
+  const rider = position(fixture, 'Walker')
+  const before = rider.y
+  expect(body.jump(20)).toBe(true)
+  fixture.step(1)
+  expect(position(fixture, 'Lift').y).toBeCloseTo(0.2)
+  expect(rider.y).toBeGreaterThan(before)
+  expect(rider.y + 0.6).toBeLessThan(1.75)
+  expect(state(fixture)).toMatchObject({ offset: { y: 0.2 } })
+})
+
 it('stops carrying once the character walks off', async () => {
   const fixture = await course([platform({ path: [[4, 0, 0]], speed: 3 }), walker()])
   const rider = position(fixture, 'Walker')
@@ -144,6 +160,31 @@ it('slides underneath a passenger held sideways by a wall', async () => {
   fixture.step(3)
   expect(position(fixture, 'Lift').x).toBeCloseTo(0.6)
   expect(position(fixture, 'Walker').x).toBeCloseTo(0.14, 2)
+})
+
+it('carries a rider up a diagonal lift even when a wall stops the sideways carry', async () => {
+  const fixture = await course([
+    platform({ path: [[2, 2, 0]], speed: 12 }), walker(), block('Wall', [0.55, 2, 0], [0.2, 2.4, 4]),
+  ])
+  fixture.step(3)
+  const lift = position(fixture, 'Lift')
+  const rider = position(fixture, 'Walker')
+  expect(lift.x).toBeCloseTo(0.6 / Math.SQRT2, 4)
+  expect(rider.x).toBeCloseTo(0.14, 2)
+  expect(rider.y - lift.y).toBeCloseTo(0.82, 3)
+  expect(walkerBody(fixture).grounded).toBe(true)
+})
+
+it('reports the placed origin even when the first step is blocked', async () => {
+  const fixture = await course([
+    platform({ path: [[0, 1, 0]], speed: 12 }, [4, 2, 3]),
+    walker([4, 2.82, 3]), block('Stop', [4, 3.6, 3], [4, 0.2, 4]),
+  ])
+  const expected = { originX: 4, originY: 2, originZ: 3, offset: { x: 0, y: 0, z: 0 } }
+  expect(state(fixture)).toMatchObject(expected)
+  fixture.step(3)
+  expect(state(fixture)).toMatchObject(expected)
+  expect(position(fixture, 'Lift').y).toBe(2)
 })
 
 it.each([
@@ -184,6 +225,16 @@ async function boxTrace() {
 
 it('carries a frictionless box sideways and down immediately after a pause, and pushes a box ahead', async () => {
   expect(await boxTrace()).toEqual(await boxTrace())
+})
+
+it('carries a frictionless box with linear damping without losing distance or introducing slide', async () => {
+  const fixture = await course([platform({ path: [[4, 0, 0]] }), box('Box', [0, 0.5, 0], 8)])
+  const body = defined(defined(fixture.game.find('Box')).get(RigidBody))
+  fixture.step(1)
+  expect(position(fixture, 'Box').x).toBeCloseTo(position(fixture, 'Lift').x, 4)
+  fixture.step(59)
+  expect(position(fixture, 'Box').x).toBeCloseTo(position(fixture, 'Lift').x, 4)
+  expect(body.linearVelocity.x).toBeCloseTo(0, 4)
 })
 
 it('does not push a dynamic box into its wall', async () => {
@@ -234,6 +285,32 @@ it('loads a prefab child with the XYZ default and keeps its visible and physics 
   expect(lift.position.x).toBe(body.translation().x)
   expect(state(fixture)).toMatchObject({ path: [[4, 0, 0]], offset: { y: 0, z: 0 } })
   expect(position(fixture, 'Falling').y).toBeLessThan(4)
+})
+
+it('reports zero remaining wait after a sub-step pause elapses', async () => {
+  const fixture = await course([platform({ path: [[0.25, 0, 0]], speed: 6, pause: 0.01 })])
+  fixture.step(3)
+  expect(state(fixture)).toMatchObject({ waiting: 0.01 })
+  fixture.step(1)
+  expect(state(fixture)).toMatchObject({ waiting: 0, offset: { x: 0.25 } })
+  fixture.step(1)
+  expect(state(fixture)).toMatchObject({ waiting: 0 })
+  expect(position(fixture, 'Lift').x).toBeCloseTo(0.15)
+})
+
+it.each([true, false])('restores a fixed collider after removing a platform (cleanup hook: %s)', async (cleanup) => {
+  const fixture = await course([platform({ path: [[4, 0, 0]] }), walker()])
+  const lift = defined(fixture.game.find('Lift'))
+  const motion = defined(lift.get(MovingPlatform))
+  fixture.step(3)
+  const x = lift.position.x
+  if (cleanup) motion.onDestroy()
+  lift.components.splice(lift.components.indexOf(motion), 1)
+  fixture.step(3)
+  expect(fixture.game.physics.recordOf(lift)?.kind).toBe('fixed')
+  expect(lift.position.x).toBe(x)
+  expect(position(fixture, 'Walker').x).toBeCloseTo(x, 4)
+  expect(walkerBody(fixture).grounded).toBe(true)
 })
 
 it.each([{ path: [[4, 0]] }, { speed: 50 }, { pause: -1 }, { loop: 'false' }])('leaves an invalid platform still (%j) without stopping the simulation', async (props) => {

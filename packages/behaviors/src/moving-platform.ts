@@ -3,6 +3,8 @@ import { Health } from './health.js'
 
 /** A point of a 2D platform's path, relative to where it starts. */
 export type PathPoint = [number, number]
+/** A world-axis offset in a 3D platform's path. */
+export type PathPoint3D = [number, number, number]
 
 type Offset = { x: number; y: number; z?: number }
 interface Cursor {
@@ -105,8 +107,7 @@ function inRange(value: number, { min, max }: { min: number; max: number }): boo
   return Number.isFinite(value) && value >= min && value <= max
 }
 
-/** Travels from its start through XY (2D) or XYZ (3D) offsets in world axes. */
-export class MovingPlatform extends Component {
+class MovingPlatform<Point extends PathPoint3D = never> extends Component {
   static override componentName = 'MovingPlatform'
   static override params = {
     path: { label: 'Path', kind: 'vector2-list' as const },
@@ -115,9 +116,11 @@ export class MovingPlatform extends Component {
     loop: { label: 'Loop' },
   }
 
+  static override transient = ['originX', 'originY', 'offset', 'target', 'forward', 'waiting']
+
   readonly #defaultPath: PathPoint[] = [[4, 0]]
-  /** Points after the start, as world-axis offsets. */
-  path: (PathPoint | [number, number, number])[] = this.#defaultPath
+  /** Authored offsets after the start. The omitted path uses the scene's dimensional default. */
+  path: (PathPoint | Point)[] = this.#defaultPath
   /** Units per second along the path. */
   speed = 2
   /** Seconds it stands at each point it reaches. */
@@ -125,30 +128,45 @@ export class MovingPlatform extends Component {
   /** From the last point straight back to the start, instead of back the way it came. */
   loop = false
 
+  // Keep the 2D fields discoverable by ordinary runtime inspection, also on subclasses.
+  private originX = 0
+  private originY = 0
+  private offset: Offset = { x: 0, y: 0 }
+  private target = 1
+  private forward = true
+  private waiting = 0
+
   #origin: PlatformPosition | null = null
-  #cursor = newCursor()
+  #cursor: Cursor = { ...newCursor(), offset: { x: 0, y: 0, z: 0 } }
+  #unregister?: () => void
 
   override onReady(): void {
-    const { x, y, z } = this.entity.position
     if (this.game.space !== '3d') {
-      this.#origin = { x, y, z }
+      this.originX = this.entity.position.x
+      this.originY = this.entity.position.y
       return
     }
-    if (this.path === this.#defaultPath) this.path = [[4, 0, 0]]
-    this.#cursor.offset = { x: 0, y: 0, z: 0 }
-    registerPlatformMotion(this, {
+    this.#unregister = registerPlatformMotion(this, {
       prepare: (at, dt) => this.#prepare(at, dt),
       inspect: () => this.#inspection(),
     })
   }
 
+  override onDestroy(): void {
+    this.#unregister?.()
+  }
+
   override onUpdate(dt: number): void {
-    if (this.game.space === '3d' || !this.#origin) return
+    if (this.game.space === '3d') return
     const points = pathPoints(this.path)
-    if (points.length < 2 || advance(this.#cursor, points, { ...this.#pace(), dt }).length === 0) return
+    if (points.length < 2) return
+    const cursor = { offset: this.offset, target: this.target, forward: this.forward, waiting: this.waiting }
+    const visited = advance(cursor, points, { ...this.#pace(), dt })
+    Object.assign(this, cursor)
+    if (visited.length === 0) return
     const position = this.entity.position
-    const dx = this.#origin.x + this.#cursor.offset.x - position.x
-    const dy = this.#origin.y + this.#cursor.offset.y - position.y
+    const dx = this.originX + this.offset.x - position.x
+    const dy = this.originY + this.offset.y - position.y
     const solid = this.entity.get(Solid)
     if (!solid) {
       position.x += dx
@@ -158,15 +176,20 @@ export class MovingPlatform extends Component {
     for (const squashed of moveSolid(solid, dx, dy)) squashed.get(Health)?.damage(Infinity, this.entity)
   }
 
-  override inspectState(): unknown {
-    return this.#inspection()
+  /** The authored path or, if omitted, the XYZ path this platform uses in 3D. */
+  pathIn3D(): readonly (PathPoint | PathPoint3D)[] {
+    return this.#path3d()
+  }
+
+  #path3d(): readonly (PathPoint | PathPoint3D)[] {
+    return this.path === this.#defaultPath ? [[4, 0, 0]] : this.path
   }
 
   #inspection(): unknown {
-    const { x: originX, y: originY, z: originZ } = this.#origin ?? { x: 0, y: 0, z: 0 }
+    const { x: originX, y: originY, z: originZ } = this.#origin ?? this.entity.position
     return {
-      path: this.path, speed: this.speed, pause: this.pause, loop: this.loop,
-      originX, originY, ...(this.game.space === '3d' ? { originZ } : {}), ...this.#cursor, offset: { ...this.#cursor.offset },
+      path: this.#path3d(), speed: this.speed, pause: this.pause, loop: this.loop,
+      originX, originY, originZ, ...this.#cursor, offset: { ...this.#cursor.offset },
     }
   }
 
@@ -175,20 +198,25 @@ export class MovingPlatform extends Component {
   }
 
   #prepare(at: PlatformPosition, dt: number): PlatformStep | null {
+    // Capture the resolved starting pose even if the first move is blocked.
+    const origin = this.#origin ??= at
     const params = MovingPlatform.params
     if (!inRange(this.speed, params.speed) || !inRange(this.pause, params.pause) || typeof this.loop !== 'boolean') return null
-    const points = points3d(this.path)
+    const points = points3d(this.#path3d())
     if (points.length < 2) return null
-    const origin = this.#origin ?? at
     const cursor = { ...this.#cursor }
     const visited = advance(cursor, points, { ...this.#pace(), dt })
+    if (cursor.waiting <= SIMULATION_TIME_EPSILON) cursor.waiting = 0
     if (visited.length === 0 && cursor.waiting === this.#cursor.waiting) return null
     return {
       destinations: visited.map(({ x, y, z }) => ({ x: origin.x + x, y: origin.y + y, z: origin.z + (z ?? 0) })),
-      commit: () => {
-        this.#origin = origin
-        this.#cursor = cursor
-      },
+      commit: () => { this.#cursor = cursor },
     }
   }
 }
+
+type MovingPlatformApi<Point extends PathPoint3D = never> = MovingPlatform<Point>
+/** Travels through XY offsets by default; use `MovingPlatform<PathPoint3D>` to author XYZ offsets in TypeScript. */
+// Keep the XY constructor last so Entity.add/get infer the legacy path type without a type argument.
+const MovingPlatformApi: typeof MovingPlatform & { new(): MovingPlatform } = MovingPlatform
+export { MovingPlatformApi as MovingPlatform }

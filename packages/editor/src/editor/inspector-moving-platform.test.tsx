@@ -101,9 +101,33 @@ it('writes XYZ from the default in a 3D scene and exposes reset on an instance o
   expect(instance.onResetProp).toHaveBeenCalledWith('Lift', 'MovingPlatform', 'path')
 })
 
-it('retains the authored arity when editing a prefab definition outside a scene', () => {
+it('can author the first XYZ path on a third-person prefab definition', () => {
+  const prefab: PrefabJson = { waicaPrefab: 1, type: 'tile', components: [{ type: 'Collider' }, { type: 'MovingPlatform' }] }
+  const props = renderInspector({ kind: 'prefab', ref: 'tiles/lift', prefab }, {}, 'third-person')
+  const z = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Path 1 z' })
+  expect(z.value).toBe('0')
+  fireEvent.change(z, { target: { value: '3' } })
+  expect(props.onPrefabProp).toHaveBeenLastCalledWith('tiles/lift', 'MovingPlatform', 'path', [[4, 0, 3]])
+})
+
+it('does not offer bulk path edits for 2D platforms', () => {
+  const entities = [shuttle([[4, 0]]), { ...shuttle([[4, 0]]), name: 'Other shuttle' }]
+  renderInspector({ kind: 'multi', sceneName: 'main', entities })
+  expect(screen.queryByRole('spinbutton', { name: 'Path 1 x' })).toBeNull()
+  expect(screen.queryByRole('button', { name: '+ point' })).toBeNull()
+})
+
+it('retains the authored XYZ arity when editing a prefab definition outside a scene', () => {
   const prefab: PrefabJson = { waicaPrefab: 1, type: 'tile', components: [{ type: 'MovingPlatform', props: { path: [[1, 2, 3]] } }] }
   const props = renderInspector({ kind: 'prefab', ref: 'tiles/lift', prefab })
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Path 1 z' }), { target: { value: '-1' } })
   expect(props.onPrefabProp).toHaveBeenLastCalledWith('tiles/lift', 'MovingPlatform', 'path', [[1, 2, -1]])
+})
+
+it('retains an authored XY prefab path even in a third-person project', () => {
+  const prefab: PrefabJson = { waicaPrefab: 1, type: 'tile', components: [{ type: 'MovingPlatform', props: { path: [[1, 2]] } }] }
+  const props = renderInspector({ kind: 'prefab', ref: 'tiles/lift', prefab }, {}, 'third-person')
+  expect(screen.queryByRole('spinbutton', { name: 'Path 1 z' })).toBeNull()
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Path 1 y' }), { target: { value: '3' } })
+  expect(props.onPrefabProp).toHaveBeenLastCalledWith('tiles/lift', 'MovingPlatform', 'path', [[1, 3]])
 })

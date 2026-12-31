@@ -215,6 +215,9 @@ export class PhysicsWorld {
    */
   step(): void {
     this.stepped = true
+    for (const { entity } of this.platforms) {
+      if (!platformMotionOf(entity)) this.attach(entity)
+    }
     this.warnOrphans()
     this.followParents()
     this.characters.follow(this.records.values())

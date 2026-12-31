@@ -5,7 +5,7 @@ import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
 import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
-import { platformPathAxes, PlatformPathSpace } from './platform-path-space'
+import { usePlatformPathRow } from './platform-path-space'
 import { ParamListRow } from './ParamListRow'
 import { RefRow } from './RefRow'
 import { RefTargetsContext } from './ref-targets-context'
@@ -294,7 +294,7 @@ export function PropRow({
   onApply,
   diagnostics,
 }: PropRowProps) {
-  const pathSpace = useContext(PlatformPathSpace)
+  const path = usePlatformPathRow(value)
   const referenceTargets = useReferenceTargets(spec)
   const name = (
     <OverridableName
@@ -305,7 +305,7 @@ export function PropRow({
     />
   )
   if (movingPlatformPath) {
-    return <VectorListParamRow label={spec?.label ?? label} name={name} value={value} axes={platformPathAxes(value, pathSpace)} onChange={onChange} />
+    return <VectorListParamRow label={spec?.label ?? label} name={name} {...path} onChange={onChange} />
   }
   if (spec?.kind === 'string-list') {
     return (

@@ -26,7 +26,11 @@ function vertices(game: Game): number[] {
 
 it('draws just the selected platform’s effective XYZ legs and closes only a loop', async () => {
   const { game } = await ready3dGame()
-  const scene = scene3d([{ name: 'Lift', prefab: 'tiles/lift', position: [4, 5, 6], overrides: { MovingPlatform: { path: [[0, 2, 0], [0, 2, 3]] } } }, { name: 'Empty' }])
+  const scene = scene3d([
+    { name: 'Lift', prefab: 'tiles/lift', position: [4, 5, 6], overrides: { MovingPlatform: { path: [[0, 2, 0], [0, 2, 3]] } } },
+    { name: 'Default lift', prefab: 'tiles/lift' },
+    { name: 'Empty' },
+  ])
   const registry: SceneRegistry = {
     components: { MovingPlatform },
     prefabs: { 'tiles/lift': { waicaPrefab: 1, type: 'tile', components: [{ type: 'MovingPlatform' }] } },
@@ -40,6 +44,8 @@ it('draws just the selected platform’s effective XYZ legs and closes only a lo
     const open = [0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 2, 3]
     expect(vertices(game)).toEqual(open)
     expect(pathOf(game)?.position.toArray()).toEqual([4, 5, 6])
+    overlays.update({ ...live, selected: 'Default lift' }, true)
+    expect(vertices(game)).toEqual([0, 0, 0, 4, 0, 0])
     const platform = game.find('Lift')?.get(MovingPlatform)
     if (!platform) throw new Error('expected a platform')
     platform.loop = true

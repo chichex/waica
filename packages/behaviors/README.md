@@ -572,7 +572,8 @@ Use a solid box, sphere, capsule, cylinder or convex hull; a triangle `mesh`
 and a sensor do not work as platforms. The platform translates but does not
 turn. It carries characters and dynamic bodies and pushes bodies it reaches.
 A rider stopped sideways by a wall stays against it while the platform slides
-underneath. If the platform would squeeze a body against a wall, ceiling or
+underneath. On a diagonally rising platform, the rider can still move up along
+that wall. If the platform would squeeze a body against a wall, ceiling or
 floor, the entire Simulation Step's platform move is rejected, including any
 carry or push from that attempt. It retries next step from the same place on
 its path, without making up the time it waited. Walking and jumping keep
@@ -582,9 +583,13 @@ working; a jump keeps only the character's own velocity.
 instance overrides. In 3D, an invalid path or invalid speed, pause or loop
 leaves the platform still. The selected platform's path is drawn in the 3D
 edit viewport, and `inspect_runtime` reports its offset, target point, direction
-and remaining wait.
+and remaining wait. In TypeScript, use `MovingPlatform<PathPoint3D>` to set
+an XYZ `path`; plain `MovingPlatform` retains its `[x, y][]` path type.
 
-Keep paths clear of fixed level geometry and other platforms. Several tightly
+Keep paths clear of fixed level geometry and other platforms. If a single
+Simulation Step crosses a corner, the squeeze check follows each leg, but
+Rapier integrates the net move in a straight line. Leave room on both sides
+of tight corners to avoid unexpected contacts. Several tightly
 packed bodies, stacked riders or competing platforms can block a move that
 would fit if all the bodies were solved together. A prefab child can follow
 its own path; avoid also animating the parent while it does. Navigation does not plan
