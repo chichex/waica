@@ -1,14 +1,9 @@
 import * as THREE from 'three/webgpu'
 import type { TextureOutcome } from './assets/asset-loader.js'
 import type { Game } from './game.js'
+import type { ScenePrograms } from './scene-programs.js'
 import {
-  SpriteBatch,
-  spriteBatchKeyId,
-  spriteGeometry,
-  type SpriteBatchInstance,
-  type SpriteBatchKey,
-  type SpriteBatchShape,
-  type SpriteBatchTextures,
+  SpriteBatch, spriteBatchKeyId, spriteGeometry, type SpriteBatchInstance, type SpriteBatchKey, type SpriteBatchShape, type SpriteBatchTextures,
 } from './sprite-batch.js'
 import { TransparentDrawCollector, type FrameDrawable } from './sprite-draw-collector.js'
 import { compareTransparentDraws, forEachSpriteRun, type SpriteRunVisitor } from './sprite-runs.js'
@@ -126,7 +121,9 @@ export function spriteInstanceOf(object: THREE.Object3D | undefined): SpriteInst
  * retire() wait until the new scene has drawn and run REPLACED_SCENE_STEPS.
  * It takes the batches it shows by their key, and three gives its materials
  * the programs those of the old scene keep alive, so what both scenes show
- * is neither uploaded nor compiled again (issue #410).
+ * is neither uploaded nor compiled again (issue #410). The programs of a 3D
+ * scene wait by a rule of their own, which runs at the same moments
+ * (ScenePrograms).
  */
 export class SpriteBatches {
   /** Whether sprites readied from now on batch: the scene's `render.batch !== false`. */
@@ -155,7 +152,7 @@ export class SpriteBatches {
     other: (item) => this.pin(item.object),
   }
 
-  constructor(private readonly textures: SpriteBatchTextures) {
+  constructor(private readonly textures: SpriteBatchTextures, private readonly programs?: ScenePrograms) {
     this.root.name = 'waica:sprite-batches'
     this.collector = new TransparentDrawCollector<SpriteBatch, SpriteInstance>(
       {
@@ -293,9 +290,14 @@ export class SpriteBatches {
     this.replacement = { steps: 0, hasDrawn: false, isUnloading: true }
   }
 
-  /** The replaced scene was unloaded, or a component of it threw meanwhile: from now on an unload() frees everything again. */
+  /** The replaced scene was unloaded: from now on an unload() frees everything again. */
   endUnloading(): void {
     if (this.replacement) this.replacement.isUnloading = false
+  }
+
+  /** The scene that was to replace another failed to load, or that one to unload: what waited for it goes now. */
+  abandonReplacement(): void {
+    if (this.replacement) this.sweep()
   }
 
   /**
@@ -330,7 +332,10 @@ export class SpriteBatches {
   unload(): void {
     for (const instance of [...this.live]) instance.release()
     for (const batch of this.batches.values()) batch.endScene()
-    if (!this.replacement?.isUnloading) this.sweep()
+    if (!this.replacement?.isUnloading) {
+      this.sweep()
+      this.programs?.releaseAll()
+    }
     for (const geometry of this.geometries.values()) geometry.dispose()
     this.geometries.clear()
     for (const group of this.groups.values()) group.removeFromParent()
@@ -354,6 +359,8 @@ export class SpriteBatches {
       batch.disposeUnusedRuns()
       this.disposeUnused(batch)
     }
+    // After the materials, which are uses of their programs.
+    this.programs?.sweep()
   }
 
   /**
@@ -446,8 +453,8 @@ export class SpriteBatches {
 const registry = new WeakMap<Game, SpriteBatches>()
 
 /** Internal: the Game creates its batches here at construction, findable by its sprites. */
-export function createSpriteBatches(game: Game, textures: SpriteBatchTextures): SpriteBatches {
-  const batches = new SpriteBatches(textures)
+export function createSpriteBatches(game: Game, textures: SpriteBatchTextures, programs?: ScenePrograms): SpriteBatches {
+  const batches = new SpriteBatches(textures, programs)
   registry.set(game, batches)
   return batches
 }
