@@ -50,7 +50,7 @@ it('RuntimeSnapshot shadows (CA-9): reports Medium/40 and effective light defaul
   expect(snapshot.lighting).toEqual({
     ambient: { color: '#ffffff', intensity: 1 },
     lights: [],
-    shadows: { quality: 'medium', maxDistance: 40 },
+    shadows: { quality: 'medium', filter: 'soft', maxDistance: 40 },
     environment: null,
     fog: null,
     sky: null,
@@ -87,7 +87,7 @@ it.each([
   light.shadowRadius = null
 
   const lighting = bridge.inspect().lighting
-  expect(lighting.shadows).toEqual({ quality: 'high', maxDistance: 80 })
+  expect(lighting.shadows).toEqual({ quality: 'high', filter: 'soft', maxDistance: 80 })
   expect([...(lighting.sun ?? []), ...(lighting.pointLights ?? [])].map((entry) => entry.shadows)).toEqual([
     { ...MEDIUM_SUN, mapSize: inheritedMapSize, maxDistance: 80 },
   ])
@@ -107,7 +107,7 @@ it.each([
 
   const { lighting } = runtimeBridgeOf(game).inspect()
 
-  expect(lighting.shadows).toEqual({ quality, maxDistance: 80 })
+  expect(lighting.shadows).toEqual({ quality, filter: 'soft', maxDistance: 80 })
   expect(lighting.sun?.map((light) => light.shadows)).toEqual([
     { ...OVERRIDDEN, enabled: false, casting: false, requested: props },
   ])
@@ -148,10 +148,11 @@ it('RuntimeSnapshot shadows (CA-9): follows live scene policy edits without requ
   const bridge = runtimeBridgeOf(game)
   game.shadows.quality = 'low'
   game.shadows.maxDistance = 6
+  game.shadows.filter = 'fast'
 
   const { lighting } = bridge.inspect()
 
-  expect(lighting.shadows).toEqual({ quality: 'low', maxDistance: 6 })
+  expect(lighting.shadows).toEqual({ quality: 'low', filter: 'fast', maxDistance: 6 })
   expect(lighting.sun?.map((light) => light.shadows)).toEqual([{ ...MEDIUM_SUN, mapSize: 1024, maxDistance: 6 }])
   expect(lighting.pointLights?.map((light) => light.shadows)).toEqual([{ ...MEDIUM_SUN, mapSize: 256, maxDistance: 6 }])
   expect(fakeRendering.draws).toEqual([])
@@ -173,7 +174,7 @@ it('RuntimeSnapshot shadows: tells the lights that cast under maxLights from tho
     return [...sun, ...pointLights].map(({ entity, shadows: { enabled, casting } }) => ({ entity, enabled, casting }))
   }
 
-  expect(bridge.inspect().lighting.shadows).toEqual({ quality: 'medium', maxDistance: 40, maxLights: 1 })
+  expect(bridge.inspect().lighting.shadows).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40, maxLights: 1 })
   expect(shadows()).toEqual([
     { entity: 'Sun', enabled: true, casting: true },
     { entity: 'Far', enabled: true, casting: false },
@@ -203,7 +204,7 @@ it('RuntimeSnapshot shadows (CA-9): removes 3D-only data in 2D and restores defa
   loadScene(game, scene3d([]), REGISTRY)
   expect(bridge.inspect().lighting).toEqual({
     ambient: { color: '#ffffff', intensity: 1 }, lights: [], sun: [], pointLights: [], spotLights: [],
-    shadows: { quality: 'medium', maxDistance: 40 }, environment: null, fog: null, sky: null,
+    shadows: { quality: 'medium', filter: 'soft', maxDistance: 40 }, environment: null, fog: null, sky: null,
   })
   game.dispose()
 })
@@ -228,7 +229,7 @@ it('RuntimeSnapshot shadows (CA-9): serializes only JSON data before drawing and
   expect(after).toStrictEqual(afterJson)
   expect(after).toEqual({
     ambient: { color: '#ffffff', intensity: 1 }, lights: [], sun: [], spotLights: [],
-    shadows: { quality: 'low', maxDistance: 15 }, environment: null, fog: null, sky: null,
+    shadows: { quality: 'low', filter: 'soft', maxDistance: 15 }, environment: null, fog: null, sky: null,
     pointLights: [{
       entity: 'New', id: 'entity-2', position: [0, 0, 0], color: '#ffffff', intensity: 1, distance: 0,
       shadows: { ...MEDIUM_SUN, mapSize: 256, maxDistance: 15 },

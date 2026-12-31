@@ -18,6 +18,7 @@
     },
     "shadows": {
       "quality": "medium",
+      "filter": "fast",
       "maxDistance": 40,
       "maxLights": 1
     }

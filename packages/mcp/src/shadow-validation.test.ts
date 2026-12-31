@@ -10,11 +10,11 @@ afterEach(async () => cleanup(...roots.splice(0)))
 
 const messageContaining = (text: string): unknown => expect.stringContaining(text)
 
-it('validate_project reports an unknown shadow profile at its scene field (issue #203 CA-3)', async () => {
+it('validate_project reports an unknown shadow profile and filter at their scene fields (issue #203 CA-3)', async () => {
   const project = await makeProject({
     'src/scenes/main.scene.json': JSON.stringify({
       waicaScene: 3,
-      render: { space: '3d', shadows: { quality: 'ultra' } },
+      render: { space: '3d', shadows: { quality: 'ultra', filter: 'unknown' } },
       camera: { kind: 'perspective' },
       entities: [],
     }),
@@ -29,6 +29,12 @@ it('validate_project reports an unknown shadow profile at its scene field (issue
       file: 'src/scenes/main.scene.json',
       ref: 'render.shadows.quality',
       message: messageContaining('ultra'),
+    }),
+    expect.objectContaining({
+      severity: 'error',
+      file: 'src/scenes/main.scene.json',
+      ref: 'render.shadows.filter',
+      message: messageContaining('unknown'),
     }),
   ])
 })

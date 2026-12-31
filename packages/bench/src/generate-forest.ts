@@ -186,7 +186,7 @@ export function forestScene(): SceneJson {
       space: '3d',
       lighting: { ambient: { color: '#7f95d1', intensity: 0.3 }, fog: FOG, sky: { image: `src/art/${SKY_FILE}` } },
       // The Sun is outside this limit (ADR 0067): with one lantern, two lights cast shadows.
-      shadows: { quality: 'medium', maxDistance: 40, maxLights: 1 },
+      shadows: { quality: 'medium', filter: 'fast', maxDistance: 40, maxLights: 1 },
     },
     camera: { kind: 'perspective', position: CAMERA, target: [0, 1.2, 0], fov: 55 },
     folders: ['Lights', 'Old trees'],

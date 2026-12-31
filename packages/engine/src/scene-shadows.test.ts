@@ -3,9 +3,17 @@ import { assertShadowMapCapacity, normalizeShadowBoolean, normalizeShadowOverrid
 
 it('defaults an absent or unreadable shadows block to Medium and 40 world units', () => {
   for (const value of [undefined, null, {}, [], 42, false, 'off']) {
-    expect(resolveSceneShadows(value)).toEqual({ quality: 'medium', maxDistance: 40 })
+    expect(resolveSceneShadows(value)).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   }
 })
+
+it.each([['fast', 'fast'], ['soft', 'soft'], [undefined, 'soft'], ['unknown', 'soft'], [null, 'soft']])(
+  'resolves filter %s as %s without changing the map profile', (filter, effective) => {
+    const scene = resolveSceneShadows({ quality: 'low', filter })
+    expect(scene.filter).toBe(effective)
+    expect(resolveLightShadow('sun', scene, {}).mapSize).toBe(1024)
+  },
+)
 
 it('rejects unsupported active shadow maps explicitly but never requires capacity for inactive maps', () => {
   const active = Object.freeze({ enabled: true, mapSize: 4096, maxDistance: 40, bias: -0.0005, normalBias: 0.02, radius: 1 })
@@ -37,7 +45,7 @@ it('caps PointLight shadows by positive finite light distance without mutating a
     enabled: true, mapSize: 512, maxDistance: 2, bias: 0, normalBias: 0.02, radius: 1,
   })
   expect(block).toEqual({ quality: 'medium', maxDistance: 40 })
-  expect(scene).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(scene).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
   expect(overrides).toEqual({ shadowMaxDistance: 2, shadowBias: 0 })
 })
 
@@ -124,26 +132,26 @@ it('normalizes shadow flags without truthy coercion and preserves only strict fa
 
 it('reads every scene profile from the shadows block and clamps only finite distances', () => {
   for (const quality of ['off', 'low', 'medium', 'high']) {
-    expect(resolveSceneShadows({ quality, maxDistance: 12 })).toEqual({ quality, maxDistance: 12 })
+    expect(resolveSceneShadows({ quality, maxDistance: 12 })).toEqual({ quality, filter: 'soft', maxDistance: 12 })
   }
-  expect(resolveSceneShadows({ quality: 'unknown', maxDistance: 0 })).toEqual({ quality: 'medium', maxDistance: 0.01 })
-  expect(resolveSceneShadows({ quality: false, maxDistance: 1001 })).toEqual({ quality: 'medium', maxDistance: 1000 })
+  expect(resolveSceneShadows({ quality: 'unknown', maxDistance: 0 })).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 0.01 })
+  expect(resolveSceneShadows({ quality: false, maxDistance: 1001 })).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 1000 })
   expect(resolveSceneShadows({ maxDistance: -8 }).maxDistance).toBe(0.01)
   for (const maxDistance of [null, undefined, '12', Number.NaN, Infinity, -Infinity, false, {}]) {
     expect(resolveSceneShadows({ maxDistance }).maxDistance).toBe(40)
   }
-  expect(resolveSceneShadows({ shadows: { quality: 'off', maxDistance: 12 } })).toEqual({ quality: 'medium', maxDistance: 40 })
+  expect(resolveSceneShadows({ shadows: { quality: 'off', maxDistance: 12 } })).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40 })
 })
 
 it('keeps a limit of lights from 0 to 4 as a whole number, and has no such key without a readable one (issue #458)', () => {
   for (const maxLights of [0, 1, 2, 3, 4]) {
-    expect(resolveSceneShadows({ maxLights })).toEqual({ quality: 'medium', maxDistance: 40, maxLights })
+    expect(resolveSceneShadows({ maxLights })).toEqual({ quality: 'medium', filter: 'soft', maxDistance: 40, maxLights })
   }
   for (const [authored, resolved] of [[-3, 0], [0.4, 0], [1.6, 2], [5, 4], [1000, 4]]) {
     expect(resolveSceneShadows({ maxLights: authored }).maxLights).toBe(resolved)
   }
   for (const maxLights of [undefined, null, '2', Number.NaN, Infinity, -Infinity, true, [2], {}]) {
-    expect(Object.keys(resolveSceneShadows({ maxLights }))).toEqual(['quality', 'maxDistance'])
+    expect(Object.keys(resolveSceneShadows({ maxLights }))).toEqual(['quality', 'filter', 'maxDistance'])
   }
 })
 

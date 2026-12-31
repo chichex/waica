@@ -38,12 +38,18 @@ function assertSpotRange(on, off, light) {
   return { beyondDelta, outsideDelta, range: { physicalDistance: light.distance, shadowDistance: light.shadows.maxDistance, plateDepth: SPOT.plateDepth, groundDepth: SPOT.groundDepth } }
 }
 
-export async function isolatedLight(context, kind) {
+export async function isolatedLight(context, kind, shadows = {}) {
   const points = POINTS[kind]
-  const { on: [on], off: [off] } = await capturePair(context, { scene: shadowScene(kind), points, variant: kind })
+  const scene = shadowScene(kind)
+  Object.assign(scene.render.shadows, shadows)
+  const variant = shadows.filter ? `${kind}-${shadows.filter}${shadows.maxLights ? '-shared' : ''}` : kind
+  const { on: [on], off: [off] } = await capturePair(context, { scene, points, variant })
+  assert.equal(on.snapshot.lighting.shadows.filter, shadows.filter ?? 'soft')
+  assert.equal(on.snapshot.lighting.shadows.maxLights, shadows.maxLights)
   const enabled = lightOf(on, kind)
   const disabled = lightOf(off, kind)
   assert.equal(enabled.shadows.enabled, true)
+  assert.equal(enabled.shadows.casting, true)
   assert.equal(disabled.shadows.enabled, false, 'global Off must dominate explicit per-light true')
   assert.equal(disabled.shadows.requested.castShadows, true, 'Off must retain the per-light request')
   assert.equal(enabled.intensity, disabled.intensity, 'Off must preserve direct illumination')
@@ -57,6 +63,31 @@ export async function isolatedLight(context, kind) {
   }
   if (kind === 'spot') Object.assign(result, assertSpotRange(on, off, enabled))
   return result
+}
+
+/** Same Run Session and already-drawn receiver throughout: only the sampling of its shadow changes. */
+export async function liveSunFilter(context) {
+  const scene = shadowScene('sun')
+  Object.assign(propsOf(scene, 'Light', 'Sun'), { shadowMapSize: 256, shadowRadius: 8 })
+  scene.entities.push({ name: 'Filter', components: [{ type: 'ShadowFilterSwitch' }] })
+  // The Sun projects the caster's top corner to (2, 0, 2); its x=2 edge falls across this patch.
+  const points = { ...SUN_POINTS, edge: [2, 0, 1.5] }
+  const { on: [soft, fast, restored], off } = await capturePair(context, {
+    scene, points, variant: 'sun-filter-live', frames: [FRAME, FRAME + 1, FRAME + 2],
+  })
+  assert.deepEqual([soft, fast, restored].map(({ snapshot }) => snapshot.lighting.shadows.filter), ['soft', 'fast', 'soft'])
+  for (const capture of [fast, restored]) {
+    assert.deepEqual(capture.snapshot.view, soft.snapshot.view, 'changing filter must leave the camera fixed')
+    assert.deepEqual(capture.snapshot.entities.map(({ transform }) => transform), soft.snapshot.entities.map(({ transform }) => transform))
+  }
+  const { x, y } = fast.samples.edge
+  const edge = await context.inspector.evaluate(pixelsApart, {
+    left: soft.image, right: fast.image, apart: 10, region: { x: x - 12, y: y - 12, width: 25, height: 25 },
+  })
+  assert.ok(edge.count >= 4, `fast must change the already-rendered Soft edge: ${JSON.stringify(edge)}`)
+  const back = await context.inspector.evaluate(pixelsApart, { left: soft.image, right: restored.image, apart: 0 })
+  assert.equal(back.count, 0, `restoring Soft must restore the original static frame: ${JSON.stringify(back)}`)
+  return { ...assertReceiverPair(fast, off[1]), edge, soft: soft.filename, restored: restored.filename }
 }
 
 /**
