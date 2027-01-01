@@ -1260,6 +1260,70 @@ listed before the ball link that holds it. For a chain that has to load as it
 was saved, make every link a ball joint. The solver's cache is not part of the
 Save. Ball links do not report a `hingeAngle`.
 
+### Ragdolls in 3D
+
+Add `Ragdoll` to a character with a skinned `Model`, `Animator`, solid
+`Collider` and kinematic `RigidBody`. The third-person archetype registers it;
+other 3D registries can import and register `Ragdoll` from `@waica/engine`.
+Nothing goes limp by default. Call `entity.get(Ragdoll)?.goLimp()` once the rig
+and physics are ready, and `entity.get(Ragdoll)?.recover()` to hand control back
+to animation. Both return whether they changed the character.
+
+Author the setup in the scene or prefab JSON, not in the Inspector. Use the
+stock Knight preset (no `boneMaps` entry needed):
+
+```json
+{ "type": "Ragdoll", "props": { "preset": "waica:tp-knight" } }
+```
+
+Or author capsules for your own rig, for example:
+
+```json
+{
+  "type": "Ragdoll",
+  "props": {
+    "bones": [
+      { "bone": "hips", "radius": 0.18, "height": 0.44 },
+      { "bone": "chest", "radius": 0.16, "height": 0.40 }
+    ]
+  }
+}
+```
+
+`height` is the full length including both ends. Sizes are in character units
+and scaled by the largest magnitude of the entity's scale. Use 1–64 entries;
+the other entries must descend from one selected root, such as `hips`. The
+radius must be at least `0.001` and the height between twice the radius and
+`1000`, both before and after scaling. List order is not hierarchy order. A capsule points along the bone's segment and joins its
+nearest selected ancestor at the bone pivot; omitted bones keep their local
+pose. The character's `RigidBody.mass` is divided equally. Missing, ambiguous
+or repeated joints, disconnected roots, invalid sizes and an out-of-range
+mass share refuse the whole handoff. `validate_project` reports these as
+`invalid-ragdoll` against the effective setup, including instance overrides.
+
+While limp, the capsules replace the walking Collider and respond as dynamic
+bodies. Walk and jump requests do not move them. The entity keeps its facing
+and follows the root bone with the original offset subtracted, so cameras and
+scripts follow the fall. Clip and layer requests cannot replace the paused
+mix; an animation file change interrupted by the handoff does not rebuild it
+unless a new file selection is made after recovery. Recovery restores the
+paused clip and layers and seeks ground below the root without its own limbs.
+Removing either component or destroying the character removes all its limbs
+and joints.
+
+**Limits.** The spherical joints have no angular stops in Rapier 0.21. Joined
+neighbours do not collide, but other limbs can touch each other and can bend
+farther than real limbs. Prefer uniform scale for a rig that must match its
+capsules closely. `recover()` restores an upright body at the root's landing
+site even if an overhang leaves too little headroom. It does not search for
+another place; normal character collision handling takes over there. If no
+walkable support is found below the root, normal falling resumes.
+
+A Save stores no ragdoll state, limb pose, velocity or fall location. Loading a
+named scene puts the character back as in a normal scene load. An unnamed Save
+keeps the live scene and returns any limp characters to animation before
+restoring ordinary saved progress. Neither load leaves ragdoll bodies behind.
+
 ### Turning clips
 
 Set `clips.<name>.rootTurn: true` (or check **root turn** in the editor) to transfer the root's twist about the entity's +Y axis. It uses the same `rootBone` as `rootMotion` but does not need a position track or `rootMotion: true`. Before blending, the Animator removes only the twist since the clip's first sample, leaving its initial facing offset and the root's tilt in the pose. A 90° turn clip leaves the entity facing 90° from where it started. The transferred turn does not reset at a loop boundary or when switching clips; a new clip still brings its own authored pose. If a clip also travels, its travel is adjusted by the twist already transferred, so a turn followed by forward travel does not turn the travel twice. Layers contribute no entity movement or turn, and previews move or turn no entity.

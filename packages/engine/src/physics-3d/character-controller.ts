@@ -177,6 +177,32 @@ export class CharacterMotion {
     else this.settleVertical(record, desired.y, moved.y)
   }
 
+  /** Seats a newly restored walking shape on support below the ragdoll's root, not on a roof above it. */
+  standBelow(record: BodyRecord, rootY: number): void {
+    if (!isCharacter(record)) return
+    const { rigid, shape, body, entity } = record
+    const at = shape.translation()
+    const below = reachAlong(this.R, shape, DOWN)
+    const from = { x: at.x, y: rootY + SKIN, z: at.z }
+    const reach = Math.max(FOOTING_REACH, from.y - (at.y - below) + rigid.snapDistance)
+    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
+    const ray = this.world.castRayAndGetNormal(new this.R.Ray(from, DOWN), reach, true, flags, undefined, undefined, body)
+    if (!ray || ray.timeOfImpact <= 0) return
+    const floor = footingOn({ gap: ray.timeOfImpact, normalY: ray.normal.y, solid: ray.collider }, rigid)
+    if (!floor?.ground) return
+    const upright = { ...from, y: from.y + below }
+    const cast = this.castDown(shape, upright, ray.timeOfImpact + REST_GAP)
+    // An overhang can already overlap the lifted shape. In that case use the floor under its centre.
+    const drop = cast && cast.collider.handle === ray.collider.handle && cast.time_of_impact > 0 ? cast.time_of_impact : ray.timeOfImpact
+    const next = body.translation()
+    next.y += upright.y - drop + REST_GAP - at.y
+    body.setTranslation(next, true)
+    body.setNextKinematicTranslation(next)
+    entity.position.set(next.x, next.y, next.z)
+    record.grounded = true
+    record.footing = true
+  }
+
   /** Releases the controller; the world is freed right after. */
   free(): void {
     if (this.controller) this.world.removeCharacterController(this.controller)

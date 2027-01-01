@@ -3,7 +3,7 @@ import type { Vec3Json } from '../scene-camera-3d.js'
 import { syncBodyPose, type BodyRecord } from './body-sync.js'
 import { rapierNumber } from './hinge-params.js'
 import { ballStateOf, type BallState } from './hinge-state.js'
-import type { RapierBody } from './rapier-module.js'
+import type { RapierBody, RapierModule, RapierWorld } from './rapier-module.js'
 
 export type JointPose = { rotation: ReturnType<RapierBody['rotation']>; translation: ReturnType<RapierBody['translation']> }
 export const WORLD_POSE: JointPose = { translation: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }
@@ -18,6 +18,13 @@ export function ballPivots(leaf: JointPose, target: JointPose, local: Vec3Json) 
 }
 
 export type BallPivots = NonNullable<ReturnType<typeof ballPivots>>
+
+/** Creates a spherical joint without contacts between the two linked bodies. */
+export function mountBall({ R, raw }: { R: RapierModule; raw: RapierWorld }, { leaf, target }: { leaf: RapierBody; target: RapierBody }, pivots: BallPivots) {
+  const joint = raw.createImpulseJoint(R.JointData.spherical(pivots.anchor, pivots.pivot), target, leaf, true)
+  joint.setContactsEnabled(false)
+  return joint
+}
 
 /** Seat a late leaf at its support's current pivot. Null refuses the mount; undefined leaves the body as it is. */
 export function ballStateAtMount(

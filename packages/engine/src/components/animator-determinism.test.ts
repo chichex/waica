@@ -19,6 +19,7 @@ import type { Game } from '../game.js'
 import { Animator } from './animator.js'
 import { Collider } from './collider.js'
 import { RigidBody } from './rigid-body.js'
+import { pausedFadeTraces } from '../physics-3d/test-ragdolls.js'
 
 use3dTestEnvironment()
 
@@ -112,6 +113,11 @@ const SCRIPT = new Map<number, (animator: Animator) => void>([
   [90, (animator) => animator.play('idle')],
   [93, (animator) => animator.play('Move')],
 ])
+
+it('resumes a paused crossfade with the exact same pose and remaining fade', async () => {
+  const [resumed, uninterrupted] = await pausedFadeTraces()
+  expect(resumed).toEqual(uninterrupted)
+})
 
 describe('the mixing is deterministic (issue #205 CA-9)', () => {
   it('gives two Games bit-identical bones after 120 steps of a blend, per-clip fades, interrupted fades and parameter changes', async () => {

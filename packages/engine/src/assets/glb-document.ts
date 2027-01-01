@@ -239,6 +239,29 @@ export function gltfSceneNodes(document: Record<string, unknown>): GltfNode[] {
   return roots
 }
 
+/** The joint identities in skins used by the loaded scene, with their original names and parent chains. */
+export function gltfSceneJoints(document: Record<string, unknown>): { id: number; name: string; ancestors: number[] }[] {
+  const skins: unknown[] = Array.isArray(document.skins) ? document.skins : []
+  const visits = new Map([...sceneVisits(document)].map((visit) => [visit.id, visit]))
+  const bound = new Set<number>()
+  for (const { node } of visits.values()) {
+    if (typeof node.skin !== 'number' || typeof node.mesh !== 'number') continue
+    const skin = skins[node.skin]
+    if (isRecord(skin)) for (const joint of indices(skin.joints)) bound.add(joint)
+  }
+  const parents = new Map([...visits.values()].map(({ id, parent }) => [id, parent]))
+  return [...visits.values()].filter(({ id }) => bound.has(id)).map(({ id, node }) => ({
+    id,
+    name: nodeName(node),
+    // Only build a chain for a joint an authored list actually selects.
+    get ancestors(): number[] {
+      const ancestors: number[] = []
+      for (let at = parents.get(id); at !== undefined; at = parents.get(at)) ancestors.push(at)
+      return ancestors
+    },
+  }))
+}
+
 /** The joints of the document's skins by node index and original name (empty if unnamed). */
 export function gltfJoints(document: Record<string, unknown>): ReadonlyMap<number, string> {
   const nodes: unknown[] = Array.isArray(document.nodes) ? document.nodes : []

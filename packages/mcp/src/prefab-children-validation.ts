@@ -9,6 +9,7 @@ import { checkOverriddenCopies } from './model-copies-validation.js'
 import { checkChangedVersions, checkModelVersions } from './model-versions-validation.js'
 import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
+import { validateRagdoll } from './ragdoll-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
@@ -69,6 +70,7 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  if (context.manifest.space === '3d') validateRagdoll(components, { file, ref, scale: child.scale, template: true }, context)
   checkHeightmaps(components, { file, ref, transform: child }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(components.map((component) => ({ component })), components, file, context)
@@ -192,6 +194,7 @@ export function validateInstanceChildren(subject: InstanceSubject, scope: Instan
     const platform = merged.find(({ type }) => type === 'MovingPlatform')
     scope.context.findings.push(...inheritedPlatformPathFindings(platform?.props, patches.MovingPlatform, { file: subject.file, ref, space: scope.space }))
     if (scope.space !== '3d') continue
+    validateRagdoll(merged, { file: subject.file, ref, scale: child.scale }, scope.context)
     scope.context.findings.push(...physicsCompositionFindings(merged, subject.file, ref), ...animatorCompositionFindings(merged, subject.file, ref))
   }
 }

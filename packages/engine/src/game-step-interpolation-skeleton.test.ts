@@ -10,6 +10,9 @@ import { GltfModelBackend } from './assets/model-backend.js'
 import { flush } from './assets/test-helpers.js'
 import { Component } from './component.js'
 import { Animator } from './components/animator.js'
+import { Collider } from './components/collider.js'
+import { Ragdoll } from './components/ragdoll.js'
+import { RigidBody } from './components/rigid-body.js'
 import { Model } from './components/model.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
@@ -22,6 +25,7 @@ import { drawnMeshes } from './test-sprite-batches.js'
 import { MOMENTS, Once, once, useStepInterpolationEnvironment } from './test-step-interpolation.js'
 import { between, driftOf, EXACT, gap, onDraw, play3d, poseIn, poseOf, within, type Frame3d, type Pose } from './test-step-interpolation-3d.js'
 import { defined } from './test-support.js'
+import { assemblyOf, CAPSULE, WALK_BODY } from './physics-3d/test-ragdolls.js'
 
 // Issue #469, ADR 0074: with GameOptions.interpolate, the skeleton of an
 // animated Model in view is drawn between its last two poses, and only the
@@ -85,7 +89,7 @@ function measureSpheres(game: Game): void {
 
 async function open(entities: SceneEntityJson[], options: Partial<GameOptions> = {}): Promise<Stage> {
   serveRig()
-  const show = await play3d({ entities }, { Model, Animator, StateMachine, Once, Twister }, { models: new GltfModelBackend(), ...options })
+  const show = await play3d({ entities }, { Model, Animator, StateMachine, Once, Twister, Collider, RigidBody, Ragdoll }, { models: new GltfModelBackend(), ...options })
   const { game } = show
   await game.assets.ready()
   const hero = defined(game.find('Hero'))
@@ -285,6 +289,21 @@ it('goes on between the poses of a clip that fades in', async () => {
   frames(TO_STEP_12)
   animator.play('jump')
   expect(stepsDrawn(frames(TO_STEP_17)).exact).toEqual([])
+})
+
+it('interpolates a ragdoll only for drawing and cuts back to animation on recovery', async () => {
+  const character = { ...STANDING, position: [0, 2, 0] as [number, number, number], components: [...defined(STANDING.components), ...WALK_BODY] }
+  const { game, hero, animator, frames } = await open([character])
+  frames(6)
+  const pose = animator.inspectState().poseHash
+  const ragdoll = hero.add(Ragdoll, { bones: ['leg.L', 'root'].map((bone) => ({ bone, ...CAPSULE })) })
+  expect(ragdoll.goLimp()).toBe(true)
+  assemblyOf(game, 'Hero').root.record.body.setAngvel({ x: 1, y: 1, z: 0 }, true)
+  const falling = frames(15)
+  expect(stepsDrawn(falling).between.length).toBeGreaterThan(0)
+  for (const frame of falling) expect(isSame(frame.last, frame.read)).toBe(true)
+  expect(ragdoll.recover()).toBe(true)
+  expect(animator.inspectState().poseHash).toBe(pose)
 })
 
 describe('a character out of sight', () => {
