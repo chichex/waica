@@ -1,4 +1,4 @@
-import { GROUND_PNG_MISSING, GROUND_PNG_UNREADABLE, HeightmapPngError, groundPngProblem, groundPngUnbundled, heightmapConflicts, heightmapProjectPath, readHeightmapFields, readHeightmapPng, readWeightMapPng, type SceneComponentJson } from '@waica/engine'
+import { GROUND_PNG_MISSING, GROUND_PNG_UNREADABLE, HeightmapPngError, groundFieldProblem, groundPngProblem, groundPngUnbundled, heightmapConflicts, heightmapProjectPath, readHeightmapFields, readHeightmapPng, readWeightMapPng, type SceneComponentJson } from '@waica/engine'
 import type { FileHandle } from 'node:fs/promises'
 import { artGlobHint } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
@@ -15,7 +15,7 @@ type HeightmapSite = Pick<ComponentSite, 'file' | 'ref'> & {
 export function checkHeightmaps(components: readonly SceneComponentJson[], site: HeightmapSite, context: ValidationContext): void {
   const models = components.filter(({ type }) => type === 'Model')
   const { file, ref } = site
-  const report = (why: string): void => add(context, 'error', 'invalid-heightmap-param', `Ground on "${ref}": ${why}.`, file, ref)
+  const report = (why: string): void => add(context, 'error', 'invalid-heightmap-param', groundFieldProblem(ref, why), file, ref)
   const grounds = models.map(({ props }) => objectRecord(props)).filter((props) => {
     if (Object.hasOwn(props, 'heightmap')) return true
     if (Object.hasOwn(props, 'groundMaterials')) report('groundMaterials requires a Model with a heightmap')
@@ -92,6 +92,6 @@ export async function checkHeightmapImages(projectPath: string, context: Validat
     if (!checked.has(key)) checked.set(key, await imageProblem(projectPath, image, context))
     const why = checked.get(key)
     const code = kind === 'heightmap' ? 'invalid-heightmap-image' : 'invalid-weight-map-image'
-    if (why) add(context, 'error', code, `Ground on "${ref}": ${groundPngProblem(reference, why)}`, file, ref)
+    if (why) add(context, 'error', code, groundPngProblem(ref, reference, why), file, ref)
   }
 }

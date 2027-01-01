@@ -7,6 +7,7 @@ import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow, AnimatorRootBoneRow } from './animator-clip-rows'
 import { AnimatorLayersRow } from './animator-layer-rows'
+import { CommittedColor, colorInputValue } from './CommittedColor'
 import { componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
 import { OverridableName, PropRow } from './PropRow'
@@ -59,29 +60,32 @@ function AnimatorRow({
   )
 }
 
-/** One prop's row: the Animator's own rows, a light's shadow flag, else the generic PropRow. */
-function ComponentRow({
-  comp,
-  propKey,
-  value,
-  spec,
-  overridden,
-  onProp,
-  onPatchProps,
-  onReset,
-  onApply,
-}: ComponentPropHandlers & {
+interface ComponentRowProps extends ComponentPropHandlers {
   comp: SceneComponentJson
   propKey: string
   value: unknown
   spec: ParamSpec | undefined
   overridden: boolean
-}) {
+  sceneGround?: boolean
+}
+
+function ComponentRow({ comp, propKey, value, spec, overridden, sceneGround, onProp, onReset, onApply, ...props }: ComponentRowProps) {
   const reset = onReset && (() => onReset(propKey))
-  const apply = onApply && !isGroundMaterialKey(comp, propKey) ? () => onApply(propKey) : undefined
   const change = (next: unknown): void => onProp(propKey, next)
+  const sceneMaterial = sceneGround === true && isGroundMaterialKey(comp, propKey)
+  if (sceneMaterial && propKey === 'color') {
+    const name = <OverridableName label={spec?.label ?? propKey} overridden={overridden} onReset={reset} />
+    return <CommittedColor name={name} value={colorInputValue(value, '#ffffff')} onCommit={(hex) => change(Number.parseInt(hex.slice(1), 16))} />
+  }
+  const apply = onApply && !sceneMaterial ? () => onApply(propKey) : undefined
+  return <ParamRow {...props} comp={comp} propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={change} onReset={reset} onApply={apply} />
+}
+
+/** The Animator's own rows, a light's shadow flag, or a generic prop. */
+function ParamRow({ comp, propKey, value, spec, overridden, onChange, onPatchProps, onReset, onApply }:
+  Omit<ComponentRowProps, 'onProp' | 'onReset' | 'onApply' | 'sceneGround'> & { onChange: (value: unknown) => void; onReset?: () => void; onApply?: () => void }) {
   if (comp.type === 'Animator' && ANIMATOR_ROWS.has(propKey)) {
-    return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={change} onPatchProps={onPatchProps} onReset={reset} onApply={apply} />
+    return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={onChange} onPatchProps={onPatchProps} onReset={onReset} onApply={onApply} />
   }
   const Row = isLightShadowFlag(comp.type, propKey) ? LightShadowFlagRow : PropRow
   return (
@@ -92,9 +96,9 @@ function ComponentRow({
       value={value}
       diagnostics={collisionParamDiagnostics(comp.type, propKey, value)}
       overridden={overridden}
-      onChange={change}
-      onReset={reset}
-      onApply={apply}
+      onChange={onChange}
+      onReset={onReset}
+      onApply={onApply}
     />
   )
 }
@@ -117,6 +121,7 @@ export function ComponentRows({
   id: string
   comp: SceneComponentJson
   keys: string[]
+  sceneGround?: boolean
   overridden?: Set<string>
 }) {
   const archetype = useArchetype()
@@ -146,6 +151,7 @@ export function ComponentRows({
 interface ComponentCardProps extends ComponentPropHandlers {
   id: string
   comp: SceneComponentJson
+  sceneGround?: boolean
   overridden?: Set<string>
   /** Absent = locked (prefab-owned behaviours, the ui chassis widget). */
   onRemove?: () => void

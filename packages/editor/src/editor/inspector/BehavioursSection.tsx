@@ -5,6 +5,7 @@ import { behaviourTypesIn } from '../../project/chassis'
 import { machineProps, type MachineProps } from '../../project/states'
 import { StateMachineCard } from '../StateMachinePanel'
 import type { ComponentPropPatch } from './animator-blends-edit'
+import { isGroundModel } from '../ground-prop-edits'
 import { ComponentCard } from './ComponentCard'
 import { OverridableName } from './PropRow'
 import { componentLabel } from './component-meta'
@@ -42,13 +43,14 @@ interface BehavioursSectionProps {
 
 type BehaviourCardProps = Omit<
   BehavioursSectionProps,
-  'comps' | 'present' | 'space' | 'machine' | 'warning' | 'onAdd'
+  'comps' | 'present' | 'machine' | 'warning' | 'onAdd'
 > & { comp: SceneComponentJson }
 
 /** One behaviour's card, wired to the section's per-type callbacks. */
 function BehaviourCard({
   id,
   comp,
+  space,
   canRemove,
   overriddenFor,
   onProp,
@@ -61,6 +63,7 @@ function BehaviourCard({
     <ComponentCard
       id={id}
       comp={comp}
+      sceneGround={space === '3d' && onApply !== undefined && isGroundModel(comp)}
       overridden={overriddenFor?.(comp.type)}
       onProp={(key, value) => onProp(comp.type, key, value)}
       onPatchProps={onPatchProps}
@@ -145,10 +148,10 @@ export function BehavioursSection({
         if (comp === driverComp) return null
         if (comp.type === 'StateMachine' && machine) {
           return (
-            <RolePackage key={comp.type} {...card} comp={comp} machine={machine} driver={driverComp} />
+            <RolePackage key={comp.type} {...card} space={space} comp={comp} machine={machine} driver={driverComp} />
           )
         }
-        return <BehaviourCard key={comp.type} {...card} comp={comp} />
+        return <BehaviourCard key={comp.type} {...card} space={space} comp={comp} />
       })}
       <AddComponentRow present={present} space={space} onAdd={onAdd} />
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   GROUND_PNG_MISSING, GROUND_PNG_UNREADABLE, HeightmapPngError, groundPngUnbundled,
-  heightmapProjectPath, readHeightmapPng, readWeightMapPng,
+  heightmapProjectPath, readHeightmapPng, readWeightMapPng, resolveGroundAsset,
 } from '@waica/engine'
 import { reportRejection } from '../report-rejection'
 import type { ArtItem } from './use-project-art'
@@ -15,7 +15,17 @@ export function groundPngChoices(art: ArtItem[]): ArtItem[] {
   })
 }
 
-export function projectImageRef(item: ArtItem): string {
+/** Offer only textures the viewport can resolve to the selected project file. */
+export function groundTextureChoices(art: ArtItem[]): ArtItem[] {
+  return art.flatMap((item) => {
+    if (item.kind !== 'image' || item.unbuilt) return []
+    const uri = projectImageRef(item)
+    const resolved = resolveGroundAsset(uri, (ref) => ref === item.path ? item.url : ref)
+    return resolved === item.url ? [{ ...item, uri }] : []
+  })
+}
+
+function projectImageRef(item: ArtItem): string {
   return item.path.startsWith('public/')
     ? `/${item.path.slice('public/'.length).split('/').map(encodeURIComponent).join('/')}`
     : item.uri
@@ -41,6 +51,30 @@ async function checkPng(url: string, kind: GroundImageKind, signal: AbortSignal)
   } catch (error: unknown) {
     return { status: 'invalid', message: error instanceof HeightmapPngError ? error.message : GROUND_PNG_UNREADABLE }
   }
+}
+
+/** Check one candidate at a time, and do not offer invalid images or stale results. */
+export function useHeightmapChoices(art: ArtItem[]): ArtItem[] | undefined {
+  const [result, setResult] = useState<{ art: ArtItem[]; choices: ArtItem[] } | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    reportRejection(usableHeightmaps(groundPngChoices(art), signal).then((choices) => {
+      if (!signal.aborted) setResult({ art, choices })
+    }), 'find project height PNGs')
+    return () => controller.abort()
+  }, [art])
+  return result?.art === art ? result.choices : undefined
+}
+
+async function usableHeightmaps(candidates: ArtItem[], signal: AbortSignal): Promise<ArtItem[]> {
+  const choices: ArtItem[] = []
+  for (const candidate of candidates) {
+    if (signal.aborted) break
+    const check = await checkPng(candidate.url, 'heightmap', signal)
+    if (check.status === 'valid') choices.push(candidate)
+  }
+  return choices
 }
 
 /** Never show a completed check for another image, even while the next one is loading. */

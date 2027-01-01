@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { PROJECT_TEXTURE_FILE_RE, globsArtSubfolders, isBundledArtPath, unbundledArtHint, withArtSubfolders, type SceneRegistry } from '@waica/engine'
+import { PROJECT_TEXTURE_FILE_RE, globsArtSubfolders, isBundledArtPath, isSixteenBitPngHeader, unbundledArtHint, withArtSubfolders, type SceneRegistry } from '@waica/engine'
 import type { ProjectFS, TreeNode } from '../fs/project-fs'
 import { isJsonObject, readJsonObject } from '../json-object'
 import { GAME_PATH } from '../project/game'
@@ -20,6 +20,8 @@ export interface ArtItem {
   kind: 'image' | 'sound' | 'model'
   /** Under src/art/ but out of reach of the Project's glob (ADR 0049): listed, never offered. */
   unbuilt?: boolean
+  /** PNG header reports 16 bits per channel, which WebGPU cannot copy as a regular texture. */
+  sixteenBit?: boolean
 }
 
 /** A folder of art, grouped by the path the source files were dropped under. */
@@ -241,7 +243,8 @@ async function scanProjectArt(fs: ProjectFS) {
     const url = URL.createObjectURL(new Blob([bytes], { type }))
     created.push(url)
     const unbuilt = file.path.startsWith('src/art/') && !isBundledArtPath(file.path, subfolders)
-    items.push({ label: file.name, url, uri: file.path, path: file.path, kind, ...(unbuilt && { unbuilt }) })
+    const sixteenBit = /\.png$/i.test(file.name) && isSixteenBitPngHeader(bytes)
+    items.push({ label: file.name, url, uri: file.path, path: file.path, kind, ...(unbuilt && { unbuilt }), ...(sixteenBit && { sixteenBit }) })
   }
   const textureFiles = new Map(texturePaths.map((path) => [path, path.startsWith('src/art/') && !isBundledArtPath(path, subfolders) ? unbuiltHint : '']))
   return { items, created, textureFiles }

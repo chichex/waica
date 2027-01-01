@@ -163,6 +163,21 @@ it('reports misplaced groups, mixed sources, invalid image paths and missing lay
   expect(JSON.stringify(findings)).not.toContain('secret')
 })
 
+it('reports the encoded layer texture warning before a rejected weight map', async () => {
+  const groundMaterials = { weightMap: '/wrong.png', layers: [{ texture: '/hill%231.png' }] }
+  const project = await projectWith({
+    [SCENE]: scene([groundEntity('Ground', { groundMaterials })]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/hill#1.png': await gray16([[0, 65535], [0, 65535]]),
+    'public/wrong.png': new Uint8Array(32),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => /texture|weight-map/.test(code)).map(({ message }) => message)).toEqual([
+    'Ground on "Ground" param "Model.groundMaterials.layers[0].texture" is "/hill%231.png", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.',
+    'Ground on "Ground": "/wrong.png": expected a PNG image',
+  ])
+})
+
 it.each([2, 8])('tells authors to re-export indexed %i-bit weight maps', async (depth) => {
   const project = await projectWith({
     [SCENE]: scene([groundEntity('Painted', { groundMaterials: { weightMap: '/indexed.png', layers: [{ color: 0 }] } })]),

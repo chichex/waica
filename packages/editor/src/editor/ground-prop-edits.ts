@@ -1,4 +1,4 @@
-import type { PrefabJson, SceneComponentJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import { resolvePrefabChildren, type PrefabJson, type SceneComponentJson, type SceneEntityJson, type SceneJson, type SceneSpace } from '@waica/engine'
 import * as ops from '../scene/ops'
 import type { ComponentPropPatch } from './inspector/inspector-props'
 
@@ -13,9 +13,38 @@ export function isGroundMaterialKey(component: SceneComponentJson, key: string):
   return MATERIAL_PROPS.has(key) && isGroundModel(component)
 }
 
-export function sceneGroundOverrideKeys(entity: SceneEntityJson, prefabs: Record<string, PrefabJson>): string[] {
+export function sceneGroundOverrideKeys(entity: SceneEntityJson, prefabs: Record<string, PrefabJson>, space: SceneSpace | undefined): string[] {
+  if (space !== '3d') return []
   const keys = Object.keys(entity.overrides?.Model ?? {}).filter((key) => MATERIAL_PROPS.has(key))
   return keys.length && ops.resolveComponents(entity, prefabs).some(isGroundModel) ? keys : []
+}
+
+/** The materials that cannot move from this 3D instance to its prefab definition. */
+export function sceneGroundOverrides(entity: SceneEntityJson, prefabs: Record<string, PrefabJson>, space: SceneSpace | undefined): SceneEntityJson {
+  const kept: SceneEntityJson = { name: entity.name }
+  if (space !== '3d') return kept
+  const rootKeys = sceneGroundOverrideKeys(entity, prefabs, space)
+  if (rootKeys.length) kept.overrides = { Model: selectProps(entity.overrides?.Model ?? {}, rootKeys) }
+  if (entity.childOverrides) {
+    const children = resolvePrefabChildren(entity, prefabs)
+    const entries = Object.entries(entity.childOverrides).flatMap(([name, byType]) => {
+      const child = children.find((candidate) => candidate.name === name)
+      const props = child?.components?.some(isGroundModel) && materialProps(byType.Model)
+      return props ? [[name, { Model: props }] as const] : []
+    })
+    if (entries.length) kept.childOverrides = Object.fromEntries(entries)
+  }
+  return kept
+}
+
+function materialProps(props: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!props) return undefined
+  const keys = Object.keys(props).filter((key) => MATERIAL_PROPS.has(key))
+  return keys.length ? selectProps(props, keys) : undefined
+}
+
+function selectProps(props: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.map((key) => [key, props[key]]))
 }
 
 type GroundPropTarget = ComponentPropPatch & { entity: string }

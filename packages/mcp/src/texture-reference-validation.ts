@@ -1,4 +1,4 @@
-import { OUTSIDE_TEXTURE_URL_RE, PROJECT_TEXTURE_FILE_RE, groundTextureLabel, projectTextureHint, resolvesProjectTexture, servedTexturePath, type ArchetypeArt, type ParamSpec, type ProjectTexturePaths, type SceneComponentJson } from '@waica/engine'
+import { PNG_BIT_DEPTH_BYTES, PROJECT_TEXTURE_FILE_RE, groundTextureLabel, isSixteenBitPngHeader, projectTextureHint, resolvesProjectTexture, sixteenBitTextureWarning, type ArchetypeArt, type ParamSpec, type ProjectTexturePaths, type SceneComponentJson } from '@waica/engine'
 import { constants } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
@@ -10,10 +10,6 @@ export interface TextureRefs extends ProjectTexturePaths {
   /** The ones of both, but for the archetype's, that are a PNG of 16 bits per channel. */
   sixteenBit: ReadonlySet<string>
 }
-
-/** Where a PNG says its bits per channel: in its first chunk, after the signature. */
-const PNG_DEPTH_OFFSET = 24
-const PNG_SIGNATURE = '89504e470d0a1a0a'
 
 /** Open only regular files whose resolved path stays inside the Project. */
 export async function withProjectImage<T>(project: string, file: string, read: (handle: FileHandle) => Promise<T>): Promise<T | null> {
@@ -33,8 +29,8 @@ export async function withProjectImage<T>(project: string, file: string, read: (
 }
 
 async function isSixteenBitPng(handle: FileHandle): Promise<boolean> {
-  const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_DEPTH_OFFSET + 1), 0, PNG_DEPTH_OFFSET + 1, 0)
-  return bytesRead > PNG_DEPTH_OFFSET && buffer.toString('hex', 0, 8) === PNG_SIGNATURE && buffer[PNG_DEPTH_OFFSET] === 16
+  const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_BIT_DEPTH_BYTES), 0, PNG_BIT_DEPTH_BYTES, 0)
+  return isSixteenBitPngHeader(buffer.subarray(0, bytesRead))
 }
 
 /** The names of `files`, each with its path relative to the Project, that are such a PNG. */
@@ -149,10 +145,8 @@ interface AuthoredTexture {
 
 /** Chrome cannot copy such an image to the GPU with WebGPU, and shows it black or white; with WebGL2 it does. */
 function reportSixteenBits({ where, ref, value, file, safeLabel }:  AuthoredTexture & { value: string }, context: ValidationContext): void {
-  const { art, sixteenBit } = context.textureRefs
-  if (OUTSIDE_TEXTURE_URL_RE.test(value) || !sixteenBit.has(art.has(value) ? value : servedTexturePath(value))) return
-  const message = `${where} is "${safeLabel ?? value}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
-  add(context, 'warning', 'texture-16-bit', message, file, ref)
+  const message = sixteenBitTextureWarning({ where, value, label: safeLabel }, context.textureRefs)
+  if (message) add(context, 'warning', 'texture-16-bit', message, file, ref)
 }
 
 function reportTexture(texture: AuthoredTexture, context: ValidationContext): void {

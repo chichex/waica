@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { GroundMaterialIssue } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
-import { groundPngChoices, projectImageRef } from '../ground-images'
+import { groundPngChoices, groundTextureChoices } from '../ground-images'
 import type { ArtItem, ProjectArt } from '../use-project-art'
+import { CommittedColor, colorInputValue } from './CommittedColor'
 import { useGroundMaterialIssue } from './ground-material-diagnostics'
 import { OverridableName } from './PropRow'
 import { ProjectImagePicker } from './TextureControls'
@@ -70,35 +71,43 @@ function WeightSource({ map, hasMap, art, issue, onChange }: {
   )
 }
 
+/** Scene writes can clone layer objects. Keep row keys out of the saved data and move them with the layers. */
+function useLayerKeys(layers: unknown[]) {
+  const snapshot = JSON.stringify(layers)
+  const [keys, setKeys] = useState(() => layerKeys(snapshot, layers.length, 0))
+  if (keys.snapshot !== snapshot) setKeys(layerKeys(snapshot, layers.length, keys.generation + 1))
+  return {
+    ids: keys.ids,
+    update: (next: unknown[], ids: string[]): void => setKeys({ ...keys, snapshot: JSON.stringify(next), ids }),
+  }
+}
+
+function layerKeys(snapshot: string, count: number, generation: number) {
+  return { snapshot, generation, ids: Array.from({ length: count }, (_, index) => `${generation}.${index}`) }
+}
+
+function moveItem<T>(values: T[], from: number, to: number): T[] {
+  const next = [...values]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
 function GroundLayers({ layers, art, hasMap, issue, onChange }: {
   layers: unknown[]; art: ArtItem[]; hasMap: boolean; issue?: GroundMaterialIssue; onChange: (layers: unknown[]) => void
 }) {
-  const choices = art.filter((item) => item.kind === 'image' && !item.unbuilt)
-  const move = (index: number, to: number): void => {
-    const next = [...layers]
-    next[index] = layers[to]
-    next[to] = layers[index]
+  const choices = groundTextureChoices(art)
+  const { ids, update } = useLayerKeys(layers)
+  const commit = (next: unknown[], nextIds = ids): void => {
+    update(next, nextIds)
     onChange(next)
   }
   return layers.map((value, index) => (
-    <section key={index} className="ed-param-block" aria-label={`Material ${index + 1}`} data-ground-field={`layers.${index}`}>
-      <header className="ed-comp-head">
-        <span>Material {index + 1}</span>
-        <button className="ed-mini" disabled={index === 0} onClick={() => move(index, index - 1)}>Move up</button>
-        <button className="ed-mini" disabled={index === layers.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
-        <button className="ed-mini" onClick={() => onChange(layers.filter((_, slot) => slot !== index))}>Remove material</button>
-      </header>
-      <FieldProblem issue={issue} field={`layers.${index}`} />
-      <LayerFields layer={fields(value)} index={index} choices={choices} hasMap={hasMap} issue={issue}
-        onChange={(next) => onChange(layers.map((layer, slot) => slot === index ? next : layer))} />
-    </section>
+    <LayerRow key={ids[index]} index={index} layer={fields(value)} choices={choices} hasMap={hasMap} issue={issue}
+      last={index === layers.length - 1}
+      onMove={(to) => commit(moveItem(layers, index, to), moveItem(ids, index, to))}
+      onRemove={() => commit(layers.filter((_, slot) => slot !== index), ids.filter((_, slot) => slot !== index))}
+      onChange={(next) => commit(layers.map((layer, slot) => slot === index ? next : layer))} />
   ))
-}
-
-function layerColor(value: unknown): string {
-  if (typeof value === 'string' && /^#[\da-f]{6}$/i.test(value)) return value.toLowerCase()
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff) return `#${value.toString(16).padStart(6, '0')}`
-  return '#808080'
 }
 
 interface LayerControlProps {
@@ -107,6 +116,25 @@ interface LayerControlProps {
   choices: ArtItem[]
   issue?: GroundMaterialIssue
   onChange: (layer: Fields) => void
+}
+
+type LayerFieldsProps = Omit<LayerControlProps, 'prefix'> & { index: number; hasMap: boolean }
+
+function LayerRow({ index, last, onMove, onRemove, ...fields }: LayerFieldsProps & {
+  last: boolean; onMove: (to: number) => void; onRemove: () => void
+}) {
+  return (
+    <section className="ed-param-block" aria-label={`Material ${index + 1}`} data-ground-field={`layers.${index}`}>
+      <header className="ed-comp-head">
+        <span>Material {index + 1}</span>
+        <button className="ed-mini" disabled={index === 0} onClick={() => onMove(index - 1)}>Move up</button>
+        <button className="ed-mini" disabled={last} onClick={() => onMove(index + 1)}>Move down</button>
+        <button className="ed-mini" onClick={onRemove}>Remove material</button>
+      </header>
+      <FieldProblem issue={fields.issue} field={`layers.${index}`} />
+      <LayerFields {...fields} index={index} />
+    </section>
+  )
 }
 
 function LayerLook({ layer, prefix, choices, issue, onChange }: LayerControlProps) {
@@ -119,11 +147,8 @@ function LayerLook({ layer, prefix, choices, issue, onChange }: LayerControlProp
   return (
     <>
       <div data-ground-field={`${prefix}.color`}>
-        <label className="ed-row">
-          <span>Color</span>
-          <input type="color" value={layerColor(color)} onChange={(event) => write('color', event.target.value)} />
-        </label>
-        {texture != null && <button className="ed-mini" onClick={() => write('color', layerColor(color))}>Use color</button>}
+        <CommittedColor name={<span>Color</span>} value={colorInputValue(color)} onCommit={(value) => write('color', value)} />
+        {texture != null && <button className="ed-mini" onClick={() => write('color', colorInputValue(color))}>Use color</button>}
         <FieldProblem issue={issue} field={`${prefix}.color`} />
       </div>
       <div data-ground-field={`${prefix}.texture`}>
@@ -134,7 +159,7 @@ function LayerLook({ layer, prefix, choices, issue, onChange }: LayerControlProp
   )
 }
 
-function LayerFields({ index, hasMap, ...props }: Omit<LayerControlProps, 'prefix'> & { index: number; hasMap: boolean }) {
+function LayerFields({ index, hasMap, ...props }: LayerFieldsProps) {
   const { layer, issue, onChange } = props
   const { rule, texturePeriod } = layer
   const prefix: `layers.${number}` = `layers.${index}`
@@ -142,7 +167,7 @@ function LayerFields({ index, hasMap, ...props }: Omit<LayerControlProps, 'prefi
     <>
       <LayerLook {...props} prefix={prefix} />
       <div data-ground-field={`${prefix}.texturePeriod`}>
-        <CommittedNumber label="Texture period" value={texturePeriod ?? 1} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
+        <CommittedNumber label="Texture period" value={texturePeriod} placeholder={texturePeriod === undefined ? 'Default: 1' : undefined} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
         <FieldProblem issue={issue} field={`${prefix}.texturePeriod`} />
       </div>
       {(!hasMap || rule !== undefined) && (
@@ -175,29 +200,28 @@ function RuleFields({ value, onChange }: { value: unknown; onChange: (rule: Fiel
 }
 
 function ImageChoice({ label, value, choices, onChange }: { label: string; value: unknown; choices: ArtItem[]; onChange: (ref: string) => void }) {
-  const [choosing, setChoosing] = useState(false)
+  const [open, setOpen] = useState(false)
   return (
     <>
       <div className="ed-row">
-        <button className="ed-mini" onClick={() => setChoosing(!choosing)} aria-expanded={choosing}>{label}</button>
+        <button className="ed-mini" onClick={() => setOpen(!open)} aria-expanded={open}>{label}</button>
         {typeof value === 'string' && <span className="ed-ro">{value}</span>}
       </div>
-      {choosing && <ProjectImagePicker art={choices} onCancel={() => setChoosing(false)} onPick={(ref) => {
-        const picked = choices.find((item) => item.uri === ref)
-        if (picked) onChange(projectImageRef(picked))
-        setChoosing(false)
+      {open && <ProjectImagePicker art={choices} onCancel={() => setOpen(false)} onPick={(ref) => {
+        onChange(ref)
+        setOpen(false)
       }} />}
     </>
   )
 }
 
 /** One confirmed number edit, not one structural rebuild per digit. */
-function CommittedNumber({ label, value, onChange }: { label: string; value: unknown; onChange: (number: number) => void }) {
+function CommittedNumber({ label, value, placeholder, onChange }: { label: string; value: unknown; placeholder?: string; onChange: (number: number) => void }) {
   const text = typeof value === 'number' ? String(value) : ''
   return (
     <label className="ed-row">
       <span>{label}</span>
-      <input key={text} type="number" step="any" defaultValue={text}
+      <input key={text} type="number" step="any" defaultValue={text} placeholder={placeholder}
         onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
         onBlur={(event) => {
           const next = event.currentTarget.valueAsNumber

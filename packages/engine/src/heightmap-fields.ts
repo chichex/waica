@@ -18,15 +18,16 @@ export function heightmapConflicts(props: object): string[] {
   return EXCLUDES.filter((key) => Object.hasOwn(props, key))
 }
 
-const projectSegments = (value: string): boolean => !/[:?#\\\p{Cc}]/u.test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+const projectSegments = (value: string, textureFilename = false): boolean =>
+  !(textureFilename ? /[:\\\p{Cc}]/u : /[:?#\\\p{Cc}]/u).test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
 
-function groundProjectPath(value: string): string | null {
+function groundProjectPath(value: string, textureFilename = false): string | null {
   if (value !== value.trim()) return null
   const relative = value.replace(/^(\.\/|\/)/, '')
   if (!projectSegments(relative)) return null
   try {
     const decoded = decodeURIComponent(relative)
-    if (!projectSegments(decoded) || decoded.split('/').length !== relative.split('/').length) return null
+    if (!projectSegments(decoded, textureFilename) || decoded.split('/').length !== relative.split('/').length) return null
     if (value.startsWith('src/art/')) return value
     if (decoded.startsWith('public/')) return null
     return `public/${decoded}`
@@ -44,7 +45,8 @@ export function heightmapProjectPath(value: unknown): string | null {
 export function resolveGroundAsset(ref: string, resolve: (ref: string) => string): string {
   const url = resolve(ref)
   if (url !== ref) return url
-  const file = groundProjectPath(ref)
+  // Percent-encoded URL delimiters may be literal characters in served texture filenames.
+  const file = groundProjectPath(ref, true)
   if (!file?.startsWith('public/')) return ref
   const served = resolve(file)
   return served === file ? ref : served
@@ -83,7 +85,8 @@ const problem = (message: string): HeightmapResult => ({ fields: null, problem: 
 export const GROUND_PNG_MISSING = 'missing or not a regular file inside the project'
 export const GROUND_PNG_UNREADABLE = 'could not read project PNG'
 export const groundPngUnbundled = (hint: string): string => `not bundled by the project.${hint}`
-export const groundPngProblem = (ref: string, why: string): string => `"${heightmapLabel(ref)}": ${why}`
+export const groundFieldProblem = (entity: string, why: string): string => `Ground on "${entity}": ${why}.`
+export const groundPngProblem = (entity: string, ref: string, why: string): string => `Ground on "${entity}": "${heightmapLabel(ref)}": ${why}`
 
 /** Shared authoring rules for a Model with `heightmap`, after prefab overrides are applied. */
 export function readHeightmapFields(props: Partial<Record<keyof HeightmapFields, unknown>>): HeightmapResult {

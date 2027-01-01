@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { resolveSceneSpace, type SceneRenderJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { countOverrides } from '../scene/ops'
-import { sceneGroundOverrideKeys } from './ground-prop-edits'
+import { sceneGroundOverrides } from './ground-prop-edits'
 import { CameraInspector } from './inspector/CameraInspector'
 import { ContextHeader, contextOf } from './inspector/ContextHeader'
 import { EntityInspector } from './inspector/EntityInspector'
@@ -164,7 +164,7 @@ function overrideActions(selection: NonNullable<InspectorSelection>, props: Insp
   const { entity } = selection
   const total = countOverrides(entity)
   if (!total) return null
-  const sceneOnly = sceneGroundOverrideKeys(entity, props.prefabs).length
+  const sceneOnly = countOverrides(sceneGroundOverrides(entity, props.prefabs, selection.space))
   return <InstanceOverrideActions key={entity.name} {...props} entityName={entity.name} sceneOnly={sceneOnly > 0} canApply={sceneOnly < total} />
 }
 

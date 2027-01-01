@@ -34,6 +34,13 @@ export function resolvesProjectTexture(value: string, refs: ProjectTexturePaths)
   return OUTSIDE_TEXTURE_URL_RE.test(value) || refs.art.has(value) || refs.served.has(servedTexturePath(value))
 }
 
+/** WebGPU can copy these textures as black or white; WebGL2 draws them normally. */
+export function sixteenBitTextureWarning({ value, where, label = value }: { value: string; where: string; label?: string }, refs: Pick<ProjectTexturePaths, 'art'> & { sixteenBit: ReadonlySet<string> }): string | undefined {
+  const { art, sixteenBit } = refs
+  if (OUTSIDE_TEXTURE_URL_RE.test(value) || !sixteenBit.has(art.has(value) ? value : servedTexturePath(value))) return undefined
+  return `${where} is "${label}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
+}
+
 export function projectTextureHint(value: string, refs: ProjectTexturePaths): string {
   if (value.startsWith('public/') && refs.served.has(value.slice('public/'.length))) {
     return ' The game does not resolve "public/" paths (files under public/ are served from the site root): move it to src/art/.'
