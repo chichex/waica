@@ -1,5 +1,5 @@
 import type { GridCell, NavigationGrid } from './navigation-grid.js'
-import { key, nearestOf, neighbors, OpenList, type OpenEntry, type WalkGoal } from './pathfinding.js'
+import { key, nearestOf, neighbors, OpenList, squaredDistance, type OpenEntry, type WalkGoal } from './pathfinding.js'
 
 interface ManeuverEdge<Action> {
   cell: GridCell
@@ -65,8 +65,21 @@ class ManeuverSearch<Action> {
 
   private finish(best: RouteNode<Action> | undefined): Result<Action> {
     if (best && (!best.used || !this.grid.outOfWork?.())) return { steps: routeTo(best), reaches: true }
-    const nearest = nearestOf(this.grid, Array.from(this.walked.values(), ({ cell }) => cell), this.goal)
-    return { steps: routeTo(nearest ? this.walked.get(key(nearest)) : undefined), reaches: nearest !== null && key(nearest) === this.aim }
+    const walk = this.nearest(this.walked)
+    const flight = this.grid.outOfWork?.() ? undefined : this.nearest(this.flew)
+    const end = flight && this.distanceTo(flight) < this.distanceTo(walk) ? flight : walk
+    return { steps: routeTo(end), reaches: end !== undefined && key(end.cell) === this.aim }
+  }
+
+  private nearest(nodes: ReadonlyMap<string, RouteNode<Action>>): RouteNode<Action> | undefined {
+    const cell = nearestOf(this.grid, Array.from(nodes.values(), (node) => node.cell), this.goal)
+    return cell ? nodes.get(key(cell)) : undefined
+  }
+
+  private distanceTo(node: RouteNode<Action> | undefined): number {
+    if (!node) return Infinity
+    const center = this.grid.cellCenter(node.cell)
+    return center ? squaredDistance(center, this.goal.point) + (this.goal.verticalCost?.(node.cell) ?? 0) : Infinity
   }
 
   private expand(entry: RouteEntry<Action>): void {
@@ -75,7 +88,7 @@ class ManeuverSearch<Action> {
     for (const cell of neighbors(this.grid, node.cell)) {
       this.offer({ cell, previous: node, used: node.used, cost: node.cost + planarCost(cell, node.cell) })
     }
-    const rings = this.aim !== null && !this.grid.outOfWork?.() ? this.edges(node.cell) : undefined
+    const rings = this.grid.outOfWork?.() ? undefined : this.edges(node.cell)
     if (rings && rings.maxRing > 0) this.enqueue(node, 1, rings)
   }
 

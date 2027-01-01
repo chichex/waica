@@ -9,54 +9,23 @@ vi.mock(
 
 import { installArchetype, RigidBody, StateMachine, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import { physicsFixture, worldOf, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
+import { worldOf } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { Chaser } from './chaser.js'
 import { knockBackFrom } from './knockback-3d.js'
-import { MovingPlatform } from './moving-platform.js'
 import { buildNavigationGrid3d, feetOf, navigationAgentOf } from './navigation-grid-3d.js'
-import { PATROLLER_ROLE, PATROLLER_STATE_GRAPH, Patrol } from './patrol.js'
+import { PATROLLER_ROLE, PATROLLER_STATE_GRAPH } from './patrol.js'
 import { planRoute3d } from './route-3d.js'
-import { box, Driver, prey, recordSearches, walker } from './test-route-3d.js'
+import { prey, recordSearches } from './test-route-3d.js'
+import { FAR, FLOOR, JUMP, mover, NEAR, pad, run, stage } from './test-route-maneuvers-3d.js'
 
 use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: { description: 'The prey Chaser looks for.', states: {} }, patroller: PATROLLER_ROLE } }))
 afterEach(() => vi.restoreAllMocks())
 
-const JUMP = { jumpHeight: 0.9, jumpDistance: 2.1 }
-const FLOOR = pad('Floor', { x: 0, width: 12, top: 0 })
-
-function pad(name: string, { x, width, top, z = 0.25, depth = 4 }: { x: number; width: number; top: number; z?: number; depth?: number }): SceneEntityJson {
-  return { ...box(name, [x, z], [width, 0.3, depth]), position: [x, top - 0.15, z] }
-}
-
-function mover(x: number, top: number, { patrol = false, rigid = {}, collider = {}, ...limits }: { [key: string]: unknown; patrol?: boolean; rigid?: Record<string, unknown>; collider?: Record<string, unknown> } = {}): SceneEntityJson {
-  const entity = walker('Mover', [x, 0.25], { type: patrol ? 'Patrol' : 'Chaser', props: { multiFloor: true, range: 15, speed: 3, distance: 3.52, ...limits } })
-  return {
-    ...entity, position: [x, top + 0.9, 0.25],
-    components: entity.components?.map((component) => {
-      const props = component.type === 'RigidBody' ? rigid : component.type === 'Collider' ? collider : {}
-      return { ...component, props: { ...component.props, ...props } }
-    }),
-  }
-}
-
-function stage(entities: SceneEntityJson[]): Promise<PhysicsFixture> {
-  return physicsFixture(entities, { components: { Chaser, Patrol, Driver, StateMachine, MovingPlatform } })
-}
-
-function run({ game, step }: PhysicsFixture, frames: number) {
-  const entity = defined(game.find('Mover'))
-  const body = defined(entity.get(RigidBody))
-  return Array.from({ length: frames }, () => {
-    step(1)
-    return { x: entity.position.x, z: entity.position.z, feet: feetOf(entity).y, grounded: body.grounded }
-  })
-}
-
 it.each([true, false])('walks off a balcony only within the drop limit (%s)', async (allowed) => {
   const balcony = pad('Balcony', { x: -1, width: 2, top: 0.8 })
-  const fixture = await stage([FLOOR, balcony, mover(-1.25, 0.8, { dropHeight: allowed ? 0.81 : 0.79 }), prey([1.75, 0.25], 0)])
+  const fixture = await stage([FLOOR, balcony, mover(-1.25, 0.8, { dropHeight: allowed ? 0.81 : 0.799 }), prey([1.75, 0.25], 0)])
   const end = defined(run(fixture, 150).at(-1))
   expect(end.feet).toBeCloseTo(allowed ? 0 : 0.8, 1)
   if (allowed) expect(end.x).toBeGreaterThan(1.55)
@@ -70,9 +39,6 @@ it('takes a shallow snapped drop without requiring an airborne step', async () =
   expect(seen.filter(({ grounded }) => !grounded), JSON.stringify(seen.at(-1))).toEqual([])
   expect(defined(seen.at(-1)).x).toBeGreaterThan(1.55)
 })
-
-const NEAR = pad('Near', { x: -1.5, width: 3, top: 0 })
-const FAR = pad('Far', { x: 2.4, width: 3.2, top: 0 })
 
 it.each([JUMP.jumpDistance, 1e20])('aligns a Patrol off-centre and crosses a gap within the apex (range %s)', async (jumpDistance) => {
   const fixture = await stage([NEAR, FAR, mover(-1.254, 0, { patrol: true, ...JUMP, jumpDistance })])
@@ -217,23 +183,27 @@ it('does not search or correct its jump when Patrol resumes its rail before land
   expect(log.searches.length).toBeGreaterThan(before)
 })
 
-it.each(['moving platform', 'dynamic body', 'child'] as const)('does not plan from or onto a %s', async (kind) => {
+it.each(['moving platform', 'dynamic body', 'moving child', 'fixed child'] as const)('only plans from or onto fixed terrain (%s)', async (kind) => {
   for (const departure of [true, false]) {
     const ground = departure ? NEAR : FAR
     const components = ground.components ?? []
-    const moving: SceneEntityJson = kind === 'child' ? { ...ground, parent: 'Carrier' } : {
+    const support: SceneEntityJson = kind.endsWith('child') ? { ...ground, parent: 'Carrier' } : {
       ...ground,
       components: [...components, kind === 'moving platform' ? { type: 'MovingPlatform', props: { path: [[0, 0, 0], [0, 0, 1]], pause: 20 } } :
         { type: 'RigidBody', props: { gravityScale: 0 } }],
     }
-    const fixture = await stage([{ name: 'Carrier' }, moving, departure ? FAR : NEAR, mover(-0.75, 0, JUMP)])
+    const fixture = await stage([{ name: 'Carrier' }, support, departure ? FAR : NEAR, mover(-0.75, 0, JUMP)])
     fixture.step(1)
+    if (kind === 'moving child') {
+      defined(fixture.game.find('Carrier')).position.z = 0.05
+      fixture.step(1)
+    }
     const entity = defined(fixture.game.find('Mover'))
     const from = feetOf(entity)
     const to = { x: 1.25, y: 0, z: 0.25 }
     const grid = buildNavigationGrid3d(fixture.game, { from, to, multiFloor: true, maneuver: { entity, limits: JUMP, speed: 3 } }, defined(navigationAgentOf(entity)))
-    expect(planRoute3d(grid, { x: from.x, y: from.z, feet: from.y }, { x: to.x, y: to.z, feet: to.y })).toMatchObject({ kind: 'waypoints', reaches: false })
-    if (departure) expect(grid.maneuvers).toBeUndefined()
+    expect(planRoute3d(grid, { x: from.x, y: from.z, feet: from.y }, { x: to.x, y: to.z, feet: to.y })).toMatchObject({ kind: 'waypoints', reaches: kind === 'fixed child' })
+    if (departure && kind !== 'fixed child') expect(grid.maneuvers).toBeUndefined()
   }
 })
 

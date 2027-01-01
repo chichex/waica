@@ -6,6 +6,8 @@ import type { GridCell, NavigationGrid } from './navigation-grid.js'
 import type { Foothold } from './route-3d.js'
 
 const HEIGHT_SLACK = 0.002
+// Only absorb cast roundoff here, not the walking grid's floor-matching tolerance.
+const DROP_ROUNDING = 1e-6
 const DT = SIMULATION_STEP
 
 export interface ManeuverLimits3d {
@@ -70,6 +72,22 @@ interface Lane {
   landing: number
 }
 
+interface SupportSample {
+  at: Foothold
+  shape: number
+  slope: number
+}
+
+interface SupportedFooting {
+  at: Foothold
+  shape: number
+}
+
+interface ManeuverSpan {
+  length: number
+  dropRange: number
+}
+
 /** The flight verifier uses the same body, gravity and fixed step as the character controller. */
 export class NavigationManeuvers3d {
   constructor(private readonly terrain: Terrain, private readonly profile: Profile, private readonly context: ManeuverContext3d) {}
@@ -85,7 +103,7 @@ export class NavigationManeuvers3d {
     const source = nodeAt(grid, layers, from)
     if (!source) return undefined
     const start = this.supportAt(source)
-    if (start === undefined) return undefined
+    if (!start) return undefined
     return {
       maxRing,
       atRing: (ring: number) => this.ringEdges({ grid, layers, source, start }, { cell: from, ring, range, dropRange }),
@@ -93,7 +111,7 @@ export class NavigationManeuvers3d {
   }
 
   private *ringEdges(
-    { grid, layers, source, start }: { grid: NavigationGrid; layers: NavigationLayers3d; source: Foothold; start: number },
+    { grid, layers, source, start }: { grid: NavigationGrid; layers: NavigationLayers3d; source: SupportSample; start: SupportedFooting },
     { cell, ring, range, dropRange }: { cell: GridCell; ring: number; range: number; dropRange: number },
   ) {
     for (const column of ringColumns(grid, cell, ring)) {
@@ -104,36 +122,42 @@ export class NavigationManeuvers3d {
         if (!this.terrain.spend()) return
         const to = nodeAt(grid, layers, next)
         if (!to) continue
-        const action = this.check(layers, { from: source, to, source: start }, { length, dropRange })
+        const action = this.check(layers, { from: source.at, to, start }, { length, dropRange })
         if (action && !this.terrain.exhausted) yield { cell: next, action }
       }
     }
   }
 
-  private check(layers: NavigationLayers3d, ends: Omit<Lane, 'landing'>, span: { length: number; dropRange: number }): Maneuver3d | undefined {
-    const { from, to } = ends
-    const kind = this.crossing(to.feet - from.feet, span)
-    if (!kind || layers.walkBeforeManeuver(from, to) || this.terrain.exhausted) return undefined
-    const landing = this.supportAt(to)
-    if (landing === undefined) return undefined
-    const lane = { ...ends, landing }
-    return kind === 'drop' ? this.drop(lane, span.length) : this.jump(lane, this.context.limits.jumpHeight ?? 0)
+  private check(layers: NavigationLayers3d, { from, to, start }: { from: Foothold; to: SupportSample; start: SupportedFooting }, span: ManeuverSpan): Maneuver3d | undefined {
+    if (layers.walkBeforeManeuver(from, to.at) || this.terrain.exhausted) return undefined
+    const end = this.supportAt(to)
+    return end && this.cross({ from: start.at, to: end.at, source: start.shape, landing: end.shape }, span)
   }
 
-  private crossing(rise: number, { length, dropRange }: { length: number; dropRange: number }): Maneuver3d['kind'] | undefined {
+  private cross(lane: Lane, { length, dropRange }: ManeuverSpan): Maneuver3d | undefined {
     const { dropHeight = 0, jumpHeight = 0, jumpDistance = 0 } = this.context.limits
-    if (-rise > this.profile.agent.stepHeight + HEIGHT_SLACK) {
-      return length <= dropRange && -rise <= dropHeight + HEIGHT_SLACK ? 'drop' : undefined
+    const rise = lane.to.feet - lane.from.feet
+    if (length <= dropRange && fitsDrop(-rise, { limit: dropHeight, step: this.profile.agent.stepHeight })) {
+      const drop = this.drop(lane, length)
+      if (drop) return drop
     }
-    return length <= jumpDistance && rise <= jumpHeight ? 'jump' : undefined
+    if (!this.terrain.exhausted && jumpHeight && length <= jumpDistance) return this.jump(lane, { limit: jumpHeight, length, rise })
+    return undefined
   }
 
-  private supportAt(point: Foothold): number | undefined {
-    const { body } = this.profile
-    const at = bodyAt(this.profile, point, body.restGap)
-    const contact = body.ground(at)
-    if (!contact?.ground || !contact.fixed || Math.abs(contact.gap - body.restGap) > HEIGHT_SLACK) return undefined
-    return body.clear(at) ? contact.shape : undefined
+  private supportAt({ at, shape, slope }: SupportSample): SupportedFooting | undefined {
+    const { body, agent } = this.profile
+    const position = bodyAt(this.profile, at, body.restGap)
+    const contact = body.ground(position)
+    if (!contact?.ground || !contact.fixed) return undefined
+    const difference = body.restGap - contact.gap
+    // The full footprint touches a ramp farther uphill than the narrow floor sample.
+    const ramp = contact.shape === shape && slope > HEIGHT_SLACK
+    const allowance = HEIGHT_SLACK + (ramp ? agent.radius * slope : 0)
+    if (Math.abs(difference) > allowance) return undefined
+    const lift = ramp ? difference : 0
+    position.y += lift
+    return body.clear(position) ? { at: { ...at, feet: at.feet + lift }, shape: contact.shape } : undefined
   }
 
   private drop(lane: Lane, length: number): Maneuver3d | undefined {
@@ -146,22 +170,29 @@ export class NavigationManeuvers3d {
     return { ...lane, kind: 'drop', velocity, advanceSteps, gravity: this.profile.gravity, snap: this.profile.snap }
   }
 
-  private jump(lane: Lane, limit: number): Maneuver3d | undefined {
-    // A limit is not a required rise: a lower hop can get under a lintel.
-    const low = Math.min(limit, Math.max(0.25, lane.to.feet - lane.from.feet + 0.2))
-    const [first, second] = limit <= 2 ? [limit, low] : [low, limit]
-    return this.jumpAtHeight(lane, first) ?? (second === first || this.terrain.exhausted ? undefined : this.jumpAtHeight(lane, second))
+  private jump(lane: Lane, { limit, length, rise }: { limit: number; length: number; rise: number }): Maneuver3d | undefined {
+    if (rise > limit) return undefined
+    const { gravity } = this.profile
+    const shortest = Math.ceil(length / (DT * this.context.speed))
+    const longest = stepsAtApex(limit + gravity * DT ** 2 / 8, rise, gravity)
+    if (!Number.isSafeInteger(shortest) || shortest > longest) return undefined
+    // Try the usual arc first. Then check other fixed-step durations for room between an obstacle and a ceiling.
+    const preferred = stepsAtApex(limit <= 2 ? limit : Math.max(0.25, rise + 0.2), rise, gravity)
+    for (const duration of durations({ shortest, longest, preferred })) {
+      if (!this.terrain.spend()) break
+      const jump = this.jumpOver(lane, { duration, rise, limit })
+      if (jump) return jump
+    }
+    return undefined
   }
 
-  private jumpAtHeight(lane: Lane, apex: number): Maneuver3d | undefined {
-    const rise = lane.to.feet - lane.from.feet
+  private jumpOver(lane: Lane, { duration, rise, limit }: { duration: number; rise: number; limit: number }): Maneuver3d | undefined {
     const { gravity } = this.profile
     // Semi-implicit Euler: y(n) = v*n*dt - g*dt²*n*(n+1)/2.
-    const duration = Math.floor((Math.sqrt(2 * apex / gravity) + Math.sqrt(2 * (apex - rise) / gravity)) / DT)
     const launchSpeed = rise / (duration * DT) + gravity * DT * (duration + 1) / 2
     const velocity = velocityOver(lane, duration)
-    if (!velocity || !positive(launchSpeed) || launchSpeed <= gravity * DT) return undefined
-    if (!verifyJump(this.profile, lane, { duration, launchSpeed, apex })) return undefined
+    if (!velocity || launchSpeed <= gravity * DT || launchSpeed > gravity * DT * duration || !positive(launchSpeed)) return undefined
+    if (Math.hypot(velocity.x, velocity.z) > this.context.speed || !verifyJump(this.profile, lane, { duration, launchSpeed, apex: limit })) return undefined
     return { ...lane, kind: 'jump', velocity, advanceSteps: duration, launchSpeed, gravity, snap: this.profile.snap }
   }
 }
@@ -170,7 +201,7 @@ export function navigationManeuvers(terrain: Terrain, agent: NavigationAgent3d, 
   const { entity } = context
   const world = entity.game.physics.world
   const rigid = entity.get(RigidBody)
-  if (!world || !rigid || !onFixedSupport(entity)) return undefined
+  if (!world || !rigid || !positive(context.speed) || !onFixedSupport(entity)) return undefined
   const gravity = positive(-world.gravity[1] * rigid.gravityScale)
   const body = terrain.maneuverProbe(entity)
   if (!body || gravity === undefined || !physical(rigid.snapDistance)) return undefined
@@ -204,10 +235,25 @@ function* ringRow(row: number, { left, right }: { left: number; right: number })
   for (let column = left; column <= right; column += 1) yield { column, row }
 }
 
-function nodeAt(grid: NavigationGrid, layers: NavigationLayers3d, cell: GridCell): Foothold | null {
+function nodeAt(grid: NavigationGrid, layers: NavigationLayers3d, cell: GridCell): SupportSample | null {
   const center = grid.cellCenter(cell)
-  const feet = layers.groundOf(cell)
-  return center && feet !== null ? { ...center, feet } : null
+  const support = layers.supportOf(cell)
+  return center && support ? { at: { ...center, feet: support.y }, shape: support.shape, slope: Math.abs(support.dx) + Math.abs(support.dz) } : null
+}
+
+function fitsDrop(drop: number, { limit, step }: { limit: number; step: number }): boolean {
+  return drop > step + HEIGHT_SLACK && drop <= limit + DROP_ROUNDING
+}
+
+function* durations({ shortest, longest, preferred }: { shortest: number; longest: number; preferred: number }): Iterable<number> {
+  if (preferred >= shortest && preferred <= longest) yield preferred
+  for (let duration = shortest; duration <= longest; duration += 1) {
+    if (duration !== preferred) yield duration
+  }
+}
+
+function stepsAtApex(apex: number, rise: number, gravity: number): number {
+  return Math.floor((Math.sqrt(2 * apex / gravity) + Math.sqrt(2 * (apex - rise) / gravity)) / DT)
 }
 
 function velocityOver({ from, to }: Lane, steps: number): PlanarVelocity | undefined {

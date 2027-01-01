@@ -21,6 +21,23 @@ function halfSizes(R: RapierModule, shape: RapierColliderDesc['shape']): Vector3
   throw new Error('Unknown fixed Collider shape for navigation')
 }
 
+export type LevelPose = { descs: BodyRecord['descs']; pose: string }
+
+/** A fixed body's shapes can move independently of the body that holds them. */
+function shapePose(shape: RapierCollider): string {
+  if (!shape.isEnabled()) return 'off'
+  const position = shape.translationWrtParent()
+  const rotation = shape.rotationWrtParent()
+  return [position?.x, position?.y, position?.z, rotation?.x, rotation?.y, rotation?.z, rotation?.w].join(',')
+}
+
+/** The effective pose and enabled shapes, not the entity's possibly visual-only transform. */
+export function levelPose(record: BodyRecord): LevelPose {
+  const { x, y, z } = record.body.translation()
+  const q = record.body.rotation()
+  return { descs: record.descs, pose: [x, y, z, q.x, q.y, q.z, q.w, ...record.shapes.map(shapePose)].join(';') }
+}
+
 export interface LevelShape {
   collider: RapierCollider
   bounds: Box3
@@ -44,6 +61,7 @@ interface Column {
 interface SupportHit {
   y: number
   normal: Point3d
+  shape: number
   /** Two contacts on the same horizontal box face have support in between. */
   flatShape?: number
 }
@@ -178,5 +196,5 @@ function sweepDown({ collider, bounds, flatBox }: LevelShape, { x, z, slab }: Sl
   if (!hit || hit.time_of_impact <= 0) return []
   const normal = new Vector3().copy(hit.normal1).applyQuaternion(collider.rotation())
   const flatShape = flatBox && normal.y >= 1 - 1e-6 ? collider.handle : undefined
-  return [{ y: y - PAD - hit.time_of_impact, normal, flatShape }]
+  return [{ y: y - PAD - hit.time_of_impact, normal, shape: collider.handle, flatShape }]
 }

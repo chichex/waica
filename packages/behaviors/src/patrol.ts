@@ -158,11 +158,11 @@ export class Patrol extends Component implements AnimationFacingProvider {
 
   private followEnd(dir: number, stride: number): RouteFollow {
     const { speed, multiFloor, dropHeight, jumpHeight, jumpDistance } = this
-    const move = multiFloor ? { stride, speed, multiFloor, dropHeight, jumpHeight, jumpDistance } : stride
+    const move = multiFloor ? { stride, speed, multiFloor, dropHeight, jumpHeight, jumpDistance, railEnd: true } : stride
     return this.routeAt(dir).follow(this.entity, this.railEnd(dir), move)
   }
 
-  /** An end of the rail, at the height its feet started. */
+  /** A rail end's XZ and reference height. Maneuver plans resolve its floor at this point. */
   private railEnd(dir: number): { x: number; y: number; z: number } {
     const reach = dir * this.distance
     const vertical = this.axis === 'vertical'

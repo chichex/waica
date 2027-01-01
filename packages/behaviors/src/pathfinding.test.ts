@@ -191,6 +191,15 @@ describe('A* with maneuvers', () => {
     expect(result).toEqual({ reaches: true, steps: [{ cell: join, action: 'jump' }, { cell: goal.cell, action: undefined }] })
   })
 
+  it.each([goal.cell, null])('can use a verified maneuver as the closest fallback (goal cell %j)', (cell) => {
+    const grid = gridFromRows(['..#.#.'])
+    const across = { column: 3, row: 0 }
+    const result = walkWithManeuvers(grid, { start, goal: { ...goal, cell } }, (from) => from.column === 1 ? {
+      maxRing: 2, atRing: (ring) => ring === 2 ? [{ cell: across, action: 'jump' }] : [],
+    } : undefined)
+    expect(result).toEqual({ reaches: false, steps: [{ cell: { column: 1, row: 0 }, action: undefined }, { cell: across, action: 'jump' }] })
+  })
+
   it('keeps the best verified walk when the budget ends during transition enumeration', () => {
     let exhausted = false
     const grid = { ...gridFromRows(['..#...']), outOfWork: () => exhausted }

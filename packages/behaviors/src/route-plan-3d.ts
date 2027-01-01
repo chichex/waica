@@ -2,7 +2,7 @@ import { NAVIGATION_CELL_3D, type NavigationGrid3d } from './navigation-grid-3d.
 import type { Maneuver3d } from './navigation-maneuvers-3d.js'
 import type { GridCell, GridPoint } from './navigation-grid.js'
 import { walkWithManeuvers } from './pathfinding-maneuvers.js'
-import { walksOnto, walkToward, type WalkGoal } from './pathfinding.js'
+import { squaredDistance, walksOnto, walkToward, type WalkGoal } from './pathfinding.js'
 
 /** The line test looks at every quarter cell along the line, so it never steps over a cell. */
 const LINE_SAMPLE = NAVIGATION_CELL_3D / 4
@@ -117,12 +117,29 @@ function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCe
 
 /** Straight when clear, otherwise A* to the goal's cell or the nearest reachable one (ADR 0038). */
 export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
+  if (grid.layers) return layeredPlan(grid, from, to)
+  if ('maneuvers' in grid) return partialWalk()
+  return singleFloorLine(grid, from, to) ? STRAIGHT : searchPlan(grid, from, to)
+}
+
+function layeredPlan(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
+  const trace = layeredTrace(grid, from, to)
+  if (trace?.reaches) return STRAIGHT
+  const end = walkPrefix(from, trace?.end)
+  const exhausted = () => grid.layers?.exhausted === true
+  if (end && exhausted()) return partialWalk(end)
+  const plan = searchPlan(grid, from, to)
+  return 'maneuvers' in grid && end && exhausted() ? bestVerifiedWalk(plan, { from, to, end }) : plan
+}
+
+function walkPrefix(from: Foothold, end?: Foothold): Foothold | undefined {
+  return end && distance(from, end) > 0 ? end : undefined
+}
+
+function searchPlan(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
   const verify = 'maneuvers' in grid
-  if (verify && !grid.layers) return { kind: 'waypoints', waypoints: [], reaches: false }
-  const straight = directPlan(grid, from, to)
-  if (straight) return straight
   const start = startCell(grid, from, verify)
-  if (!start) return grid.layers ? { kind: 'waypoints', waypoints: [], reaches: false } : STRAIGHT
+  if (!start) return grid.layers ? partialWalk() : STRAIGHT
   const goal = { cell: goalCell(grid, to), point: to, verticalCost: heightCost(grid, to) }
   return grid.maneuvers ? maneuverPlan(grid, from, { start, goal }) : walkPlan(grid, from, { start, goal, verify })
 }
@@ -152,12 +169,14 @@ function maneuverPlan(grid: NavigationGrid3d, from: Foothold, { start, goal }: {
   return { kind: 'waypoints', waypoints, reaches }
 }
 
-function directPlan(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan | null {
-  if (!grid.layers) return singleFloorLine(grid, from, to) ? STRAIGHT : null
-  const trace = layeredTrace(grid, from, to)
-  if (trace?.reaches) return STRAIGHT
-  if (!grid.layers.exhausted || !trace || distance(from, trace.end) === 0) return null
-  return { kind: 'waypoints', waypoints: [trace.end], reaches: false }
+function partialWalk(end?: Foothold): RoutePlan {
+  return { kind: 'waypoints', waypoints: end ? [end] : [], reaches: false }
+}
+
+function bestVerifiedWalk(plan: RoutePlan, { from, to, end }: { from: Foothold; to: RoutePoint; end: Foothold }): RoutePlan {
+  if (plan.kind !== 'waypoints' || plan.reaches || plan.waypoints.some((point) => point.maneuver)) return plan
+  const proximity = (at: RoutePoint): number => squaredDistance(at, to) + ((at.feet ?? from.feet) - (to.feet ?? from.feet)) ** 2
+  return proximity(end) < proximity(plan.waypoints.at(-1) ?? from) ? partialWalk(end) : plan
 }
 
 function heightCost(grid: NavigationGrid3d, { feet }: RoutePoint): ((cell: GridCell) => number) | undefined {

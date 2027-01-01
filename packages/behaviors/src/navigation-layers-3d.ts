@@ -20,6 +20,7 @@ interface Floor {
   y: number
   dx: number
   dz: number
+  shape: number
   flatShape?: number
 }
 
@@ -60,6 +61,15 @@ export class NavigationLayers3d {
 
   groundOf(cell: GridCell): number | null {
     return this.floorOf(cell)?.y ?? null
+  }
+
+  /** Resolve a rail end onto the walkable floor nearest its authored height. */
+  railFeet(at: Foothold): number {
+    return closest(floorsAtPoint(this.probe, at), at.feet)?.y ?? at.feet
+  }
+
+  supportOf(cell: GridCell): Floor | undefined {
+    return this.floorOf(cell)
   }
 
   resolve(cell: GridCell, feet: number): GridCell | null {
@@ -153,9 +163,9 @@ function matchesFeet(floor: Floor | undefined, feet: number, agent: NavigationAg
   return floor !== undefined && Math.abs(floor.y - feet) <= footTolerance(agent)
 }
 
-function walkableSlope({ normal, y, flatShape }: Contact, minY: number): Floor[] {
+function walkableSlope({ normal, y, shape, flatShape }: Contact, minY: number): Floor[] {
   if (normal.y <= 0 || normal.y < minY) return []
-  return [{ y, dx: -normal.x / normal.y, dz: -normal.z / normal.y, flatShape }]
+  return [{ y, dx: -normal.x / normal.y, dz: -normal.z / normal.y, shape, flatShape }]
 }
 
 function rawFloors({ terrain, agent }: FloorProbe, at: GridPoint): Floor[] {

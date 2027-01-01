@@ -2,7 +2,7 @@ import type { Box3 } from 'three/webgpu'
 import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
-import { parentOf } from '../entity-hierarchy.js'
+import { boneOf, parentOf } from '../entity-hierarchy.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
@@ -10,28 +10,11 @@ import { CharacterMotion } from './character-controller.js'
 import { SceneHinges } from './hinge.js'
 import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
-import { liveNavigationShape, navigationBounds, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
+import { levelPose, liveNavigationShape, navigationBounds, NavigationTerrain, type LevelPose, type LevelShape } from './navigation-terrain.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
-
-type LevelPose = { descs: BodyRecord['descs']; pose: string }
-
-/** A fixed body's shapes can move independently of the body that holds them. */
-function shapePose(shape: RapierCollider): string {
-  if (!shape.isEnabled()) return 'off'
-  const position = shape.translationWrtParent()
-  const rotation = shape.rotationWrtParent()
-  return [position?.x, position?.y, position?.z, rotation?.x, rotation?.y, rotation?.z, rotation?.w].join(',')
-}
-
-/** The effective pose and enabled shapes, not the entity's possibly visual-only transform. */
-function levelPose(record: BodyRecord): LevelPose {
-  const { x, y, z } = record.body.translation()
-  const q = record.body.rotation()
-  return { descs: record.descs, pose: [x, y, z, q.x, q.y, q.z, q.w, ...record.shapes.map(shapePose)].join(';') }
-}
 
 /**
  * One Rapier world and the bodies of the live 3D scene (ADR 0028): created
@@ -58,6 +41,7 @@ export class PhysicsWorld {
   private readonly platforms = new Set<BodyRecord>()
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
   private readonly carried = new WeakMap<BodyRecord, number[]>()
+  private readonly movedTerrain = new WeakSet<BodyRecord>()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
@@ -277,12 +261,21 @@ export class PhysicsWorld {
     return new NavigationTerrain(this)
   }
 
-  /** @internal A fixed, unparented support, never a moving body or deck. */
+  /** @internal A fixed support, including level geometry grouped under static nodes. */
   fixedNavigationSupport(handle: number): boolean {
     const entry = this.byCollider.get(handle)
     if (!entry) return false
     const { record, index } = entry
-    return record.terrain && record.entity.alive && !parentOf(record.entity) && record.shapes[index]?.isEnabled() === true && record.body.isEnabled()
+    return record.terrain && record.entity.alive && record.shapes[index]?.isEnabled() === true && record.body.isEnabled() && !this.carriedSupport(record)
+  }
+
+  private carriedSupport(record: BodyRecord): boolean {
+    if (this.movedTerrain.has(record)) return true
+    for (let child = record.entity, parent = parentOf(child); parent; child = parent, parent = parentOf(child)) {
+      const carrier = this.records.get(parent)
+      if (boneOf(child) || (carrier && carrier.kind !== 'fixed') || platformMotionOf(parent)) return true
+    }
+    return false
   }
 
   /** @internal The support the last character move actually stood on, not a nearby floor node. */
@@ -347,7 +340,8 @@ export class PhysicsWorld {
       const q = node.quaternion
       const pose = record.translationOnly ? [t.x, t.y, t.z] : [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
       const last = this.carried.get(record)
-      if (last && last.every((value, index) => value === pose[index])) continue
+      if (last?.every((value, index) => value === pose[index])) continue
+      if (last) this.movedTerrain.add(record)
       this.carried.set(record, pose)
       record.body.setTranslation({ x: t.x, y: t.y, z: t.z }, true)
       if (!record.translationOnly) record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)

@@ -60,18 +60,27 @@ With `multiFloor: true`, a 3D `Chaser` or `Patrol` can also opt into:
   the edge and continues after landing.
 - `jumpHeight` and `jumpDistance`: the maximum rise above take-off and the
   maximum horizontal distance, in world units. Set **both** to cross a gap or
-  jump up a step too tall to walk. The body sets the jump with its own gravity.
+  jump up a step too tall to walk. A jump can also cross a gap to a lower
+  floor. It uses the body's gravity and never asks for more than the mover's speed.
 
 These limits must be positive finite numbers representable by 3D physics. Without
 limits the mover plans and walks as before. In 3D, `validate_project` warns when
 limits are set without `multiFloor`; 2D ignores them. Both ends of a maneuver
-must be fixed supports with room for the mover. Walking wins ties: a complete
-route with a drop or jump must be shorter in the ground plane than walking, or
-reach a goal that walking cannot. Maneuvers cost the distance between cell centres.
+must be fixed supports with room for the mover. Geometry grouped under a static
+parent can support a maneuver; a collider carried by a moving parent cannot.
+Walking wins ties: a complete route with a drop or jump must be shorter in the
+ground plane than walking, or reach a goal that walking cannot. Maneuvers cost
+the distance between cell centres.
+If the search runs out of terrain work, it keeps the best verified walk. A Patrol
+with maneuver limits resolves each rail end to the walkable floor nearest its
+starting feet height at that end's XZ position.
 
 For a project-owned mover, pass `{ multiFloor: true }` as the third argument to
 `Route3d.follow` or `next` (add `stride` to that object if needed). The goal is a
-world-space point at feet height (`feetOf` reads it from an entity). If planning
+world-space point at feet height (`feetOf` reads it from an entity). If you pass
+maneuver limits to `next`, call it once per step for the selected mover: it can
+commit a take-off. Multiply its returned input by the `speed` you passed (default
+3); alignment and flight may return less than full input. If planning
 directly, pass `{ from, to, multiFloor: true }` as the second argument to
 `buildNavigationGrid3d`, and pass the goal's `feet` alongside its `x` and `y`
 (world X and Z) to `lineIsClear` or `planRoute3d`. The start is already a `Foothold`.

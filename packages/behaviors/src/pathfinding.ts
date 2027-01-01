@@ -234,7 +234,7 @@ export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal
   return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 
-function squaredDistance(a: GridPoint, b: GridPoint): number {
+export function squaredDistance(a: GridPoint, b: GridPoint): number {
   const dx = a.x - b.x
   const dy = a.y - b.y
   return dx * dx + dy * dy

@@ -20,9 +20,10 @@ export const ROUTE_ARRIVAL = 0.1
 interface RouteGoal {
   to: Foothold
   arrival: number
+  railEnd?: boolean
 }
 
-type RouteMove = number | (NavigationOptions3d & { stride?: number; speed?: number })
+type RouteMove = number | (NavigationOptions3d & { stride?: number; speed?: number; railEnd?: boolean })
 
 /** One update's direction and intent, separate from the search the physics phase may run. */
 export interface RouteFollow {
@@ -50,20 +51,28 @@ export class Route3d {
   private limits: ManeuverLimits3d | undefined
   private speed = 0
   private traversal: RouteManeuver3d | undefined
+  private railTarget: Foothold | undefined
+  private lastSupport: number | undefined
+  private wasAirborne = false
 
   /** Discards the old walk and its turn, but remembers an unreachable goal's retry delay. */
   reset(): void {
     this.plan = null
+    this.railTarget = undefined
     this.waitingSince = undefined
     if (this.failedLevel === null) this.plannedFor = null
   }
 
-  /** Immediately plans if due, for callers managing their own Route outside the Chaser/Patrol scheduler. */
+  /** Immediately plans if due. With maneuver limits, applies take-off and returns input scaled for `move.speed`. */
   next(entity: Entity, goal: Point3d, move: RouteMove = 0): PlanarVelocity | null {
     const follow = this.follow(entity, goal, move)
     const world = entity.game.physics.world
     if (world) follow.prepare(world.navigationLevel())?.run()
-    return this.direction(entity, routeGoal(goal, move))
+    const aim = routeGoal(goal, move)
+    const maneuver = follow.waitingForGround ? follow.maneuver : this.approach(entity, aim)
+    if (!maneuver) return follow.waitingForGround ? follow.way : this.direction(entity, aim)
+    if (!(this.speed > 0) || maneuver.launch?.() === false) return null
+    return { x: maneuver.velocity.x / this.speed, z: maneuver.velocity.z / this.speed }
   }
 
   /** Follow the last plan this update; present `prepare` to the scheduler for any new search. */
@@ -71,22 +80,37 @@ export class Route3d {
     this.setMove(move)
     const step = Math.round(entity.game.time.now / SIMULATION_STEP)
     const interrupted = step - this.lastStep > 1
-    if (interrupted) this.reset()
+    this.resume(entity, interrupted)
     this.lastStep = step
-    return this.inAir(entity, { step, interrupted }) ?? this.walk(entity, routeGoal(goal, move), step)
+    const aim = routeGoal(goal, move)
+    return this.inAir(entity, aim, { step, interrupted }) ?? this.walk(entity, aim, step)
   }
 
-  private inAir(entity: Entity, frame: { step: number; interrupted: boolean }): RouteFollow | undefined {
+  private resume(entity: Entity, interrupted: boolean): void {
+    const support = this.limits ? entity.game.physics.world?.navigationSupportOf(entity) : undefined
+    if (interrupted) {
+      // A skipped update can hide the entire fall (for example, during Patrol's hurt state).
+      if (support !== this.lastSupport) this.invalidate()
+      else this.reset()
+    }
+    this.lastSupport = support
+  }
+
+  private inAir(entity: Entity, aim: RouteGoal, frame: { step: number; interrupted: boolean }): RouteFollow | undefined {
     const traversal = this.traversal
     if (traversal?.committed) {
       const flight = traversal.update(entity, groundPoint(entity), frame)
-      if (flight === 'flying') return waitingForGround(traversal.ongoing(frame.step))
+      if (flight === 'flying') return waitingForGround({ maneuver: traversal.ongoing(frame.step) })
       if (flight === 'missed') this.invalidate()
       if (flight === 'landed') this.continueAfterLanding(frame.step)
     }
-    if (!this.needsGround(entity)) return undefined
-    this.invalidate()
-    return waitingForGround()
+    if (this.needsGround(entity)) {
+      this.wasAirborne = true
+      return waitingForGround({ way: this.direction(entity, aim, true) })
+    }
+    if (this.wasAirborne) this.invalidate()
+    this.wasAirborne = false
+    return undefined
   }
 
   private continueAfterLanding(step: number): void {
@@ -148,24 +172,28 @@ export class Route3d {
   private atGoal(entity: Entity, { to, arrival }: RouteGoal): boolean {
     if (this.plan?.kind === 'waypoints') return false
     const vertical = this.multiFloor ? this.floorBand : Infinity
-    return hasReached(this.at(entity), to, { planar: arrival, vertical })
+    return hasReached(this.at(entity), this.railTarget ?? to, { planar: arrival, vertical })
   }
 
-  private direction(entity: Entity, { to, arrival }: RouteGoal): PlanarVelocity | null {
+  private direction(entity: Entity, { to, arrival }: RouteGoal, airborne = false): PlanarVelocity | null {
     const at = this.at(entity)
-    if (!this.plan) return this.limits || this.failedFor(to) ? null : toward(at, to, arrival)
+    if (!this.plan) return this.unplannedDirection(at, { to, arrival }, airborne)
     if (this.changedFloor(to)) return null
     if (this.plan.kind === 'waypoints') {
       const waypoint = nextWaypoint(at, this.plan.waypoints, this.floorBand)
-      if (waypoint) return waypoint.maneuver ? null : toward(at, waypoint, 0)
+      if (waypoint) return waypoint.maneuver && !airborne ? null : toward(at, waypoint, 0)
       if (!this.plan.reaches) return null
       this.plan = STRAIGHT
     }
     return toward(at, this.verifiedGoal(to), arrival)
   }
 
+  private unplannedDirection(at: Foothold, { to, arrival }: RouteGoal, airborne: boolean): PlanarVelocity | null {
+    return (this.limits && !airborne) || this.failedFor(to) ? null : toward(at, to, arrival)
+  }
+
   private verifiedGoal(to: Foothold): Foothold {
-    return this.limits ? this.plannedFor ?? to : to
+    return this.limits ? this.railTarget ?? this.plannedFor ?? to : to
   }
 
   /** Read the Collider only when floors are told apart. */
@@ -190,13 +218,14 @@ export class Route3d {
     return this.failedLevel === null ? elapsed >= REPLAN_STEPS : elapsed >= retrySteps || this.failedLevel !== level
   }
 
-  private replan(entity: Entity, { to }: RouteGoal, { agent, level }: { agent: NavigationAgent3d; level: object }): void {
+  private replan(entity: Entity, { to, railEnd }: RouteGoal, { agent, level }: { agent: NavigationAgent3d; level: object }): void {
     const { x, y, z } = entity.position
     const feet = y + agent.feet
     const ends = { from: { x, y: feet, z }, to: { x: to.x, y: to.feet, z: to.y }, multiFloor: this.multiFloor }
     const maneuver: ManeuverContext3d | undefined = this.limits && { entity, limits: this.limits, speed: this.speed }
     const grid = buildNavigationGrid3d(entity.game, maneuver ? { ...ends, maneuver } : ends, agent)
-    this.plan = planRoute3d(grid, { x, y: z, feet }, to)
+    this.railTarget = railEnd && maneuver && grid.layers ? { ...to, feet: grid.layers.railFeet(to) } : undefined
+    this.plan = planRoute3d(grid, { x, y: z, feet }, this.railTarget ?? to)
     this.plannedFor = to
     this.plannedAt = this.lastStep
     this.waitingSince = undefined
@@ -208,8 +237,8 @@ function sameLimits(a: ManeuverLimits3d | undefined, b: ManeuverLimits3d | undef
   return a?.dropHeight === b?.dropHeight && a?.jumpHeight === b?.jumpHeight && a?.jumpDistance === b?.jumpDistance
 }
 
-function waitingForGround(maneuver?: ManeuverMotion): RouteFollow {
-  return { way: null, maneuver, waitingForGround: true, pending: false, arrived: false, prepare: () => undefined, canWalk: () => false }
+function waitingForGround({ way = null, maneuver }: { way?: PlanarVelocity | null; maneuver?: ManeuverMotion }): RouteFollow {
+  return { way, maneuver, waitingForGround: true, pending: false, arrived: false, prepare: () => undefined, canWalk: () => false }
 }
 
 function groundPoint(entity: Entity): Foothold {
@@ -230,7 +259,7 @@ function nextWaypoint(at: Foothold, waypoints: RoutePoint[], vertical: number): 
 
 function routeGoal(goal: Point3d, move: RouteMove): RouteGoal {
   const stride = typeof move === 'number' ? move : move.stride ?? 0
-  return { to: { x: goal.x, y: goal.z, feet: goal.y }, arrival: Math.max(ROUTE_ARRIVAL, stride / 2) }
+  return { to: { x: goal.x, y: goal.z, feet: goal.y }, arrival: Math.max(ROUTE_ARRIVAL, stride / 2), railEnd: typeof move === 'object' && move.railEnd }
 }
 
 function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity | null {
