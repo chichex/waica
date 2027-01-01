@@ -1,10 +1,10 @@
 // The Editor Camera (issue #173, ADR 0030): the editor's own perspective
 // camera over a 3D scene, which the Game draws, picks and projects through
 // while editing (CameraRig.setViewCamera). It starts as the scene camera and
-// moves only by navigation, never writing the scene's `camera` block.
+// moves independently, never writing the scene's `camera` block.
 // Navigation is three's OrbitControls, damping off so a drag ends where it
 // stops: middle or Alt+left orbits, right or Shift+middle pans, the wheel
-// zooms, and a plain left button is left to picking and the gizmo.
+// zooms, and a plain left button is left to picking, the gizmo and the marquee.
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { resolvePerspectiveCamera, THREE, type SceneCameraJson } from '@waica/engine'
 import type { CameraPose } from './workspace'
@@ -52,6 +52,18 @@ export class EditorCamera {
     this.controls.target.set(...pose.target)
     this.controls.update()
     this.emit()
+  }
+
+  /** Looks along a pose's local −Z, keeping the current orbit radius and world-up horizon. */
+  lookFrom(position: THREE.Vector3, rotation: THREE.Quaternion): boolean {
+    const radius = this.camera.position.distanceTo(this.controls.target)
+    const norm = rotation.lengthSq()
+    if (!(radius > 0) || !Number.isFinite(norm) || norm === 0) return false
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(rotation.clone().normalize())
+    const target = position.clone().addScaledVector(forward.normalize(), radius)
+    if (target.equals(position) || ![...position.toArray(), ...target.toArray()].every(Number.isFinite)) return false
+    this.move(position, target)
+    return true
   }
 
   /** Orbits by 5° steps around the target: a positive yaw moves the camera to its right, a positive pitch up. */

@@ -21,6 +21,7 @@ import {
   type ScreenRect,
 } from './viewport-entity-gesture'
 import type { ComponentDrag } from './viewport-3d-component-drag'
+import { selectedNames } from './viewport-3d-overlays'
 import type { DragPointer, EditorWorld, ViewportLive } from './viewport-live'
 import { hitBoxOutline, hitCameraMarker, hitHandle, pickEntityAt } from './viewport-pointer-targets'
 import { armedTilemap, beginPaint, continuePaint, type PaintStroke } from './viewport-tilemap-paint'
@@ -34,8 +35,15 @@ export type PlaneGesture =
   | { kind: 'marquee'; marquee: Marquee }
   | { kind: 'pan'; px: number; py: number }
 
-/** The running drag. In 3D, the edit view supplies the copies and component gestures. */
-export type Gesture = PlaneGesture | { kind: 'copies'; stroke: CopiesStroke } | { kind: 'component'; drag: ComponentDrag; pointerId: number }
+export interface Marquee3d {
+  kind: 'marquee3d'
+  pointerId: number
+  start: Pick<GesturePointer, 'clientX' | 'clientY' | 'shiftKey'>
+  dragged: boolean
+}
+
+/** The running drag. In 3D, the edit view supplies the screen marquee, copies and component gestures. */
+export type Gesture = PlaneGesture | Marquee3d | { kind: 'copies'; stroke: CopiesStroke } | { kind: 'component'; drag: ComponentDrag; pointerId: number }
 
 /** A pointer-down that was handled but started no drag (a Shift-toggle, a paint off the map). */
 const HANDLED = { kind: 'handled' } as const
@@ -194,6 +202,22 @@ function commitMarquee(world: { game: Game | null; live: ViewportLive }, host: G
   host.showMarquee(null)
 }
 
+/** Applies the whole marquee at once: Shift toggles each hit against the pre-existing selection. */
+export function commitMarquee3d(live: ViewportLive, { onRangeSelect, onSelect }: GestureCallbacks, { hits, toggle }: { hits: string[]; toggle: boolean }): void {
+  if (toggle && hits.length === 0) return
+  const next = toggle ? toggleMarqueeHits(live, hits) : hits
+  if (next.length > 0) onRangeSelect?.(next)
+  else onSelect(null)
+}
+
+function toggleMarqueeHits(live: ViewportLive, hits: string[]): string[] {
+  // The scene camera and stale entries aren't entities, just as for Shift-click.
+  const entities = new Set(live.scene.entities.map(({ name }) => name))
+  const picked = new Set(selectedNames(live).filter((name) => entities.has(name)))
+  for (const name of hits) if (!picked.delete(name)) picked.add(name)
+  return [...picked]
+}
+
 function commitCameraMarker({ cameraDrag, callbacks }: GestureHost): void {
   const moved = cameraDrag.current
   if (moved) callbacks.onCameraMoved?.([Math.round(moved.x * 100) / 100, Math.round(moved.y * 100) / 100])
@@ -205,7 +229,7 @@ function commitCopies(stroke: CopiesStroke, { onCopiesStroke }: GestureCallbacks
 }
 
 /** Commits what the gesture changed, once, on pointer-up. */
-export function endGesture(world: { game: Game | null; live: ViewportLive }, host: GestureHost, gesture: Exclude<Gesture, { kind: 'component' }>): void {
+export function endGesture(world: { game: Game | null; live: ViewportLive }, host: GestureHost, gesture: PlaneGesture | Extract<Gesture, { kind: 'copies' }>): void {
   const { callbacks } = host
   switch (gesture.kind) {
     case 'paint': {

@@ -2,15 +2,18 @@
 // the Editor Camera the Game draws through while the live scene is 3D, its
 // first pose (remembered for the scene, else the scene camera's), the pose it
 // remembers per scene, and the moves the viewport's keys and buttons make.
-import { Collider, raycastPick, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
+import { Collider, raycastPick, THREE, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
 import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
+import { alignView, type ViewAlignment } from './viewport-3d-align'
 import { createColliderHandles } from './viewport-3d-collider-handles'
 import { componentTarget, createComponentDrag, type ComponentDrag, type EditableComponent, type HandlePointer } from './viewport-3d-component-drag'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
+import { marqueeTargets } from './viewport-3d-marquee'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
 import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
 import { createCopiesPainter } from './viewport-copies-paint'
+import type { ScreenRect } from './viewport-entity-gesture'
 import type { ViewportLive } from './viewport-live'
 import { loadCameraPose, saveCameraPose, type CameraPose } from './workspace'
 
@@ -202,6 +205,7 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
   const syncCamera = cameraSession(game, editor, host)
   const aids = editAids3d(game, editor, host)
   const isActive = (): boolean => game.space === '3d' && host.live.current.mode === 'edit'
+  const canNavigate = (): boolean => isActive() && !aids.draggingComponent()
   /** Once per frame: the camera the Game draws through, then the overlays and the gizmo of an edited 3D scene. */
   const sync = (): void => {
     syncCamera()
@@ -225,9 +229,15 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
     /** What a click at a client point hits through the editor camera: a Model, an icon (unless `withIcons` is false), the ground, or nothing (CA-13, CA-14). */
     pick: (clientX: number, clientY: number, withIcons = true): RaycastPick<PickedTarget> | null => {
       const at = isActive() ? editor.fractionAt(clientX, clientY) : null
-      return at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
+      const pick = at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
+      if (!withIcons || !pick?.entity) return pick
+      // Selection sees empty space past the far plane. If the closest hit is past it, all later hits are too.
+      const depth = -new THREE.Vector3().copy(pick.point).applyMatrix4(editor.camera.matrixWorldInverse).z
+      return depth <= editor.camera.far ? pick : null
     },
-    ...viewNavigation(game, editor, { live: host.live, allowed: () => isActive() && !aids.draggingComponent() }),
+    marquee: (rect: ScreenRect): string[] => isActive() ? marqueeTargets(editor, rect, { entities: game.entities, icons: aids.targets() }) : [],
+    align: (direction: ViewAlignment): boolean => canNavigate() && editor.controls.enabled && alignView({ game, live: host.live.current }, editor, direction),
+    ...viewNavigation(game, editor, { live: host.live, allowed: canNavigate }),
     dispose: (): void => {
       if (game.camera === editor.camera) game.cameraRig.setViewCamera(null)
       aids.dispose()

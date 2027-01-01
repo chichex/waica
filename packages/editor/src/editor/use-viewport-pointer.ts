@@ -1,11 +1,11 @@
 import type { Game, PickedTarget, RaycastPick } from '@waica/engine'
-import { useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject, type WheelEvent } from 'react'
 import { selectableEntity } from './prefab-groups'
-import type { ScreenRect } from './viewport-entity-gesture'
+import { screenRect, type ScreenRect } from './viewport-entity-gesture'
 import type { EditView3d } from './viewport-3d-view'
 import { isThreeDView } from './viewport-camera'
 import { zoomEditView } from './viewport-game'
-import { beginGesture, dragGesture, endGesture, type Gesture, type GestureCallbacks, type GestureHost, type PointerStep } from './viewport-gestures'
+import { beginGesture, commitMarquee3d, dragGesture, endGesture, type Gesture, type GestureCallbacks, type GestureHost, type Marquee3d, type PointerStep } from './viewport-gestures'
 import type { EditCamera, ViewportLive } from './viewport-live'
 import { hoverCursor, toWorld } from './viewport-pointer-targets'
 
@@ -48,12 +48,43 @@ function paint3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>): Gestu
   return stroke && { kind: 'copies', stroke }
 }
 
-/** A press over an edited 3D scene: a plain one picks, the rest navigates the Editor Camera. True when it was one. */
-function press3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>, callbacks: GestureCallbacks): boolean {
-  if (!view3d?.isActive()) return false
+/** A plain 3D press picks immediately on a target, or waits to distinguish a click from a marquee on empty space. */
+function press3d({ session, host, running }: PointerContext, e: PointerEvent<HTMLElement>): boolean {
+  const view = session.view3dRef.current
+  if (!view?.isActive()) return false
   // A press on a gizmo handle drags it (CA-18): it picks nothing.
-  if (isPlainPress(e) && !view3d.grabbing()) select3d(view3d.pick(e.clientX, e.clientY), e.shiftKey, callbacks)
+  if (!isPlainPress(e) || view.grabbing()) return true
+  const pick = view.pick(e.clientX, e.clientY)
+  if (pick?.entity || !host.callbacks.onRangeSelect) select3d(pick, e.shiftKey, host.callbacks)
+  else {
+    const { pointerId, clientX, clientY, shiftKey } = e
+    running.current = { kind: 'marquee3d', pointerId, start: { clientX, clientY, shiftKey }, dragged: false }
+    // The native camera and gizmo listeners also capture on the canvas. Do not steal their capture.
+    capturePointer(e, session.canvasRef.current ?? e.currentTarget)
+  }
   return true
+}
+
+const MARQUEE_DRAG_PX = 4
+
+function followMarquee3d(gesture: Marquee3d, e: PointerEvent<HTMLElement>, host: GestureHost): void {
+  if (gesture.pointerId !== e.pointerId) return
+  const rect = screenRect(gesture.start, e)
+  gesture.dragged ||= Math.max(rect.width, rect.height) >= MARQUEE_DRAG_PX
+  if (gesture.dragged) host.showMarquee(rect)
+}
+
+function releaseMarquee3d({ session, host, running }: PointerContext, e: PointerEvent<HTMLElement>, gesture: Marquee3d): void {
+  if (gesture.pointerId !== e.pointerId) return
+  running.current = null
+  host.showMarquee(null)
+  const view = session.view3dRef.current
+  if (!view?.isActive()) return
+  const rect = screenRect(gesture.start, e)
+  const { shiftKey } = gesture.start
+  if (gesture.dragged || Math.max(rect.width, rect.height) >= MARQUEE_DRAG_PX) {
+    commitMarquee3d(session.liveRef.current, host.callbacks, { hits: view.marquee(rect), toggle: shiftKey })
+  } else select3d(null, shiftKey, host.callbacks)
 }
 
 /** The pointer moves over an edited 3D scene: the circle of the copies brush goes with it, and so does the stroke that runs. True when it was one. */
@@ -69,9 +100,9 @@ function move3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>, gesture
 }
 
 /** Keeps the drag that starts with `e` coming to the surface, wherever the pointer goes. */
-function capturePointer(e: PointerEvent<HTMLElement>): void {
+function capturePointer(e: PointerEvent<HTMLElement>, target = e.currentTarget): void {
   try {
-    e.currentTarget.setPointerCapture(e.pointerId)
+    target.setPointerCapture(e.pointerId)
   } catch {
     // synthetic events or already-released pointers: the drag works anyway
   }
@@ -88,12 +119,14 @@ function captureComponentPress(view: EditView3d | null, e: PointerEvent<HTMLElem
   capturePointer(e)
 }
 
-/** A component gesture keeps its initiating pointer until release, even if its target goes away. */
-function cancelComponentPointer({ session, running }: PointerContext, e: PointerEvent<HTMLElement>): void {
+/** Only the initiating pointer can cancel a captured component drag or 3D marquee. */
+function cancelCapturedPointer({ session, host, running }: PointerContext, e: PointerEvent<HTMLElement>): void {
   const gesture = running.current
-  if (gesture?.kind !== 'component' || gesture.pointerId !== e.pointerId) return
-  gesture.drag.finish(session.liveRef.current, false)
+  if (gesture?.kind !== 'component' && gesture?.kind !== 'marquee3d') return
+  if (gesture.pointerId !== e.pointerId) return
   running.current = null
+  if (gesture.kind === 'component') gesture.drag.finish(session.liveRef.current, false)
+  else host.showMarquee(null)
 }
 
 /** Shows `cursor` on the live Game's canvas inside the viewport surface, where the cursor always was. */
@@ -118,20 +151,21 @@ function editStep({ session, host }: PointerContext, e: PointerEvent<HTMLElement
 }
 
 function pressViewport(context: PointerContext, e: PointerEvent<HTMLElement>): void {
-  const { session, host, running } = context
-  if (running.current?.kind === 'component') return
+  const { session, running } = context
+  if (running.current?.kind === 'component' || running.current?.kind === 'marquee3d') return
   const view = session.view3dRef.current
   const stroke = paint3d(view, e)
   if (stroke) running.current = stroke
-  const step = stroke || press3d(view, e, host.callbacks) ? null : editStep(context, e)
+  const step = stroke || press3d(context, e) ? null : editStep(context, e)
   if (!step) return
   capturePointer(e)
   running.current = beginGesture(step)
 }
 
 function moveViewport(context: PointerContext, e: PointerEvent<HTMLElement>): void {
-  const { session, running } = context
+  const { session, host, running } = context
   const gesture = running.current
+  if (gesture?.kind === 'marquee3d') return followMarquee3d(gesture, e, host)
   if (gesture?.kind === 'component') {
     if (gesture.pointerId === e.pointerId) gesture.drag.follow(session.liveRef.current, e)
     return
@@ -142,9 +176,11 @@ function moveViewport(context: PointerContext, e: PointerEvent<HTMLElement>): vo
   else showHoverCursor(e.currentTarget, hoverCursor(step.world.game, step.world.live, step.at.point))
 }
 
-function releaseViewport({ session, host, running }: PointerContext, e: PointerEvent<HTMLElement>): void {
+function releaseViewport(context: PointerContext, e: PointerEvent<HTMLElement>): void {
+  const { session, host, running } = context
   const { gameRef, liveRef, camLiveRef } = session
   const gesture = running.current
+  if (gesture?.kind === 'marquee3d') return releaseMarquee3d(context, e, gesture)
   if (gesture?.kind === 'component') {
     if (gesture.pointerId !== e.pointerId) return
     // The release writes the last preview shown, not its own position: what was seen is what is saved.
@@ -154,11 +190,24 @@ function releaseViewport({ session, host, running }: PointerContext, e: PointerE
   camLiveRef.current = null
 }
 
+interface MarqueeScope {
+  mode: ViewportLive['mode']
+  threeD: boolean
+  scenePath?: string
+  epoch: number
+}
+
 /** One pointer gesture at a time on the edit viewport, and its marquee and hover feedback. */
-export function useViewportPointer(session: ViewportPointerSession, callbacks: GestureCallbacks) {
+export function useViewportPointer(session: ViewportPointerSession, callbacks: GestureCallbacks, { mode, threeD, scenePath, epoch }: MarqueeScope) {
   const { canvasRef, camLiveRef, view3dRef, showCamera } = session
   const running = useRef<Gesture | null>(null)
   const [marqueeRect, setMarqueeRect] = useState<ScreenRect | null>(null)
+  // End an in-flight marquee when the canvas or edited scene it belongs to goes away.
+  useLayoutEffect(() => () => {
+    if (running.current?.kind !== 'marquee3d') return
+    running.current = null
+    setMarqueeRect(null)
+  }, [mode, threeD, scenePath, epoch])
   const host = { callbacks, showCamera, canvas: canvasRef, cameraDrag: camLiveRef, showMarquee: setMarqueeRect }
   const context = { session, host, running }
   return {
@@ -171,9 +220,9 @@ export function useViewportPointer(session: ViewportPointerSession, callbacks: G
       onPointerCancel: (e: PointerEvent<HTMLElement>) => {
         // A cut-short copies stroke commits what it painted; component previews roll back.
         if (running.current?.kind === 'copies') releaseViewport(context, e)
-        else cancelComponentPointer(context, e)
+        else cancelCapturedPointer(context, e)
       },
-      onLostPointerCapture: (e: PointerEvent<HTMLElement>) => cancelComponentPointer(context, e),
+      onLostPointerCapture: (e: PointerEvent<HTMLElement>) => cancelCapturedPointer(context, e),
       onPointerLeave: () => view3dRef.current?.copies.leave(),
       onWheel: (e: WheelEvent<HTMLElement>) => zoomEditView(session, e.deltaY > 0 ? 1.1 : 1 / 1.1),
     },

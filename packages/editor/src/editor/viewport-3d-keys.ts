@@ -1,7 +1,7 @@
 // The keyboard of the 3D edit view (issue #173): arrows, Shift+arrows, + and -
 // navigate while the viewport element has focus (CA-11); F frames the
-// selection and W, E, R pick the gizmo's mode from anywhere but a field being
-// typed in (CA-15, CA-18, inference 9).
+// selection, V and Shift+V align, and W, E, R pick the gizmo's mode from
+// anywhere but a field being typed in (CA-15, CA-18, inference 9).
 import { useEffect, useEffectEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import type { GizmoMode } from './editor-view-settings'
 import type { EditView3d } from './viewport-3d-view'
@@ -43,21 +43,29 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 
 const GIZMO_KEYS: Readonly<Record<string, GizmoMode>> = { w: 'translate', e: 'rotate', r: 'scale' }
 
+function runShortcut(view: EditView3d, event: KeyboardEvent, onGizmoMode: (mode: GizmoMode) => void): void {
+  const key = event.key.toLowerCase()
+  if (key === 'v') {
+    if (!event.repeat && view.align(event.shiftKey ? 'view-to-entity' : 'entity-to-view')) event.preventDefault()
+    return
+  }
+  const mode = GIZMO_KEYS[key]
+  if (key !== 'f' && !mode) return
+  event.preventDefault()
+  if (mode) onGizmoMode(mode)
+  else view.frameSelection()
+}
+
 /**
  * The 3D edit view's single-letter shortcuts, on the window, while a 3D scene
- * is edited: F frames the selection (CA-15); W, E and R pick the gizmo's
- * move, rotate and scale (CA-18).
+ * is edited: F frames the selection, W/E/R choose the gizmo mode, and
+ * V/Shift+V align the entity and view in either direction.
  */
 export function useViewport3dShortcuts(view3dRef: RefObject<EditView3d | null>, onGizmoMode: (mode: GizmoMode) => void): void {
   const onKey = useEffectEvent((event: KeyboardEvent): void => {
     const view = view3dRef.current
     if (!view?.isActive() || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
-    const key = event.key.toLowerCase()
-    const mode = GIZMO_KEYS[key]
-    if (key !== 'f' && !mode) return
-    event.preventDefault()
-    if (mode) onGizmoMode(mode)
-    else view.frameSelection()
+    runShortcut(view, event, onGizmoMode)
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent): void => onKey(event)
