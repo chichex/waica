@@ -1246,8 +1246,11 @@ If a link arrives after its support has already simulated, it keeps its saved
 rotation and velocities but is translated to meet that support.
 A mixed chain saves each body by its own rule: a hinge stores only its relative
 swing, and a support without a joint keeps no physics state. If that support
-has moved, it may pull the restored links into place on the next step. The
-solver's cache is not part of the Save. Ball links do not report a `hingeAngle`.
+has moved, it may pull the restored links into place on the next step. So may
+a hinge that arrives late under a ball link that has already swung, or a hinge
+listed before the ball link that holds it. For a chain that has to load as it
+was saved, make every link a ball joint. The solver's cache is not part of the
+Save. Ball links do not report a `hingeAngle`.
 
 ### Turning clips
 
