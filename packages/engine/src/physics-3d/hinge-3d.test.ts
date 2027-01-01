@@ -213,7 +213,10 @@ it('a character pushes the door aside and walks through it', async () => {
   expect(live(fixture).state()[0]).toBeGreaterThan(20)
 })
 
-it.each([null, 'Frame'])('swivels on all three axes around a ball joint attached to %s', async (hingeTarget) => {
+const AXES = ['x', 'y', 'z'] as const
+const SWIVELS = [null, 'Frame'].flatMap((target) => AXES.map((axis) => ({ target, axis })))
+
+it.each(SWIVELS)('swivels independently about $axis when attached to $target', async ({ target: hingeTarget, axis }) => {
   const frame = { ...box('Frame', [0, 1.15, 0], { size: [0.1, 2, 0.1] }), rotation: [55, 35, 15] as [number, number, number] }
   const leaf = door({ hingeType: 'ball', hingeTarget, hingeAxis: [0, 0, 0], hingeLimits: true, hingeMinAngle: 0, hingeMaxAngle: 0 })
   const fixture = await physicsFixture(hingeTarget ? [leaf, frame] : [leaf], { simulation: ZERO_GRAVITY })
@@ -223,10 +226,11 @@ it.each([null, 'Frame'])('swivels on all three axes around a ball joint attached
   expect(joint.contactsEnabled()).toBe(false)
   expect(joint.body1().numColliders()).toBe(hingeTarget ? 1 : 0)
   expect(world.raw.impulseJoints.len()).toBe(1)
-  body.setAngvel({ x: 1.5, y: 1.5, z: 1.5 }, true)
+  body.setAngvel({ x: 0, y: 0, z: 0, [axis]: 1.5 }, true)
   fixture.step(15)
-  const { x, y, z } = body.rotation()
-  for (const axis of [x, y, z]) expect(Math.abs(axis)).toBeGreaterThan(0.015)
+  const rotation = body.rotation()
+  expect(Math.abs(rotation[axis])).toBeGreaterThan(0.015)
+  for (const other of AXES.filter((candidate) => candidate !== axis)) expect(Math.abs(rotation[other])).toBeLessThan(0.005)
   expect(gapOf(joint)).toBeLessThan(0.004)
 })
 
@@ -263,6 +267,7 @@ it('waits through an untied intermediate support, then swings and settles with o
   tip.applyImpulse({ x: 2, y: 0, z: 1 }, true)
   fixture.step(20)
   expect(tip.translation().x).toBeGreaterThan(0.2)
+  expect(live(fixture, 'Middle').body.translation().x).toBeGreaterThan(0.03)
   for (const joint of joints) expect(gapOf(joint)).toBeLessThan(0.02)
   fixture.step(600)
   for (const joint of joints) expect(gapOf(joint)).toBeLessThan(0.003)

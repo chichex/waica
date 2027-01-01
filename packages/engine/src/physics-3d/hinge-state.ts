@@ -63,7 +63,10 @@ export function saveBallState(this: RigidBody): BallState | undefined {
   if (waiting) return waiting
   const record = this.game.physics.recordOf(this.entity)
   if (record?.rigid !== this || record.kind !== 'dynamic') return undefined
-  const { body } = record
+  return ballStateOf(record.body)
+}
+
+export function ballStateOf(body: RapierBody): BallState {
   const { x, y, z, w } = body.rotation()
   return [tuple(body.translation()), [x, y, z, w], tuple(body.linvel()), tuple(body.angvel())]
 }
@@ -75,8 +78,5 @@ export function restoreSavedBall(rigid: RigidBody, value: SaveValue): void {
   else pendingBalls.set(rigid, state)
 }
 
-export function takePendingBall(rigid: RigidBody): BallState | undefined {
-  const state = pendingBalls.get(rigid)
-  pendingBalls.delete(rigid)
-  return state
-}
+export const pendingBall = (rigid: RigidBody): BallState | undefined => pendingBalls.get(rigid)
+export const clearPendingBall = (rigid: RigidBody): void => { pendingBalls.delete(rigid) }

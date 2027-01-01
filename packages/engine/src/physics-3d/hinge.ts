@@ -1,9 +1,10 @@
 import { Quaternion, Vector3 } from 'three/webgpu'
 import type { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
+import { applyBallState, ballPivots, ballStateAtMount, WORLD_POSE, type BallPivots, type JointPose } from './ball-joint.js'
 import { syncBodyPose, type BodyRecord } from './body-sync.js'
-import { hingeConfig, rapierMagnitude, rapierNumber, resolveHingeTarget } from './hinge-params.js'
-import { clearPendingHinge, pendingHinge, takePendingBall, type BallState, type HingeState } from './hinge-state.js'
+import { hingeConfig, rapierNumber, resolveHingeTarget } from './hinge-params.js'
+import { clearPendingBall, clearPendingHinge, pendingBall, pendingHinge, type BallState, type HingeState } from './hinge-state.js'
 import { branchesWithBalls, jointEntry, type JointEntry } from './joint-branches.js'
 import type { RapierBody, RapierJoint, RapierModule, RapierRevolute, RapierWorld } from './rapier-module.js'
 
@@ -18,17 +19,15 @@ const fits = ({ x, y, z }: Vector3): boolean => [x, y, z].every(rapierNumber)
 type JointConfig = Extract<ReturnType<typeof hingeConfig>, { kind: 'hinge' | 'ball' }>
 type Params = Extract<JointConfig, { kind: 'hinge' }>['params']
 type Pivot = JointConfig['params']['pivot']
-type Pose = { rotation: ReturnType<RapierBody['rotation']>; translation: ReturnType<RapierBody['translation']> }
-const WORLD_POSE: Pose = { translation: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }
 const canSwing = (leaf: BodyRecord): boolean => leaf.kind === 'dynamic' && leaf.sensor === false && leaf.rigid?.lockRotations === false
 
-function referencePose(record: BodyRecord | null, chain: boolean): Pose {
+function referencePose(record: BodyRecord | null, chain: boolean): JointPose {
   if (!record) return WORLD_POSE
   return chain ? record.descs.body : { translation: record.body.translation(), rotation: record.body.rotation() }
 }
 
 /** Define the hinge's shared origin and zero angle from a pair of reference poses. */
-function jointFrames({ translation, rotation }: Pose, target: Pose, params: Params) {
+function jointFrames({ translation, rotation }: JointPose, target: JointPose, params: Params) {
   const pivot = new Vector3(...params.pivot)
   const frame = new Quaternion().setFromUnitVectors(X, new Vector3(...params.axis))
   const inverse = quat(target.rotation).invert()
@@ -40,27 +39,7 @@ function jointFrames({ translation, rotation }: Pose, target: Pose, params: Para
 
 type Frames = ReturnType<typeof jointFrames>
 
-function ballPivots(leaf: Pose, target: Pose, local: Pivot) {
-  const pivot = new Vector3(...local)
-  const point = pivot.clone().applyQuaternion(leaf.rotation).add(leaf.translation)
-  const anchor = point.clone().sub(target.translation).applyQuaternion(quat(target.rotation).invert())
-  return rapierNumber(point.lengthSq()) && rapierMagnitude(anchor.x, anchor.y, anchor.z) ? { pivot, anchor } : undefined
-}
-
-const xyz = ([x, y, z]: Pivot) => ({ x, y, z })
-
-function applyBallState(leaf: BodyRecord, [position, [x, y, z, w], linear, angular]: BallState): void {
-  const { body, entity } = leaf
-  body.setTranslation(xyz(position), true)
-  body.setRotation({ x, y, z, w }, true)
-  body.setLinvel(xyz(linear), true)
-  body.setAngvel(xyz(angular), true)
-  syncBodyPose(leaf)
-  entity.markTeleport()
-}
-
-type BallPivots = NonNullable<ReturnType<typeof ballPivots>>
-type Mount = { leaf: BodyRecord; target: BodyRecord | null; config: JointConfig }
+type Mount = { leaf: BodyRecord; rigid: RigidBody; target: BodyRecord | null; config: JointConfig }
 type Mounted = { joint: RapierJoint; leaf: BodyRecord; support?: Entity; chain: boolean; hinge?: LiveHinge }
 
 /** The body with the leaf goes second: its right-handed turn relative to the anchor is positive. */
@@ -125,6 +104,8 @@ export class SceneHinges {
   private readonly pivots = new WeakMap<RigidBody, { pivots: BallPivots; support: Entity | undefined }>()
   private ground?: RapierBody
   private dirty = false
+  /** True after the first pre-step pass; bodies in this world may now have moved. */
+  private prepared = false
 
   constructor(private readonly R: RapierModule, private readonly raw: RapierWorld, private readonly records: ReadonlyMap<Entity, BodyRecord>) {}
 
@@ -160,6 +141,7 @@ export class SceneHinges {
 
   prepare(entities: readonly Entity[]): boolean {
     const mounted = this.mount(entities)
+    this.prepared = true
     for (const { hinge } of this.joints.values()) hinge?.wakeForReturn()
     return mounted
   }
@@ -188,7 +170,7 @@ export class SceneHinges {
     const config = hingeConfig(leaf.rigid)
     if (config.kind !== 'hinge' && config.kind !== 'ball') return undefined
     const target = this.targetOf(entry, entries, config.params.target)
-    return target === undefined ? undefined : { leaf, target, config }
+    return target === undefined ? undefined : { leaf, rigid: leaf.rigid, target, config }
   }
 
   /** Pick the first ready leaf in scene order; an absent support or a cycle leaves its branch waiting. */
@@ -213,9 +195,7 @@ export class SceneHinges {
       : this.mountHinge(mount, mount.config.params, chain)
   }
 
-  private mountHinge({ leaf, target }: Mount, params: Params, chain: boolean): boolean {
-    const { rigid } = leaf
-    if (!rigid) return false
+  private mountHinge({ leaf, rigid, target }: Mount, params: Params, chain: boolean): boolean {
     const kept = this.frames.get(rigid)
     const frames = kept && kept.target === params.target
       ? kept.frames : jointFrames(referencePose(leaf, chain), referencePose(target, chain), params)
@@ -232,22 +212,23 @@ export class SceneHinges {
     return true
   }
 
-  private mountBall({ leaf, target }: Mount, pivot: Pivot): boolean {
-    const { rigid } = leaf
-    if (!rigid) return false
+  private mountBall({ leaf, rigid, target }: Mount, pivot: Pivot): boolean {
     const support = target?.entity
+    const targetBody = target?.body
     const kept = this.pivots.get(rigid)
     // Neither a restored support nor a support that already moved changes the local attachment points.
     const pivots = kept && kept.support === support ? kept.pivots : ballPivots(leaf.descs.body, referencePose(target, true), pivot)
     if (!pivots) return false
+    const state = ballStateAtMount({ leaf: leaf.body, target: targetBody, pivots }, pendingBall(rigid), this.prepared)
+    if (state === null) return false
     leaf.body.setEnabled(true)
     const desc = this.R.JointData.spherical(pivots.anchor, pivots.pivot)
-    const joint = this.raw.createImpulseJoint(desc, target?.body ?? this.worldAnchor(), leaf.body, true)
+    const joint = this.raw.createImpulseJoint(desc, targetBody ?? this.worldAnchor(), leaf.body, true)
     joint.setContactsEnabled(false)
     this.pivots.set(rigid, { pivots, support })
     this.joints.set(leaf.entity, { joint, leaf, chain: true, support })
-    const pending = takePendingBall(rigid)
-    if (pending) applyBallState(leaf, pending)
+    if (state) applyBallState(leaf, state)
+    clearPendingBall(rigid)
     return true
   }
 

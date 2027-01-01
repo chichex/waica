@@ -9,10 +9,12 @@ import { boxFile, modelled, modelledFixture, ShapedModels } from './test-model-c
 
 export const anchorFile = boxFile([0.6, 0.2, 0.6])
 export const topFile = boxFile([0.18, 1.1, 0.18])
+export const tipFile = boxFile([0.2, 1.1, 0.18])
 
-export async function chainSaveFixture(backend: MemorySaveBackend, hold: boolean) {
+export async function chainSaveFixture(backend: MemorySaveBackend, hold: boolean | 'tip') {
   const models = new ShapedModels()
-  if (hold) {
+  if (hold === 'tip') models.hold(tipFile)
+  if (hold === true) {
     models.hold(anchorFile)
     models.hold(topFile)
   }
@@ -21,7 +23,10 @@ export async function chainSaveFixture(backend: MemorySaveBackend, hold: boolean
     { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Anchor' } },
   ] })
   const anchor = modelled('Anchor', anchorFile, { shape: 'hull', position: [0, 4, 0] })
-  fixture.game.registerSceneCatalog({ scenes: { chain: scene3d([...CHAIN.slice(0, 2), top, anchor]) }, registry: fixture.registry })
+  const tip = hold === 'tip' ? modelled('Tip', tipFile, { shape: 'hull', position: [0, 1.5, 0], extra: [
+    { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Middle' } },
+  ] }) : defined(CHAIN[0])
+  fixture.game.registerSceneCatalog({ scenes: { chain: scene3d([tip, defined(CHAIN[1]), top, anchor]) }, registry: fixture.registry })
   return fixture
 }
 
@@ -34,13 +39,13 @@ export function linkStates(fixture: PhysicsFixture): number[][] {
   })
 }
 
-export function beforeChainStep(fixture: PhysicsFixture): () => number[][] {
+export function beforeChainStep<T>(fixture: PhysicsFixture, read: () => T): () => NonNullable<T> {
   const world = worldOf(fixture.game)
-  let seen: number[][] | undefined
+  let seen: T | undefined
   const watch = ({ raw }: PhysicsWorld) => {
     const step = raw.step.bind(raw)
     vi.spyOn(raw, 'step').mockImplementation((...args) => {
-      if (raw.timestep > 0) seen = linkStates(fixture)
+      if (raw.timestep > 0) seen = read()
       step(...args)
     })
   }

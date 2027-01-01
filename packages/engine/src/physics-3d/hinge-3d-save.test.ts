@@ -215,7 +215,7 @@ it.each([false, true])('restores each moving ball link before integration (late 
   const loading = late ? await chainSaveFixture(backend, true) : playing
   expect(await loading.game.saves.load()).toBe(true)
   if (late) await resaveWaitingChain(loading)
-  const before = beforeChainStep(loading)
+  const before = beforeChainStep(loading, () => linkStates(loading))
   loading.step(1)
   before().forEach((state, index) => state.forEach((value, part) => expect(value).toBeCloseTo(defined(defined(expected[index])[part]), 5)))
   for (const { name } of CHAIN) {

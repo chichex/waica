@@ -1232,14 +1232,18 @@ link targeting the one above it. Listing the lower link first is fine:
 
 The joints mount from the support outward. A link waits at its scene pose
 without gravity or collisions until its support exists and, if that support
-also hangs, until its joint is mounted. Joined neighbours do not collide with
-each other; unrelated bodies still can. Use an acyclic chain: a loop of targets
-in a branch with a ball joint cannot mount. Keep the enabled flag and joint
-type fixed once the body is ready.
+also hangs, until its joint is mounted. If simulation has already moved its
+support, the late link is placed at the support's current pivot before physics
+can pull on it. Joined neighbours do not collide with each other; unrelated
+bodies still can. `validate_project` reports loops of targets in a branch with
+a ball joint: they cannot mount. Keep the enabled flag and joint type fixed
+once the body is ready.
 
 A Save keeps each ball link's world position, rotation and both velocities,
 including state still waiting for a joint after a load. It puts that state
 back before simulation without changing the joint's local attachment points.
+If a link arrives after its support has already simulated, it keeps its saved
+rotation and velocities but is translated to meet that support.
 A mixed chain saves each body by its own rule: a hinge stores only its relative
 swing, and a support without a joint keeps no physics state. If that support
 has moved, it may pull the restored links into place on the next step. The
