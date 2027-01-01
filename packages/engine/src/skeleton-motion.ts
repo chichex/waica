@@ -56,7 +56,9 @@ function nodeMotion(node: THREE.Object3D, isLate: boolean): NodeMotion {
  * (ADR 0074), measured only in a Game with `GameOptions.interpolate` and in
  * the steps that begin with the Model in view. After any other step it is
  * still, whatever its nodes did before, so a character that nobody sees costs
- * the question and no more.
+ * the question and no more. Except a Model that is shown while all the meshes
+ * it knows are hidden or gone: each step walks its tree, in view or not, to
+ * find the ones that may have been hung.
  */
 export class SkeletonMotion {
   private followed: THREE.Object3D | null = null
