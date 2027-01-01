@@ -1,4 +1,6 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
+import { HINGE_ANGLE_RANGE, HINGE_DEFAULTS } from '../physics-3d/hinge-params.js'
+import { restoreSavedHinge, saveHingeState } from '../physics-3d/hinge-state.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 
 export type RigidBodyType = 'dynamic' | 'kinematic'
@@ -47,6 +49,17 @@ export class RigidBody extends Component {
     stepHeight: { label: 'Step height', min: 0, step: 0.05 },
     maxSlope: { label: 'Max slope (degrees)', min: 0, max: 89, step: 1 },
     snapDistance: { label: 'Snap to ground', min: 0, step: 0.05 },
+    hingeEnabled: { label: 'Hinge' },
+    hingePivot: { label: 'Hinge pivot (local)', kind: 'vector3' },
+    hingeAxis: { label: 'Hinge axis (local)', kind: 'vector3' },
+    hingeTarget: { label: 'Hinge target (blank for world)', kind: 'optional-text' },
+    hingeLimits: { label: 'Hinge limits' },
+    hingeMinAngle: { label: 'Hinge minimum (degrees)', ...HINGE_ANGLE_RANGE, step: 1 },
+    hingeMaxAngle: { label: 'Hinge maximum (degrees)', ...HINGE_ANGLE_RANGE, step: 1 },
+    hingeReturn: { label: 'Hinge return' },
+    hingeReturnAngle: { label: 'Hinge return angle (degrees)', ...HINGE_ANGLE_RANGE, step: 1 },
+    hingeStiffness: { label: 'Hinge return stiffness', min: 0, step: 0.1 },
+    hingeDamping: { label: 'Hinge return damping', min: 0, step: 0.1 },
   } satisfies Record<string, ParamSpec>
   // Live reads and writes of the body, not authorable defaults (they need a Game to answer).
   static override transient = ['linearVelocity', 'desiredVelocity']
@@ -65,6 +78,20 @@ export class RigidBody extends Component {
   maxSlope = 45
   /** Kinematic only: how far below its feet it still sticks to the ground (walking down steps and slopes). */
   snapDistance = 0.2
+
+  hingeEnabled = HINGE_DEFAULTS.hingeEnabled
+  /** Pivot in unscaled physics units and axis in the body's local frame. */
+  hingePivot: Vec3Json = [...HINGE_DEFAULTS.hingePivot]
+  hingeAxis: Vec3Json = [...HINGE_DEFAULTS.hingeAxis]
+  /** Exact name of another entity, or omitted/null for the world. */
+  hingeTarget?: string | null
+  hingeLimits = HINGE_DEFAULTS.hingeLimits
+  hingeMinAngle = HINGE_DEFAULTS.hingeMinAngle
+  hingeMaxAngle = HINGE_DEFAULTS.hingeMaxAngle
+  hingeReturn = HINGE_DEFAULTS.hingeReturn
+  hingeReturnAngle = HINGE_DEFAULTS.hingeReturnAngle
+  hingeStiffness = HINGE_DEFAULTS.hingeStiffness
+  hingeDamping = HINGE_DEFAULTS.hingeDamping
   /**
    * Kinematic only: where it walks, in units per second on the world x and z
    * axes. A motor sets it; the physics step reads it every Simulation Step and
@@ -110,6 +137,11 @@ export class RigidBody extends Component {
   override onReady(): void {
     this.cutChildMotion()
     this.game.physics.attach(this.entity)
+    // A body without a hinge must not claim its entity's path in a Save.
+    if (this.game.space === '3d' && this.hingeEnabled === true) {
+      this.saveState = saveHingeState
+      this.restoreState = (state) => restoreSavedHinge(this, state)
+    }
   }
 
   override onDestroy(): void {
