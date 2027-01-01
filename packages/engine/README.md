@@ -1320,9 +1320,11 @@ character, removes all its limbs and joints.
 neighbours do not collide, but other limbs can touch each other and can bend
 farther than real limbs. Prefer uniform scale for a rig that must match its
 capsules closely. `recover()` restores an upright body at the root's landing
-site even if an overhang leaves too little headroom. It does not search for
-another place; normal character collision handling takes over there. If no
-walkable support is found below the root, normal falling resumes.
+site even if an overhang leaves too little headroom, or a wall stands closer
+than the walking Collider is wide. It does not search for another place; normal
+character collision handling takes over there: a character that walks at that
+wall at once stays inside it, and is moved out when it stops. If no walkable
+support is found below the root, normal falling resumes.
 
 A Save stores no ragdoll state, limb pose, velocity or fall location. Loading a
 named scene puts the character back as in a normal scene load. An unnamed Save

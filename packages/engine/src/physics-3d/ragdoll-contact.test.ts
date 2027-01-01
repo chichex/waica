@@ -14,7 +14,7 @@ import { registerPlatformMotion } from './platform-move.js'
 import type { RapierBody } from './rapier-module.js'
 import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { worldOf } from '../test-physics-3d.js'
+import { FLOOR, worldOf } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
 import { assemblyOf, CAPSULE, KNIGHT, knightFixture, WALK_BODY } from './test-ragdolls.js'
 
@@ -115,4 +115,21 @@ it.each(['ray', 'cast'] as const)('a %s skips every limb once where declines the
     : game.query.cast({ shape: 'sphere', center: from, radius: 0.05 }, aim, 3, { where })
   expect(hit).toBeNull()
   expect(where).toHaveBeenCalledExactlyOnceWith(hero)
+})
+
+it('leaves the world visible to queries and to other characters when it recovers', async () => {
+  const bystander: SceneEntityJson = { name: 'Walker', position: [5, 0.02, 5], components: WALK_BODY }
+  const { game, ragdoll, walking, step } = await knightFixture([FLOOR, KNIGHT, bystander])
+  const other = defined(defined(game.find('Walker')).get(RigidBody))
+  const floorBelow = (): string | undefined => game.query.ray({ x: 8, y: 3, z: -8 }, { x: 0, y: -1, z: 0 }, 50)?.entity.name
+  step(30)
+  expect(ragdoll.goLimp()).toBe(true)
+  step(120)
+
+  expect(ragdoll.recover()).toBe(true)
+  expect(floorBelow()).toBe('Floor')
+  step(1)
+
+  expect(floorBelow()).toBe('Floor')
+  expect([other.grounded, walking.grounded]).toEqual([true, true])
 })
