@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Component, type ComponentClass } from '@waica/engine'
+import { Component } from '@waica/engine'
 import { classDefaults } from './component-defaults'
 
 class Gun extends Component {
@@ -36,7 +36,7 @@ class WithGetterParam extends Component {
 
 describe('classDefaults', () => {
   it('reads the class field defaults with their real types', () => {
-    expect(classDefaults(Gun as unknown as ComponentClass, 'Gun')).toMatchObject({
+    expect(classDefaults(Gun, 'Gun')).toMatchObject({
       speed: 12,
       automatic: false,
     })
@@ -50,20 +50,20 @@ describe('classDefaults', () => {
     // This runs during render: an uncaught throw here blanks the editor.
     const onError = vi.fn()
 
-    expect(classDefaults(ThrowingGun as unknown as ComponentClass, 'Gun', onError)).toEqual({})
+    expect(classDefaults(ThrowingGun, 'Gun', onError)).toEqual({})
     expect(onError).toHaveBeenCalledOnce()
     expect(onError.mock.calls[0]?.[0]).toContain('Gun')
     expect(onError.mock.calls[0]?.[0]).toContain('ctor boom')
   })
 
   it('excludes fields declared transient — runtime state, not an authorable default', () => {
-    expect(classDefaults(WithTransient as unknown as ComponentClass, 'WithTransient')).toEqual({
+    expect(classDefaults(WithTransient, 'WithTransient')).toEqual({
       tunable: 5,
     })
   })
 
   it('resolves a getter-backed param to its real value through the shared helper', () => {
-    expect(classDefaults(WithGetterParam as unknown as ComponentClass, 'WithGetterParam')).toEqual({
+    expect(classDefaults(WithGetterParam, 'WithGetterParam')).toEqual({
       speed: 7,
     })
   })
