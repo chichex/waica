@@ -1,7 +1,10 @@
 import type { Vec3Json } from '../scene-camera-3d.js'
 
+export type JointKind = 'hinge' | 'ball'
+
 export const HINGE_DEFAULTS = {
   hingeEnabled: false,
+  hingeType: 'hinge' as const,
   hingePivot: [0, 0, 0] satisfies Vec3Json,
   hingeAxis: [0, 1, 0] satisfies Vec3Json,
   hingeLimits: false,
@@ -20,17 +23,24 @@ type HingeProps = Partial<Record<keyof typeof HINGE_DEFAULTS | 'hingeTarget', un
 
 type HingeProblem = [field: keyof HingeProps, message: string]
 
-interface HingeParams {
+interface JointParams {
   pivot: Vec3Json
-  axis: Vec3Json
   target?: string
+}
+
+interface HingeParams extends JointParams {
+  axis: Vec3Json
   limits?: [min: number, max: number]
   returning?: { angle: number; stiffness: number; damping: number }
 }
 
-type HingeConfig = { kind: 'off' } | { kind: 'invalid'; problems: HingeProblem[] } | { kind: 'hinge'; params: HingeParams }
+type HingeConfig = { kind: 'off' } | { kind: 'invalid'; problems: HingeProblem[] }
+  | { kind: 'hinge'; params: HingeParams } | { kind: 'ball'; params: JointParams }
 
 export const rapierNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(Math.fround(value))
+
+/** Rapier also squares vectors while computing joint errors and integrating velocities. */
+export const rapierMagnitude = (x: number, y: number, z: number): boolean => rapierNumber(x * x + y * y + z * z)
 
 const isAngle = (value: unknown): value is number =>
   rapierNumber(value) && value >= HINGE_ANGLE_RANGE.min && value <= HINGE_ANGLE_RANGE.max
@@ -40,7 +50,7 @@ const isGain = (value: unknown): value is number => rapierNumber(value) && value
 const isTarget = (value: unknown): value is string | null | undefined =>
   value === undefined || value === null || (typeof value === 'string' && value.trim() !== '')
 
-function vectorOf(value: unknown): Vec3Json | null {
+export function vectorOf(value: unknown): Vec3Json | null {
   if (!Array.isArray(value) || value.length !== 3) return null
   const parts: readonly unknown[] = value
   const [x, y, z] = parts
@@ -83,27 +93,41 @@ function returnOf(props: HingeProps, limits: HingeParams['limits'], problems: Hi
   return undefined
 }
 
-function frameOf(props: HingeProps, problems: HingeProblem[]): Pick<HingeParams, 'pivot' | 'axis' | 'target'> | null {
-  const { hingePivot, hingeAxis, hingeTarget: target } = { ...HINGE_DEFAULTS, ...props }
+function anchorOf(props: HingeProps, kind: JointKind, problems: HingeProblem[]): JointParams | null {
+  const { hingePivot, hingeTarget: target } = { ...HINGE_DEFAULTS, ...props }
   const pivot = vectorOf(hingePivot)
-  const axis = unitAxis(hingeAxis)
+  const fits = pivot && (kind === 'hinge' || rapierMagnitude(...pivot))
   if (!pivot) problems.push(['hingePivot', 'hingePivot must be three finite Rapier numbers [x, y, z].'])
+  else if (!fits) problems.push(['hingePivot', 'hingePivot is outside the Rapier ball joint range.'])
+  return fits && isTarget(target) ? { pivot, target: target ?? undefined } : null
+}
+
+function checkTarget(props: HingeProps, problems: HingeProblem[]): void {
+  if (!isTarget(props.hingeTarget)) problems.push(['hingeTarget', 'hingeTarget must be a nonempty entity name, null, or omitted to attach to the world.'])
+}
+
+function readHinge(props: HingeProps, problems: HingeProblem[]): HingeConfig {
+  const anchor = anchorOf(props, 'hinge', problems)
+  const axis = unitAxis({ ...HINGE_DEFAULTS, ...props }.hingeAxis)
   if (!axis) problems.push(['hingeAxis', 'hingeAxis must be a nonzero vector of three finite Rapier numbers [x, y, z].'])
-  if (!isTarget(target)) problems.push(['hingeTarget', 'hingeTarget must be a nonempty entity name, null, or omitted to attach to the world.'])
-  return pivot && axis && isTarget(target) ? { pivot, axis, target: target ?? undefined } : null
+  checkTarget(props, problems)
+  const limits = limitsOf(props, problems)
+  const returning = returnOf(props, limits, problems)
+  if (problems.length > 0 || !anchor || !axis) return { kind: 'invalid', problems }
+  return { kind: 'hinge', params: { ...anchor, axis, limits, returning } }
 }
 
 /** Shared by the runtime and validate_project, on effective props, not on partial overrides. */
 export function hingeConfig(props: HingeProps): HingeConfig {
-  const { hingeEnabled: enabled = false } = props
+  const { hingeEnabled: enabled = false, hingeType: kind = HINGE_DEFAULTS.hingeType } = props
   if (enabled === false) return { kind: 'off' }
   if (enabled !== true) return { kind: 'invalid', problems: [['hingeEnabled', 'hingeEnabled must be a boolean.']] }
+  if (kind !== 'hinge' && kind !== 'ball') return { kind: 'invalid', problems: [['hingeType', 'hingeType must be hinge or ball.']] }
   const problems: HingeProblem[] = []
-  const frame = frameOf(props, problems)
-  const limits = limitsOf(props, problems)
-  const returning = returnOf(props, limits, problems)
-  if (problems.length > 0 || !frame) return { kind: 'invalid', problems }
-  return { kind: 'hinge', params: { ...frame, limits, returning } }
+  if (kind === 'hinge') return readHinge(props, problems)
+  const params = anchorOf(props, kind, problems)
+  checkTarget(props, problems)
+  return params ? { kind, params } : { kind: 'invalid', problems }
 }
 
 /** Entries share a scope only when they belong to the same prefab instance, including its root. */

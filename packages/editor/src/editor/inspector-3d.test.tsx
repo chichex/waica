@@ -213,6 +213,7 @@ it('authors a 3D hinge and reads an unset target as blank', () => {
   const props = renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '3d' })
   fireEvent.click(screen.getByRole('checkbox', { name: 'Hinge' }))
   expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeEnabled', true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Joint type' }).value).toBe('hinge')
   expect(fields('Hinge pivot (local)').map(({ value }) => value)).toEqual(['0', '0', '0'])
   expect(fields('Hinge axis (local)').map(({ value }) => value)).toEqual(['0', '1', '0'])
   const target = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hinge target (blank for world)' })
@@ -223,7 +224,7 @@ it('authors a 3D hinge and reads an unset target as blank', () => {
   expect(screen.getByRole('checkbox', { name: 'Hinge return' })).toBeDefined()
 })
 
-it('keeps a prefab hinge target explicitly blank after reloading, until reset to inherit', () => {
+it('reopens a ball joint with its literal, blank or inherited prefab target', () => {
   const prefab: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'RigidBody', props: { hingeEnabled: true, hingeTarget: 'Frame' } }, { type: 'Collider' }] }
   let scene: SceneJson = { waicaScene: 3, entities: [{ name: 'Gate', prefab: 'objects/gate' }] }
   const selection = () => ({ kind: 'entity' as const, entity: defined(scene.entities[0]), sceneName: 'main', space: '3d' as const })
@@ -240,12 +241,20 @@ it('keeps a prefab hinge target explicitly blank after reloading, until reset to
   })
   const label = 'Hinge target (blank for world)'
   const target = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Hinge target/ })
+  const joint = () => screen.getByRole<HTMLSelectElement>('combobox', { name: /^Joint type/ })
   expect(target().value).toBe('Frame')
+  fireEvent.change(joint(), { target: { value: 'ball' } })
+  fireEvent.change(target(), { target: { value: 'waica:level frame' } })
+  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeType: 'ball', hingeTarget: 'waica:level frame' } })
+  expect(joint().value).toBe('ball')
+  expect(target().value).toBe('waica:level frame')
   fireEvent.change(target(), { target: { value: '' } })
-  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeTarget: null } })
+  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeType: 'ball', hingeTarget: null } })
+  expect(joint().value).toBe('ball')
   expect(target().value).toBe('')
   fireEvent.click(within(row(label)).getByTitle("Reset to the prefab's value"))
-  expect(scene.entities[0]?.overrides).toBeUndefined()
+  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeType: 'ball' } })
+  expect(joint().value).toBe('ball')
   expect(target().value).toBe('Frame')
 })
 

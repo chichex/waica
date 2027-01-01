@@ -60,7 +60,8 @@ function hingeFindings(leaf: JointCarrier, entries: readonly JointCarrier[], { f
   const problem = target === undefined ? undefined : targetProblem(leaf, target, { entries, template })
   const findings = problem ? toFindings([['hingeTarget', problem]], where) : []
   if (!canSwing(leaf, template)) {
-    findings.push(...toFindings([['hingeEnabled', 'hingeEnabled needs a dynamic body with a valid solid Collider and unlocked rotation.']], where))
+    const joint = config.kind === 'ball' ? 'hingeEnabled with hingeType ball' : 'hingeEnabled'
+    findings.push(...toFindings([['hingeEnabled', `${joint} needs a dynamic body with a valid solid Collider and unlocked rotation.`]], where))
   }
   return findings
 }

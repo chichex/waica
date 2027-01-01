@@ -203,6 +203,39 @@ export async function exerciseHingedDoor(context) {
   })
 }
 
+/** A separate scene variant: these are three authored links, not spawned by the game. */
+function addChain(scene) {
+  const tip = solid('Chain tip', [0, 1.5, 0], [0.16, 1.1, 0.16])
+  const middle = solid('Chain middle', [0, 2.5, 0], [0.16, 1.1, 0.16])
+  const top = solid('Chain top', [0, 3.5, 0], [0.16, 1.1, 0.16])
+  const joint = { type: 'RigidBody', props: { hingeEnabled: true, hingeType: 'ball', hingePivot: [0, 0.5, 0], linearDamping: 2, angularDamping: 2 } }
+  tip.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain middle', velocity: [2, 0, 1] } })
+  middle.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain top' } })
+  top.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain anchor' } })
+  const player = scene.entities.find((entity) => entity.name === 'Player')
+  player.position = [3, 0.02, 2.5]
+  scene.entities = [player, ...scene.entities.filter(({ name }) => name === 'Sun'), tip, middle, top,
+    solid('Chain anchor', [0, 4, 0], [0.6, 0.2, 0.6]), solid('Floor', [0, -0.5, 0], [20, 1, 20]),
+  ]
+}
+
+export async function exerciseChain(context) {
+  return withSession(context, addChain, async ({ control, look }) => {
+    await control('step', { frames: 20 })
+    const swing = (await look('Chain tip')).position
+    assert.ok(swing.x > 0.15, `the chain must swing: ${JSON.stringify(swing)}`)
+    await control('step', { frames: 180 })
+    const anchor = (await look('Chain anchor')).position
+    const top = (await look('Chain top')).position
+    const middle = (await look('Chain middle')).position
+    const tip = (await look('Chain tip')).position
+    assert.ok(Math.abs(anchor.y - top.y - 0.5) < 0.1, `the top link must hang from the anchor: ${JSON.stringify({ anchor, top })}`)
+    assert.ok(Math.abs(top.y - middle.y - 1) < 0.1 && Math.abs(middle.y - tip.y - 1) < 0.1,
+      `the chain must still reach its last link: ${JSON.stringify({ top, middle, tip })}`)
+    return { swingX: swing.x, tipY: tip.y }
+  })
+}
+
 /** CA-36: with the Player against the south wall, the camera behind it sits in front of the wall, nearer than its chosen distance. */
 export async function exerciseCameraCollision(context) {
   const byTheWall = (scene) => {
