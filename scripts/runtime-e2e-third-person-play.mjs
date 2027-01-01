@@ -170,6 +170,39 @@ export async function exerciseSimulation(context, { gravity, inspector, keep, id
   })
 }
 
+/** A solid box that draws at the same size as its Collider. */
+const solid = (name, position, scale) => ({ name, position, scale, components: [{ type: 'Model' }, { type: 'Collider' }] })
+
+/** Same Player and controls, in a separate scene variant with a doorway across its northward path. */
+export async function exerciseHingedDoor(context) {
+  const doorway = (scene) => {
+    const player = scene.entities.find((entity) => entity.name === 'Player')
+    player.position = [1.4, 0.02, 2.5]
+    const leaf = solid('Swing door', [1, 1.15, 0], [2, 2.2, 0.14])
+    leaf.components.push({ type: 'RigidBody', props: {
+      hingeEnabled: true, hingePivot: [-1, 0, 0], hingeLimits: true, angularDamping: 1,
+    } })
+    scene.entities = [player, ...scene.entities.filter((entity) => entity.name === 'Sun'), leaf,
+      solid('Floor', [0, -0.5, 0], [20, 1, 20]),
+      solid('Left wall', [-2.1, 1.2, 0], [4, 2.4, 0.16]),
+      solid('Right wall', [4.15, 1.2, 0], [4, 2.4, 0.16]),
+    ]
+  }
+  return withSession(context, doorway, async ({ control, look }) => {
+    await control('step', { frames: 5 })
+    assert.ok(Math.abs((await look('Swing door')).body?.hingeAngle) < 1, 'the physical door starts closed')
+    await control('hold', { action: 'up' })
+    await control('step', { frames: 100 })
+    await control('release', { action: 'up' })
+    await control('step', { frames: 45 })
+    const { position } = await look('Player')
+    const angle = (await look('Swing door')).body?.hingeAngle
+    assert.ok(position.z < -1 && position.x > 0.4 && position.x < 1.65, `the Player must cross the doorway: ${JSON.stringify(position)}`)
+    assert.ok(angle > 20, `the door must stay open after release; hingeAngle=${angle}`)
+    return { playerZ: position.z, hingeAngle: angle }
+  })
+}
+
 /** CA-36: with the Player against the south wall, the camera behind it sits in front of the wall, nearer than its chosen distance. */
 export async function exerciseCameraCollision(context) {
   const byTheWall = (scene) => {

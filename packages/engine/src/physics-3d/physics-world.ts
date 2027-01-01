@@ -6,6 +6,8 @@ import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
+import { SceneHinges } from './hinge.js'
+import type { HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
@@ -56,6 +58,7 @@ export class PhysicsWorld {
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
+  private readonly hinges: SceneHinges
   private level = { poses: new Map<Entity, LevelPose>(), revision: {} }
 
   constructor(
@@ -66,6 +69,7 @@ export class PhysicsWorld {
     this.raw = new R.World({ x: gravity[0], y: gravity[1], z: gravity[2] })
     this.raw.timestep = SIMULATION_STEP
     this.characters = new CharacterMotion(R, this.raw, (handle) => this.recordOfCollider(handle))
+    this.hinges = new SceneHinges(R, this.raw, this.records)
   }
 
   /** Whether any body has a sensor Collider, so the sensor dispatch can be skipped when none does. */
@@ -175,6 +179,7 @@ export class PhysicsWorld {
     for (const { handle } of record.shapes) this.byCollider.set(handle, record)
     if (record.sensor) this.sensors += 1
     if (record.platform) this.platforms.add(record)
+    this.hinges.bodyAdded(record)
   }
 
   /** Builds a body from the triangles of the Model beside its Collider, or keeps why it cannot. */
@@ -201,6 +206,7 @@ export class PhysicsWorld {
     this.gaps.delete(entity)
     const record = this.records.get(entity)
     if (!record) return
+    this.hinges.bodyRemoved(entity)
     this.records.delete(entity)
     for (const { handle } of record.shapes) this.byCollider.delete(handle)
     if (record.sensor) this.sensors -= 1
@@ -213,14 +219,9 @@ export class PhysicsWorld {
    * One Simulation Step of physics: prepare platforms and character walks,
    * step Rapier, then write moving bodies' poses back to their entities.
    */
-  step(): void {
+  step(entities: readonly Entity[]): void {
     this.stepped = true
-    for (const { entity } of this.platforms) {
-      if (!platformMotionOf(entity)) this.attach(entity)
-    }
-    this.warnOrphans()
-    this.followParents()
-    this.characters.follow(this.records.values())
+    this.prepareBodies(entities)
     const platforms = this.platforms.size > 0 ? this.preparePlatforms() : null
     for (const record of this.records.values()) {
       if (record.kind !== 'kinematic' || record.platform) continue
@@ -232,6 +233,26 @@ export class PhysicsWorld {
     platforms?.afterStep()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
+  }
+
+  private prepareBodies(entities: readonly Entity[]): void {
+    for (const { entity } of this.platforms) {
+      if (!platformMotionOf(entity)) this.attach(entity)
+    }
+    this.warnOrphans()
+    this.followParents()
+    if (this.hinges.prepare(entities)) this.queriesStale = true
+    this.characters.follow(this.records.values())
+  }
+
+  hingeStateOf(entity: Entity): HingeState | undefined {
+    return this.hinges.stateOf(entity)
+  }
+
+  restoreHinge(entity: Entity, state: HingeState): boolean {
+    if (!this.hinges.restore(entity, state)) return false
+    this.queriesStale = true
+    return true
   }
 
   private preparePlatforms() {

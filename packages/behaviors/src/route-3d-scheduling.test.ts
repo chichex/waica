@@ -109,7 +109,7 @@ it('plans for a lone Chaser the same step, but a later brake wins and the child 
   const world = worldOf(fixture.game)
   const step = world.step.bind(world)
   const seen: number[] = []
-  vi.spyOn(world, 'step').mockImplementation(() => { seen.push(child.position.x); step() })
+  vi.spyOn(world, 'step').mockImplementation((entities) => { seen.push(child.position.x); step(entities) })
   const log = recordSearches()
   fixture.step(1)
   expect(log.searches).toMatchObject([{ name: 'Ghoul', step: 1 }])

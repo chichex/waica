@@ -76,6 +76,16 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     stepHeight: 0.3,
     maxSlope: 45,
     snapDistance: 0.2,
+    hingeEnabled: false,
+    hingePivot: [0, 0, 0],
+    hingeAxis: [0, 1, 0],
+    hingeLimits: false,
+    hingeMinAngle: -110,
+    hingeMaxAngle: 110,
+    hingeReturn: false,
+    hingeReturnAngle: 0,
+    hingeStiffness: 20,
+    hingeDamping: 8,
   },
   // Issue #159 CA-20: every archetype registers the 3D character motor too.
   CharacterMotor: {

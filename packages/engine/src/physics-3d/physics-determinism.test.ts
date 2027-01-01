@@ -13,7 +13,7 @@ import { RigidBody } from '../components/rigid-body.js'
 import { loadRapier } from './rapier-module.js'
 import { walker } from './test-character-overlap.js'
 import { table } from './test-compound-collider.js'
-import { boxFile, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
+import { boxFile, modelled, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
 
 use3dTestEnvironment()
 
@@ -129,6 +129,37 @@ describe('a scene of bodies of several shapes is deterministic (issue #472, ADR 
     expect((await run(FILES, loadRapier, COMPOUND)).ends).toEqual(ends)
     expect((await run([...FILES].reverse(), loadRapier, COMPOUND)).ends).toEqual(ends)
   })
+})
+
+const HINGED = FILES.map((file, index) => modelled(`Leaf${index}`, file, {
+  shape: 'hull', position: [index * 6, 1, 0], extra: [{ type: 'RigidBody', props: { hingeEnabled: true, hingePivot: [-0.5, 0, 0], hingeLimits: true } }],
+}))
+
+async function hingeTrace(order: readonly string[]): Promise<number[][]> {
+  const models = new ShapedModels()
+  for (const file of order) models.hold(file)
+  const { game, step } = await modelledFixture(HINGED, { models, settle: false })
+  for (const file of order) {
+    models.release(file)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  await game.assets.ready()
+  step(1)
+  const world = worldOf(game)
+  expect(world.raw.impulseJoints.len()).toBe(HINGED.length)
+  for (const { body } of world.bodiesOf(game.entities)) body.applyTorqueImpulse({ x: 0, y: 5, z: 0 }, true)
+  return Array.from({ length: 90 }, () => {
+    step(1)
+    return game.entities.map((entity) => world.hingeStateOf(entity)?.[0] ?? Number.NaN)
+  })
+}
+
+it('mounts multiple hinges in scene order regardless of hull arrivals', async () => {
+  const first = await hingeTrace(FILES)
+  expect(first.flat().every(Number.isFinite)).toBe(true)
+  expect(Math.max(...first.flat())).toBeGreaterThan(20)
+  expect(await hingeTrace(FILES)).toEqual(first)
+  expect(await hingeTrace([...FILES].reverse())).toEqual(first)
 })
 
 describe('the simulation is deterministic (CA-11)', () => {
