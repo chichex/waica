@@ -8,7 +8,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import type { Game, SceneEntityJson } from '@waica/engine'
+import { THREE, type Game, type SceneEntityJson } from '@waica/engine'
 import { table } from '../../engine/src/physics-3d/test-compound-collider.js'
 import { boxFile, boxMesh, modelled, modelledFixture, ShapedModels, solidOf } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
@@ -16,6 +16,7 @@ import { FLOOR, physicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import type { GridCell } from './navigation-grid.js'
 import { findPath } from './pathfinding.js'
+import { planRoute3d } from './route-3d.js'
 import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
 
 // Issue #208: the 3D Navigation Grid, sampled from the fixed level.
@@ -40,7 +41,7 @@ async function level(entities: SceneEntityJson[]): Promise<Game> {
 }
 
 /** A grid around the origin, from feet at y 0 to (0, 0, 5). */
-const gridOf = (game: Game): NavigationGrid3d => buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 } }, AGENT)
+const gridOf = (game: Game, multiFloor = false): NavigationGrid3d => buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 }, multiFloor }, AGENT)
 
 /** The cell around a point on xz. */
 const at = (grid: NavigationGrid3d, x: number, z: number): GridCell => defined(grid.cellAt({ x, y: z }))
@@ -198,6 +199,14 @@ describe('buildNavigationGrid3d over a table that is one entity (issue #472)', (
     for (const [x, z] of [[-1.9, 0.6], [1.9, 0.6], [-1.9, 4.4], [1.9, 4.4]] as const) expect(under.isWalkable(at(under, x, z))).toBe(false)
   })
 
+  it('does the same with several floors turned on (issue #521)', async () => {
+    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]), true)
+
+    expect(under.groundOf(at(under, 0.1, 2.6))).toBeCloseTo(0, 3)
+    expect(findPath(under, at(under, 0.1, 0.1), at(under, 0.1, 4.9))).toHaveLength(9)
+    for (const [x, z] of [[-1.9, 0.6], [1.9, 0.6], [-1.9, 4.4], [1.9, 4.4]] as const) expect(under.supports(at(under, x, z), 0)).toBe(false)
+  })
+
   it('does not go under a lower one', async () => {
     const low = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 1.4 })]))
 
@@ -274,6 +283,61 @@ describe('buildNavigationGrid3d: slopes and overhangs (issue #208)', () => {
     expect(grid.supports(at(grid, 2.25, 2.25), 0)).toBe(false)
   })
 
+})
+
+describe('floor nodes in a column (issue #521)', () => {
+  it('keeps the four lowest supports that fit, even if both ends are on a higher floor', async () => {
+    const decks = [1.1, 2.5, 5, 7.5, 10, 12.5].map((y) => box(`Deck ${y}`, [0, y - 0.15, 0], [4, 0.15, 4]))
+    const sensor: SceneEntityJson = { name: 'Sensor', position: [0, 3.2, 0], components: [{ type: 'Collider', props: { sensor: true, size: [4, 1, 4] } }] }
+    const grid = buildNavigationGrid3d(await level([...decks, sensor]), { from: { x: 0, y: 12.5, z: 0 }, to: { x: 0.5, y: 12.5, z: 0 }, multiFloor: true }, AGENT)
+    const column = at(grid, 0.25, 0.25)
+    const floors = defined(grid.levelsAt?.(column)).map((cell) => Math.round(10 * (grid.groundOf(cell) ?? -1)) / 10)
+
+    // Neither the ground nor the first deck has enough headroom. The sensor does not consume a place or block clearance.
+    expect(floors).toEqual([2.5, 5, 7.5, 10])
+  })
+
+  it('does not spend the floor limit on nearby contacts of one support', async () => {
+    const treads = Array.from({ length: 5 }, (_, i) => box(`Tread ${i}`, [0.242 + i * 0.004, 0, 2.75], [0.004, (i + 1) * 0.05, 1]))
+    const bridge = box('Bridge', [0, 2.4, 2.75], [4, 0.2, 4])
+    const grid = gridOf(await level([...treads, bridge]), true)
+    const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
+
+    expect(floors).toEqual([expect.closeTo(0.25, 3), expect.closeTo(2.6, 3)])
+  })
+
+  it('does not offer a floor node on buried ground', async () => {
+    const plinth = box('Plinth', [0, 0, 2.5], [4, 2, 4])
+    const deck = box('Deck', [0, 2.05, 2.5], [4, 0.2, 4])
+    const grid = gridOf(await level([plinth, deck]), true)
+    const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
+
+    expect(floors).toEqual([expect.closeTo(2.25, 3)])
+  })
+
+  it('retains the floor deep below a thick fixed shape, even when the old sweep starts inside the shape', async () => {
+    const grid = gridOf(await level([box('Thick deck', [0, 2, 2.5], [4, 8, 4])]), true)
+    const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
+
+    expect(floors).toEqual([expect.closeTo(0, 3), expect.closeTo(10, 3)])
+  })
+})
+
+it('returns progress within the terrain budget when a failed search spans a dense mesh', async () => {
+  const models = new ShapedModels({ '/dense.glb': () => [new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40, 96, 1, 96))] })
+  const mesh = modelled('Ground', '/dense.glb', { shape: 'mesh', position: [0, -0.5, 0] })
+  const balcony = box('Balcony', [15, 2.2, 15], [3, 0.2, 3])
+  const fixture = await modelledFixture([mesh, balcony], { models })
+  fixture.step(1)
+  const grid = buildNavigationGrid3d(fixture.game, { from: { x: -15, y: 0, z: -15 }, to: { x: 15, y: 2.4, z: 15 }, multiFloor: true }, AGENT)
+  const plan = planRoute3d(grid, { x: -15, y: -15, feet: 0 }, { x: 15, y: 15, feet: 2.4 })
+
+  expect(grid.outOfWork?.()).toBe(true)
+  expect(plan).toMatchObject({ kind: 'waypoints', reaches: false })
+  if (plan.kind !== 'waypoints') return
+  const last = defined(plan.waypoints.at(-1))
+  expect(last.y).toBeGreaterThan(-15)
+  expect(last.feet).toBeCloseTo(0, 3)
 })
 
 describe('buildNavigationGrid3d: what it reads, and when (issue #208)', () => {

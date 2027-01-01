@@ -29,6 +29,7 @@ export class Chaser extends Component {
     range: { label: 'Sight range', min: 1, max: 30, step: 0.5 },
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     gravity: { label: 'Gravity (walker)', min: 5, max: 120, step: 1 },
+    multiFloor: { label: 'Multi-floor navigation (3D)' },
   }
   static override transient = ['vy', 'target', 'route']
 
@@ -36,6 +37,7 @@ export class Chaser extends Component {
   range = 6
   speed = 3
   gravity = 42
+  multiFloor = false
 
   private vy = 0
   private target: Entity | undefined
@@ -70,7 +72,7 @@ export class Chaser extends Component {
   private step3d(dt: number): void {
     const target = this.inSight()
     if (!target) this.route.reset()
-    const follow = target ? this.route.follow(this.entity, feetOf(target)) : null
+    const follow = target ? this.route.follow(this.entity, feetOf(target), this.multiFloor ? { multiFloor: true } : 0) : null
     if (follow) this.game.physics.routes.request(this.entity, follow.prepare)
     const way = follow?.way
     drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)

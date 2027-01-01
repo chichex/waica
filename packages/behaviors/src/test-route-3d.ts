@@ -44,6 +44,23 @@ export function scheduledArena(entities: SceneEntityJson[], navigation3d?: GameO
   return physicsFixture([FLOOR, ...entities], { components: { RigidBody, Patrol, Chaser, Driver, StateMachine }, game: { navigation3d } })
 }
 
+export async function arena(entities: SceneEntityJson[]): Promise<PhysicsFixture> {
+  const fixture = await scheduledArena(entities)
+  fixture.step(1)
+  return fixture
+}
+
+/** The x and z of `name` after each of `frames` steps. */
+export function track(fixture: PhysicsFixture, name: string, frames: number): Array<{ x: number; z: number }> {
+  const entity = defined(fixture.game.find(name))
+  const seen: Array<{ x: number; z: number }> = []
+  for (let frame = 0; frame < frames; frame += 1) {
+    fixture.step(1)
+    seen.push({ x: entity.position.x, z: entity.position.z })
+  }
+  return seen
+}
+
 const buildGrid = navigation.buildNavigationGrid3d
 
 /** Count real grids, not calls to follow a Route. Find the mover at the grid's start. */

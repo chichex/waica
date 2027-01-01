@@ -37,6 +37,8 @@ export interface BodyRecord {
   readonly forms: PerShape<ColliderShape>
   /** What Rapier built it from, to build it again just as it was (`copyBody`). */
   readonly descs: { readonly body: RapierBodyDesc; readonly colliders: PerShape<RapierColliderDesc> }
+  /** A solid fixed body: the only kind a multi-floor plan stands on. Its bounds are measured when first asked for. */
+  readonly terrain: boolean
   readonly body: RapierBody
   /** The Collider's own shape, the only one a kinematic body walks with (ADR 0072). */
   readonly shape: RapierCollider
@@ -230,6 +232,7 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     sensor: collider.sensor,
     forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],
     descs,
+    terrain: !rigid && !parts.platform && !collider.sensor,
     body,
     shape: shapes[0],
     shapes,

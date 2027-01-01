@@ -46,9 +46,42 @@ both. `validate_project` keeps each one out of the other space's scenes.
 
 ## 3D navigation
 
-`Chaser` and `Patrol` plan Routes around the fixed level. With more than two movers
-following Routes, `GameOptions.navigation3d.searches` limits **searches per Simulation
-Step**: an integer from 1 to 4, default 1. For example, set it to 2 and four Chasers
+**New in 0.38.0:** Set `multiFloor: true` on a 3D `Chaser` or `Patrol` to route
+between floors connected by stairs or ramps. It is off by default; those movers keep
+the original planner and its XZ fallback distance. When enabled, each sampled
+half-unit XZ cell keeps the **four lowest walkable floors**. A surface must be
+within the mover's slope limit and have room for its `Collider`; contacts within
+one step count as one support. A bridge and the path below it are separate floors.
+If the goal cannot be reached, the mover takes the closest reachable point in 3D.
+
+For a project-owned mover, pass `{ multiFloor: true }` as the third argument to
+`Route3d.follow` or `next` (add `stride` to that object if needed). The goal is a
+world-space point at feet height (`feetOf` reads it from an entity). If planning
+directly, pass `{ from, to, multiFloor: true }` as the second argument to
+`buildNavigationGrid3d`, and pass the goal's `feet` alongside its `x` and `y`
+(world X and Z) to `lineIsClear` or `planRoute3d`. The start is already a `Foothold`.
+A multi-floor waypoint carries `feet`; check height as well as planar distance
+before advancing. Existing calls still use the original single-floor planner.
+
+Current limits:
+
+- A straight stretch looks for floors along its centre line. A low kerb that only
+  the side of the mover's `Collider` touches is not seen: where it lifts the mover
+  into something overhead, such as a low bridge, the mover can stop against it.
+  Keep kerbs under low ceilings clear of the walking line, or as wide as the mover.
+- Put stacked surfaces in separate collider shapes. A single mesh Collider is queried
+  through Rapier's acceleration structure, with one support per column from that
+  shape; it cannot reveal another floor of the same mesh underneath.
+- A landing too narrow to offer a walkable cell can yield a partial Route. A tread
+  shorter than the character controller's 0.20 m landing width may be planned but
+  cannot be climbed. Jumps, drops, moving platform links, and steering are not planned.
+- A goal without room for the mover on its floor can yield a partial Route; a mover
+  on a fifth floor has no node for that floor.
+- Until its first plan, a mover may take provisional steps toward the goal on XZ.
+  Project-owned movers identify floors by feet height, not by a separate floor ID.
+
+With more than two movers following Routes, `GameOptions.navigation3d.searches`
+limits **searches per Simulation Step**: an integer from 1 to 4, default 1. For example, set it to 2 and four Chasers
 that wake together get two searches on their first step and two on the next. The oldest
 request goes first; ties use `Game.entities` order. With one or two followers, all
 eligible searches run on the step they are requested, even both ends of a Patrol.
@@ -70,9 +103,10 @@ later, also when it is alone.
 
 An unreachable goal is retried after `GameOptions.navigation3d.retrySteps` Simulation
 Steps (a positive safe integer, default 60), or sooner if the goal moves more than one
-unit or the world's effective fixed collision geometry changes. For example, removing
-an obstruction or moving a fixed Collider attached to a Child can reopen a route;
-moving the art on a fixed root or a moving body excluded from the grid does not. An
+unit, changes floor with `multiFloor` enabled, or the world's effective fixed
+collision geometry changes. For example, removing an obstruction or moving a fixed
+Collider attached to a Child can reopen a route; moving the art on a fixed root or
+moving a body excluded from the grid does not. An
 early retry still uses the search budget. Interrupting a Route discards its waypoints
 but not its failed attempt; it waits rather than following the old path to the same
 unreachable goal. Patrol remembers failure separately at each end of its rail.
@@ -80,8 +114,11 @@ Invalid values for either setting use its own default. 2D navigation is unchange
 
 The search limit is per step, not per rendered frame. A catch-up frame can run up to
 six steps, and a drop to two followers during that frame can release more searches
-in the last step than the group budget allows. There is no wall-clock bound for an
-individual search or a catch-up frame.
+in the last step than the group budget allows. A `multiFloor` plan allows up to
+65,536 work units for terrain queries, and looks for floors only where it samples.
+At that limit a direct walk keeps its verified prefix; a grid search picks the
+closest node with a verified walk, including nodes still waiting to be expanded.
+The limit counts work, not wall-clock time.
 
 ## Armor and shields
 

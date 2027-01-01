@@ -47,12 +47,14 @@ export class Patrol extends Component implements AnimationFacingProvider {
     axis: { label: 'Axis', options: ['horizontal', 'vertical'] },
     distance: { label: 'Distance', min: 0.5, max: 20, step: 0.5 },
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
+    multiFloor: { label: 'Multi-floor navigation (3D)' },
   }
   static override transient = ['originX', 'originY', 'originZ', 'dir', 'asked', 'east', 'west']
 
   axis: PatrolAxis = 'horizontal'
   distance = 3
   speed = 2
+  multiFloor = false
 
   // Both origins are captured so a live axis switch keeps a valid rail.
   private originX = 0
@@ -148,7 +150,8 @@ export class Patrol extends Component implements AnimationFacingProvider {
   }
 
   private followEnd(dir: number, stride: number): RouteFollow {
-    return this.routeAt(dir).follow(this.entity, this.railEnd(dir), stride)
+    const move = this.multiFloor ? { stride, multiFloor: true } : stride
+    return this.routeAt(dir).follow(this.entity, this.railEnd(dir), move)
   }
 
   /** An end of the rail, at the height its feet started. */
