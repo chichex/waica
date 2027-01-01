@@ -274,8 +274,8 @@ it('does not move the corridor sideways when a new blocker takes over mid-detour
   blocker = second
   const secondPass = Array.from({ length: 25 }, nudge)
   expect(read).toHaveBeenCalledTimes(43)
-  // Both radii (0.4 + 0.4), the 0.04 clearance and the 0.01 of passing room, measured from the original corridor.
-  expect(Math.max(...secondPass)).toBeLessThanOrEqual(0.851)
+  // Both radii (0.4 + 0.4), the 0.04 clearance and the 0.002 of passing room, measured from the original corridor.
+  expect(Math.max(...secondPass)).toBeLessThanOrEqual(0.843)
 })
 
 it('tries the other side when new traffic occupies the preferred side of a yielding mover', async () => {

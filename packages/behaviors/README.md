@@ -225,6 +225,12 @@ Other limits of this local check:
   edge, a wall slide may leave the body beyond the support that was checked.
 - The snapshot is taken in an after-physics update callback. An earlier callback
   that rewrites a velocity ask can make the snapshot disagree with what physics used.
+- A mover counts as held when its last step made less than a tenth of its ask,
+  measured in the world: on a platform that carries it back almost as fast as it
+  walks, the mover behind it steers around it as if it stood still.
+- In a passage a few millimetres wider than what two bodies need, a mover can
+  stop for about a second at a time while it goes past a stationary one.
+- Movers in a queue behind a held one can keep changing sides without passing.
 - The two-mover single-file replay checks that both clear the opening, not that
   either goes all the way to its rail end.
 

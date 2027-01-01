@@ -8,7 +8,7 @@ const LEAN_SECONDS = 0.4
 const SKIN = 0.04
 const BAND_ROUNDING = 0.001
 /** Passing at exactly the clearance would count as interfering by a rounding error, and stop beside the blocker. */
-const PASSING_ROOM = 0.01
+const PASSING_ROOM = 0.002
 const MIN_LEAN_PROGRESS = 0.1
 const WAIT_SECONDS = 1
 const STATIONARY_DISTANCE = 0.01
