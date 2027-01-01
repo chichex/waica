@@ -68,6 +68,31 @@ export function sameSource(a: AnimationFileSource, b: AnimationFileSource | unde
   return a.url === b?.url && (a.boneMap === b.boneMap || JSON.stringify(a.boneMap) === JSON.stringify(b.boneMap))
 }
 
+/** The latest authored file selection and the in-flight build it may have started. */
+export class AnimatorFiles {
+  private observed: readonly AnimationFileSource[] = []
+  private request: readonly AnimationFile[] | null = null
+
+  load(sources: readonly AnimationFileSource[], assets: Pick<AssetLoader, 'clips'>): readonly AnimationFile[] {
+    this.observed = sources
+    return (this.request = sources.map((source) => ({ ...source, ...assets.clips(source.url) })))
+  }
+
+  changed(sources: readonly AnimationFileSource[]): boolean {
+    return sources.length !== this.observed.length || sources.some((source, index) => !sameSource(source, this.observed[index]))
+  }
+
+  isLatest(files: readonly AnimationFile[]): boolean {
+    return files === this.request
+  }
+
+  /** Abandon a build without treating the abandoned selection as a new edit on the next step. */
+  ignore(sources: readonly AnimationFileSource[] = []): void {
+    this.observed = sources
+    this.request = null
+  }
+}
+
 /** The loaded file as the Model plays it: itself, or with its clips converted by its bone map (issue #449). */
 export function fileForModel(file: AnimationFile, model: string, { assets, warn }: { assets: Pick<AssetLoader, 'retargetedClips'>; warn: Warn }): AnimationFile {
   if (!file.boneMap) return file

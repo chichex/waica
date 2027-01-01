@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { CHARACTER_ROLE, ENEMY_ROLE, MovingPlatform } from '@waica/behaviors'
-import { authoringDefaults, isPerspectiveCameraJson, type ArchetypeManifest, type SceneJson } from '@waica/engine'
+import { authoringDefaults, isPerspectiveCameraJson, Ragdoll, type ArchetypeManifest, type SceneJson } from '@waica/engine'
 import { defined } from '../../engine/src/test-support'
 import { ARCHETYPE } from './index'
 import { ARCHETYPE as NODE_ARCHETYPE, THIRD_PERSON_ENTITY_ICONS } from './manifest'
@@ -77,6 +77,12 @@ it('registers the SpotLight next to the PointLight, with its own entity icon (is
 it('registers MovingPlatform with the shared authoring defaults', () => {
   expect(THIRD_PERSON_REGISTRY_DATA.components.MovingPlatform).toBe(MovingPlatform)
   expect(authoringDefaults(MovingPlatform)).toEqual({ path: [[4, 0]], speed: 2, pause: 0, loop: false })
+})
+
+it('registers Ragdoll without adding it to the stock character', () => {
+  expect(THIRD_PERSON_REGISTRY_DATA.components.Ragdoll).toBe(Ragdoll)
+  const player = defined(THIRD_PERSON_PREFABS['characters/player'])
+  expect(player.components?.some(({ type }) => type === 'Ragdoll')).toBe(false)
 })
 
 it('registers the 3D particle emitter with the engine defaults, and not the 2D one (issue #440)', () => {

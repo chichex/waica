@@ -216,23 +216,39 @@ function activeCollisionTypes(R: RapierModule, sensor: boolean): number {
  * a shape of.
  */
 export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts): BodyRecord {
-  const { entity, collider, rigid } = parts
+  const { collider, rigid } = parts
   const placed = colliderShapes(collider)
   const descs = { body: bodyDesc(R, parts), colliders: colliderDescs(R, parts, placed) }
+  const record = mountBody(world, { parts, descs, forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)] })
+  if (rigid) shareMass(rigid.mass, record.body, { descs: descs.colliders, shapes: record.shapes })
+  return record
+}
+
+interface BodyMount {
+  readonly parts: Omit<BodyParts, 'geometry'>
+  readonly descs: BodyRecord['descs']
+  readonly forms: BodyRecord['forms']
+  readonly kind?: BodyKind
+  readonly sensor?: boolean
+}
+
+/** A prepared body (including each independently placed ragdoll capsule). */
+export function mountBody(world: RapierWorld, { parts, descs, forms, kind, sensor = parts.collider.sensor }: BodyMount): BodyRecord {
+  const { entity, collider, rigid } = parts
+  const effectiveKind = kind ?? (parts.platform ? 'kinematic' : bodyKind(rigid))
   const body = world.createRigidBody(descs.body)
-  const shapes = collidersOn(world, body, { descs: descs.colliders, isHull: collider.shape === 'hull' })
-  if (rigid) shareMass(rigid.mass, body, { descs: descs.colliders, shapes })
+  const shapes = collidersOn(world, body, { descs: descs.colliders, isHull: forms[0] === 'hull' })
   return {
     entity,
     collider,
     rigid,
-    kind: parts.platform ? 'kinematic' : bodyKind(rigid),
+    kind: effectiveKind,
     platform: parts.platform === true,
     translationOnly: parts.translationOnly === true,
-    sensor: collider.sensor,
-    forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],
+    sensor,
+    forms,
     descs,
-    terrain: !rigid && !parts.platform && !collider.sensor,
+    terrain: effectiveKind === 'fixed' && !sensor,
     body,
     shape: shapes[0],
     shapes,
