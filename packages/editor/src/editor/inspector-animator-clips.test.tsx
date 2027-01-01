@@ -340,6 +340,7 @@ describe('the fade of a clip override (issue 205 CA-18)', () => {
 it.each([
   { label: 'root motion', field: 'rootMotion', other: 'rootTurn' },
   { label: 'root turn', field: 'rootTurn', other: 'rootMotion' },
+  { label: 'in place', field: 'inPlace', other: 'rootMotion' },
 ])('writes and omits $field independently of other overrides', async ({ label, field, other }) => {
   const fs = await rigProject()
   const walk = { speed: 2, [other]: true }

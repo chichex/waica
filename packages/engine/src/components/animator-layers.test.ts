@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu'
 import type { Game } from '../game.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
 import { animatorOf, bodies, EVERY_BONE, LEGS, LIBRARY_URL, MOVES_URL, near, poseOf, rebuildModel, RENAMED_ARM, TORSO, TWINS_URL } from '../test-layered-body.js'
-import { step } from '../test-rig.js'
+import { bonesOf, step } from '../test-rig.js'
 import { defined, match } from '../test-support.js'
 import type { Animator } from './animator.js'
 import type { AnimatorLayerState } from './animator-state.js'
@@ -233,6 +233,17 @@ describe('two layers and root motion (issue #460)', () => {
     expect(defined(game.find('Dasher')).position.z).toBeCloseTo(1, 5)
     expect(defined(game.find('Hero')).position.toArray()).toEqual([0, 0, 0])
     expect(animatorOf(game, 'Hero').inspectState().rootMotion).toEqual({ x: 0, z: 0 })
+  })
+
+  it('holds the root of a clip with inPlace as that of one with rootMotion, and moves nobody (issue #564)', async () => {
+    const hero = (mark: string): Record<string, unknown> => ({ initialClip: 'stand', clips: { dash: { [mark]: true } }, layers: { all: { bones: ['hips'], clip: 'dash' } } })
+    const game = await bodies({ Hero: hero('inPlace'), Moved: hero('rootMotion') })
+    step(game, 30)
+
+    const hips = (name: string): number[] => defined(bonesOf(defined(game.find(name)))[0]).position.toArray()
+    expect(hips('Hero')).toEqual(hips('Moved'))
+    expect(hips('Hero')).toEqual([0, 1, 0])
+    expect(defined(game.find('Hero')).position.toArray()).toEqual([0, 0, 0])
   })
 })
 

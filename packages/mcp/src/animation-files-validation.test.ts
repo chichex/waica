@@ -113,6 +113,14 @@ describe('the clips of animation files wherever a clip is named (issue #441)', (
       ['root-motion-without-root-track', 'characters/hero:Animator.clips.wave.rootMotion'],
     ])
   })
+
+  it('judges their inPlace by the Model’s root bone too (issue #564)', async () => {
+    const result = await rigProject({ ...files, [PREFAB]: heroOf({ animationFiles: [MOVES], clips: { dash: { inPlace: true }, wave: { inPlace: true } } }) })
+
+    expect(result.findings.filter(({ code }) => code.startsWith('in-place')).map(({ code, ref }) => [code, ref])).toEqual([
+      ['in-place-without-root-track', 'characters/hero:Animator.clips.wave.inPlace'],
+    ])
+  })
 })
 
 /** A file made for a skeleton that calls the rig's root `Base` and its left leg `Bone_L`. */

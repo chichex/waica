@@ -61,13 +61,42 @@ export class RootFrame {
 
   /** Holds horizontal travel at rest while preserving the sample's height in entity space. */
   holdPosition(track: THREE.KeyframeTrack, position: THREE.Vector3): THREE.KeyframeTrack {
-    const rest = position.clone()
-    const inverse = this.basis.clone().invert()
-    const offset = new THREE.Vector3()
+    const level = this.leveller(position.clone())
+    const point = new THREE.Vector3()
     return compensate(track, (sample, into) => {
-      offset.fromArray(sample).sub(rest).applyMatrix3(this.basis)
-      offset.set(0, offset.y, 0).applyMatrix3(inverse).add(rest).toArray(into)
+      level(point.fromArray(sample)).toArray(into)
     })
+  }
+
+  /**
+   * `holdPosition` at the track's first key, written into its keys: an additive
+   * layer subtracts the values themselves. A glTF cubic spline's in-tangent,
+   * value and out-tangent all lose their horizontal part.
+   */
+  holdKeys(track: THREE.KeyframeTrack): THREE.KeyframeTrack {
+    const held = track.clone()
+    const { values } = held
+    const size = held.getValueSize()
+    const cubic = size === 9
+    const at = cubic ? 3 : 0
+    const point = new THREE.Vector3()
+    const level = this.leveller(new THREE.Vector3().fromArray(values, at))
+    const levelTangent = this.leveller(new THREE.Vector3())
+    for (let base = 0; base < values.length; base += size) {
+      level(point.fromArray(values, base + at)).toArray(values, base + at)
+      if (!cubic) continue
+      for (const tangent of [0, 6]) levelTangent(point.fromArray(values, base + tangent)).toArray(values, base + tangent)
+    }
+    return held
+  }
+
+  /** Takes from a point what it strays horizontally from `from` in entity space, keeping its height there. */
+  private leveller(from: THREE.Vector3): (point: THREE.Vector3) => THREE.Vector3 {
+    const inverse = this.basis.clone().invert()
+    return (point) => {
+      point.sub(from).applyMatrix3(this.basis)
+      return point.set(0, point.y, 0).applyMatrix3(inverse).add(from)
+    }
   }
 
   /** In entity space the sample relative to rest is twist · swing: extract only its twist about +Y. */

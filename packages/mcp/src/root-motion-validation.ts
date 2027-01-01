@@ -163,30 +163,39 @@ interface RootMotionScope {
   readonly context: ValidationContext
 }
 
-type RootOption = 'rootMotion' | 'rootTurn'
+type RootOption = 'rootMotion' | 'rootTurn' | 'inPlace'
 
-/** Both root options of each clip override that sets one. */
+/** What a value of each option that is not a boolean is reported as. */
+const INVALID_VALUE = {
+  rootMotion: { code: 'invalid-root-motion', reason: 'so the clip plays in place. Write true to move the entity by the clip, or remove it.' },
+  rootTurn: { code: 'invalid-root-turn', reason: 'so the clip does not turn the entity. Write true to turn the entity by the clip, or remove it.' },
+  inPlace: { code: 'invalid-in-place', reason: 'so the clip plays as it was made. Write true to play it in place, or remove it.' },
+} as const
+
+/** The root options of each clip override that sets one; `ignored` marks an `inPlace` beside a `rootMotion` that is true. */
 function rootMotionEntries(props: Record<string, unknown>) {
-  const fields: RootOption[] = ['rootMotion', 'rootTurn']
+  const fields: RootOption[] = ['rootMotion', 'rootTurn', 'inPlace']
   return Object.entries(objectRecord(props.clips)).flatMap(([name, override]) => {
     const record = objectRecord(override)
-    return fields.filter((field) => Object.hasOwn(record, field)).map((field) => ({ name, field, value: record[field] }))
+    const ignored = (field: RootOption): boolean => field === 'inPlace' && record.rootMotion === true
+    return fields.filter((field) => Object.hasOwn(record, field)).map((field) => ({ name, field, value: record[field], ignored: ignored(field) }))
   })
 }
 
 /**
- * `invalid-root-motion` or `invalid-root-turn` for a non-boolean option.
- * The runtime ignores it. Needs no glTF file.
+ * `invalid-root-motion`, `invalid-root-turn` or `invalid-in-place` for a
+ * non-boolean option, and `in-place-ignored` for an `inPlace` beside
+ * `rootMotion: true`. The runtime ignores both. Needs no glTF file.
  */
 export function validateRootMotionValues(props: Record<string, unknown>, { file, ref, context }: RootMotionScope): void {
-  for (const { name, field, value } of rootMotionEntries(props)) {
-    if (typeof value === 'boolean') continue
+  for (const { name, field, value, ignored } of rootMotionEntries(props)) {
     const path = `clips.${name}.${field}`
-    const reason = field === 'rootMotion'
-      ? `so the clip plays in place. Write true to move the entity by the clip, or remove it.`
-      : `so the clip does not turn the entity. Write true to turn the entity by the clip, or remove it.`
-    const code = field === 'rootMotion' ? 'invalid-root-motion' : 'invalid-root-turn'
-    add(context, 'error', code, `Animator on "${ref}": ${path} must be true or false; got ${JSON.stringify(value)}, ${reason}`, file, `${ref}:Animator.${path}`)
+    if (typeof value !== 'boolean') {
+      const { code, reason } = INVALID_VALUE[field]
+      add(context, 'error', code, `Animator on "${ref}": ${path} must be true or false; got ${JSON.stringify(value)}, ${reason}`, file, `${ref}:Animator.${path}`)
+    } else if (value && ignored) {
+      add(context, 'warning', 'in-place-ignored', `Animator on "${ref}": ${path} is ignored, because clips.${name}.rootMotion is true and moves the entity by the clip. Remove inPlace, or rootMotion.`, file, `${ref}:Animator.${path}`)
+    }
   }
 }
 
@@ -218,19 +227,27 @@ export interface RootMotionFile {
  */
 export function validateRootMotionClips(props: Record<string, unknown>, { model, clips }: RootMotionFile, { file, ref, context }: RootMotionScope): void {
   if (!model) return
-  for (const { name, field, value } of rootMotionEntries(props)) {
-    if (value !== true || !clips.has(name)) continue
-    if (field === 'rootTurn') {
-      validateTurn(name, model, { file, ref, context })
-      continue
-    }
-    const path = `${ref}:Animator.clips.${name}.rootMotion`
-    const subject = `Animator on "${ref}": clips.${name}.rootMotion is true, but`
-    if (model.rootBone === null) {
-      add(context, 'warning', 'root-motion-without-skeleton', `${subject} the Model's file has no skeleton, so clip "${name}" plays in place. Remove rootMotion, or use a skinned model.`, file, path)
-    } else if (!model.rootTracks.has(name)) {
-      add(context, 'warning', 'root-motion-without-root-track', `${subject} clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it plays in place. Remove rootMotion, or pick a clip that travels.`, file, path)
-    }
+  for (const { name, field, value, ignored } of rootMotionEntries(props)) {
+    if (value !== true || ignored || !clips.has(name)) continue
+    if (field === 'rootTurn') validateTurn(name, model, { file, ref, context })
+    else validateHeld({ name, field }, model, { file, ref, context })
+  }
+}
+
+/** What an option that holds the root on x and z is reported as when it has nothing to hold. */
+const NOTHING_HELD = {
+  rootMotion: { skeleton: 'root-motion-without-skeleton', track: 'root-motion-without-root-track', then: 'plays in place' },
+  inPlace: { skeleton: 'in-place-without-skeleton', track: 'in-place-without-root-track', then: 'plays as it was made' },
+} as const
+
+function validateHeld({ name, field }: { name: string; field: keyof typeof NOTHING_HELD }, model: ModelRootMotion, { file, ref, context }: RootMotionScope): void {
+  const path = `${ref}:Animator.clips.${name}.${field}`
+  const subject = `Animator on "${ref}": clips.${name}.${field} is true, but`
+  const { skeleton, track, then } = NOTHING_HELD[field]
+  if (model.rootBone === null) {
+    add(context, 'warning', skeleton, `${subject} the Model's file has no skeleton, so clip "${name}" ${then}. Remove ${field}, or use a skinned model.`, file, path)
+  } else if (!model.rootTracks.has(name)) {
+    add(context, 'warning', track, `${subject} clip "${name}" never moves the root bone "${model.rootBone}" (it has no position track on it), so it ${then}. Remove ${field}, or pick a clip that travels.`, file, path)
   }
 }
 

@@ -122,7 +122,7 @@ function withTrack(clip: THREE.AnimationClip, track: THREE.KeyframeTrack, held: 
   return new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode)
 }
 
-const ROOT_OPTIONS = ['rootMotion', 'rootTurn'] as const
+const ROOT_OPTIONS = ['rootMotion', 'rootTurn', 'inPlace'] as const
 
 type RootOption = typeof ROOT_OPTIONS[number]
 
@@ -133,6 +133,15 @@ function wantsRootOption(clip: string, field: RootOption, { clips, warn }: RootM
   if (value === true) return true
   warn(`${field}:${clip}`, `clips.${clip}.${field} must be true or false; ignored`)
   return false
+}
+
+/** The options a clip asks for. rootMotion already holds the root, and gives its travel to the entity: inPlace beside it is ignored. */
+function wantedOptions(clip: string, source: RootMotionSource): ReadonlySet<RootOption> {
+  const wanted = new Set(ROOT_OPTIONS.filter((field) => wantsRootOption(clip, field, source)))
+  if (wanted.has('rootMotion') && wanted.delete('inPlace')) {
+    source.warn(`inPlace:${clip}`, `clips.${clip}.inPlace is ignored with rootMotion, which moves the entity by the clip's travel`)
+  }
+  return wanted
 }
 
 /** Bone-map conversion puts the hips' ground travel on the top joint when it differs from the hips. */
@@ -165,31 +174,54 @@ function holdTurnOnClip(
   return played
 }
 
-function prepareClip(clip: THREE.AnimationClip, selected: RootSelection, wanted: ReadonlySet<RootOption>) {
+/** `clip` with its root held on x and z, and the track that carried its travel there; as it is without one. */
+function holdPlanar(clip: THREE.AnimationClip, selected: RootSelection, field: RootOption | undefined) {
   const { bone, frame, source } = selected
-  const position = wanted.has('rootMotion') ? requestedTrack(clip, selected, 'rootMotion') : undefined
-  const rotation = wanted.has('rootTurn') ? requestedTrack(clip, selected, 'rootTurn') : undefined
-  let played = clip
-  let travel: RootPositionTrack | undefined
-  if (position) {
-    travel = { track: position, frame, bone }
-    played = holdTravel(played, travel)
-    const mapped = mappedTravelOf(clip, bone, source.mappedHips?.get(clip.name))
-    if (mapped) {
-      travel = { ...mapped, frame: new RootFrame(mapped.bone, source.entity) }
-      played = holdTravel(played, travel)
-    }
+  const position = field && requestedTrack(clip, selected, field)
+  if (!position) return { still: clip, travel: undefined }
+  let travel: RootPositionTrack = { track: position, frame, bone }
+  let still = holdTravel(clip, travel)
+  const mapped = mappedTravelOf(clip, bone, source.mappedHips?.get(clip.name))
+  if (mapped) {
+    travel = { ...mapped, frame: new RootFrame(mapped.bone, source.entity) }
+    still = holdTravel(still, travel)
   }
-  if (rotation) played = holdTurnOnClip(played, selected, { rotation, keepPosition: !position })
-  const root = travel || rotation ? new RootTrack(clip.duration, travel, rotation && { track: rotation, frame }) : undefined
+  return { still, travel }
+}
+
+function prepareClip(clip: THREE.AnimationClip, selected: RootSelection, wanted: ReadonlySet<RootOption>) {
+  const holding = (['rootMotion', 'inPlace'] as const).find((field) => wanted.has(field))
+  const { still, travel } = holdPlanar(clip, selected, holding)
+  const rotation = wanted.has('rootTurn') ? requestedTrack(clip, selected, 'rootTurn') : undefined
+  const played = rotation ? holdTurnOnClip(still, selected, { rotation, keepPosition: !travel }) : still
+  // inPlace holds the root as rootMotion does, and hands its travel to nobody.
+  const moved = holding === 'rootMotion' ? travel : undefined
+  const root = moved || rotation ? new RootTrack(clip.duration, moved, rotation && { track: rotation, frame: selected.frame }) : undefined
   return { played, root }
 }
 
 function requestedTrack(clip: THREE.AnimationClip, { bone, source }: RootSelection, field: RootOption): THREE.KeyframeTrack | undefined {
-  const track = jointTrack(clip, bone, field === 'rootMotion' ? 'position' : 'quaternion')
-  const motion = field === 'rootMotion' ? 'moves' : 'turns'
+  const track = jointTrack(clip, bone, field === 'rootTurn' ? 'quaternion' : 'position')
+  const motion = field === 'rootTurn' ? 'turns' : 'moves'
   if (!track) source.warn(`${field}:${clip.name}`, `clip "${clip.name}" has ${field} but never ${motion} the root bone "${rootBoneName(bone)}"; ${field} is ignored`)
   return track
+}
+
+/**
+ * The clips as layers play them: each of `held` with its root still on x and z
+ * at its first key, as the entity sees them, so in the joint's parent while
+ * that one is upright and through it when it is turned.
+ */
+function heldOnLayers(
+  animations: readonly THREE.AnimationClip[],
+  held: ReadonlySet<THREE.AnimationClip>,
+  { bone, entity }: { bone: THREE.Bone; entity: THREE.Object3D },
+): readonly THREE.AnimationClip[] {
+  const frame = new RootFrame(bone, entity)
+  return animations.map((clip) => {
+    const track = held.has(clip) ? jointTrack(clip, bone, 'position') : undefined
+    return track ? withTrack(clip, track, frame.upright ? heldOnPlane(track) : frame.holdKeys(track)) : clip
+  })
 }
 
 /** Prepares base clips and blends over the rest pose, keeping the original tracks for extraction. */
@@ -201,8 +233,8 @@ export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
   const layerTravel = new Set<THREE.AnimationClip>()
   const tracks = new Map<string, RootTrack>()
   const played = animations.map((clip) => {
-    const wanted = new Set(ROOT_OPTIONS.filter((field) => wantsRootOption(clip.name, field, source)))
-    if (wanted.has('rootMotion')) layerTravel.add(clip)
+    const wanted = wantedOptions(clip.name, source)
+    if (wanted.has('rootMotion') || wanted.has('inPlace')) layerTravel.add(clip)
     if (!wanted.size) return clip
     if (!bone) {
       if (rootBone === undefined || rootBone === '') {
@@ -217,10 +249,8 @@ export function buildRootMotion(source: RootMotionSource): RootMotionBuild {
     else tracks.delete(clip.name)
     return played
   })
-  const layerAnimations = automatic && Object.keys(layers ?? {}).length > 0 ? animations.map((clip) => {
-    const track = layerTravel.has(clip) ? jointTrack(clip, automatic, 'position') : undefined
-    return track ? withTrack(clip, track, heldOnPlane(track)) : clip
-  }) : animations
+  const layered = automatic && Object.keys(layers ?? {}).length > 0
+  const layerAnimations = layered ? heldOnLayers(animations, layerTravel, { bone: automatic, entity: source.entity }) : animations
   return { animations: played, layerAnimations, tracks, bone }
 }
 

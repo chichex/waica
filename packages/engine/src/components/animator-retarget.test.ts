@@ -171,6 +171,21 @@ describe('root motion of a converted clip (issue #449)', () => {
   })
 })
 
+it.each([
+  ['the hips are the root bone', openArmed(1.5), ''],
+  ['the hips hang from a root turned 90° in x', withRoot(openArmed(1.5), [QUARTER, 0, 0]), ''],
+  ['the hips under that turned root are named explicitly', withRoot(openArmed(1.5), [QUARTER, 0, 0]), 'Hips'],
+] as const)('holds a converted clip with inPlace where it is, and moves nobody, when %s (issue #564)', async (_case, skeleton, rootBone) => {
+  const game = await gameOf([hero('Hero', { rootBone, initialClip: 'stride', clips: { stride: { inPlace: true } } })], skeleton)
+  step(game, 30)
+
+  const entity = defined(game.find('Hero'))
+  expect(entity.position.toArray()).toEqual([0, 0, 0])
+  const model = modelOf(game, 'Hero')
+  model.updateWorldMatrix(true, true)
+  expect(placeOf(model, 'Hips').toArray()).toEqual([match.closeTo(0, 4), match.closeTo(1.5, 4), match.closeTo(0, 4)])
+})
+
 it('moves the entity by the map’s hips under the name an as gives the clip (issue #558)', async () => {
   const animationFiles = [{ file: STRIDE_URL, boneMap: 'library', as: 'march' }]
   const props = { animationFiles, initialClip: 'march', clips: { march: { rootMotion: true } } }

@@ -185,6 +185,22 @@ describe('the docs of the second a game chooses (issue #562)', () => {
   })
 })
 
+describe('the docs of a clip played in place (issue #564)', () => {
+  it('says in the README’s 0.40.0 note and Animator bullet when to use `inPlace` over `rootMotion`, and names its findings in the MCP’s', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## New in 0.40.0')
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/`inPlace`[^\n]*`rootMotion`/, /game decides how the entity moves/, /height stays in the pose/, /`in-place-ignored`/, /armature exported with Z up/]) {
+      expect(note, String(topic)).toMatch(topic)
+    }
+    expect(await bulletOf('Animator')).toMatch(/`clips\.<name>\.inPlace: true`[^\n]*game moves by itself/)
+    const checks = await text('packages/mcp/README.md')
+    for (const code of ['invalid-in-place', 'in-place-ignored', 'in-place-without-skeleton', 'in-place-without-root-track']) {
+      expect(checks, code).toContain(`\`${code}\``)
+    }
+  })
+})
+
 describe('the docs of the Animator’s layers (issue #460)', () => {
   it('records the decision in ADR 0068, with the overlap, the root motion and the room for additive layers, and ADR 0033 cites it', async () => {
     const file = '0068-an-animator-plays-clips-on-layers-over-the-base.md'
