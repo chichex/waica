@@ -24,7 +24,7 @@ A semantic input name an archetype declares (`left`, `jump`, `attack`) that beha
 _Avoid_: key, button, control
 
 **Touch Controls**:
-The on-screen stick and buttons a game shows on a phone or a tablet, drawn as a UI Piece over the game view. Each is one more source of the Actions that bind it, as a key or a gamepad button is, so nothing that reads Actions knows they exist. They show only when some Action binds one, and by default only on a touch screen; a tap anywhere else on the game view is still a click for the Pointer.
+The on-screen stick and buttons a game shows on a phone or a tablet, drawn as a UI Piece over the game view. Each is one more source of the Actions that bind it, as a key or a gamepad button is, so nothing that reads Actions knows they exist. They show only when some Action binds one; by default, touch input shows them and using the mouse, keyboard or gamepad hides them. A tap on the canvas is still a click for the Pointer, while a drag in the free area of a playing Orbit Camera turns it.
 _Avoid_: virtual gamepad, joystick overlay, mobile controls
 
 **Animation Contract**:
@@ -367,7 +367,7 @@ The behavior that turns the player's actions into a kinematic **Rigid Body**'s w
 _Avoid_: character controller (Rapier's, which the engine drives), player movement
 
 **Orbit Camera**:
-A 3D scene's perspective camera when its block names an entity to `follow`: it looks at that entity from a distance, a yaw and a pitch it keeps until the player turns it — with the locked mouse, the orbit Actions or the wheel — and once per Simulation Step it moves in front of any fixed level geometry between it and the entity (characters and moving bodies never push it). A camera-relative mover walks "forward" away from it.
+A 3D scene's perspective camera when its block names an entity to `follow`. The locked mouse, a free touch drag or the orbit Actions turn its yaw and pitch; the wheel changes its distance. Once per Simulation Step it moves in front of any fixed level geometry between it and the entity (characters and moving bodies never push it). A camera-relative mover walks "forward" away from it.
 _Avoid_: follow camera (the 2D one), chase camera, third-person camera
 
 **Spawner**:

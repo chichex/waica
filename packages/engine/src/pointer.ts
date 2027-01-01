@@ -1,6 +1,8 @@
 import { gameViewport } from './anchored-pieces.js'
 import { isPerspectiveCamera, type ViewCamera } from './camera-projection.js'
 import type { Entity } from './entity.js'
+import type { Game } from './game.js'
+import type { Input } from './input.js'
 import { raycastPick, type ViewportFraction } from './pointer-raycast.js'
 import { projectIsometric, unprojectIsometric, type ProjectedPoint } from './projection.js'
 import { ySortZ } from './render-sort.js'
@@ -34,6 +36,8 @@ export interface PointerDeps {
   projection: () => 'isometric' | null
   /** Live entity list — read at pick time, so later spawns are visible. */
   entities: readonly Entity[]
+  /** @internal The free area of a playing orbit, including a custom touch pad's background. */
+  touchLook?: { enabled: () => boolean; padArea: (path: readonly EventTarget[]) => boolean }
 }
 
 /**
@@ -44,6 +48,17 @@ export interface PointerPick {
   readonly point: ProjectedPoint & { readonly z?: number }
   readonly entity: Entity | null
 }
+
+interface LookContact {
+  id: number
+  x: number
+  y: number
+  tapCanvas: boolean
+  dragged: boolean
+}
+
+/** A small bit of finger jitter still counts as a tap, in CSS pixels. */
+const TAP_SLOP = 4
 
 interface LetterboxRect {
   vx: number
@@ -94,6 +109,9 @@ function spriteBoxOf(component: unknown): PointerSpriteBox | null {
 export class Pointer {
   private pending: PointerPick | null = null
   private readonly liveCamera: () => ViewCamera
+  private contact: LookContact | null = null
+  private lookX = 0
+  private lookY = 0
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -102,11 +120,35 @@ export class Pointer {
     const { camera } = this.deps
     this.liveCamera = typeof camera === 'function' ? camera : () => camera
     this.canvas.addEventListener('pointerdown', this.handlePointerDown)
+    if (deps.touchLook) {
+      window.addEventListener('touchstart', this.onTouchStart, { capture: true, passive: true })
+      window.addEventListener('touchmove', this.onTouchMove, { capture: true, passive: false })
+      window.addEventListener('touchend', this.onTouchEnd, true)
+      window.addEventListener('touchcancel', this.onTouchCancel, true)
+    }
   }
 
   dispose(): void {
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown)
+    window.removeEventListener('touchstart', this.onTouchStart, true)
+    window.removeEventListener('touchmove', this.onTouchMove, true)
+    window.removeEventListener('touchend', this.onTouchEnd, true)
+    window.removeEventListener('touchcancel', this.onTouchCancel, true)
+    this.cancelTouchLook()
     this.pending = null
+  }
+
+  /** @internal A canceled gesture never picks or passes movement to the camera. */
+  cancelTouchLook(): void {
+    this.contact = null
+    this.lookX = this.lookY = 0
+  }
+
+  /** @internal Runs after device activity is polled, before mouse movement is frozen for the step. */
+  applyTouchLook(input: Input): void {
+    if (!this.deps.touchLook?.enabled()) this.cancelTouchLook()
+    if (this.lookX !== 0 || this.lookY !== 0) input.injectLook(this.lookX, this.lookY)
+    this.lookX = this.lookY = 0
   }
 
   /**
@@ -141,10 +183,52 @@ export class Pointer {
   }
 
   private handlePointerDown = (event: PointerEvent): void => {
-    // Primary button only; a touch tap reports the same button (ADR-0010).
-    if (event.button !== 0) return
+    // Orbit look defers a touch pick until the contact is confirmed to be a tap.
+    if (event.button !== 0 || (event.pointerType === 'touch' && this.deps.touchLook?.enabled())) return
+    this.pickClientPoint(event.clientX, event.clientY)
+  }
+
+  private pickClientPoint(x: number, y: number): void {
     const rect = this.canvas.getBoundingClientRect()
-    this.queue(this.pickAt(this.viewportFraction(event.clientX - rect.left, event.clientY - rect.top)))
+    this.queue(this.pickAt(this.viewportFraction(x - rect.left, y - rect.top)))
+  }
+
+  private onTouchStart = (event: TouchEvent): void => {
+    const look = this.deps.touchLook
+    if (this.contact || !look?.enabled()) return
+    const path = event.composedPath()
+    const tapCanvas = path.includes(this.canvas)
+    if (!tapCanvas && !look.padArea(path)) return
+    const touch = event.changedTouches[0]
+    if (touch) this.contact = { id: touch.identifier, x: touch.clientX, y: touch.clientY, tapCanvas, dragged: false }
+  }
+
+  private onTouchMove = (event: TouchEvent): void => {
+    const contact = this.contact
+    if (!contact) return
+    const touch = changedContact(event, contact.id)
+    if (!touch) return
+    // Stop page scrolling on the first move, even while it is inside the tap slop.
+    if (event.cancelable) event.preventDefault()
+    const dx = touch.clientX - contact.x
+    const dy = touch.clientY - contact.y
+    if (!contact.dragged && Math.hypot(dx, dy) < TAP_SLOP) return
+    contact.dragged = true
+    contact.x = touch.clientX
+    contact.y = touch.clientY
+    this.lookX += dx
+    this.lookY += dy
+  }
+
+  private onTouchEnd = (event: TouchEvent): void => {
+    const contact = this.contact
+    if (!contact || !changedContact(event, contact.id)) return
+    this.contact = null
+    if (!contact.dragged && contact.tapCanvas) this.pickClientPoint(contact.x, contact.y)
+  }
+
+  private onTouchCancel = (event: TouchEvent): void => {
+    if (this.contact && changedContact(event, this.contact.id)) this.cancelTouchLook()
   }
 
   /** The pick under a viewport position: the 2D sprite boxes, or a 3D scene's raycast. */
@@ -240,6 +324,26 @@ export class Pointer {
     }
     return frontMostHit(hits)
   }
+}
+
+/** Connects the Pointer to the game's live view and the touch pad's free area. */
+export function createGamePointer(canvas: HTMLCanvasElement, game: Game, orbitPlaying: () => boolean): Pointer {
+  const controls = game.ui.touchControls
+  return new Pointer(canvas, {
+    camera: () => game.camera,
+    viewport: (width, height) => game.pixelFrame.viewport(width, height),
+    projection: () => game.projection,
+    entities: game.entities,
+    touchLook: {
+      enabled: () => orbitPlaying() && controls.lookEnabled,
+      padArea: (path) => controls.isFreeArea(path),
+    },
+  })
+}
+
+/** Find the native touch ID; it is independent of the stick and buttons' pointer IDs. */
+function changedContact(event: TouchEvent, id: number): Touch | undefined {
+  return Array.from(event.changedTouches).find((touch) => touch.identifier === id)
 }
 
 /** The front-most hit under y-sort; on an exact z tie the earlier hit wins. */
