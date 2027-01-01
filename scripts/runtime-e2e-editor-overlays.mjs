@@ -45,7 +45,9 @@ async function checkOutline({ page, inspector, canvasShot }) {
   await showEntities(page, { Player: false })
   const empty = await canvasShot(page)
   await showEntities(page, { Wall: true })
-  assert.equal((await inspector.compare(covered, await canvasShot(page))).differing, 0, 'the wall completely covers the Knight')
+  // A stray pixel at the wall's edge may differ between two frames; the Knight itself is tens of thousands.
+  const uncoveredPixels = (await inspector.compare(covered, await canvasShot(page))).differing
+  assert.ok(uncoveredPixels <= 8, `the wall must cover the Knight: ${uncoveredPixels} pixels differ with the Knight hidden`)
   await showEntities(page, { Player: true })
   await page.locator('button.ed-x-item').filter({ hasText: /Player$/ }).first().click()
   const selected = await canvasShot(page)
@@ -119,7 +121,8 @@ async function checkGrid({ page, inspector, canvasShot }) {
   await showEntities(page, { Player: false })
   const samples = await page.evaluate(gridSamplePoints)
   const canvas = await page.locator('.ed-viewport canvas').boundingBox()
-  await page.mouse.click(canvas.x + 20, canvas.y + 20) // Clear the selection on empty sky.
+  // Clear the selection on empty sky, clear of the toolbar whose grid button sits in the canvas's top left corner.
+  await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 4)
   const off = await canvasShot(page)
   await toggleTo(page, 'Show grid', true)
   const on = await canvasShot(page)
