@@ -12,6 +12,7 @@ import { BehavioursSection, type MachineCardContext } from './BehavioursSection'
 import { CollisionSection, InlineCollisionSection } from './CollisionSection'
 import { EntityIdentityRows, InstanceChip } from './EntityIdentity'
 import { isGroundModel } from '../ground-prop-edits'
+import { groundBaseProblem } from './ground-material-diagnostics'
 import { GroundMaterialsRow } from './GroundMaterialsRow'
 import { useKnownClips } from '../glb-clips'
 import { isPickableImage } from '../use-project-art'
@@ -241,6 +242,7 @@ function EntityBehaviours({
   const { entity, prefabs, onPatchProps } = props
   const split = splitComponents(components)
   const clips = useKnownClips(split.appearance, components)
+  const ground = props.space === '3d' ? components.find(isGroundModel)?.props : undefined
   return (
     <BehavioursSection
       id={entity.name}
@@ -252,6 +254,7 @@ function EntityBehaviours({
       machine={entityMachineContext(props, clips)}
       viewEdit={props.space === '3d' ? props.viewEdit : undefined}
       overriddenFor={instanceOverrides(entity, props.onResetProp, props.onApplyProp).overridesOf}
+      problemFor={(type) => (type === 'Model' && ground ? groundBaseProblem(entity.name, ground) : undefined)}
       onProp={(type, key, value) => props.onProp(entity.name, type, key, value)}
       onPatchProps={onPatchProps && ((patches) => onPatchProps(entity.name, patches))}
       onRemove={(type) => props.onRemoveComponent(entity.name, type)}

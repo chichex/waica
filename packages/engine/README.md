@@ -1061,7 +1061,9 @@ A scene declares its space (ADR 0027): `render.space: '2d'` (the default) or `'3
   }
   ```
 
-  The layer texture chooser does not offer WebP files. A WebP texture reference written by hand still works.
+  In the editor, the Inspector of a ground edits its size, its base look and these materials, one ground at a time: with several grounds selected it says to select one. It does not check a value before writing it. A value the game refuses (a `width` of 0, a `slopeAbove` of 91, a negative height, a period too small for the size) is written like any other: the ground stops drawing, the reason shows under its field in the words of `validate_project`, and one undo takes it back. The one exception is a texture period of 0 or less, which the field refuses with its reason. A chosen weight image is checked before it is applied; if the materials changed meanwhile the choice is dropped and the field says so.
+
+  The layer texture chooser does not offer WebP files. A WebP texture reference written by hand draws in the game; in a project opened from a local folder, the editor's view may not show it.
 
   Paint the extra layers in **red, green and blue**, in that order. Black shows the base; half green shows half of the second extra layer and half base. Unused channels and alpha are ignored. Below a total weight of 1 the base fills the remainder; above 1 the active weights are normalized. The map stretches over the ground once, left to right along +X and top to bottom from −Z to +Z. Texels are interpolated linearly without applying a color profile or multiplying by alpha. Export a static, non-interlaced **RGB or RGBA** PNG with 8 or 16 bits per channel, 2 to 1024 samples per axis and at most 16 MiB through `IEND`. Re-export indexed/palette PNGs as non-indexed RGB or RGBA. Use a bundled `src/art/` reference or a path served from `public/`, as for the heightmap. Assets Ready waits for the map; it is read once per resolved URL in the texture cache. A missing or malformed PNG, or a download that hits the 15-second deadline, warns once and leaves the base material and Collider intact.
 

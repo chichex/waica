@@ -7,7 +7,7 @@ import { isViewEditableComponent } from '../component-edit-mode'
 import { StateMachineCard } from '../StateMachinePanel'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { isGroundModel } from '../ground-prop-edits'
-import { ComponentCard } from './ComponentCard'
+import { ComponentCard, type PropProblem } from './ComponentCard'
 import { OverridableName } from './PropRow'
 import { componentLabel } from './component-meta'
 import type { InspectorProps } from './inspector-props'
@@ -36,6 +36,8 @@ interface BehavioursSectionProps {
   /** Playability gap (e.g. logic without its driver), shown above the cards. */
   warning?: string
   overriddenFor?: (type: string) => Set<string> | undefined
+  /** What the game refuses in a prop of that component as it is written. */
+  problemFor?: (type: string) => PropProblem | undefined
   onProp: (type: string, key: string, value: unknown) => void
   onPatchProps?: (patches: readonly ComponentPropPatch[]) => void
   onRemove: (type: string) => void
@@ -56,6 +58,7 @@ function BehaviourCard({
   space,
   canRemove,
   overriddenFor,
+  problemFor,
   viewEdit,
   onProp,
   onPatchProps,
@@ -74,6 +77,7 @@ function BehaviourCard({
       sceneGround={space === '3d' && onApply !== undefined && isGroundModel(comp)}
       viewEdit={edit}
       overridden={overriddenFor?.(comp.type)}
+      problem={problemFor?.(comp.type)}
       onProp={(key, value) => onProp(comp.type, key, value)}
       onPatchProps={onPatchProps}
       onRemove={canRemove(comp) ? () => onRemove(comp.type) : undefined}

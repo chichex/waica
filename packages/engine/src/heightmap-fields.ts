@@ -77,9 +77,13 @@ const MIN_SIDE = 0.001
 
 export interface GroundMaterialIssue { field: GroundMaterialField; message: string }
 
-type HeightmapResult = { fields: HeightmapFields; problem: null; materialIssue?: never }
-  | { fields: null; problem: string; materialIssue?: GroundMaterialIssue }
-const problem = (message: string): HeightmapResult => ({ fields: null, problem: message })
+/** The Model prop a problem of the ground itself is about; the materials' problems name theirs in `materialIssue`. */
+export type GroundBaseField = 'heightmap' | 'width' | 'length' | 'maxHeight' | 'color' | 'texture' | 'texturePeriod'
+
+type HeightmapResult = { fields: HeightmapFields; problem: null; field?: never; materialIssue?: never }
+  | { fields: null; problem: string; field?: GroundBaseField; materialIssue?: GroundMaterialIssue }
+const problem = (message: string, field: GroundBaseField): HeightmapResult => ({ fields: null, problem: message, field })
+const isSide = (value: unknown): value is number => inGroundRange(value, MIN_SIDE, MAX_GROUND_DIMENSION)
 
 /** Wording shared by the file validator and the Inspector. */
 export const GROUND_PNG_MISSING = 'missing or not a regular file inside the project'
@@ -91,14 +95,14 @@ export const groundPngProblem = (entity: string, ref: string, why: string): stri
 /** Shared authoring rules for a Model with `heightmap`, after prefab overrides are applied. */
 export function readHeightmapFields(props: Partial<Record<keyof HeightmapFields, unknown>>): HeightmapResult {
   const { heightmap, width, length, maxHeight } = props
-  if (typeof heightmap !== 'string' || heightmapProjectPath(heightmap) === null) return problem('heightmap must be a project PNG reference')
-  if (!inGroundRange(width, MIN_SIDE, MAX_GROUND_DIMENSION) || !inGroundRange(length, MIN_SIDE, MAX_GROUND_DIMENSION)) {
-    return problem(`width and length must each be ${MIN_SIDE} to ${MAX_GROUND_DIMENSION} world units`)
+  if (typeof heightmap !== 'string' || heightmapProjectPath(heightmap) === null) return problem('heightmap must be a project PNG reference', 'heightmap')
+  if (!isSide(width) || !isSide(length)) {
+    return problem(`width and length must each be ${MIN_SIDE} to ${MAX_GROUND_DIMENSION} world units`, isSide(width) ? 'length' : 'width')
   }
-  if (!inGroundRange(maxHeight, 0, MAX_GROUND_DIMENSION)) return problem(`maxHeight must be 0 to ${MAX_GROUND_DIMENSION} world units`)
+  if (!inGroundRange(maxHeight, 0, MAX_GROUND_DIMENSION)) return problem(`maxHeight must be 0 to ${MAX_GROUND_DIMENSION} world units`, 'maxHeight')
   const size = { heightmap, width, length, maxHeight }
   const base = readGroundLayer(props, size, true)
-  if ('message' in base) return problem(base.message)
+  if ('message' in base) return problem(base.message, base.field)
   if (!Object.hasOwn(props, 'groundMaterials')) return { fields: { ...size, ...base }, problem: null }
   const groundMaterials = readGroundMaterials(props.groundMaterials, size, heightmapProjectPath)
   if ('message' in groundMaterials) return { fields: null, problem: groundMaterials.message, materialIssue: groundMaterials }

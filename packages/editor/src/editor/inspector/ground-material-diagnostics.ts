@@ -37,6 +37,12 @@ function firstLayerTextureIssue(layers: readonly { texture: string }[], entity: 
   return undefined
 }
 
+/** What the game's reader refuses in the ground itself, by the Model prop it is about, in validate_project's words. */
+export function groundBaseProblem(entity: string, props: Record<string, unknown>): { key: string; message: string } | undefined {
+  const { problem, field, materialIssue } = readHeightmapFields(props)
+  return problem !== null && field && !materialIssue ? { key: field, message: groundFieldProblem(entity, problem) } : undefined
+}
+
 /** Follow validate_project's order: authored fields, layer references, then the weight PNG. */
 export function useGroundMaterialIssue({ props, art, entity, textureFiles }: {
   props: Record<string, unknown>; art: ArtItem[]; entity: string; textureFiles?: ReadonlyMap<string, string>

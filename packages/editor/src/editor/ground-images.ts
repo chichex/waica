@@ -78,28 +78,39 @@ async function usableHeightmaps(candidates: ArtItem[], signal: AbortSignal): Pro
   return choices
 }
 
-type WeightChoice = { status: 'pending' } | { status: 'invalid'; ref: string; message: string }
+type WeightChoice = { status: 'pending' } | { status: 'invalid'; ref: string; message: string } | { status: 'dropped' }
 
-/** Confirm only after the reader accepts the candidate; a newer choice supersedes the old one. */
-export function useWeightImageChoice(onAccept: (ref: string) => void) {
+/**
+ * Confirm only after the reader accepts the candidate; a newer choice supersedes the old one.
+ * The check takes a moment, and the ground can be edited meanwhile: `onAccept` is the one of
+ * the render the check ends in, so it writes over the ground as it is then. `materials` tells
+ * one set of materials from another: a choice made for other materials is dropped, and said.
+ */
+export function useWeightImageChoice(onAccept: (ref: string) => void, materials: string) {
   const request = useRef<AbortController>(null)
-  const [choice, setChoice] = useState<WeightChoice | null>(null)
+  const latest = useRef({ onAccept, materials })
+  const [choice, setChoice] = useState<(WeightChoice & { materials: string }) | null>(null)
+  useLayoutEffect(() => { latest.current = { onAccept, materials } })
   useLayoutEffect(() => () => request.current?.abort(), [])
   const choose = (item: ArtItem): void => {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    setChoice({ status: 'pending' })
+    setChoice({ status: 'pending', materials })
     reportRejection(checkPng(item.url, 'weight map', controller.signal).then((result) => {
       if (controller.signal.aborted) return
-      if (result.status === 'invalid') setChoice({ ...result, ref: item.uri })
+      const now = latest.current
+      if (now.materials !== materials) setChoice({ status: 'dropped', materials: now.materials })
+      else if (result.status === 'invalid') setChoice({ ...result, ref: item.uri, materials })
       else {
         setChoice(null)
-        onAccept(item.uri)
+        now.onAccept(item.uri)
       }
     }), 'check chosen ground weight PNG')
   }
-  return { choice, choose }
+  // An answer about other materials says nothing of these.
+  const shown = choice && (choice.status === 'pending' || choice.materials === materials) ? choice : null
+  return { choice: shown, choose }
 }
 
 /** Never show a completed check for another image, even while the next one is loading. */

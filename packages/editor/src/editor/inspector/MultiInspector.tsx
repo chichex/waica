@@ -2,9 +2,8 @@ import type { ParamSpec, PrefabJson, SceneComponentJson, SceneEntityJson, SceneS
 import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { resolveComponents } from '../../scene/ops'
 import { collisionParamDiagnostics, type ParamDiagnostic } from '../collision-category-diagnostics'
-import { isGroundModel, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
+import { isGroundEditKey, isGroundModel } from '../ground-prop-edits'
 import { entityIcon } from '../icons'
-import { CommittedNumber } from './CommittedNumber'
 import { ANIMATION_KEYS, boundedComponentChange, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { PropRow } from './PropRow'
@@ -112,16 +111,19 @@ function MultiComponentSection({ type, comps, names, space, archetype, onMultiPr
     const kind = typeof sample
     return kind === 'number' || kind === 'boolean' || kind === 'string'
   })
-  if (keys.length === 0) return null
-  const sceneGround = space === '3d' && comps.every(isGroundModel)
+  // A ground is rebuilt by its size, base look and materials: those are edited one ground at a time.
+  const ground = space === '3d' && comps.some(isGroundModel)
+  const shown = ground ? keys.filter((key) => !isGroundEditKey(key)) : keys
+  if (shown.length === 0 && !ground) return null
   return (
     <div className="ed-section">
       <header className="ed-sec-head">{componentLabel(type, archetype)}</header>
-      {keys.map((key) => {
+      {shown.map((key) => {
         const values = comps.map((c) => valueOf(c, key))
         return <MultiPropRow key={`multi.${names.length}.${type}.${key}`} type={type} param={key} values={values}
-          spec={bulkSpec(key, specs[key], values)} names={names} sceneGround={sceneGround} onChange={boundedComponentChange(type, key, (value) => onMultiProp(names, type, key, value))} />
+          spec={bulkSpec(key, specs[key], values)} names={names} onChange={boundedComponentChange(type, key, (value) => onMultiProp(names, type, key, value))} />
       })}
+      {ground && <p className="ed-hint">Select one ground to edit its size and materials.</p>}
     </div>
   )
 }
@@ -130,15 +132,11 @@ function bulkSpec(param: string, spec: ParamSpec | undefined, values: unknown[])
   return values.every((value) => paramValuesEqual(value, values[0])) ? spec : { ...spec, label: `${spec?.label ?? param} (mixed)` }
 }
 
-function MultiPropRow({ type, param, values, spec, names, sceneGround, onChange }: {
+function MultiPropRow({ type, param, values, spec, names, onChange }: {
   type: string; param: string; values: unknown[]; spec?: ParamSpec; names: string[]
-  sceneGround: boolean; onChange: (value: unknown) => void
+  onChange: (value: unknown) => void
 }) {
   const value = values[0] === undefined ? 0 : values[0]
-  if (sceneGround && isGroundNumber(param)) {
-    return <CommittedNumber key={JSON.stringify(names)} name={<span>{spec?.label ?? param}</span>} value={value} step={0.1}
-      validate={param === 'texturePeriod' ? texturePeriodProblem : undefined} onChange={onChange} />
-  }
   const Row = isLightShadowFlag(type, param) ? LightShadowFlagRow : PropRow
   return <Row label={param} spec={spec} value={value} diagnostics={multiCollisionDiagnostics(type, param, names, values)} onChange={onChange} />
 }

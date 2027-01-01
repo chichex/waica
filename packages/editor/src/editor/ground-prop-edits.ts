@@ -63,7 +63,8 @@ export function isStructuralGroundEdit(scene: SceneJson, { entity, componentType
   return target !== undefined && ops.resolveComponents(target, prefabs).some(isGroundModel)
 }
 
-function isGroundEditKey(key: string): boolean {
+/** The props that rebuild a ground: its height image, size, base look and materials. */
+export function isGroundEditKey(key: string): boolean {
   return key === 'heightmap' || isGroundNumber(key) || MATERIAL_PROPS.has(key)
 }
 

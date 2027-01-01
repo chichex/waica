@@ -51,18 +51,18 @@ export function GroundMaterialsRow({ entity, model, art, textureFiles, onChange,
         <button className="ed-mini" disabled={layers.length >= 3} onClick={() => writeLayers([...layers, hasMap ? defaultLayer() : { ...defaultLayer(), rule: defaultRule() }])}>Add material</button>
         <FieldProblem issue={issue} field="layers" />
       </div>
-      {layers.length > 0 && <WeightSource key={JSON.stringify(authored)} map={authored.weightMap} hasMap={hasMap}
+      {layers.length > 0 && <WeightSource materials={JSON.stringify(authored)} map={authored.weightMap} hasMap={hasMap}
         entity={entity} art={art} issue={issue} onChange={replaceSource} />}
       <GroundLayers layers={layers} art={art} hasMap={hasMap} issue={issue} onChange={writeLayers} />
     </section>
   )
 }
 
-function WeightSource({ map, hasMap, art, issue, entity, onChange }: {
-  map: unknown; hasMap: boolean; art: ArtItem[]; issue?: GroundMaterialIssue; entity: string; onChange: (map?: string) => void
+function WeightSource({ materials, map, hasMap, art, issue, entity, onChange }: {
+  materials: string; map: unknown; hasMap: boolean; art: ArtItem[]; issue?: GroundMaterialIssue; entity: string; onChange: (map?: string) => void
 }) {
   const choices = groundPngChoices(art)
-  const { choice, choose } = useWeightImageChoice(onChange)
+  const { choice, choose } = useWeightImageChoice(onChange, materials)
   const pick = (ref: string): void => {
     const item = choices.find((candidate) => candidate.uri === ref)
     if (item) choose(item)
@@ -76,6 +76,7 @@ function WeightSource({ map, hasMap, art, issue, entity, onChange }: {
       </div>
       <ImageChoice label="Choose weight image…" value={map} choices={choices} onChange={pick} />
       {choice?.status === 'pending' && <div className="ed-hint" role="status">Checking weight PNG…</div>}
+      {choice?.status === 'dropped' && <div className="ed-hint" role="alert">The materials changed while the image was checked: choose it again.</div>}
       {choice?.status === 'invalid'
         ? <div className="ed-hint" role="alert">{groundPngProblem(entity, choice.ref, choice.message)}</div>
         : <FieldProblem issue={issue} field="weightMap" />}

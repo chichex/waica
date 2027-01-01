@@ -12,7 +12,7 @@ vi.mock('./play-runner', async () => (await import('./test-editor-stubs')).playR
 import { groundEntity } from '../../../engine/src/assets/test-heightmap'
 import type { MemFS } from '../fs/project-fs'
 import { MAIN } from './test-editor-harness'
-import { installGroundEditorTest, live, openGround, project, savedGround, savedScene } from './test-ground-editor'
+import { installGroundEditorTest, live, openGround, PREFAB, project, savedGround, savedScene } from './test-ground-editor'
 
 installGroundEditorTest()
 
@@ -35,12 +35,11 @@ async function expectNumber(fs: MemFS, names: string[], [key, expected]: [Ground
   await vi.waitFor(() => expect(names.map((name) => live(name)?.[key])).toEqual(names.map(() => expected)))
 }
 
-describe.each([1, 2])('editing %i selected grounds', (count) => {
+describe('editing one selected ground', () => {
   it.each(groundNumbers)('replaces %s with one confirmed edit', async (key, label) => {
-    const names = count === 1 ? ['Ground'] : ['Ground', 'Other ground']
+    const names = ['Ground']
     const fs = await project(names.map((name) => groundEntity(name, { [key]: 1 })))
     const { user } = await openGround(fs)
-    if (count === 2) fireEvent.click(screen.getByRole('button', { name: /Other ground$/ }), { ctrlKey: true })
     const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: label })
     const select = vi.spyOn(input, 'select')
     await user.click(input)
@@ -48,12 +47,23 @@ describe.each([1, 2])('editing %i selected grounds', (count) => {
     await user.keyboard('25')
     expect(input.value).toBe('25')
     await expectNumber(fs, names, [key, 1])
-    await user.keyboard(count === 1 ? '{Enter}' : '{Tab}')
+    await user.keyboard('{Enter}')
     await expectNumber(fs, names, [key, 25])
     await user.click(screen.getByText('Inspector', { exact: true }))
     await user.keyboard(undo)
     await expectNumber(fs, names, [key, 1])
   })
+})
+
+it('offers none of the fields that rebuild a ground with two grounds selected, and says to select one', async () => {
+  const fs = await project(['Ground', 'Other ground'].map((name) => groundEntity(name, { width: 1, color: 7 })))
+  await openGround(fs)
+  fireEvent.click(screen.getByRole('button', { name: /Other ground$/ }), { ctrlKey: true })
+
+  expect(screen.getByText('Select one ground to edit its size and materials.')).toBeDefined()
+  for (const [, label] of groundNumbers) expect(screen.queryByRole('spinbutton', { name: label })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Ground materials' })).toBeNull()
+  expect(screen.queryByLabelText(/^Color/)).toBeNull()
 })
 
 it('confirms each native spinner change before blur and undoes the steps separately', async () => {
@@ -113,6 +123,46 @@ it('opens a prefab ground whose Model override is null', async () => {
     expect(live()?.root?.children).toHaveLength(1)
   })
   expect((await savedGround(fs))?.overrides).toEqual({ Model: null })
+})
+
+const refused = [
+  { label: 'Ground width', value: '0', key: 'width', reason: 'Ground on "Ground": width and length must each be 0.001 to 1000000 world units.' },
+  { label: 'Ground maximum height', value: '-2', key: 'maxHeight', reason: 'Ground on "Ground": maxHeight must be 0 to 1000000 world units.' },
+  { label: 'Ground texture period', value: '0.000000001', key: 'texturePeriod', reason: 'Ground on "Ground": texturePeriod must be positive and keep the repeated UVs representable.' },
+] as const
+
+const savedProp = async (fs: MemFS, key: GroundNumber): Promise<unknown> => (await savedScene(fs)).entities[0]?.components?.[0]?.props?.[key]
+
+it.each(refused)('writes a $label of $value, says why the game refuses it next to the field, and one undo takes it back', async ({ label, value, key, reason }) => {
+  const fs = await project([groundEntity('Ground', { width: 16, length: 16, maxHeight: 4, texturePeriod: 1 })])
+  const before = await savedProp(fs, key)
+  const { user } = await openGround(fs)
+  const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: label })
+  await user.click(input)
+  fireEvent.input(input, { target: { value } })
+  await user.keyboard('{Enter}')
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toBe(reason)
+  expect(alert.getAttribute('data-prop-problem')).toBe(key)
+  expect(alert.previousElementSibling?.contains(input)).toBe(true)
+  expect(await savedProp(fs, key)).toBe(Number(value))
+
+  await user.click(screen.getByText('Inspector', { exact: true }))
+  await user.keyboard(undo)
+  expect(await savedProp(fs, key)).toBe(before)
+  await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+})
+
+it('applies the other overrides of an instance whose Model override is null', async () => {
+  const fs = await project([], { prefab: {}, children: [groundEntity('Ridge')] })
+  await fs.writeText(MAIN, JSON.stringify({ waicaScene: 3, render: { space: '3d' }, entities: [
+    { name: 'Ground', prefab: 'objects/hill', overrides: { Model: null }, childOverrides: { Ridge: { Model: { width: 12 } } } },
+  ] }))
+  const { user } = await openGround(fs)
+  await user.click(screen.getByRole('button', { name: /Apply (all|other overrides)/ }))
+  await vi.waitFor(async () => expect(JSON.parse((await fs.readText(PREFAB)) ?? '{}')).toMatchObject({ children: [{ name: 'Ridge', components: [{ props: { width: 12 } }] }] }))
+  expect((await savedGround(fs))?.childOverrides).toBeUndefined()
 })
 
 it('rejects a height-only PNG as a weight map without replacing inherited rules', async () => {

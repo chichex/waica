@@ -1,4 +1,5 @@
 import type { ParamSpec, SceneComponentJson } from '@waica/engine'
+import { Fragment } from 'react'
 import { useArchetype } from '../../project/archetype'
 import { collisionParamDiagnostics } from '../collision-category-diagnostics'
 import { isGroundMaterialKey, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
@@ -60,6 +61,8 @@ function AnimatorRow({
     </>
   )
 }
+
+export interface PropProblem { key: string; message: string }
 
 interface ComponentRowProps extends ComponentPropHandlers {
   comp: SceneComponentJson
@@ -132,11 +135,16 @@ function componentRowValue(comp: SceneComponentJson, defaults: Record<string, un
   return defaults[key] === undefined ? 0 : defaults[key]
 }
 
+function PropProblemHint({ problem }: { problem: PropProblem }) {
+  return <div className="ed-hint" role="alert" data-prop-problem={problem.key}>{problem.message}</div>
+}
+
 export function ComponentRows({
   id,
   comp,
   keys,
   overridden,
+  problem,
   ...handlers
 }: ComponentPropHandlers & {
   /** Key prefix so React inputs reset when the owner changes. */
@@ -145,6 +153,7 @@ export function ComponentRows({
   keys: string[]
   sceneGround?: boolean
   overridden?: Set<string>
+  problem?: PropProblem
 }) {
   const archetype = useArchetype()
   const defaults = componentDefaults(comp, archetype)
@@ -153,16 +162,13 @@ export function ComponentRows({
   return (
     <>
       {keys.filter((key) => !isLightShadowOverride(comp.type, key)).map((key) => (
-        <ComponentRow
-          key={`${id}.${comp.type}.${key}`}
-          comp={comp}
-          propKey={key}
-          value={componentRowValue(comp, defaults, key)}
-          spec={specs[key]}
-          overridden={overridden?.has(key) ?? false}
-          {...handlers}
-        />
+        <Fragment key={`${id}.${comp.type}.${key}`}>
+          <ComponentRow comp={comp} propKey={key} value={componentRowValue(comp, defaults, key)} spec={specs[key]}
+            overridden={overridden?.has(key) ?? false} {...handlers} />
+          {problem?.key === key && <PropProblemHint problem={problem} />}
+        </Fragment>
       ))}
+      {problem && !keys.includes(problem.key) && <PropProblemHint problem={problem} />}
       {shadowKeys.length > 0 && (
         <LightShadowOverrides key={`${id}.${comp.type}.shadows`} comp={comp} names={shadowKeys} overridden={overridden} {...handlers} />
       )}
@@ -176,6 +182,8 @@ interface ComponentCardProps extends ComponentPropHandlers {
   comp: SceneComponentJson
   sceneGround?: boolean
   overridden?: Set<string>
+  /** What the game refuses in one prop as it is written, shown under that prop's row. */
+  problem?: PropProblem
   /** Absent = locked (prefab-owned behaviours, the ui chassis widget). */
   onRemove?: () => void
 }

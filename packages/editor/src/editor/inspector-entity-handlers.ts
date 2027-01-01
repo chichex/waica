@@ -26,7 +26,16 @@ export function entityPropHandlers(core: EditorCore, viewport: ViewportAccess) {
       viewport()?.applyMove(name, position[0], position[1])
       core.commit(ops.moveEntity(scene, name, position), false, `move:${name}`)
     },
-    onMultiProp: (...[names, componentType, key, value]) => applyMultiProp(core, viewport, names, { componentType, key, value }),
+    onMultiProp: (...[names, componentType, key, value]) => {
+      if (!scene) return
+      let next = scene
+      for (const name of names) {
+        next = ops.setComponentProp(next, name, componentType, key, value, prefabLib)
+      }
+      validateShadowEdit(viewport, next, { prefabs: prefabLib, types: [componentType], names })
+      for (const name of names) viewport()?.applyProp(name, componentType, key, value)
+      core.commit(next, false, `multiprop:${names.join('|')}:${componentType}:${key}`)
+    },
     onProp: (...[entity, componentType, key, value]) => {
       if (!scene) return
       const patch = { entity, componentType, key, value }
@@ -44,23 +53,6 @@ export function entityPropHandlers(core: EditorCore, viewport: ViewportAccess) {
     onPatchProps: (entity, patches) => applyEntityPatches(core, viewport, { entity, patches }),
     onSizeAppearance: (entity, componentType, patch) => applySizeAppearance(core, viewport, { entity, componentType, patch }),
   } satisfies Partial<InspectorProps>
-}
-
-function applyMultiProp(core: EditorCore, viewport: ViewportAccess, names: string[], patch: ComponentPropPatch): void {
-  const { scene } = core.scenes
-  const [prefabs] = core.library.prefabLib
-  const { componentType, key, value } = patch
-  if (!scene) return
-  let next = scene
-  let structural = false
-  for (const entity of names) {
-    const ground = isStructuralGroundEdit(scene, { ...patch, entity }, prefabs)
-    next = ground ? setGroundProp(next, { ...patch, entity }, prefabs) : ops.setComponentProp(next, entity, componentType, key, value, prefabs)
-    structural ||= ground
-  }
-  validateShadowEdit(viewport, next, { prefabs, types: [componentType], names })
-  if (!structural) for (const entity of names) viewport()?.applyProp(entity, componentType, key, value)
-  core.commit(next, structural, structural ? undefined : `multiprop:${names.join('|')}:${componentType}:${key}`)
 }
 
 /**
@@ -232,9 +224,10 @@ function splitSceneOverrides(scene: SceneJson, target: SceneEntityJson, prefabs:
 }
 
 function transferableProps(overrides: SceneEntityJson['overrides'], kept: SceneEntityJson['overrides']): NonNullable<SceneEntityJson['overrides']> {
+  // A hand-written `"Model": null` overrides nothing: there is nothing of it to move.
   return Object.fromEntries(Object.entries(overrides ?? {}).map(([type, props]) => {
     const keptProps = kept?.[type] ?? {}
-    return [type, Object.fromEntries(Object.entries(props).filter(([key]) => !Object.hasOwn(keptProps, key)))]
+    return [type, Object.fromEntries(Object.entries(props ?? {}).filter(([key]) => !Object.hasOwn(keptProps, key)))]
   }))
 }
 
