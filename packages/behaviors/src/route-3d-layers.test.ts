@@ -10,7 +10,7 @@ vi.mock(
 import { installArchetype, RigidBody, type Game, type SceneEntityJson } from '@waica/engine'
 import { boxFile, modelled, modelledFixture } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import { physicsFixture } from '../../engine/src/test-physics-3d.js'
+import { physicsFixture, worldOf } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { buildNavigationGrid3d, feetOf, lineIsClear, planRoute3d, Route3d, type Foothold, type NavigationGrid3d } from './index.js'
 import { arena, box, prey, track, walker } from './test-route-3d.js'
@@ -20,7 +20,8 @@ beforeEach(() => installArchetype({ roles: { player: { description: 'The prey Ch
 
 const AGENT = { radius: 0.4, height: 1.8, feet: -0.9, stepHeight: 0.3, maxSlope: 45 }
 const UPPER = 12 * 0.18
-const CHASE = { type: 'Chaser', props: { range: 12, speed: 3 } }
+const MULTI_FLOOR = { multiFloor: true }
+const CHASE = { type: 'Chaser', props: { range: 12, speed: 3, ...MULTI_FLOOR } }
 
 function deck(offset = 0): SceneEntityJson {
   return { ...box('Deck', [0.25, 2], [3, 0.15, 4]), position: [0.25, UPPER - 0.075, 2 + offset] }
@@ -34,7 +35,7 @@ function storeys(seam = false): SceneEntityJson[] {
 }
 
 function between(game: Game, from: Foothold, to: Foothold): NavigationGrid3d {
-  return buildNavigationGrid3d(game, { from: { x: from.x, y: from.feet, z: from.y }, to: { x: to.x, y: to.feet, z: to.y } }, AGENT)
+  return buildNavigationGrid3d(game, { from: { x: from.x, y: from.feet, z: from.y }, to: { x: to.x, y: to.feet, z: to.y }, ...MULTI_FLOOR }, AGENT)
 }
 
 it.each([false, true])('leaves the goal’s column to climb 0.18 m risers on 0.25 m treads (landing seam: %s)', async (seam) => {
@@ -43,7 +44,7 @@ it.each([false, true])('leaves the goal’s column to climb 0.18 m risers on 0.2
   const to = { ...from, feet: UPPER }
   const grid = between(fixture.game, from, to)
   const ghoul = defined(fixture.game.find('Ghoul'))
-  expect(new Route3d().follow(ghoul, { x: to.x, y: to.feet, z: to.y }).arrived).toBe(false)
+  expect(new Route3d().follow(ghoul, { x: to.x, y: to.feet, z: to.y }, MULTI_FLOOR).arrived).toBe(false)
   expect(lineIsClear(grid, from, to)).toBe(false)
   expect(planRoute3d(grid, from, to)).toMatchObject({ kind: 'waypoints', reaches: true })
 
@@ -65,7 +66,7 @@ it.each([0, UPPER])('takes the bridge route at feet height %s', async (height) =
   expect(feetOf(defined(fixture.game.find('Ghoul'))).y).toBeCloseTo(height, 1)
 })
 
-it('finds the two floors between bridge piers that block the old diagonal probes', async () => {
+it('finds the two floors in the sampled columns between bridge piers', async () => {
   const bridge = { ...box('Bridge', [5, 3], [10, 0.2, 6]), position: [5, 2.5, 3] } satisfies SceneEntityJson
   const piers = [0.1, 0.25, 0.5, 0.75, 0.9].map((t) => box(`Pier ${t}`, [10 * t, 6 * t], [0.8, 2.4, 0.8]))
   const { game } = await arena([bridge, ...piers, walker('Ghoul', [2.5, 3], CHASE)])
@@ -78,8 +79,8 @@ it('finds the two floors between bridge piers that block the old diagonal probes
 
   const ghoul = defined(game.find('Ghoul'))
   const route = new Route3d()
-  route.next(ghoul, { x: over.x, y: over.feet, z: over.y })
-  expect(route.follow(ghoul, { x: over.x, y: over.feet, z: over.y }).arrived).toBe(false)
+  route.next(ghoul, { x: over.x, y: over.feet, z: over.y }, MULTI_FLOOR)
+  expect(route.follow(ghoul, { x: over.x, y: over.feet, z: over.y }, MULTI_FLOOR).arrived).toBe(false)
 })
 
 it('discards a straight plan when the goal changes floor in place', async () => {
@@ -91,13 +92,13 @@ it('discards a straight plan when the goal changes floor in place', async () => 
 
   const ghoul = defined(game.find('Ghoul'))
   const route = new Route3d()
-  route.next(ghoul, { x: under.x, y: 0, z: under.y })
-  expect(route.follow(ghoul, { x: above.x, y: above.feet, z: above.y })).toMatchObject({ arrived: false, pending: true, way: null })
+  route.next(ghoul, { x: under.x, y: 0, z: under.y }, MULTI_FLOOR)
+  expect(route.follow(ghoul, { x: above.x, y: above.feet, z: above.y }, MULTI_FLOOR)).toMatchObject({ arrived: false, pending: true, way: null })
 })
 
 it('a displaced Patrol takes the ramp entrance instead of its side to return to the upper rail', async () => {
   const ramp = { ...box('Ramp', [0.25, -2], [3, 0.3, 4.8]), position: [0.25, 0.93, -2], rotation: [-30, 0, 0] } satisfies SceneEntityJson
-  const rat = { ...walker('Rat', [0.25, 1.25], { type: 'Patrol', props: { axis: 'vertical', distance: 1, speed: 3 } }), position: [0.25, UPPER + 0.9, 1.25] } satisfies SceneEntityJson
+  const rat = { ...walker('Rat', [0.25, 1.25], { type: 'Patrol', props: { axis: 'vertical', distance: 1, speed: 3, ...MULTI_FLOOR } }), position: [0.25, UPPER + 0.9, 1.25] } satisfies SceneEntityJson
   const fixture = await arena([ramp, deck(), rat])
   const from = { x: 2.25, y: -0.75, feet: 0 }
   const to = { x: 0.25, y: 1.25, feet: UPPER }
@@ -150,6 +151,32 @@ it('uses 3D fallback even when the only overlapping floors are across a gap', as
   expect(last.feet).toBeCloseTo(UPPER, 3)
 })
 
+it('tries the adjacent tile on a 128-by-128 floor without scanning the fixed level', async () => {
+  const tiles = Array.from({ length: 128 ** 2 }, (_, i): SceneEntityJson => {
+    const x = i % 128 - 63.5
+    const z = Math.floor(i / 128) - 63.5
+    return { ...box(`Tile ${i}`, [x, z], [1, 1, 1]), position: [x, -0.5, z] }
+  })
+  const { game, step } = await physicsFixture([...tiles, box('Wall', [15, 15], [3, 2, 1])])
+  step(1)
+  const world = worldOf(game)
+  const terrain = vi.spyOn(world, 'navigationTerrain')
+  const query = vi.spyOn(world.raw, 'collidersWithAabbIntersectingAabb')
+  const shape = vi.spyOn(world, 'navigationShape')
+  const from = { x: 0.25, y: 0.25, feet: 0 }
+  const to = { ...from, x: 1.25 }
+  const singleFloor = buildNavigationGrid3d(game, { from: { x: from.x, y: 0, z: from.y }, to: { x: to.x, y: 0, z: to.y } }, AGENT)
+
+  expect(planRoute3d(singleFloor, from, to)).toEqual({ kind: 'straight' })
+  expect(terrain).not.toHaveBeenCalled()
+  const layered = between(game, from, to)
+  expect(query).not.toHaveBeenCalled()
+  expect(planRoute3d(layered, from, to)).toEqual({ kind: 'straight' })
+  expect(query).toHaveBeenCalled()
+  expect(shape.mock.calls.length).toBeLessThan(10)
+  expect(layered.outOfWork?.()).toBe(false)
+})
+
 it('keeps the verified prefix when checking a long direct line consumes the terrain budget', async () => {
   const mesh = modelled('Ground', boxFile([3000, 1, 4]), { shape: 'mesh', position: [0, -0.5, 2] })
   const fixture = await modelledFixture([mesh, deck()])
@@ -167,6 +194,20 @@ it('keeps the verified prefix when checking a long direct line consumes the terr
   expect(last.x).toBeLessThan(to.x)
   expect(last.feet).toBeCloseTo(from.feet, 3)
   expect(lineIsClear(grid, { ...last, feet: from.feet }, last)).toBe(true)
+})
+
+it('routes around a 0.25 m kerb under a bridge with only 1.90 m clearance', async () => {
+  const bridge = { ...box('Bridge', [0.25, 2.25], [6, 0.2, 5]), position: [0.25, 2, 2.25] } satisfies SceneEntityJson
+  const { game } = await arena([bridge, box('Kerb', [0.25, 2.25], [1, 0.25, 1])])
+  const from = { x: 0.25, y: 0.75, feet: 0 }
+  const to = { ...from, y: 3.75 }
+  const grid = between(game, from, to)
+
+  expect(lineIsClear(grid, from, to)).toBe(false)
+  const plan = planRoute3d(grid, from, to)
+  expect(plan).toMatchObject({ kind: 'waypoints', reaches: true })
+  if (plan.kind !== 'waypoints') return
+  expect(plan.waypoints.some((point) => Math.abs(point.x - from.x) >= 1)).toBe(true)
 })
 
 it('does not substitute another floor for an upper goal without headroom', async () => {

@@ -198,6 +198,12 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
   }
 }
 
+/** Options shared by the 3D Navigation Grid and Route helpers. */
+export interface NavigationOptions3d {
+  /** Sample stacked floors instead of using the original single-floor planner (default false). */
+  multiFloor?: boolean
+}
+
 /**
  * The 3D Navigation Grid (issue #208, ADR 0038) a mover with `agent`'s body
  * plans over from `from` to `to`, both where feet stand (see `feetOf`): the
@@ -206,24 +212,20 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
  * Built fresh for every plan, like the 2D grid; each cell is sampled at most
  * once, when A* or a line test first asks about it.
  */
-export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Point3d }, agent: NavigationAgent3d): NavigationGrid3d {
+export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Point3d } & NavigationOptions3d, agent: NavigationAgent3d): NavigationGrid3d {
   const { from, to } = ends
   const spec = windowSpec(from, to)
   const top = Math.max(from.y, to.y) + agent.height
-  const depth = top - (Math.min(from.y, to.y) - agent.height)
-  const valid = validProbe(spec, { agent, top, depth })
-  const terrain = valid ? game.physics.world?.navigationTerrain(agent) : undefined
-  const layers = terrain && (terrain.layered || terrain.exhausted) ? new NavigationLayers3d(spec, {
+  const probe = { agent, top, depth: top - (Math.min(from.y, to.y) - agent.height) }
+  const terrain = ends.multiFloor === true && validProbe(spec, probe) ? game.physics.world?.navigationTerrain() : undefined
+  const geometry = { ...gridGeometry(spec), agent }
+  if (!terrain) return { ...geometry, ...singleFloorRules(agent, groundSampler(game, spec, probe)) }
+  const layers = new NavigationLayers3d(spec, {
     agent,
     terrain,
     obstruction: (at, bottom, depth) => terrain.headroom({ x: at.x, y: bottom + SLAB, z: at.y }, 2 * agent.radius, depth),
-  }) : undefined
-  const groundAt = valid ? groundSampler(game, spec, { agent, top, depth }) : () => null
-  return {
-    ...gridGeometry(spec),
-    agent,
-    ...(layers ? floorRules(layers) : singleFloorRules(agent, groundAt)),
-  }
+  })
+  return { ...geometry, ...floorRules(layers) }
 }
 
 function validProbe(spec: TilemapGridSpec, { agent, top, depth }: Probe): boolean {

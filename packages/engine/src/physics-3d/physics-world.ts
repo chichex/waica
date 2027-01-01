@@ -40,7 +40,7 @@ export class PhysicsWorld {
   /** The Rapier world itself, for the modules that query it; nothing outside `physics-3d/` and its tests should touch it. */
   readonly raw: RapierWorld
   private readonly records = new Map<Entity, BodyRecord>()
-  private readonly byCollider = new Map<number, BodyRecord>()
+  private readonly byCollider = new Map<number, { record: BodyRecord; index: number }>()
   /** Entities with a RigidBody and, so far, no Collider: warned about at the first step if it stays so. */
   private readonly orphans = new Set<Entity>()
   /** Entities whose Collider takes its Model's shape and has no body, and why: until their file arrives, or for good. */
@@ -104,7 +104,7 @@ export class PhysicsWorld {
 
   /** The record that owns a Rapier collider handle. */
   recordOfCollider(handle: number): BodyRecord | undefined {
-    return this.byCollider.get(handle)
+    return this.byCollider.get(handle)?.record
   }
 
   /** The bodies of the given entities, in their order. */
@@ -173,7 +173,7 @@ export class PhysicsWorld {
   private keep(record: BodyRecord): void {
     this.records.set(record.entity, record)
     this.queriesStale = true
-    for (const { handle } of record.shapes) this.byCollider.set(handle, record)
+    record.shapes.forEach(({ handle }, index) => this.byCollider.set(handle, { record, index }))
     if (record.sensor) this.sensors += 1
     if (record.platform) this.platforms.add(record)
   }
@@ -244,20 +244,18 @@ export class PhysicsWorld {
   }
 
   /** @internal A bounded terrain query for one 3D Navigation Grid. */
-  navigationTerrain(body: { height: number; maxSlope: number }): NavigationTerrain {
-    return new NavigationTerrain(this, body)
+  navigationTerrain(): NavigationTerrain {
+    return new NavigationTerrain(this)
   }
 
-  /** @internal Live fixed Collider shapes; empty entries also count against the caller's work budget. */
-  *fixedNavigationShapes(): Iterable<LevelShape | undefined> {
-    for (const record of this.records.values()) {
-      yield undefined
-      if (record.terrainBounds.length === 0 || !record.entity.alive || !record.body.isEnabled()) continue
-      for (const [index, bounds] of record.terrainBounds.entries()) {
-        const shape = record.shapes[index]
-        yield shape?.isEnabled() && !shape.isSensor() ? liveNavigationShape(shape, bounds, this.R) : undefined
-      }
-    }
+  /** @internal Bounds of a solid fixed shape found by the terrain broad phase. */
+  navigationShape(collider: RapierCollider): LevelShape | undefined {
+    const entry = this.byCollider.get(collider.handle)
+    if (!entry) return undefined
+    const { record, index } = entry
+    const bounds = record.terrainBounds[index]
+    if (!bounds || !record.entity.alive || !record.body.isEnabled() || !collider.isEnabled() || collider.isSensor()) return undefined
+    return liveNavigationShape(collider, bounds, this.R)
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */

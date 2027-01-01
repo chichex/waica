@@ -1,7 +1,7 @@
 import { SIMULATION_STEP, type Entity, type Point3d, type RouteSearch } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
 import type { GridCell, GridPoint } from './navigation-grid.js'
-import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
+import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d, type NavigationOptions3d } from './navigation-grid-3d.js'
 import { walksOnto, walkToward } from './pathfinding.js'
 
 /** Simulation Steps between two plans of a Route that reaches its goal: a quarter second. */
@@ -167,6 +167,8 @@ interface RouteGoal {
   arrival: number
 }
 
+type RouteMove = number | (NavigationOptions3d & { stride?: number })
+
 /** One update's direction and intent, separate from the search the physics phase may run. */
 export interface RouteFollow {
   way: PlanarVelocity | null
@@ -185,7 +187,7 @@ export class Route3d {
   private waitingSince: number | undefined
   private lastStep = -Infinity
   private floorBand = WAYPOINT_REACHED
-  private plannedInLayers = false
+  private multiFloor = false
 
   /** Discards the old walk and its turn, but remembers an unreachable goal's retry delay. */
   reset(): void {
@@ -195,22 +197,23 @@ export class Route3d {
   }
 
   /** Immediately plans if due, for callers managing their own Route outside the Chaser/Patrol scheduler. */
-  next(entity: Entity, goal: Point3d, stride = 0): PlanarVelocity | null {
-    const follow = this.follow(entity, goal, stride)
+  next(entity: Entity, goal: Point3d, move: RouteMove = 0): PlanarVelocity | null {
+    const follow = this.follow(entity, goal, move)
     const world = entity.game.physics.world
     if (world) follow.prepare(world.navigationLevel())?.run()
-    return this.direction(entity, routeGoal(goal, stride))
+    return this.direction(entity, routeGoal(goal, move))
   }
 
   /** Follow the last plan this update; present `prepare` to the scheduler for any new search. */
-  follow(entity: Entity, goal: Point3d, stride = 0): RouteFollow {
+  follow(entity: Entity, goal: Point3d, move: RouteMove = 0): RouteFollow {
+    this.setMultiFloor(typeof move === 'object' && move.multiFloor === true)
     const step = Math.round(entity.game.time.now / SIMULATION_STEP)
     if (step - this.lastStep > 1) this.reset()
     this.lastStep = step
-    const aim = routeGoal(goal, stride)
+    const aim = routeGoal(goal, move)
     const routes = entity.game.physics.routes
     const agent = navigationAgentOf(entity)
-    this.floorBand = agent ? Math.min(WAYPOINT_REACHED, agent.height / 2) : WAYPOINT_REACHED
+    if (this.multiFloor) this.floorBand = agent ? Math.min(WAYPOINT_REACHED, agent.height / 2) : WAYPOINT_REACHED
     const pending = agent !== null && this.due(aim.to, routes.level, routes.retrySteps)
     const way = this.direction(entity, aim)
     return {
@@ -224,8 +227,15 @@ export class Route3d {
     }
   }
 
+  private setMultiFloor(enabled: boolean): void {
+    if (enabled === this.multiFloor) return
+    this.multiFloor = enabled
+    this.failedLevel = null
+    this.reset()
+  }
+
   private atGoal(entity: Entity, { to, arrival }: RouteGoal): boolean {
-    const vertical = !this.plan || this.plannedInLayers ? this.floorBand : Infinity
+    const vertical = this.multiFloor ? this.floorBand : Infinity
     return hasReached(groundPoint(entity), to, { planar: arrival, vertical })
   }
 
@@ -243,7 +253,7 @@ export class Route3d {
   }
 
   private changedFloor(to: Foothold): boolean {
-    return this.plannedInLayers && this.plannedFor !== null && Math.abs(this.plannedFor.feet - to.feet) > this.floorBand
+    return this.multiFloor && this.plannedFor !== null && Math.abs(this.plannedFor.feet - to.feet) > this.floorBand
   }
 
   private failedFor(to: Foothold): boolean {
@@ -259,9 +269,9 @@ export class Route3d {
   private replan(entity: Entity, { to }: RouteGoal, { agent, level }: { agent: NavigationAgent3d; level: object }): void {
     const { x, y, z } = entity.position
     const feet = y + agent.feet
-    const grid = buildNavigationGrid3d(entity.game, { from: { x, y: feet, z }, to: { x: to.x, y: to.feet, z: to.y } }, agent)
+    const ends = { from: { x, y: feet, z }, to: { x: to.x, y: to.feet, z: to.y }, multiFloor: this.multiFloor }
+    const grid = buildNavigationGrid3d(entity.game, ends, agent)
     this.plan = planRoute3d(grid, { x, y: z, feet }, to)
-    this.plannedInLayers = grid.layers !== undefined
     this.plannedFor = to
     this.plannedAt = this.lastStep
     this.waitingSince = undefined
@@ -285,6 +295,7 @@ function nextWaypoint(at: Foothold, waypoints: RoutePoint[], vertical: number): 
   return next && !reached(next) ? next : undefined
 }
 
-function routeGoal(goal: Point3d, stride: number): RouteGoal {
+function routeGoal(goal: Point3d, move: RouteMove): RouteGoal {
+  const stride = typeof move === 'number' ? move : move.stride ?? 0
   return { to: { x: goal.x, y: goal.z, feet: goal.y }, arrival: Math.max(ROUTE_ARRIVAL, stride / 2) }
 }

@@ -203,16 +203,13 @@ function floorsAtPoint(probe: FloorProbe, at: GridPoint): Floor[] {
 function sampleFloors(probe: FloorProbe, at: GridPoint): Floor[] {
   const candidates = rawFloors(probe, at).sort((a, b) => a.y - b.y)
   const floors: Floor[] = []
-  let previous = -Infinity
-  for (const floor of candidates) {
-    if (!hasHeadroom(probe, { at, floor })) continue
-    // Consecutive contacts within one step are one support, even when a
-    // staircase or tessellated ramp supplies several faces at the same point.
-    const same = floor.y - previous <= probe.agent.stepHeight + SLACK
-    if (!same && floors.length === FLOOR_LIMIT) break
-    if (same) floors.pop()
-    floors.push(floor)
-    previous = floor.y
+  for (const [index, floor] of candidates.entries()) {
+    const next = candidates[index + 1]
+    // Stand on top of a step, not on the buried contact below it. If the
+    // top lacks headroom, using that lower contact would walk into the step.
+    if (next && next.y - floor.y <= probe.agent.stepHeight + SLACK) continue
+    if (hasHeadroom(probe, { at, floor })) floors.push(floor)
+    if (floors.length === FLOOR_LIMIT) break
   }
   return floors
 }
@@ -240,8 +237,10 @@ function traceFloor(probe: FloorProbe, a: PointOnFloor, b: PointOnFloor): PointO
 
 function clearAcrossFace({ agent, terrain }: FloorProbe, a: PointOnFloor, b: PointOnFloor): boolean {
   if (a.floor.flatShape === undefined || a.floor.flatShape !== b.floor.flatShape || Math.abs(a.floor.y - b.floor.y) > SLACK) return false
-  const height = agent.height - agent.stepHeight - SLACK
-  const y = a.floor.y + agent.stepHeight + SLACK + height / 2
+  // A riser invalidates a constant-height shortcut even below step height:
+  // sample the walk instead to check clearance from the top of that riser.
+  const height = agent.height - SLACK
+  const y = a.floor.y + SLACK + height / 2
   return terrain.clearsSpan({ from: { x: a.at.x, y, z: a.at.y }, to: { x: b.at.x, y, z: b.at.y } },
     { x: agent.radius * 2, y: height, z: agent.radius * 2 })
 }

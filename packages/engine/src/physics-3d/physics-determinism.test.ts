@@ -149,7 +149,7 @@ describe('the simulation is deterministic (CA-11)', () => {
     const fixture = await physicsFixture(stackedBoxes())
 
     fixture.step(150)
-    const terrain = worldOf(fixture.game).navigationTerrain({ height: 1.8, maxSlope: 45 })
+    const terrain = worldOf(fixture.game).navigationTerrain()
     expect(terrain.supports({ x: 0, z: 0, side: 0.5 })[0]?.y).toBeCloseTo(0, 3)
     fixture.step(150)
 

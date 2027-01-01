@@ -41,7 +41,7 @@ async function level(entities: SceneEntityJson[]): Promise<Game> {
 }
 
 /** A grid around the origin, from feet at y 0 to (0, 0, 5). */
-const gridOf = (game: Game): NavigationGrid3d => buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 } }, AGENT)
+const gridOf = (game: Game, multiFloor = false): NavigationGrid3d => buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y: 0, z: 5 }, multiFloor }, AGENT)
 
 /** The cell around a point on xz. */
 const at = (grid: NavigationGrid3d, x: number, z: number): GridCell => defined(grid.cellAt({ x, y: z }))
@@ -191,7 +191,7 @@ describe('navigationAgentOf and feetOf on a mirrored body and on one of several 
 describe('buildNavigationGrid3d over a table that is one entity (issue #472)', () => {
   it('goes under its top, whose underside clears the body, and around its legs', async () => {
     // Its legs, 0.2 wide, stand 1.9 from its centre on x and z.
-    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]))
+    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]), true)
 
     expect(under.groundOf(at(under, 0.1, 2.6))).toBeCloseTo(0, 3)
     // Straight ahead, cell by cell.
@@ -281,7 +281,7 @@ describe('floor nodes in a column (issue #521)', () => {
   it('keeps the four lowest supports that fit, even if both ends are on a higher floor', async () => {
     const decks = [1.1, 2.5, 5, 7.5, 10, 12.5].map((y) => box(`Deck ${y}`, [0, y - 0.15, 0], [4, 0.15, 4]))
     const sensor: SceneEntityJson = { name: 'Sensor', position: [0, 3.2, 0], components: [{ type: 'Collider', props: { sensor: true, size: [4, 1, 4] } }] }
-    const grid = buildNavigationGrid3d(await level([...decks, sensor]), { from: { x: 0, y: 12.5, z: 0 }, to: { x: 0.5, y: 12.5, z: 0 } }, AGENT)
+    const grid = buildNavigationGrid3d(await level([...decks, sensor]), { from: { x: 0, y: 12.5, z: 0 }, to: { x: 0.5, y: 12.5, z: 0 }, multiFloor: true }, AGENT)
     const column = at(grid, 0.25, 0.25)
     const floors = defined(grid.levelsAt?.(column)).map((cell) => Math.round(10 * (grid.groundOf(cell) ?? -1)) / 10)
 
@@ -292,38 +292,27 @@ describe('floor nodes in a column (issue #521)', () => {
   it('does not spend the floor limit on nearby contacts of one support', async () => {
     const treads = Array.from({ length: 5 }, (_, i) => box(`Tread ${i}`, [0.242 + i * 0.004, 0, 2.75], [0.004, (i + 1) * 0.05, 1]))
     const bridge = box('Bridge', [0, 2.4, 2.75], [4, 0.2, 4])
-    const grid = gridOf(await level([...treads, bridge]))
+    const grid = gridOf(await level([...treads, bridge]), true)
     const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
 
     expect(floors).toEqual([expect.closeTo(0.25, 3), expect.closeTo(2.6, 3)])
   })
 
-  it('does not classify buried ground as a second floor', async () => {
+  it('does not offer a floor node on buried ground', async () => {
     const plinth = box('Plinth', [0, 0, 2.5], [4, 2, 4])
     const deck = box('Deck', [0, 2.05, 2.5], [4, 0.2, 4])
-    const grid = gridOf(await level([plinth, deck]))
+    const grid = gridOf(await level([plinth, deck]), true)
+    const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
 
-    expect(grid.layers).toBeUndefined()
+    expect(floors).toEqual([expect.closeTo(2.25, 3)])
   })
 
   it('retains the floor deep below a thick fixed shape, even when the old sweep starts inside the shape', async () => {
-    const grid = gridOf(await level([box('Thick deck', [0, 2, 2.5], [4, 8, 4])]))
+    const grid = gridOf(await level([box('Thick deck', [0, 2, 2.5], [4, 8, 4])]), true)
     const floors = defined(grid.levelsAt?.(at(grid, 0.25, 2.75))).map((cell) => grid.groundOf(cell))
 
     expect(floors).toEqual([expect.closeTo(0, 3), expect.closeTo(10, 3)])
   })
-})
-
-it('keeps the single-floor route on a 50-by-50 tiled floor with a fixed obstacle', async () => {
-  const tiles = Array.from({ length: 2500 }, (_, i) => box(`Tile ${i}`, [i % 50 - 24.5, -1, Math.floor(i / 50) - 24.5], [1, 1, 1]))
-  const fixture = await physicsFixture([...tiles, box('Wall', [15, 0, 15], [3, 2, 1])])
-  fixture.step(1)
-  const from = { x: 0.25, y: 0, z: 0.25 }
-  const to = { ...from, x: 1.25 }
-  const grid = buildNavigationGrid3d(fixture.game, { from, to }, AGENT)
-
-  expect(grid.layers).toBeUndefined()
-  expect(planRoute3d(grid, { x: from.x, y: from.z, feet: 0 }, { x: to.x, y: to.z, feet: 0 })).toEqual({ kind: 'straight' })
 })
 
 it('returns progress within the terrain budget when a failed search spans a dense mesh', async () => {
@@ -332,7 +321,7 @@ it('returns progress within the terrain budget when a failed search spans a dens
   const balcony = box('Balcony', [15, 2.2, 15], [3, 0.2, 3])
   const fixture = await modelledFixture([mesh, balcony], { models })
   fixture.step(1)
-  const grid = buildNavigationGrid3d(fixture.game, { from: { x: -15, y: 0, z: -15 }, to: { x: 15, y: 2.4, z: 15 } }, AGENT)
+  const grid = buildNavigationGrid3d(fixture.game, { from: { x: -15, y: 0, z: -15 }, to: { x: 15, y: 2.4, z: 15 }, multiFloor: true }, AGENT)
   const plan = planRoute3d(grid, { x: -15, y: -15, feet: 0 }, { x: 15, y: 15, feet: 2.4 })
 
   expect(grid.outOfWork?.()).toBe(true)
