@@ -25,6 +25,45 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## New in 0.39.0: compile a 3D scene before showing it
+
+The first frame that draws a 3D scene compiles its shaders, and the page waits for the driver: going to a scene that was never drawn can freeze it for seconds, fade and audio included. `game.loadSceneCompiled(name)` changes the scene as `loadSceneByName` does and shows it only once it is compiled. Nothing changes for a game that does not call it.
+
+A door: fade out, change, wait, fade in.
+
+```ts
+class Door extends Component {
+  static override componentName = 'Door'
+
+  override onInteract(): void {
+    this.goOutside(this.game).catch((error: unknown) => console.error(error))
+  }
+
+  private async goOutside(game: Game): Promise<void> {
+    if (!(await game.cameraEffects.fade({ to: 'black', seconds: 0.4 }).done)) return
+    // False: another change of scene, unloadScene() or dispose() came first.
+    if (!(await game.loadSceneCompiled('street'))) return
+    game.cameraEffects.fade({ to: 'clear', seconds: 0.4 })
+  }
+}
+```
+
+The door goes with its scene, so keep the `game` as above rather than reading `this.game` after the change. The first scene of a game can use it too, before `start()` or after:
+
+```ts
+game.registerSceneCatalog({ scenes, registry })
+await game.loadSceneCompiled('town')
+game.start()
+```
+
+- **The change is the one of today.** The old scene goes, the new one loads once and its components start once, at once or, when asked during a frame, at the next one. `'sceneLoaded'` is emitted then, before the scene shows; the promise is what says it can be drawn.
+- **While it waits** the scene is neither drawn nor simulated: no component update, physics, `game.time`, `onUpdate` or `onFrame` (the `onFrame` hooks run once, as the frame to compile is prepared). The canvas keeps its last picture, and the UI, Anchored Pieces, the Camera Effects and the audio go on. What the keys and the mouse did is not seen by the first step of the scene.
+- **What is compiled** is everything visible in `game.scene` once `game.assets.ready()` resolved, in view or not: what the components did as they started, such as putting a material or spawning a prefab, and what the game added by hand. The shadow maps are drawn one at a time, and the ambient occlusion once, aside from the canvas.
+- **It always ends.** True once the scene can be drawn, false when it was not loaded (an unknown name, another change queued first) or something else came first. A compile that fails warns once and shows the scene as `loadSceneByName` would. It rejects only with what the load itself throws.
+- **A 2D scene** is ready at once, so a game can use the same call for all its scenes.
+- **What is left.** A few blocks remain: preparing the frame before the compile, the first draw of the shadow maps and of the ambient occlusion, and the first visible frame. Their size on a desktop GPU: not yet measured.
+- **Known limits.** What is hidden, or added after the assets are ready, compiles when it is first drawn. A Shake or Flash that the new scene starts in `onReady` spends its time during the wait. Resizing the canvas during the wait may leave it empty until the scene shows. There is no time limit: a file that never answers holds the wait until the browser gives up or the scene changes. In a Run Session, a `step` during the wait counts as a frame though only the Camera Effects move.
+
 ## Migrating to 0.38.0: touch controls in third person
 
 New third-person projects have an on-screen movement stick and buttons for jump, attack and roll. Drag the free area of the game view to turn the Orbit Camera, even while holding the stick. The drag uses the camera's existing `sensitivity` and `invertY`; it needs no separate look binding.
@@ -918,7 +957,7 @@ const flame = torch.add(ParticleEmitter3D, {
   - What the new scene has but did not draw in those 60 steps (a hidden sprite, one off camera, an emitter with no particle yet) may compile again when it first shows. Its image stays uploaded.
   - What first appears, or first grows, after those 60 steps with nothing holding it (a shot, an effect, a longer run of sprites) may upload its image and compile again. [`game.assets.prepare()`](#gameassets-textures-preload-and-assets-ready) keeps such an image on the GPU across scenes.
   - A lit scene whose Tilemaps have `solidTiles` may upload its occluder map again: a few bytes of data, not an image.
-- **The shaders of a 3D scene that replaces another** (issue #488, ADR 0080). They are kept whatever draws with them: a `Model`, its copies, lights and shadows, particles, the environment, the sky, the fog, the Post Effects or a material of your own. In its first 60 Simulation Steps a 3D scene compiles nothing that the one before had compiled. After them it still compiles nothing for what the one before had at its own 60th step or drew later, however late it shows, and also when the old scene had destroyed it. The shaders are checked when the new scene has run those 60 steps, or when yet another scene is loaded over it before that, once it was drawn: one that nothing uses then, nor has used since the check before, is freed. `unloadScene()` called by the game itself frees them all at once. What this does not cover:
+- **The shaders of a 3D scene that replaces another** (issue #488, ADR 0080). A scene that was never drawn has none to keep: [`game.loadSceneCompiled()`](#new-in-0390-compile-a-3d-scene-before-showing-it) compiles them before it shows. They are kept whatever draws with them: a `Model`, its copies, lights and shadows, particles, the environment, the sky, the fog, the Post Effects or a material of your own. In its first 60 Simulation Steps a 3D scene compiles nothing that the one before had compiled. After them it still compiles nothing for what the one before had at its own 60th step or drew later, however late it shows, and also when the old scene had destroyed it. The shaders are checked when the new scene has run those 60 steps, or when yet another scene is loaded over it before that, once it was drawn: one that nothing uses then, nor has used since the check before, is freed. `unloadScene()` called by the game itself frees them all at once. What this does not cover:
   - The glb files that were drawn stay on the GPU, with their geometries and textures, until `game.dispose()`. What each scene creates, basic shapes, joined copies and shadow maps, is freed with it and made again by the next one.
   - What the old scene drew only in its first 60 steps, such as an effect as it starts, compiles again if the new one first shows it after its own 60. So does what nothing showed from one check to the next, about a whole scene.
   - An Environment Light compiles shaders to prepare its image, and they are freed as soon as it is ready. A scene with the same environment as the one before takes it as it is; one with another image, or that comes after a scene with no environment, compiles them.
@@ -1881,7 +1920,7 @@ await game.saves.delete('auto') // start over: the next boot begins on "main"
 
 - **What is saved.** The scene (by its catalog name), every stat, `data`, and the components that implement `saveState(): SaveValue | undefined` and `restoreState(state: SaveValue)`. Entity transforms, physics, timers, audio and the camera are not: a Save keeps progress, not a snapshot of the world. An entity destroyed since its scene loaded comes back on load unless the game records it in `data`, as a `Collectible` that stays collected does (below). A saved entity is named by `path`, its names from the scene root (a child's ancestors' names, then its own, ADR 0050), so of entities with the same path, capture and load both take the first whose components can keep state (a warning says so when a later one held some).
 - **What a load does.** It puts the progress in first: the stats back to their declared values, then the saved ones, and `data` replaced. Then it loads the Save's scene fresh, as `loadSceneByName` does (during a Simulation Step the swap waits for the next frame), so each component's `onReady` sees the Save's progress, as when a scene is entered during play, and what an `onReady` writes wins (a `Health` publishing its full health to its stat). Last, once every entity of the scene is ready, it calls each saved component's `restoreState` and frames a following camera on its target again, 2D or orbit, since a restored `Checkpoint` may have moved the player. A Save whose scene does not load (the game no longer has it, or another swap already won this frame) puts the previous progress back and answers `false`, and so does a throw while putting it back (a stat listener's, the scene's), though a scene that threw while loading may have replaced the live one. A Save taken with no scene loaded by name (`loadScene(json)`, the editor's Play) has no scene: it goes onto the live scene, named or not, and with none live (a boot) `load()` refuses it with a warning, since nothing would be on screen.
-- **`'sceneLoaded'`.** Once a scene loaded by name is ready, deferred or not, `game.events` emits `'sceneLoaded'` with its name. A load waits for it to restore components, and so can anything that needs a whole scene and its name.
+- **`'sceneLoaded'`.** Once a scene loaded by name is ready, deferred or not, `game.events` emits `'sceneLoaded'` with its name. A load waits for it to restore components, and so can anything that needs a whole scene and its name. With [`game.loadSceneCompiled()`](#new-in-0390-compile-a-3d-scene-before-showing-it) it is emitted as the scene loads, before it shows.
 - **Components.** `Checkpoint` keeps whether it is the active one; restoring it makes it active and respawns the player there. With `autosave: true` (the inspector's *Save on touch*) touching it also calls `game.saves.autosave()`. `Collectible` with `remember: true` (*Stays collected*) records its name under its scene's name in `game.saves.data.collected` (`{ "main": ["Coin-1"] }`) when collected and, once its scene loaded, goes again if that record names it: neither a load nor entering the scene again brings it back. Its `autosave: true` (*Save on collect*) also autosaves, and remembers as well, since a Save that brought it back would count it twice. Only a pickup its scene loaded with is recorded (a spawned one, loot, never comes back anyway), so give such pickups names unique in their scene. `SceneTransition` with `autosave: true` (*Save on arrival*) autosaves once its destination loaded, so a load starts in that room. A project component opts in the same way:
 
   ```ts
