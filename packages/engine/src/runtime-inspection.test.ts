@@ -15,7 +15,7 @@ import {
   type RuntimeBridge,
   type RuntimeBridgeActivation,
 } from './index'
-import { gray16, groundEntity, pngResponse } from './assets/test-heightmap.js'
+import { gray16, groundEntity, pngResponse, weightPng } from './assets/test-heightmap.js'
 import { FakeTextureBackend } from './assets/test-helpers.js'
 import { FakeAudioBackend, flush } from './audio/test-helpers.js'
 import { defined } from './test-support'
@@ -137,6 +137,31 @@ describe('RuntimeSnapshot Model state for heightmaps', () => {
     expect(JSON.stringify(snapshot)).not.toContain('private-')
     game.dispose()
   })
+})
+
+it('shows authored periods, rules and map without publishing private URLs from Models', async () => {
+  const hill = await gray16([[0, 65535], [0, 65535]])
+  const weights = await weightPng()
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(pngResponse(url.includes('paint') ? weights : hill))))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { registered } = installActivation()
+  const game = makeGame(undefined, new FakeTextureBackend())
+  const authored = { weightMap: 'src/art/paint.png', layers: [{ texture: 'src/art/rock.png', texturePeriod: 3 }] }
+  const rules = { layers: [{ color: 0x505050, texturePeriod: 1, rule: { slopeAbove: 35 } }] }
+  const invalid = { name: 'Sphere', components: [{ type: 'Model', props: { shape: 'sphere', groundMaterials: { weightMap: 'signed.png?secret' } } }] }
+  const resolveAsset = vi.fn((ref: string) => `blob:private-${ref}`)
+  loadScene(game, { waicaScene: 3, render: { space: '3d' }, entities: [
+    groundEntity('Painted', { groundMaterials: authored }), groundEntity('Rules', { groundMaterials: rules }), invalid,
+  ] }, { components: { Model }, resolveAsset })
+  await game.assets.ready()
+  game.start()
+  const snapshot = defined(registered[0]).inspect({ component_types: ['Model'] })
+  expect(snapshot.entities[0]?.components[0]?.state).toMatchObject({ groundMaterials: authored })
+  expect(snapshot.entities[1]?.components[0]?.state).toMatchObject({ groundMaterials: rules })
+  expect(snapshot.entities[2]?.components[0]?.state).not.toHaveProperty('groundMaterials')
+  expect(resolveAsset).not.toHaveBeenCalledWith('signed.png?secret')
+  expect(JSON.stringify(snapshot)).not.toMatch(/private-|secret/)
+  game.dispose()
 })
 
 describe('RuntimeSnapshot.scene (CA-9)', () => {

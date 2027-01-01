@@ -91,6 +91,7 @@ export type FindingCode =
   | 'model-shape-ignored'
   | 'invalid-heightmap-param'
   | 'invalid-heightmap-image'
+  | 'invalid-weight-map-image'
   | 'invalid-model-copies'
   | 'skinned-model-copies'
   | 'invalid-model-versions'
@@ -159,8 +160,8 @@ export interface ValidationContext {
   artFiles: ProjectArtFiles
   /** What a texture param may validly name — see projectTextureRefs. */
   textureRefs: TextureRefs
-  /** Heightmaps named by effective components; their project files are checked once after the traversals. */
-  heightmaps?: { reference: string; file: string; ref: string }[]
+  /** Ground images named by effective components, checked once per use (relief or weights) after traversal. */
+  heightmaps?: { reference: string; file: string; ref: string; kind: 'heightmap' | 'weight map' }[]
   /** Every uri a `kind: 'model'` param (Model.src, or a field of a `kind: 'list'` one's items), or an entry of a `kind: 'models'` one, may validly name — see projectModelRefs. */
   modelRefs: ReadonlySet<string>
   /** The glTF extensions each readable model file under src/art requires and the engine does not support, by its project path, and of the archetype's own, by uri. */

@@ -1,7 +1,7 @@
 import { symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, beforeAll, expect, it } from 'vitest'
-import { GROUND_FIELDS, gray16, groundEntity, heightmapPng, pngChunk } from '../../engine/src/assets/test-heightmap.js'
+import { GROUND_FIELDS, gray16, groundEntity, heightmapPng, pngChunk, weightPng } from '../../engine/src/assets/test-heightmap.js'
 import { fallbackEntriesFor } from './project-component-fallbacks.js'
 import { cleanup, makeProject } from './test-helpers.js'
 import { validateProject } from './validation.js'
@@ -95,4 +95,56 @@ it('validates merged overrides, placement, exclusivity and effective physics in 
   expect(report.find(({ ref }) => ref === 'Old')?.message).toContain('excludes src')
   expect(report.find(({ ref }) => ref === 'Flat')?.message).toContain('3D scene')
   expect(JSON.stringify(report)).not.toContain('secret')
+})
+
+it.each([false, true])('accepts one RGB map shared by two- and four-material grounds (reversed: %s)', async (reverse) => {
+  const layers = [{ texture: 'rock.png', texturePeriod: 2 }, { color: 2 }, { color: 3 }]
+  const entities = [
+    { name: 'Painted', prefab: 'objects/hill', overrides: { Model: { groundMaterials: { weightMap: '/paint.png', layers } } } },
+    groundEntity('Shared', { groundMaterials: { weightMap: './paint.png', layers: layers.slice(0, 1) } }),
+  ]
+  const project = await projectWith({
+    [SCENE]: scene(reverse ? entities.reverse() : entities),
+    'src/objects/hill.object.json': prefab([model({ ...GROUND_FIELDS, groundMaterials: { layers: [{ color: '#ffffff', rule: { heightAbove: 1 } }] } })]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/paint.png': await weightPng({ depth: 16 }),
+    'public/rock.png': await weightPng(),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => /heightmap|weight-map|missing-texture|unknown-param/.test(code))).toEqual([])
+})
+
+it('reports misplaced groups, mixed sources, invalid image paths and missing layer textures', async () => {
+  const painted = (weightMap: string) => ({ groundMaterials: { weightMap, layers: [{ color: 0 }] } })
+  const project = await projectWith({
+    [SCENE]: scene([
+      { name: 'Primitive', components: [model(painted('signed.png?secret'))] },
+      groundEntity('Mixed', { groundMaterials: { weightMap: '/paint.png', layers: [{ color: 0, rule: { slopeAbove: 5 } }] } }),
+      groundEntity('Outside', painted('https://example.test/paint.png?secret')),
+      groundEntity('Missing', painted('/absent.png')),
+      groundEntity('Texture', { groundMaterials: { layers: [{ texture: 'missing.png', rule: { slopeAbove: 20 } }] } }),
+    ]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ ref: 'Primitive', code: 'invalid-heightmap-param' }),
+    expect.objectContaining({ ref: 'Mixed', code: 'invalid-heightmap-param' }),
+    expect.objectContaining({ ref: 'Outside', code: 'invalid-heightmap-param' }),
+    expect.objectContaining({ ref: 'Missing', code: 'invalid-weight-map-image' }),
+    expect.objectContaining({ ref: 'Model.groundMaterials.layers[0].texture', code: 'missing-texture' }),
+  ]))
+  expect(findings.find(({ ref }) => ref === 'Primitive')?.message).toContain('requires a Model with a heightmap')
+  expect(findings.find(({ ref }) => ref === 'Mixed')?.message).toContain('use only one source')
+  expect(JSON.stringify(findings)).not.toContain('secret')
+})
+
+it.each([2, 8])('tells authors to re-export indexed %i-bit weight maps', async (depth) => {
+  const project = await projectWith({
+    [SCENE]: scene([groundEntity('Painted', { groundMaterials: { weightMap: '/indexed.png', layers: [{ color: 0 }] } })]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/indexed.png': await heightmapPng({ width: 2, height: 2, depth, color: 3, chunks: [pngChunk('PLTE', Uint8Array.of(0, 0, 0))], scanlines: new Uint8Array(depth === 2 ? 4 : 6) }),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.find(({ code }) => code === 'invalid-weight-map-image')?.message).toContain('export a non-indexed RGB or RGBA PNG')
 })

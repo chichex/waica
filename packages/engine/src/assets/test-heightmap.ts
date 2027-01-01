@@ -48,6 +48,20 @@ export function gray16(rows: readonly (readonly number[])[]): Promise<Uint8Array
   return heightmapPng({ width, height: rows.length, depth: 16, scanlines })
 }
 
+export function weightPng({ depth = 8, alpha = false, pixel = [255, 0, 0, 0] }: {
+  depth?: 8 | 16; alpha?: boolean; pixel?: readonly number[]
+} = {}): Promise<Uint8Array<ArrayBuffer>> {
+  const channels = alpha ? 4 : 3
+  const row = new Uint8Array(1 + 2 * channels * depth / 8)
+  const view = new DataView(row.buffer)
+  for (let at = 0; at < 2 * channels; at += 1) {
+    const value = pixel[at % channels] ?? 0
+    if (depth === 16) view.setUint16(1 + at * 2, value)
+    else row[1 + at] = value
+  }
+  return heightmapPng({ width: 2, height: 2, depth, color: alpha ? 6 : 2, scanlines: Uint8Array.of(...row, ...row) })
+}
+
 export const GROUND_FIELDS = { heightmap: 'src/art/hill.png', width: 8, length: 8, maxHeight: 2 }
 
 export function groundEntity(name = 'Ground', props: Record<string, unknown> = {}): SceneEntityJson {

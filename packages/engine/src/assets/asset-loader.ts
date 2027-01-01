@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { assetName } from './asset-names.js'
-import type { HeightmapImage } from './heightmap-png.js'
-import { heightmapRequest } from './heightmap-source.js'
+import { HeightmapPngError, type HeightmapImage } from './heightmap-png.js'
+import { heightmapRequest, loadWeightMap } from './heightmap-source.js'
+import { weightMapTexture } from './weight-map-texture.js'
 import type { ReadyRenderer } from './glb-decoders.js'
 import { GltfModelBackend, type ModelBackend } from './model-backend.js'
 import type { RetargetedClips } from '../animation/retarget-clip.js'
@@ -72,7 +73,7 @@ interface CacheEntry {
 
 type LoadAttempt =
   | { outcome: 'loaded'; texture: THREE.Texture }
-  | { outcome: 'failed'; error: unknown }
+  | { outcome: 'failed'; warn: () => void }
 
 /**
  * Not `base.clone()`: `Texture.copy` sets `needsUpdate`, which marks the
@@ -84,15 +85,20 @@ type LoadAttempt =
  * a Sprite Batch's: one per image and `pixelArt` for all that show it
  * (`SpriteBatches.hold`, ADR 0024), except a batched Sprite with
  * `shape: 'circle'`, whose batch has a clone, and so an upload, apart.
- * Colour space is the base's; filters, repeat and offset are the clone's own.
+ * A decorative clone inherits the base's colour space and sets its own
+ * sampling. A weight map always uses the same data format and sampling.
  */
 function cloneOf(base: THREE.Texture): THREE.Texture {
-  const clone = new THREE.Texture()
+  const clone = base instanceof THREE.DataTexture ? weightMapTexture() : new THREE.Texture()
   clone.source = base.source
   clone.colorSpace = base.colorSpace
   clone.version = base.version
   return clone
 }
+
+const imageKey = (url: string): string => `image:${url}`
+const weightKey = (url: string): string => `weights:${url}`
+const WEIGHT_MAP_DEADLINE_MS = 15_000
 
 /** Whether a url or uri ends in one of `extensions`, ignoring a query string or fragment. */
 function hasExtension(url: string, ...extensions: string[]): boolean {
@@ -121,8 +127,8 @@ function namesModel(uri: string, url: string): boolean {
 }
 
 /**
- * The engine's asset cache (`game.assets`, ADR 0019), keyed by the URL as
- * received: one backend load and one base texture per URL, kept until the
+ * The engine's asset cache (`game.assets`, ADR 0019), with one backend load
+ * and one base texture per URL and use (decorative image or weight map), kept until the
  * game releases an image with `release()` or the Game is disposed.
  * `ready()` is the **Assets Ready** signal — a promise beside the
  * synchronous scene load — and a failed image is recorded, not thrown, so it
@@ -166,7 +172,30 @@ export class AssetLoader {
    * it uploads the image again, apart from what the components share.
    */
   texture(url: string, diagnosticLabel?: string): TextureHandle {
-    const entry = this.request(url, diagnosticLabel)
+    return this.hold(this.request(url, diagnosticLabel))
+  }
+
+  /** @internal A project PNG used as linear weights, never as a decorative texture. */
+  weightMap(ref: string, resolve = this.resolveAsset): TextureHandle {
+    const { url, label } = heightmapRequest(ref, resolve)
+    return this.hold(this.requestTexture(weightKey(url ?? label), weightMapTexture, (base) => {
+      const abort = new AbortController()
+      base.addEventListener('dispose', () => abort.abort())
+      return this.attempt(async () => {
+        const timeout = setTimeout(() => abort.abort(), WEIGHT_MAP_DEADLINE_MS)
+        try {
+          return weightMapTexture(await loadWeightMap(url, abort.signal))
+        } finally {
+          clearTimeout(timeout)
+        }
+      }, (error) => {
+        const why = error instanceof HeightmapPngError ? error.message : 'could not read project PNG'
+        console.warn(`[waica] assets: failed to load weight map "${label}": ${why}`)
+      })
+    }))
+  }
+
+  private hold(entry: CacheEntry): TextureHandle {
     const texture = cloneOf(entry.base)
     entry.clones += 1
     const onDispose = (): void => {
@@ -292,7 +321,12 @@ export class AssetLoader {
    * waiting for it prepares nothing. A model is ignored with a warning.
    */
   release(uris: string[]): void {
-    for (const url of this.imageUrls(uris, 'release')) this.releaseImage(url)
+    for (const url of this.imageUrls(uris, 'release')) this.releaseTexture(imageKey(url), url)
+    for (const uri of uris) {
+      const { url, label } = heightmapRequest(uri, this.resolveAsset)
+      this.releaseTexture(weightKey(url ?? uri))
+      if (url === null) this.releaseTexture(weightKey(label))
+    }
   }
 
   /**
@@ -345,54 +379,66 @@ export class AssetLoader {
     if ((await Promise.race([entry.settled, entry.forgotten])) === 'failed') return
     if (!this.sprites || !(await this.sprites.ready())) return
     // Released, or the Game disposed, during either wait.
-    if (this.entries.get(url) !== entry) return
+    if (this.entries.get(imageKey(url)) !== entry) return
     await this.sprites.prepare(url, pixelArt)
   }
 
-  private releaseImage(url: string): void {
-    const entry = this.entries.get(url)
+  private releaseTexture(key: string, decorativeUrl?: string): void {
+    const entry = this.entries.get(key)
     if (!entry) return
-    if (entry.clones > (this.sprites?.idleClones(url) ?? 0)) {
-      console.warn(`[waica] assets: "${url}" is still in use, so release() kept it; release it again once nothing uses it`)
+    const idle = decorativeUrl === undefined ? 0 : this.sprites?.idleClones(decorativeUrl) ?? 0
+    if (entry.clones > idle) {
+      const name = decorativeUrl === undefined ? 'a ground weight map' : `"${decorativeUrl}"`
+      console.warn(`[waica] assets: ${name} is still in use, so release() kept it; release it again once nothing uses it`)
       return
     }
-    this.sprites?.releaseIdle(url)
+    if (decorativeUrl !== undefined) this.sprites?.releaseIdle(decorativeUrl)
     entry.base.dispose()
-    this.entries.delete(url)
+    this.entries.delete(key)
     // Still loading: its settlement counts nowhere now (`load`).
     if (entry.outcome === null) this.pendingCount -= 1
   }
 
   private request(url: string, label?: string): CacheEntry {
-    const existing = this.entries.get(url)
+    const base = () => {
+      const texture = new THREE.Texture()
+      texture.colorSpace = THREE.SRGBColorSpace
+      return texture
+    }
+    return this.requestTexture(imageKey(url), base, () => this.attempt(() => this.backend.load(url), (error) => {
+      if (label === undefined) console.warn(failedImage(url), error)
+      else console.warn(`[waica] assets: failed to load ground texture "${label}"`)
+    }))
+  }
+
+  private requestTexture(key: string, makeBase: () => THREE.Texture, run: (base: THREE.Texture) => Promise<LoadAttempt>): CacheEntry {
+    const existing = this.entries.get(key)
     if (existing) return existing
-    const base = new THREE.Texture()
-    base.colorSpace = THREE.SRGBColorSpace
+    const base = makeBase()
     const forgotten = new Promise((resolve) => base.addEventListener('dispose', resolve))
     const entry: CacheEntry = { base, clones: 0, outcome: null, settled: Promise.resolve('failed'), forgotten }
     // Registered and counted before the backend runs, so a backend that
     // throws synchronously still settles this very entry.
-    this.entries.set(url, entry)
+    this.entries.set(key, entry)
     this.pendingCount += 1
-    entry.settled = this.load(url, entry, label)
+    entry.settled = this.load(key, entry, run(base))
     return entry
   }
 
-  private async load(url: string, entry: CacheEntry, label?: string): Promise<TextureOutcome> {
-    const attempt = await this.attempt(url)
+  private async load(key: string, entry: CacheEntry, work: Promise<LoadAttempt>): Promise<TextureOutcome> {
+    const attempt = await work
     // A release() or dispose() in flight already forgot this entry and
     // disposed its base: nothing to write, warn about or count. Only the
     // settlement is still owed, so a consumer awaiting it never hangs; it
     // reports what the backend did.
-    if (this.entries.get(url) !== entry) return attempt.outcome
+    if (this.entries.get(key) !== entry) return attempt.outcome
     if (attempt.outcome === 'loaded') {
       // The image lands on the base's Source, which every clone shares.
       entry.base.image = attempt.texture.image
       entry.base.needsUpdate = true
       this.loadedCount += 1
     } else {
-      if (label === undefined) console.warn(failedImage(url), attempt.error)
-      else console.warn(`[waica] assets: failed to load ground texture "${label}"`)
+      attempt.warn()
       this.failedCount += 1
     }
     entry.outcome = attempt.outcome
@@ -401,11 +447,11 @@ export class AssetLoader {
   }
 
   /** One backend load as an outcome, never a rejection — a backend that throws synchronously included. */
-  private async attempt(url: string): Promise<LoadAttempt> {
+  private async attempt(run: () => Promise<THREE.Texture>, warn: (error: unknown) => void): Promise<LoadAttempt> {
     try {
-      return { outcome: 'loaded', texture: await this.backend.load(url) }
+      return { outcome: 'loaded', texture: await run() }
     } catch (error: unknown) {
-      return { outcome: 'failed', error }
+      return { outcome: 'failed', warn: () => warn(error) }
     }
   }
 }
