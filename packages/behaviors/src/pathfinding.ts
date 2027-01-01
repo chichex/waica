@@ -115,6 +115,8 @@ class OpenList {
     heap[index] = entry
   }
 
+  pending(): readonly OpenEntry[] { return this.heap }
+
   pop(): OpenEntry | undefined {
     const heap = this.heap
     const top = heap[0]
@@ -134,11 +136,11 @@ class OpenList {
   }
 }
 
-/** What an A* search leaves: whether it reached its goal, how it came to each cell, and every cell it took (all reachable ones, when it failed). */
+/** A*'s result and the verified nodes available for the nearest-reachable fallback. */
 interface Search {
   found: boolean
   cameFrom: ReadonlyMap<string, GridCell>
-  closed: ReadonlyMap<string, GridCell>
+  reached: ReadonlyMap<string, GridCell>
 }
 
 /**
@@ -177,12 +179,15 @@ function search(grid: NavigationGrid, start: GridCell, goal: GridCell | null): S
   for (let entry = open.pop(); entry; entry = open.pop()) {
     // A cell whose cost dropped while it waited is in the list twice: the cheaper entry comes out first.
     if (closed.has(entry.key)) continue
-    if (entry.key === goalKey) return { found: true, cameFrom, closed }
+    if (entry.key === goalKey) return { found: true, cameFrom, reached: closed }
     closed.set(entry.key, entry.cell)
     if (grid.outOfWork?.()) break
     expand(entry)
   }
-  return { found: false, cameFrom, closed }
+  // On budget exhaustion the open list still has verified walks. It is
+  // ordered by A* cost, not by proximity to the goal; consider all of it.
+  for (const { key, cell } of open.pending()) if (!closed.has(key)) closed.set(key, cell)
+  return { found: false, cameFrom, reached: closed }
 }
 
 /** The cells a search walked from (excluding) its start to (including) `end`. */
@@ -216,16 +221,16 @@ export interface WalkGoal {
  * The cheapest walk from `start` to the goal's cell (`reaches`), or, with
  * that out of reach or null, to the reachable cell nearest the goal's point
  * (issue #208): what `findPath`, `nearestReachableCell` and `findPath` again
- * find, in one search, since one that fails has already taken every
- * reachable cell and the cheapest way to each. Empty and not reaching when
+ * find in one search. If the grid runs out of work, consider all cells with
+ * verified walks, even those not yet expanded. Empty and not reaching when
  * `start` is not walkable.
  */
 export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal): { cells: GridCell[]; reaches: boolean } {
   if (!grid.isWalkable(start)) return { cells: [], reaches: false }
   const aim = goal.cell && grid.isWalkable(goal.cell) ? goal.cell : null
-  const { found, cameFrom, closed } = search(grid, start, aim)
+  const { found, cameFrom, reached } = search(grid, start, aim)
   if (found && aim) return { cells: tracedTo(cameFrom, aim), reaches: true }
-  const nearest = nearestOf(grid, closed.values(), goal)
+  const nearest = nearestOf(grid, reached.values(), goal)
   return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 

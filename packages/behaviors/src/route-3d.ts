@@ -39,12 +39,13 @@ const distance = (a: GridPoint, b: GridPoint): number => Math.hypot(b.x - a.x, b
  * for a target hugging a wall in a cell the mover cannot stand in.
  */
 export function lineIsClear(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): boolean {
-  if (grid.layers) {
-    const cell = grid.cellAt(to)
-    const feet = to.feet ?? (cell && grid.groundOf(cell))
-    return feet !== null && grid.layers.segment(from, { ...to, feet })
-  }
-  return singleFloorLine(grid, from, to)
+  return grid.layers ? layeredTrace(grid, from, to)?.reaches === true : singleFloorLine(grid, from, to)
+}
+
+function layeredTrace(grid: NavigationGrid3d, from: Foothold, to: RoutePoint) {
+  const cell = grid.cellAt(to)
+  const feet = to.feet ?? (cell && grid.groundOf(cell))
+  return feet !== null ? grid.layers?.trace(from, { ...to, feet }) ?? null : null
 }
 
 function singleFloorLine(grid: NavigationGrid3d, from: Foothold, to: GridPoint): boolean {
@@ -133,12 +134,21 @@ function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCe
  * its straight fallback (in the air, or before the physics module arrives).
  */
 export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
-  if (lineIsClear(grid, from, to)) return STRAIGHT
+  const straight = directPlan(grid, from, to)
+  if (straight) return straight
   const start = startCell(grid, from)
   if (!start) return grid.layers ? { kind: 'waypoints', waypoints: [], reaches: false } : STRAIGHT
   const { cells, reaches } = walkToward(grid, start, { cell: goalCell(grid, to), point: to, verticalCost: heightCost(grid, to) })
   const walk = sameColumn(grid.cellAt(from), start) ? cells : [start, ...cells]
   return { kind: 'waypoints', waypoints: smoothed(grid, from, walk), reaches }
+}
+
+function directPlan(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan | null {
+  if (!grid.layers) return singleFloorLine(grid, from, to) ? STRAIGHT : null
+  const trace = layeredTrace(grid, from, to)
+  if (trace?.reaches) return STRAIGHT
+  if (!grid.layers.exhausted || !trace || distance(from, trace.end) === 0) return null
+  return { kind: 'waypoints', waypoints: [trace.end], reaches: false }
 }
 
 function heightCost(grid: NavigationGrid3d, { feet }: RoutePoint): ((cell: GridCell) => number) | undefined {

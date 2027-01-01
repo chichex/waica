@@ -6,7 +6,9 @@ import type { Foothold } from './route-3d.js'
 const FLOOR_LIMIT = 4
 const SLACK = 0.002
 const SAMPLE = 0.1
-const CONTACT_SIDE = 0.02
+// Leave enough footprint to straddle an ordinary 0.1 m seam between
+// supports, without looking beyond the mover's own body.
+const SUPPORT_SIDE = SAMPLE + 0.02
 const DEGREES = Math.PI / 180
 
 type Terrain = ReturnType<NonNullable<Game['physics']['world']>['navigationTerrain']>
@@ -24,6 +26,11 @@ interface Floor {
 interface PointOnFloor {
   at: GridPoint
   floor: Floor
+}
+
+interface FloorTrace {
+  reaches: boolean
+  end: Foothold
 }
 
 interface FloorProbe {
@@ -72,7 +79,8 @@ export class NavigationLayers3d {
     const start = node && this.nodePoint(node)
     const end = closest(floorsAtPoint(this.probe, at), at.feet)
     if (!start || !matchesFeet(end, at.feet, this.probe.agent)) return null
-    return followsFloor(this.probe, start, { at, floor: end }) ? node : null
+    const goal = { at, floor: end }
+    return traceFloor(this.probe, start, goal) === goal ? node : null
   }
 
   canStep(from: GridCell, to: GridCell): boolean {
@@ -81,17 +89,20 @@ export class NavigationLayers3d {
     if (cached !== undefined) return cached
     const a = this.nodePoint(from)
     const b = this.nodePoint(to)
-    const ok = !!a && !!b && followsFloor(this.probe, a, b)
+    const ok = !!a && !!b && traceFloor(this.probe, a, b) === b
     this.edges.set(key, ok)
     return ok
   }
 
-  segment(from: Foothold, to: Foothold): boolean {
+  /** Trace a straight walk, keeping the last verified foothold if the budget runs out. */
+  trace(from: Foothold, to: Foothold): FloorTrace | null {
     const { probe } = this
     const a = closest(floorsAtPoint(probe, from), from.feet)
     const b = closest(floorsAtPoint(probe, to), to.feet)
-    if (!matchesFeet(a, from.feet, probe.agent) || !matchesFeet(b, to.feet, probe.agent)) return false
-    return followsFloor(probe, { at: from, floor: a }, { at: to, floor: b })
+    if (!matchesFeet(a, from.feet, probe.agent) || !matchesFeet(b, to.feet, probe.agent)) return null
+    const goal = { at: to, floor: b }
+    const last = traceFloor(probe, { at: from, floor: a }, goal)
+    return { reaches: last === goal, end: { ...last.at, feet: last.floor.y } }
   }
 
   private nodePoint(cell: GridCell): PointOnFloor | null {
@@ -143,7 +154,8 @@ function walkableSlope({ normal, y, flatShape }: Contact, minY: number): Floor[]
 
 function rawFloors({ terrain, agent }: FloorProbe, at: GridPoint): Floor[] {
   const minY = Math.cos(agent.maxSlope * DEGREES)
-  return terrain.supports({ x: at.x, z: at.y, side: CONTACT_SIDE }).flatMap((hit) => walkableSlope(hit, minY))
+  const side = Math.min(SUPPORT_SIDE, 2 * agent.radius)
+  return terrain.supports({ x: at.x, z: at.y, side }).flatMap((hit) => walkableSlope(hit, minY))
 }
 
 function hasHeadroom(probe: FloorProbe, { at, floor }: PointOnFloor): boolean {
@@ -177,12 +189,13 @@ function stairsUnderFootprint(probe: FloorProbe, from: PointOnFloor, hit: Point3
 }
 
 function floorsAtPoint(probe: FloorProbe, at: GridPoint): Floor[] {
-  if (probe.terrain.exhausted) return []
   // Both directions of an edge ask for the same points, up to rounding.
   const key = `${at.x.toFixed(5)},${at.y.toFixed(5)}`
   const cached = probe.samples.get(key)
   if (cached) return cached
+  if (probe.terrain.exhausted) return []
   const floors = sampleFloors(probe, at)
+  if (probe.terrain.exhausted) return []
   probe.samples.set(key, floors)
   return floors
 }
@@ -204,24 +217,25 @@ function sampleFloors(probe: FloorProbe, at: GridPoint): Floor[] {
   return floors
 }
 
-/** Check successive short sections, so two risers between cell centres are not one tall step. */
-function followsFloor(probe: FloorProbe, a: PointOnFloor, b: PointOnFloor): boolean {
+/** Check each riser separately and return `b` only if the entire span is walkable. */
+function traceFloor(probe: FloorProbe, a: PointOnFloor, b: PointOnFloor): PointOnFloor {
   const dx = b.at.x - a.at.x
   const dz = b.at.y - a.at.y
   const distance = Math.hypot(dx, dz)
-  if (!Number.isFinite(distance)) return false
-  if (distance < SLACK) return Math.abs(a.floor.y - b.floor.y) < SLACK
-  if (clearAcrossFace(probe, a, b)) return true
+  if (!Number.isFinite(distance)) return a
+  if (distance < SLACK) return Math.abs(a.floor.y - b.floor.y) < SLACK ? b : a
+  if (clearAcrossFace(probe, a, b)) return b
   const samples = Math.ceil(distance / SAMPLE)
   const advance = { x: dx / samples, y: dz / samples }
-  let previous = a.floor
+  const step = { agent: probe.agent, advance }
+  let previous = a
   for (let i = 1; i < samples; i += 1) {
     const at = { x: a.at.x + i * advance.x, y: a.at.y + i * advance.y }
-    const floor = closest(floorsAtPoint(probe, at), previous.y)
-    if (!floor || !withinStep({ agent: probe.agent, advance }, previous, floor)) return false
-    previous = floor
+    const floor = closest(floorsAtPoint(probe, at), previous.floor.y)
+    if (!floor || !withinStep(step, previous.floor, floor)) return previous
+    previous = { at, floor }
   }
-  return withinStep({ agent: probe.agent, advance }, previous, b.floor)
+  return withinStep(step, previous.floor, b.floor) ? b : previous
 }
 
 function clearAcrossFace({ agent, terrain }: FloorProbe, a: PointOnFloor, b: PointOnFloor): boolean {

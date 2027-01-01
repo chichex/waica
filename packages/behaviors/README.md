@@ -108,9 +108,11 @@ Invalid values for either setting use its own default. 2D navigation is unchange
 
 The search limit is per step, not per rendered frame. A catch-up frame can run up to
 six steps, and a drop to two followers during that frame can release more searches
-in the last step than the group budget allows. Each plan caps the additional work of
-finding and connecting floors; on exhaustion it returns a partial Route to the best
-point already found. This is a deterministic work limit, not a wall-clock deadline.
+in the last step than the group budget allows. Each plan allows up to 65,536 work
+units for the extra terrain queries that find and connect floors. At that limit a
+direct walk keeps its verified prefix; a grid search picks the closest node with a
+verified walk, including nodes still waiting to be expanded. The limit counts work,
+not wall-clock time.
 
 ## Armor and shields
 

@@ -58,6 +58,7 @@ interface BodyRoom {
 
 interface LayerSearch extends BodyRoom {
   R: RapierModule
+  spend: () => boolean
   openAbove: (surface: Point3d) => boolean
 }
 
@@ -135,23 +136,39 @@ export class NavigationTerrain {
   }
 
   private hasLayers(body: BodyRoom): boolean {
-    // Sorting by X lets the pair check stop at the end of each shape, even in
-    // a scene with many disconnected pieces. The budget also covers dense overlaps.
-    const shapes = [...this.shapes.values()].sort((a, b) => a.bounds.min.x - b.bounds.min.x)
+    if (this.shapes.size < 2 || this.exhausted) return false
+    const top = this.shapes.values().next().value?.bounds.max.y
+    // Coplanar box tops (for example tiles) cannot supply stacked floors.
+    if ([...this.shapes.values()].every((shape) => shape.box && shape.bounds.max.y === top)) return false
     const search: LayerSearch = {
       ...body,
       R: this.world.R,
+      spend: () => this.spend(),
       openAbove: (surface) => body.height <= 2 * PAD || this.headroom({ ...surface, y: surface.y + body.height }, PAD, body.height - 2 * PAD) === null,
     }
-    for (const [index, a] of shapes.entries()) {
-      for (let i = index + 1; i < shapes.length; i += 1) {
-        const b = shapes[i]
-        if (!b || b.bounds.min.x >= a.bounds.max.x) break
-        if (!this.spend()) return false
-        if (separateSupports(search, [a, b])) return true
-      }
+    const seen = new Set<number>()
+    for (const [handle, a] of this.shapes) {
+      if (!this.spend()) return false
+      seen.add(handle)
+      if (this.overlapping(a.bounds, seen).some((b) => separateSupports(search, [a, b]))) return true
     }
     return false
+  }
+
+  /** Query both ground-plane axes before considering pairs, across the full height of the level. */
+  private overlapping(bounds: Box3, seen: ReadonlySet<number>): LevelShape[] {
+    const centre = bounds.getCenter(new Vector3())
+    const half = bounds.getSize(new Vector3()).multiplyScalar(0.5)
+    centre.y = (this.maxY + this.minY) / 2
+    half.y = this.maxY - centre.y + PAD
+    const candidates: LevelShape[] = []
+    this.world.raw.collidersWithAabbIntersectingAabb(centre, half, ({ handle }) => {
+      if (!this.spend()) return false
+      const shape = this.shapes.get(handle)
+      if (shape && !seen.has(handle)) candidates.push(shape)
+      return true
+    })
+    return candidates
   }
 }
 
@@ -197,10 +214,12 @@ function separateSupports(search: LayerSearch, [a, b]: [LevelShape, LevelShape])
   if (depth < search.height || !finitePhysicsNumber(depth)) return false
   const y = Math.max(a.bounds.max.y, b.bounds.max.y) + 2 * PAD
   const normalY = Math.cos(search.maxSlope * Math.PI / 180)
-  // Probe the shared footprint, not just the AABB's vertical overlap: the
-  // top of a box that stands *on* the floor does not make the floor beneath it exposed.
+  // Sample both axes independently. A diagonal alone can hit only piers
+  // or holes even when the spaces between them have two walkable floors.
   const probe = { ...search, depth, normalY }
-  return [0.5, 0.1, 0.9].some((t) => separateAt(probe, [a.collider, b.collider], { x: left + (right - left) * t, y, z: near + (far - near) * t }))
+  const offsets = [0.5, 0.25, 0.75, 0.1, 0.9]
+  return offsets.some((u) => offsets.some((v) => search.spend() &&
+    separateAt(probe, [a.collider, b.collider], { x: left + (right - left) * u, y, z: near + (far - near) * v })))
 }
 
 function gapBetweenBoxes([a, b]: [Box3, Box3], height: number): boolean {

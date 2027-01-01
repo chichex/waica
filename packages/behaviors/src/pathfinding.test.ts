@@ -148,6 +148,22 @@ describe('walkToward — one search to the goal or as near as it gets (issue #20
     expect(walk.cells.at(-1)).toEqual({ column: 2, row: 0 })
   })
 
+  it('considers verified neighbors still waiting in A* when work runs out', () => {
+    let exhausted = false
+    const budgeted = {
+      ...gridFromRows(['...', '...', '...']),
+      canStep: () => { exhausted = true; return true },
+      outOfWork: () => exhausted,
+    }
+
+    const result = walkToward(budgeted, { column: 1, row: 1 }, {
+      cell: null,
+      point: { x: 2.5, y: 2.5 },
+      verticalCost: (cell) => cell.column === 1 && cell.row === 2 ? 0 : 4,
+    })
+    expect(result).toEqual({ reaches: false, cells: [{ column: 1, row: 2 }] })
+  })
+
   it('heads for the nearest reachable cell without a goal cell, and walks nowhere from a blocked start', () => {
     expect(walkToward(grid, start, { cell: null, point: { x: 4.9, y: 2.5 } }).cells.at(-1)).toEqual({ column: 4, row: 2 })
     expect(walkToward(grid, { column: 1, row: 1 }, { cell: { column: 4, row: 4 }, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: [], reaches: false })

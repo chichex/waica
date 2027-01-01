@@ -314,6 +314,18 @@ describe('floor nodes in a column (issue #521)', () => {
   })
 })
 
+it('keeps the single-floor route on a 50-by-50 tiled floor with a fixed obstacle', async () => {
+  const tiles = Array.from({ length: 2500 }, (_, i) => box(`Tile ${i}`, [i % 50 - 24.5, -1, Math.floor(i / 50) - 24.5], [1, 1, 1]))
+  const fixture = await physicsFixture([...tiles, box('Wall', [15, 0, 15], [3, 2, 1])])
+  fixture.step(1)
+  const from = { x: 0.25, y: 0, z: 0.25 }
+  const to = { ...from, x: 1.25 }
+  const grid = buildNavigationGrid3d(fixture.game, { from, to }, AGENT)
+
+  expect(grid.layers).toBeUndefined()
+  expect(planRoute3d(grid, { x: from.x, y: from.z, feet: 0 }, { x: to.x, y: to.z, feet: 0 })).toEqual({ kind: 'straight' })
+})
+
 it('returns progress within the terrain budget when a failed search spans a dense mesh', async () => {
   const models = new ShapedModels({ '/dense.glb': () => [new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40, 96, 1, 96))] })
   const mesh = modelled('Ground', '/dense.glb', { shape: 'mesh', position: [0, -0.5, 0] })

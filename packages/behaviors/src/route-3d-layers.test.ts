@@ -8,6 +8,7 @@ vi.mock(
 )
 
 import { installArchetype, RigidBody, type Game, type SceneEntityJson } from '@waica/engine'
+import { boxFile, modelled, modelledFixture } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { physicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -21,22 +22,23 @@ const AGENT = { radius: 0.4, height: 1.8, feet: -0.9, stepHeight: 0.3, maxSlope:
 const UPPER = 12 * 0.18
 const CHASE = { type: 'Chaser', props: { range: 12, speed: 3 } }
 
-function deck(): SceneEntityJson {
-  return { ...box('Deck', [0.25, 2], [3, 0.15, 4]), position: [0.25, UPPER - 0.075, 2] }
+function deck(offset = 0): SceneEntityJson {
+  return { ...box('Deck', [0.25, 2], [3, 0.15, 4]), position: [0.25, UPPER - 0.075, 2 + offset] }
 }
 
-/** The stair runs from z=-3 toward the deck's entrance at z=0. */
-function storeys(): SceneEntityJson[] {
-  const steps = Array.from({ length: 12 }, (_, i) => box(`Step ${i}`, [0.25, -3 + (i + 0.5) * 0.25], [3, (i + 1) * 0.18, 0.25]))
-  return [...steps, deck()]
+/** With a seam, the last tread ends at z=0.2 and the deck starts at z=0.3, across the row centre. */
+function storeys(seam = false): SceneEntityJson[] {
+  const start = seam ? -2.8 : -3
+  const steps = Array.from({ length: 12 }, (_, i) => box(`Step ${i}`, [0.25, start + (i + 0.5) * 0.25], [3, (i + 1) * 0.18, 0.25]))
+  return [...steps, deck(seam ? 0.3 : 0)]
 }
 
 function between(game: Game, from: Foothold, to: Foothold): NavigationGrid3d {
   return buildNavigationGrid3d(game, { from: { x: from.x, y: from.feet, z: from.y }, to: { x: to.x, y: to.feet, z: to.y } }, AGENT)
 }
 
-it('leaves the goal’s column to climb twelve 0.18 risers on 0.25 treads, then returns above it', async () => {
-  const fixture = await arena([...storeys(), walker('Ghoul', [0.25, 1.25], CHASE), prey([0.25, 1.25], UPPER)])
+it.each([false, true])('leaves the goal’s column to climb 0.18 m risers on 0.25 m treads (landing seam: %s)', async (seam) => {
+  const fixture = await arena([...storeys(seam), walker('Ghoul', [0.25, 1.25], CHASE), prey([0.25, 1.25], UPPER)])
   const from = { x: 0.25, y: 1.25, feet: 0 }
   const to = { ...from, feet: UPPER }
   const grid = between(fixture.game, from, to)
@@ -46,7 +48,7 @@ it('leaves the goal’s column to climb twelve 0.18 risers on 0.25 treads, then 
   expect(planRoute3d(grid, from, to)).toMatchObject({ kind: 'waypoints', reaches: true })
 
   const seen = track(fixture, 'Ghoul', 420)
-  expect(Math.min(...seen.map(({ z }) => z))).toBeLessThan(-2.8)
+  expect(Math.min(...seen.map(({ z }) => z))).toBeLessThan(seam ? -2.6 : -2.8)
   expect(feetOf(ghoul).y).toBeCloseTo(UPPER, 1)
   expect(ghoul.position.z).toBeCloseTo(to.y, 0)
 })
@@ -61,6 +63,23 @@ it.each([0, UPPER])('takes the bridge route at feet height %s', async (height) =
   const end = defined(track(fixture, 'Ghoul', 90).at(-1))
   expect(end.z).toBeCloseTo(to.y, 0)
   expect(feetOf(defined(fixture.game.find('Ghoul'))).y).toBeCloseTo(height, 1)
+})
+
+it('finds the two floors between bridge piers that block the old diagonal probes', async () => {
+  const bridge = { ...box('Bridge', [5, 3], [10, 0.2, 6]), position: [5, 2.5, 3] } satisfies SceneEntityJson
+  const piers = [0.1, 0.25, 0.5, 0.75, 0.9].map((t) => box(`Pier ${t}`, [10 * t, 6 * t], [0.8, 2.4, 0.8]))
+  const { game } = await arena([bridge, ...piers, walker('Ghoul', [2.5, 3], CHASE)])
+  const under = { x: 2.5, y: 3, feet: 0 }
+  const over = { ...under, feet: 2.6 }
+  const grid = between(game, under, over)
+  expect(lineIsClear(grid, under, over)).toBe(false)
+  expect(planRoute3d(grid, under, { ...under, y: 4 })).toEqual({ kind: 'straight' })
+  expect(planRoute3d(grid, over, { ...over, y: 4 })).toEqual({ kind: 'straight' })
+
+  const ghoul = defined(game.find('Ghoul'))
+  const route = new Route3d()
+  route.next(ghoul, { x: over.x, y: over.feet, z: over.y })
+  expect(route.follow(ghoul, { x: over.x, y: over.feet, z: over.y }).arrived).toBe(false)
 })
 
 it('discards a straight plan when the goal changes floor in place', async () => {
@@ -129,6 +148,25 @@ it('uses 3D fallback even when the only overlapping floors are across a gap', as
   const last = defined(plan.waypoints.at(-1))
   expect(last.y).toBe(3.75)
   expect(last.feet).toBeCloseTo(UPPER, 3)
+})
+
+it('keeps the verified prefix when checking a long direct line consumes the terrain budget', async () => {
+  const mesh = modelled('Ground', boxFile([3000, 1, 4]), { shape: 'mesh', position: [0, -0.5, 2] })
+  const fixture = await modelledFixture([mesh, deck()])
+  fixture.step(1)
+  const from = { x: -1400, y: 2, feet: 0 }
+  const to = { ...from, x: 1400 }
+  const grid = between(fixture.game, from, to)
+  const plan = planRoute3d(grid, from, to)
+
+  expect(grid.outOfWork?.()).toBe(true)
+  expect(plan).toMatchObject({ kind: 'waypoints', reaches: false })
+  if (plan.kind !== 'waypoints') return
+  const last = defined(plan.waypoints.at(-1))
+  expect(last.x).toBeGreaterThan(from.x + 1)
+  expect(last.x).toBeLessThan(to.x)
+  expect(last.feet).toBeCloseTo(from.feet, 3)
+  expect(lineIsClear(grid, { ...last, feet: from.feet }, last)).toBe(true)
 })
 
 it('does not substitute another floor for an upper goal without headroom', async () => {
