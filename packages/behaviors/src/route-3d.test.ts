@@ -107,14 +107,12 @@ it.each(['thin', 'wide'] as const)('routes a %s walker around a moving platform 
   expect(await planPastPlatform(false, width)).toMatchObject({ kind: 'waypoints', reaches: true })
 })
 
-it('stops short of a goal on a platform in the first unsupported cell', async () => {
-  expect(await planAcrossGap('moving', false, 4.25)).toEqual({
-    kind: 'waypoints', reaches: false, waypoints: [{ x: 0.25, y: 3.75 }],
-  })
+it.each([3.9375, 4.25])('retains the last-cell approach to a platform goal beside fixed ground at z=%s', async (goal) => {
+  expect(await planAcrossGap('moving', false, goal)).toEqual({ kind: 'straight' })
 })
 
-it('does not take a shortcut into the goal cell just behind a thin platform', async () => {
-  expect(await planPastPlatform(false, 'thin', 2.48)).toMatchObject({ kind: 'waypoints', reaches: false })
+it('keeps the straight approach to a fixed-ground goal on the free side of a thin platform in the same cell', async () => {
+  expect(await planPastPlatform(false, 'thin', 2.02)).toEqual({ kind: 'straight' })
 })
 
 it('routes around a low platform when the walk over it does not clear a lintel', async () => {

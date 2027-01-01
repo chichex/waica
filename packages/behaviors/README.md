@@ -75,10 +75,11 @@ Current limits:
   if it were in the air. If no starting support is found, the single-floor planner
   tries straight ahead and the multi-floor planner returns an empty partial Route.
   Neither plans how to board, ride or leave a platform.
-- In single-floor mode, a goal in a cell blocked by a platform yields a partial
-  Route, not the straight approach allowed for a goal against a wall. A cell can
-  still sample fixed ground at its edge even when its center (the waypoint)
-  overhangs a gap, whether or not a platform is there.
+- Single-floor mode keeps its usual final approach: it can aim straight at a
+  goal on a platform beside fixed ground in the last cell, just as it can aim at
+  a goal beside a wall. This does not make the platform ground for a route across
+  the gap. A cell can also sample fixed ground at its edge even when its center
+  (the waypoint) overhangs a gap, whether or not a platform is there.
 - A straight stretch looks for floors along its centre line. A low kerb that only
   the side of the mover's `Collider` touches is not seen: where it lifts the mover
   into something overhead, such as a low bridge, the mover can stop against it.
