@@ -21,9 +21,15 @@ function failure(message: string): { error: unknown } {
   return { error: expect.stringContaining(message) as unknown }
 }
 
-const LIT = 'first\nsecond\nthird'
-/** The same lines in another order. */
-const MOVED = 'second\nfirst\nthird'
+const block = (name: string, members: string[]): string => [`layout( std140 ) uniform ${name} {`, ...members, '};'].join('\n')
+const RENDER = ['mat4 cameraWorldMatrix;', 'float near;', 'float fog;']
+const OBJECT = ['mat3 nodeUniform1;', 'vec3 nodeUniform2;']
+const BODY = 'void main() {\na = near;\nb = fog;\n}'
+const shader = (render = RENDER, object = OBJECT, body = BODY): string =>
+  [block('render', render), block('object', object), body].join('\n')
+const LIT = shader()
+/** The matrix in another place of its block. */
+const MOVED = shader(['float near;', 'float fog;', 'mat4 cameraWorldMatrix;'])
 const COMPILED = { shown: true, programs: [] as string[], before: [LIT], restarted: [MOVED] }
 const GOOD = { backend: 'webgl2', compiled: COMPILED, control: { shown: true, programs: ['scene'], before: [LIT], restarted: [MOVED] } }
 const judge = (change: object, written?: object[]): unknown =>
@@ -46,10 +52,24 @@ it('wants a control that saw programs, a wait that ended with the scene and no m
   expect(judge({ backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
 })
 
-it('wants a restart to link nothing but an earlier program with its lines in another order', () => {
+it('wants a restart to link nothing but an earlier program with the members of its uniform blocks in another order', () => {
   const restarted = (source: string): unknown => judge({ compiled: { ...COMPILED, restarted: [source] } })
+  const refused = (source: string): void => expect(restarted(source)).toMatchObject(failure('in another order'))
   expect(restarted(MOVED)).toEqual({})
-  // A shader of another kind, and the same one linked again after it was freed.
-  expect(restarted('first\nanother\nthird')).toMatchObject(failure('in another order'))
-  expect(restarted(LIT)).toMatchObject(failure('in another order'))
+  // Several members, in more than one block.
+  expect(restarted(shader([...RENDER].reverse(), [...OBJECT].reverse()))).toEqual({})
+  // The same one linked again after it was freed, and statements of the body in another order.
+  refused(LIT)
+  refused(shader(RENDER, OBJECT, 'void main() {\nb = fog;\na = near;\n}'))
+  // A member of another type, one that is missing and one in another block.
+  refused(shader(['mat4 cameraWorldMatrix;', 'int near;', 'float fog;']))
+  refused(shader(['mat4 cameraWorldMatrix;', 'float near;']))
+  refused(shader(['mat4 cameraWorldMatrix;', 'float near;'], [...OBJECT, 'float fog;']))
+})
+
+it('wants the reflection of a compiled run to exist and to have been drawn during the wait', () => {
+  const reflected = (value: object | null): unknown => evaluate(`compile.assertReflected(${JSON.stringify({ reflected: value })})`)
+  expect(reflected({ drawn: true })).toEqual({})
+  expect(reflected({ drawn: false })).toMatchObject(failure('drawn during the wait'))
+  expect(reflected(null)).toMatchObject(failure('drawn during the wait'))
 })

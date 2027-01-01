@@ -26,7 +26,11 @@ export class CompileQueue {
   /** Starts `compile` in this very call, and what is added next waits for it; does nothing while something is under way. */
   now(compile: () => Promise<void>): void {
     if (this.pending > 0) return
-    this.settled = Promise.race([compile(), this.closed]).catch(() => {})
+    const started = Promise.race([compile(), this.closed])
+    this.pending += 1
+    this.settled = started.catch(() => {}).finally(() => {
+      this.pending -= 1
+    })
   }
 
   dispose(): void {

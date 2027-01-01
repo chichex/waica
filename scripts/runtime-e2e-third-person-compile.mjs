@@ -3,10 +3,11 @@
 // a Sun and a lamp that cast shadows, fog, a sky, an Environment Light and an ambient occlusion, once straight to the
 // canvas, once in high dynamic range with bloom, once with depth of field and once with a puddle that reflects two of its
 // things (issue #553). With loadSceneCompiled the first frames create no program but those written down here; with loadSceneByName, the control, they do. A restart after either
-// still links three lit shaders again, each an earlier one with `cameraWorldMatrix` in another place of a uniform block:
+// still links three lit shaders again, each an earlier one with members of its uniform blocks in another order:
 // the compiled run must link no more than the control, and nothing else. Every load is a fresh page, opened without the
 // Runtime Bridge, as a player does. It also reports the longest block of the page and each one over 100 ms, during the
-// wait apart from during the first frames: a block is a long task, which the browser tells from 50 ms up.
+// wait apart from during the first frames: a block is a long task, which the browser tells from 50 ms up. The page must
+// raise no error and log none, and the puddle's reflection must have been drawn during the wait (issue #555).
 import assert from 'node:assert/strict'
 import { inFreshPage, serveProject } from './runtime-e2e-asset-prepare.mjs'
 import { columnsPng } from './runtime-e2e-png.mjs'
@@ -138,9 +139,31 @@ function recordBlocks() {
   }
 }
 
+/** Before the page's own scripts: `__reflection`, which sees whether the puddle's reflection was drawn as a scene loads. */
+function recordReflection() {
+  globalThis.__reflection = {
+    /** Runs `load`; what it resolves with, and what there is of the reflection before any visible frame. */
+    async during(game, load) {
+      // The textures of the targets that a render really draws into: one that is only recorded does not pass here.
+      const { renderer } = game
+      const { render } = renderer
+      const drawnInto = new Set()
+      renderer.render = (...args) => {
+        drawnInto.add(renderer.getRenderTarget()?.texture)
+        return render.apply(renderer, args)
+      }
+      const shown = await load()
+      delete renderer.render
+      const puddle = game.find('Puddle')?.components.find((component) => component.constructor.componentName === 'PuddleReflection')
+      const reflection = puddle?.reflection
+      return { shown, reflected: reflection ? { drawn: drawnInto.has(reflection.node.value) } : null }
+    },
+  }
+}
+
 /** Plays the interior, then goes out with or without compiling ahead, and counts what the first frames cost. */
 async function enterExterior({ scenes, compiled, counts }) {
-  const { __programs: programs, __blocks: blocks, __wait: wait, __waica: { game } } = globalThis
+  const { __programs: programs, __blocks: blocks, __wait: wait, __reflection: watch, __waica: { game } } = globalThis
   await game.ready()
   const { registry } = game
   game.unloadScene()
@@ -149,7 +172,7 @@ async function enterExterior({ scenes, compiled, counts }) {
   await game.assets.ready()
   await wait.steps(game, counts.warm)
   blocks.take()
-  const shown = compiled ? await game.loadSceneCompiled('exterior') : game.loadSceneByName('exterior')
+  const { shown, reflected } = await watch.during(game, () => (compiled ? game.loadSceneCompiled('exterior') : game.loadSceneByName('exterior')))
   const shownAt = globalThis.performance.now()
   const before = programs.take()
   await wait.frames(game, counts.frames)
@@ -164,6 +187,7 @@ async function enterExterior({ scenes, compiled, counts }) {
   return {
     backend: game.backend,
     shown,
+    reflected,
     programs: first,
     before,
     restarted: programs.take(),
@@ -172,15 +196,24 @@ async function enterExterior({ scenes, compiled, counts }) {
   }
 }
 
+/** The shader with the members of each uniform block in one order, and all outside the blocks as it was. */
+function withSortedBlocks(source) {
+  return source.replace(/(\buniform\s+\w+\s*\{)([^}]*)\}/g, (block, head, body) => `${head}${body.split('\n').sort().join('\n')}}`)
+}
+
 /**
- * Whether a program is a new text with the lines of an earlier one in another order: what a restart links, with either
- * method (three lit shaders of the scene, `cameraWorldMatrix` elsewhere in a uniform block, whose order depends on what
- * was built before them). The same text linked again is not one: that program was freed.
+ * Whether a program is an earlier one with the members of its uniform blocks in another order, each in its own block, and
+ * no other change: what a restart links, with either method (three lit shaders of the scene). Which members move depends
+ * on what was built before them. The same text linked again is not one: that program was freed.
  */
 export function isReordered(source, before) {
-  const sorted = (text) => text.split('\n').sort().join('\n')
-  const own = sorted(source)
-  return !before.includes(source) && before.some((other) => sorted(other) === own)
+  const own = withSortedBlocks(source)
+  return !before.includes(source) && before.some((other) => withSortedBlocks(other) === own)
+}
+
+/** The puddle of a compiled run has its reflection, and it was drawn during the wait. */
+export function assertReflected({ reflected }) {
+  assert.deepEqual(reflected, { drawn: true }, 'the reflection of the puddle must exist and have been drawn during the wait')
 }
 
 /** The compiled scene creates no program but the written ones, which the control shows the count would have seen. */
@@ -195,7 +228,7 @@ export function assertCompiled(result, written = WRITTEN_DOWN) {
   assert.equal(other.length, 0, `the first frames of a compiled scene must create no program but those written down; ${detail}\n${other[0]?.slice(0, 6000)}`)
   assert.ok(compiled.restarted.length <= control.restarted.length, `a restart after it must create no more programs than after the control; ${detail}`)
   const unnamed = compiled.restarted.filter((source) => !isReordered(source, compiled.before))
-  assert.equal(unnamed.length, 0, `a restart may only link an earlier program with its lines in another order; ${detail}\n${unnamed[0]?.slice(0, 6000)}`)
+  assert.equal(unnamed.length, 0, `a restart may only link an earlier program with the members of its uniform blocks in another order; ${detail}\n${unnamed[0]?.slice(0, 6000)}`)
 }
 
 /** The longest block, and each one over 100 ms. */
@@ -230,6 +263,7 @@ async function compareInPage(stage) {
     report[name] = reportOf(result)
     console.log(`compiled scene, ${name}: ${JSON.stringify(report[name])}`)
     assertCompiled(result)
+    if (name === 'reflection') assertReflected(compiled)
   }
   return report
 }
@@ -240,12 +274,16 @@ async function compareInBrowser({ playwright, chrome, renderLeg, url }) {
     const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    for (const script of [recordPrograms, recordBlocks]) await page.addInitScript(script)
+    page.on('console', (message) => {
+      // A favicon that the Project does not have is the browser's complaint, not a `console.error`.
+      if (message.type() === 'error' && !message.location().url.endsWith('/favicon.ico')) pageErrors.push(message.text())
+    })
+    for (const script of [recordPrograms, recordBlocks, recordReflection]) await page.addInitScript(script)
     // Vite may reload the page the first time, once it finds what the Project imports late.
     await page.goto(url)
     await page.waitForFunction(() => globalThis.__waica?.game.time.now > 0, null, { timeout: TIMEOUT_MS })
     const report = await compareInPage({ page, url, timeoutMs: TIMEOUT_MS })
-    assert.deepEqual(pageErrors, [], 'the page must raise no error')
+    assert.deepEqual(pageErrors, [], 'the page must raise no error and log none')
     return report
   } finally {
     await browser.close()

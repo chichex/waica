@@ -10,6 +10,8 @@ const WALK = 1
 /** The walker stops at `LATER`, so by `HALTED` it counts as still too and a frame has nothing to draw into any map. */
 const LATER = FRAME + 30
 const HALTED = LATER + 20
+/** A box that never moves, off to a side and to the front: a map copied the wrong way round would shadow its mirrored point. */
+const POST = [3, 0.5, 2.5]
 /** A Sun that shines towards the camera, and lamps that stand where it comes from. */
 const LIGHTS = {
   sun: { position: [0, 0, 0], props: { intensity: 2, direction: [0, -1, 1] } },
@@ -33,6 +35,7 @@ function stillScene(kind, shadows) {
       { name: 'Triangles', components: [{ type: 'ShadowTriangles' }] },
       model('Ground', [0, 0, 0], { shape: 'plane', size: 30, castShadows: false }),
       still, walker,
+      model('Post', POST, { shape: 'box', size: 1 }),
       { name: 'Light', position, components: [{ type: LIGHT_TYPES[kind], props: { castShadows: true, ...props } }] },
     ],
   }
@@ -41,7 +44,10 @@ function stillScene(kind, shadows) {
 /** Where each shadow falls in the first capture (`Before`) and in the second (`After`): a lamp stretches it away from its foot. */
 function pointsOf(kind) {
   const stretch = kind === 'sun' ? 1 : 1 / 0.85
+  // Where the shadow of the post falls, and where it would with the map mirrored either way.
+  const [x, near, far] = kind === 'sun' ? [POST[0], 3.5, -3.5] : [3.7, 3.8, -3]
   return {
+    post: [x, 0, near], postMirroredX: [-x, 0, near], postMirroredZ: [x, 0, far],
     stillBefore: [STILL_X * stretch, 0, 1], stillAfter: [-STILL_X * stretch, 0, 1],
     walkerBefore: [-WALK * stretch, 0, -0.7], walkerAfter: [WALK * stretch, 0, -0.7],
     control: [0, 0, 2.5],
@@ -51,10 +57,12 @@ function pointsOf(kind) {
 /** The shadows are where the boxes are, and none is left where they were. */
 function assertWhereTheyStand(on, off) {
   const [here, gone] = on.frame === FRAME ? ['Before', 'After'] : ['After', 'Before']
-  return Object.fromEntries(['still', 'walker'].map((name) => {
+  for (const name of ['postMirroredX', 'postMirroredZ']) assertUnshadowed(on, off, name)
+  const moved = ['still', 'walker'].map((name) => {
     assertUnshadowed(on, off, `${name}${gone}`)
     return [name, assertReceiverPair(on, off, `${name}${here}`).darkening]
-  }))
+  })
+  return { ...Object.fromEntries(moved), post: assertReceiverPair(on, off, 'post').darkening }
 }
 
 const trianglesOf = (capture) => capture.snapshot.entities.find((entity) => entity.name === 'Triangles').components[0].state.frames

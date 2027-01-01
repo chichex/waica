@@ -19,7 +19,7 @@ import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
 import { giveCoordinateSystem } from './test-reflection-3d.js'
 import { renderFrame, stepFrame } from './test-sprite-batches.js'
-import { drawnMeshes, drawShadowMap, watchShadows, type ShadowOp } from './test-still-shadows.js'
+import { drawnMeshes, drawShadowMap, opsByName, watchShadows, type ShadowOp } from './test-still-shadows.js'
 import { defined } from './test-support.js'
 
 use3dTestEnvironment()
@@ -165,6 +165,31 @@ it('draws the map of the Sun whole while the camera moves, as it follows it', as
     place.game.camera.position.x += step
     const ops = place.frame()
     expect(ops.map((op) => op.kind)).toEqual(['draw'])
+  }
+})
+
+it('draws the map of the Sun whole, framed anew, once its direction or shadowMaxDistance changes in play', async () => {
+  const place = await settled('Sun')
+  const sun = defined(entityOf(place.game, 'Light').get(Sun))
+  const camera = defined(sun.light).shadow.camera
+  const framing = (): number[] => [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements]
+  const changes = [
+    () => { sun.direction = [1, -1, 0] },
+    () => { sun.shadowMaxDistance = 12 },
+  ]
+
+  for (const change of changes) {
+    const before = framing()
+    change()
+    const ops = place.frame(stepFrame)
+
+    expect(opsByName(ops)).toEqual([expect.stringMatching(/^draw:/)])
+    const cast = new Set(drawnMeshes(ops))
+    for (const name of ['Wall', 'Stone']) expect(cast).toContain(meshOf(place.game, name))
+    expect(framing()).not.toEqual(before)
+    // And what stands still is kept again.
+    place.settle()
+    expect(place.frame()).toEqual([])
   }
 })
 

@@ -99,6 +99,8 @@ export class StillCasters {
 
   closeFrame(): void {
     this.open = false
+    // It holds the scene and what casts in it: kept no longer than the frame it is of.
+    this.taken = null
   }
 
   /** The frame being drawn; null for a draw that is not the engine's own. */

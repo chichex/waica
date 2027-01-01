@@ -129,6 +129,12 @@ export async function rewriteScene(project, name, edit) {
   return () => writeFile(file, original)
 }
 
+// CA-22/I-15 (#203): preserve the pre-shadows lighting/depth oracle in
+// test variants only. The shipped scene and all gameplay still default On.
+export const shadowOff = (scene) => {
+  scene.render = { ...scene.render, shadows: { ...scene.render?.shadows, quality: 'off' } }
+}
+
 /**
  * The page's console errors so far, for failure messages only: a scene
  * operation naming no scene fails without stepping or changing the live

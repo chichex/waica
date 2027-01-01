@@ -3,7 +3,7 @@ import { isPerspectiveCamera } from './camera-projection.js'
 import { CompileQueue } from './compile-queue.js'
 import { canResolvePostDepth } from './frame-depth-of-field.js'
 import { FrameOcclusion } from './frame-occlusion.js'
-import { drawAhead, giveBackContext, recordRenders, type FrameStep } from './frame-passes.js'
+import { drawAhead, giveBackContext, recordRenders, type EarlierDraw, type FrameStep } from './frame-passes.js'
 import type { Game } from './game.js'
 import type { GameResolution } from './game-options.js'
 import { LightMap } from './light-map.js'
@@ -70,7 +70,7 @@ export class FrameComposer {
   private readonly size = new THREE.Vector2()
   private readonly viewport = new THREE.Vector4()
   /** What compile() is recording; null while frames are drawn. */
-  private recording: FrameStep[] | null = null
+  private recording: { readonly steps: FrameStep[]; readonly earlier: EarlierDraw[] } | null = null
   private readonly queue = new CompileQueue()
   private disposed = false
 
@@ -99,17 +99,17 @@ export class FrameComposer {
    */
   compile(isLive: () => boolean): Promise<void> {
     const { renderer, game } = this.surface
-    const steps: FrameStep[] = []
-    this.recording = steps
+    const recorded = { steps: [] as FrameStep[], earlier: [] as EarlierDraw[] }
+    this.recording = recorded
     try {
-      recordRenders(renderer, steps, () => this.draw())
+      recordRenders(renderer, recorded.steps, () => this.draw())
     } finally {
       this.recording = null
     }
     return this.queue.add(() => drawAhead({
       renderer,
       scene: game.scene,
-      steps,
+      ...recorded,
       isLive: () => !this.disposed && isLive(),
       closed: this.queue.closed,
       offscreen: () => this.offscreen(),
@@ -130,7 +130,7 @@ export class FrameComposer {
     const { game } = this.surface
     this.fog.sync(game.lighting.fog)
     // After the fog, which they draw too, and before the occlusion and the picture.
-    if (game.space === '3d') this.drawAheadOfPicture()
+    if (game.space === '3d') this.drawBeforePicture()
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
     const lowResolution = game.pixelFrame.lowResolution
     const post = game.post.active || lowResolution
@@ -165,11 +165,11 @@ export class FrameComposer {
   }
 
   /** What the drains draw before the picture reads it, as the reflections. */
-  private drawAheadOfPicture(): void {
-    for (const draw of sceneDrainsOf(this.surface.game).drawsAhead(this.surface.renderer)) {
-      // Each filters what it draws with a function of its own, as the occlusion: a recorded frame draws it later.
-      if (this.recording) this.recording.push(draw)
-      else draw()
+  private drawBeforePicture(): void {
+    for (const earlier of sceneDrainsOf(this.surface.game).drawsBeforePicture(this.surface.renderer)) {
+      // A recorded frame compiles and draws it later, once the shadow maps it reads are drawn.
+      if (this.recording) this.recording.earlier.push(earlier)
+      else earlier.draw()
     }
   }
 
@@ -308,7 +308,7 @@ export class FrameComposer {
     const view = { scene: game.scene, camera: game.camera, ...this.drawnSize() }
     const compute = (): void => occlusion.compute(view, effect)
     // It draws with a function of its own for each object, which compileAsync ignores: a recorded frame draws it later.
-    if (this.recording) this.recording.push(compute)
+    if (this.recording) this.recording.steps.push(compute)
     else compute()
     occlusion.shade(render)
   }

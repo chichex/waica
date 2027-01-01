@@ -2,6 +2,7 @@
 // decides, for each face of the map, whether to draw all of it, only what moves over what stands still, or nothing.
 import * as THREE from 'three/webgpu'
 import { frustumOf } from './in-view.js'
+import { replaceMember } from './replace-member.js'
 import { copyShadowDepth, type DepthCopyRenderer } from './shadow-renderer.js'
 import { inShadowView, StillCasters, type Caster } from './still-casters.js'
 
@@ -191,15 +192,6 @@ function facePass(renderer: ShadowPassRenderer, camera: THREE.Camera, face: { dr
   }
 }
 
-function replace<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): () => void {
-  const own = Object.getOwnPropertyDescriptor(target, key)
-  target[key] = value
-  return () => {
-    if (own) Object.defineProperty(target, key, own)
-    else Reflect.deleteProperty(target, key)
-  }
-}
-
 /**
  * Runs `draw`, three's drawing of a map, and hands each of its renders from `camera` to `face`. A clear before a render,
  * as a PointLight's map has for each face, waits until it is known that the face is drawn again.
@@ -227,7 +219,7 @@ function interceptFaces(renderer: ShadowPassRenderer, camera: THREE.Camera, map:
       owed = false
     }
   }
-  const restores = [replace(renderer, 'clear', onClear), replace(renderer, 'render', onRender)]
+  const restores = [replaceMember(renderer, 'clear', onClear), replaceMember(renderer, 'render', onRender)]
   try {
     map.draw()
   } finally {
