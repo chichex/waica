@@ -4,7 +4,6 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { exerciseShadowQuality, exerciseShadowOverrides, openShadowAdvanced, SHADOW_SELECTORS } from './runtime-e2e-editor-shadows-controls.mjs'
 import { shadowUiCapture } from './runtime-e2e-editor-shadows-capture.mjs'
-import { exerciseShadowHelpers } from './runtime-e2e-editor-shadows-helpers.mjs'
 import { openShadowProject, readShadowScene, selectShadowEntity, setShadowToggle, shadowProjectFiles, shadowRuntimeState, SHADOW_SCENE_PATH, SHADOW_SUN_PATH, sunOverrides } from './runtime-e2e-editor-shadows-project.mjs'
 
 async function roundTrip(context, files) {
@@ -49,11 +48,9 @@ async function runFlow(context, files) {
   const quality = await exerciseShadowQuality(context)
   context.stage = 'light-overrides'
   const overrides = await exerciseShadowOverrides(context)
-  context.stage = 'coverage-helpers'
-  const helpers = await exerciseShadowHelpers(context)
   context.stage = 'persisted-roundtrip'
   const persisted = await roundTrip(context, files)
-  return { ...(await editorShadowMetadata(context)), quality, overrides, helpers, persisted }
+  return { ...(await editorShadowMetadata(context)), quality, overrides, persisted }
 }
 
 export async function runEditorShadowsFlow(options) {

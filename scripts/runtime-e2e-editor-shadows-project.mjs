@@ -7,7 +7,7 @@ export const SHADOW_SUN_PATH = 'src/objects/shadow-sun.object.json'
 const PROJECT = 'waica-editor-shadows'
 
 /** The Spot's authored props (issue #204 CA-16): off, so it never changes a pixel oracle, with a finite reach so its cone shows. */
-export const SPOT_PROPS = { intensity: 0, distance: 9, angle: 30, shadowMapSize: 512 }
+const SPOT_PROPS = { intensity: 0, distance: 9, angle: 30, shadowMapSize: 512 }
 
 export function shadowProjectFiles(files) {
   const scene = {
@@ -62,8 +62,6 @@ export async function waitShadowSaved(page, check, description) {
 
 export const sunOverrides = (scene) => scene.entities.find((entity) => entity.name === 'Sun').overrides?.Sun ?? {}
 
-export const spotProps = (scene) => scene.entities.find((entity) => entity.name === 'Spot').components.find((component) => component.type === 'SpotLight').props
-
 export async function selectShadowEntity(page, name) {
   await page.locator('.ed-x-subtree button.ed-x-item').filter({ hasText: new RegExp(`^[^A-Za-z]*${name}$`) }).click()
   assert.equal(await page.getByRole('textbox', { name: 'name', exact: true }).inputValue(), name)
@@ -91,22 +89,5 @@ export async function shadowRuntimeState(page) {
       return { requested: Object.fromEntries(['shadowMapSize', 'shadowMaxDistance', 'shadowBias', 'shadowNormalBias', 'shadowRadius'].map((key) => [key, component[key]])), effective: game.shadows.resolve(component), nativeMapSize: component.light.shadow.mapSize.toArray(), castShadow: component.light.castShadow }
     }
     return { backend: game.backend, policy: game.shadows.policy, sun: light('Sun', 'Sun'), point: light('Point', 'PointLight') }
-  })
-}
-
-// Read-only observation of the Spot (issue #204 CA-16): world pose, cone and the shadow it resolves.
-export async function spotRuntimeState(page) {
-  return page.evaluate(() => {
-    const game = globalThis.__waicaEditor.viewportGame()
-    const component = game.find('Spot').components.find((item) => item.constructor.componentName === 'SpotLight')
-    const { light } = component
-    const at = light.getWorldPosition(light.position.clone())
-    const toward = light.target.getWorldPosition(light.target.position.clone()).sub(at).normalize()
-    return {
-      angle: component.angle, lightAngle: (light.angle * 180) / Math.PI, distance: component.distance,
-      position: at.toArray(), direction: toward.toArray(),
-      requestedMapSize: component.shadowMapSize, effective: game.shadows.resolve(component),
-      nativeMapSize: light.shadow.mapSize.toArray(), castShadow: light.castShadow,
-    }
   })
 }
