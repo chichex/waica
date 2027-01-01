@@ -1,6 +1,8 @@
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { MIN_GRID_SIZE, type GridSettings } from '../project/editor-settings'
 import type { GizmoMode, GizmoSettings, SnapSteps } from './editor-view-settings'
 import { NumberField } from './NumberField'
+import type { ViewAlignment } from './viewport-3d-align'
 
 interface GridToolsProps {
   grid: GridSettings
@@ -54,6 +56,42 @@ function HelpersToggle({ helpers, onHelpersChange }: NonNullable<GridToolsProps[
   )
 }
 
+interface AlignToolsProps {
+  canMoveEntity: boolean
+  canMoveView: boolean
+  onAlign: (direction: ViewAlignment) => void
+}
+
+function ViewportAlignTools({ canMoveEntity, canMoveView, onAlign }: AlignToolsProps) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useId()
+  const close = (): void => {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  const run = (direction: ViewAlignment): void => {
+    onAlign(direction)
+    close()
+  }
+  const escape = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (!open || event.key !== 'Escape') return
+    event.stopPropagation()
+    close()
+  }
+  return (
+    <div className="ed-vp-align" onBlur={(event) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+    }}>
+      <button ref={trigger} type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)} onKeyDown={escape}>Align</button>
+      <div id={panel} className="ed-vp-align-panel" hidden={!open}>
+        <button type="button" aria-keyshortcuts="V" disabled={!canMoveEntity} onClick={() => run('entity-to-view')} onKeyDown={escape}>Entity to View <kbd>V</kbd></button>
+        <button type="button" aria-keyshortcuts="Shift+V" disabled={!canMoveView} onClick={() => run('view-to-entity')} onKeyDown={escape}>View to Entity <kbd>Shift+V</kbd></button>
+      </div>
+    </div>
+  )
+}
+
 interface NavToolsProps {
   onZoom: (factor: number) => void
   /** Present on scene viewports: jumps to the scene camera's framing (2D) or pose (3D). */
@@ -62,13 +100,15 @@ interface NavToolsProps {
   onFrameSelection?: () => void
   /** Only the 3D Prefab Stage has a shadow-catching ground. */
   ground?: { shown: boolean; onChange: (shown: boolean) => void }
+  align?: AlignToolsProps
 }
 
 /** Zoom and framing buttons, with the ground toggle on the 3D Prefab Stage. */
-export function ViewportNavTools({ onZoom, onFrameCamera, onFrameSelection, ground }: NavToolsProps) {
+export function ViewportNavTools({ onZoom, onFrameCamera, onFrameSelection, ground, align }: NavToolsProps) {
   const threeD = onFrameSelection !== undefined
   return (
-    <div className="ed-vp-nav">
+    <div className={threeD ? 'ed-vp-nav is-3d' : 'ed-vp-nav'}>
+      {align && <ViewportAlignTools {...align} />}
       {ground && (
         <button title="Show ground" aria-label="Show ground" aria-pressed={ground.shown} className={ground.shown ? 'is-on' : ''} onClick={() => ground.onChange(!ground.shown)}>
           ▱

@@ -5,12 +5,15 @@
 import { Collider, raycastPick, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
 import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
+import { alignView, type ViewAlignment } from './viewport-3d-align'
 import { createColliderHandles } from './viewport-3d-collider-handles'
 import { componentTarget, createComponentDrag, type ComponentDrag, type EditableComponent, type HandlePointer } from './viewport-3d-component-drag'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
+import { marqueeTargets } from './viewport-3d-marquee'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
 import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
 import { createCopiesPainter } from './viewport-copies-paint'
+import type { ScreenRect } from './viewport-entity-gesture'
 import type { ViewportLive } from './viewport-live'
 import { loadCameraPose, saveCameraPose, type CameraPose } from './workspace'
 
@@ -202,6 +205,7 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
   const syncCamera = cameraSession(game, editor, host)
   const aids = editAids3d(game, editor, host)
   const isActive = (): boolean => game.space === '3d' && host.live.current.mode === 'edit'
+  const canNavigate = (): boolean => isActive() && !aids.draggingComponent()
   /** Once per frame: the camera the Game draws through, then the overlays and the gizmo of an edited 3D scene. */
   const sync = (): void => {
     syncCamera()
@@ -227,7 +231,9 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
       const at = isActive() ? editor.fractionAt(clientX, clientY) : null
       return at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
     },
-    ...viewNavigation(game, editor, { live: host.live, allowed: () => isActive() && !aids.draggingComponent() }),
+    marquee: (rect: ScreenRect): string[] => isActive() ? marqueeTargets(editor, rect, { entities: game.entities, icons: aids.targets() }) : [],
+    align: (direction: ViewAlignment): boolean => canNavigate() && editor.controls.enabled && alignView({ game, live: host.live.current }, editor, direction),
+    ...viewNavigation(game, editor, { live: host.live, allowed: canNavigate }),
     dispose: (): void => {
       if (game.camera === editor.camera) game.cameraRig.setViewCamera(null)
       aids.dispose()

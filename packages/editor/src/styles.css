@@ -796,6 +796,10 @@ button.ed-crumb:hover {
   gap: var(--space-6);
 }
 
+.ed-vp-nav.is-3d {
+  align-items: flex-end;
+}
+
 .ed-vp-nav button,
 .ed-vp-tools button {
   width: 30px;
@@ -813,6 +817,37 @@ button.ed-crumb:hover {
 .ed-vp-tools button:hover {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.ed-vp-align {
+  position: relative;
+}
+
+.ed-vp-align button {
+  width: auto;
+  padding: 0 var(--space-8);
+  white-space: nowrap;
+}
+
+.ed-vp-align-panel {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  margin-right: var(--space-6);
+}
+
+.ed-vp-align-panel button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.ed-vp-align-panel button:disabled {
+  color: var(--text-dim);
+  border-color: var(--line);
+  cursor: default;
 }
 
 .ed-vp-tools {
@@ -1312,7 +1347,7 @@ button.ed-crumb:hover {
   color: var(--accent);
 }
 
-/* Viewport marquee selection (Cmd/Ctrl-drag on empty space). */
+/* Viewport marquee selection (drag on empty space). */
 .ed-marquee {
   position: fixed;
   z-index: var(--z-marquee);

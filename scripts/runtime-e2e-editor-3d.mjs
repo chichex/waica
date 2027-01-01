@@ -9,7 +9,7 @@
 // the file the editor saves, then opens the Knight's and the torch's prefabs on
 // their 3D Prefab Stage (issue #297), and a glb compressed with Draco and one
 // with a KTX2 texture in a project of their own (issues #477 and #483), and paints copies of a Model in another
-// (issue #489). Its pixels are compared on every Render
+// (issue #489). A separate scene with the same Knight tests marquee selection (issue #533). Its pixels are compared on every Render
 // Backend leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull
 // request CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
@@ -140,6 +140,30 @@ async function selectKnight(page) {
     if (Date.now() >= deadline) assert.fail(`a click on the Knight must show the Player in the Inspector; ${await knightClickReport(page, at)}`)
     await page.waitForTimeout(100)
   }
+}
+
+/** A real empty-space drag around the Knight selects Player from a cleared Inspector. */
+async function marqueeKnight({ page, url, files }) {
+  const scene = JSON.parse(files[SCENE_PATH])
+  const player = playerOf(scene)
+  const [x, y, z] = player.position
+  // Keep the same Knight, without the courtyard's selectable floor tiles behind it.
+  scene.entities = [player]
+  scene.camera = { kind: 'perspective', position: [x, y + 1, z + 7], target: [x, y + 1, z] }
+  await page.goto(url)
+  await openProject(page, { ...files, [SCENE_PATH]: JSON.stringify(scene) })
+  const name = page.getByRole('textbox', { name: 'name', exact: true })
+  assert.equal(await name.count(), 0, 'the marquee scene must start with no selection')
+  const at = await pagePoint(page, { x, y: y + 0.9, z })
+  const from = { x: at.x - 90, y: at.y - 90 }
+  const empty = await page.evaluate(({ x, y }) => !globalThis.__waicaEditor.viewportPick(x, y)?.entity, from)
+  assert.ok(empty, 'the marquee must start on empty space')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 90, at.y + 90, { steps: 8 })
+  await page.locator('.ed-marquee').waitFor({ timeout: 10_000 })
+  await page.mouse.up()
+  assert.equal(await name.inputValue({ timeout: 10_000 }), 'Player', 'the marquee must show Player in the Inspector')
 }
 
 /** The page points of the gizmo's X arrow handle and of a point 100 px further along the drawn X axis. */
@@ -307,6 +331,15 @@ async function inOwnPage(browser, url, runFlow) {
   }
 }
 
+/** Run isolated scenarios without changing the courtyard or its screenshots. */
+async function separateScenarios(browser, url) {
+  const compressed = await inOwnPage(browser, url, runCompressedModelFlow)
+  const copies = await inOwnPage(browser, url, runPaintCopiesFlow)
+  const ground = await inOwnPage(browser, url, runNewGroundFlow)
+  await inOwnPage(browser, url, marqueeKnight)
+  return { compressed, copies, ground }
+}
+
 /** New pixel coverage is independent from the always-required legacy editor checks. */
 async function editorShadowResult({ includeShadows = true, ...context }) {
   if (!includeShadows) return {}
@@ -340,15 +373,13 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
     const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label, includeShadows })
-    const compressed = await inOwnPage(browser, editor.url, runCompressedModelFlow)
-    const copies = await inOwnPage(browser, editor.url, runPaintCopiesFlow)
-    const ground = await inOwnPage(browser, editor.url, runNewGroundFlow)
+    const scenarios = await separateScenarios(browser, editor.url)
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
     assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
-    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, compressed, copies, ground, differingAfterOrbit: differing }, ...(await shadowFlow()) }
+    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, ...scenarios, differingAfterOrbit: differing }, ...(await shadowFlow()) }
   } finally {
     // Each resource closes on its own, so one failing close leaves no other open.
     const closers = [inspector && (() => inspector.close()), browser && (() => browser.close()), editor && (() => editor.close())]

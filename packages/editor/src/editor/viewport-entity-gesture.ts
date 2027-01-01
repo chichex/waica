@@ -25,8 +25,7 @@ export interface Marquee {
   y0: number
   x1: number
   y1: number
-  cx0: number
-  cy0: number
+  start: ClientPoint
 }
 
 export interface ScreenRect {
@@ -97,18 +96,23 @@ export function entityMoves(game: Game | null, drag: EntityDrag): Array<{ name: 
 }
 
 export function beginMarquee([x, y]: CollisionPoint, client: ClientPoint): Marquee {
-  return { x0: x, y0: y, x1: x, y1: y, cx0: client.clientX, cy0: client.clientY }
+  return { x0: x, y0: y, x1: x, y1: y, start: { clientX: client.clientX, clientY: client.clientY } }
 }
 
 /** Extends the marquee to a new logical corner; returns its on-screen rectangle. */
 export function extendMarquee(marquee: Marquee, [x, y]: CollisionPoint, client: ClientPoint): ScreenRect {
   marquee.x1 = x
   marquee.y1 = y
+  return screenRect(marquee.start, client)
+}
+
+/** The rectangle between two client points, regardless of drag direction. */
+export function screenRect(start: ClientPoint, end: ClientPoint): ScreenRect {
   return {
-    left: Math.min(marquee.cx0, client.clientX),
-    top: Math.min(marquee.cy0, client.clientY),
-    width: Math.abs(client.clientX - marquee.cx0),
-    height: Math.abs(client.clientY - marquee.cy0),
+    left: Math.min(start.clientX, end.clientX),
+    top: Math.min(start.clientY, end.clientY),
+    width: Math.abs(end.clientX - start.clientX),
+    height: Math.abs(end.clientY - start.clientY),
   }
 }
 
