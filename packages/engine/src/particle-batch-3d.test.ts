@@ -147,6 +147,25 @@ it.each<readonly [number, number, number]>([[0, 0, 10], [7, 5, -3]])('faces the 
   expect(particlePoints(batch.mesh)).toEqual([near([1, 2, 3])])
 })
 
+it('turns to another camera of the same frame without moving what face showed, behind the step or not (issue #553)', () => {
+  const batch = batchOf()
+  emitAt(batch, [0, 0, 0], { velocity: [4, 0, 0] })
+  batch.advance(0.5)
+  const [front, above] = [cameraAt([0, 0, 10]), cameraAt([0, 10, 1])]
+
+  batch.syncDrawn(0.25)
+  batch.face(front)
+  expect(particlePoints(batch.mesh)).toEqual([near([1, 0, 0])])
+  for (const camera of [above, front]) {
+    batch.turn(camera)
+    expect(particlePoints(batch.mesh)).toEqual([near([1, 0, 0])])
+  }
+  // The next frame with no delay of its own, as a redraw while paused, shows the step itself.
+  batch.face(front)
+  batch.turn(above)
+  expect(particlePoints(batch.mesh)).toEqual([near([2, 0, 0])])
+})
+
 it('shows the middle of its size, color and alpha at the middle of its life', () => {
   const batch = batchOf()
   emitAt(batch, [0, 0, 0], { endScale: 3, startColor: 0x000000, endAlpha: 0 })

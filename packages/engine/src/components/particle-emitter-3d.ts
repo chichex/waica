@@ -1,3 +1,4 @@
+import type * as THREE from 'three/webgpu'
 import type { GameCamera } from '../camera-projection.js'
 import type { ComponentSpace, ParamSpec } from '../component.js'
 import type { Game } from '../game.js'
@@ -68,6 +69,16 @@ export class ParticleEmitter3D extends ParticleEmitterBase<ParticleBatch3D> {
   /** @internal Turns the particles to the camera of the frame about to be drawn. */
   face(camera: GameCamera): void {
     this._batch?.face(camera, this.entity.position)
+  }
+
+  /** @internal Turns the particles that `face` wrote to another camera of the same frame, as the mirrored one of a Reflection. */
+  turn(camera: THREE.Camera): void {
+    this._batch?.turn(camera, this.entity.position)
+  }
+
+  /** @internal What its particles are drawn with, which hangs from the scene and not from the entity; none in a 2D one. */
+  get particleMesh(): THREE.Object3D | undefined {
+    return this._batch?.mesh
   }
 
   protected override advanceParticles(dt: number): void {

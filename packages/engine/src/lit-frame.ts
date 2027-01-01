@@ -10,6 +10,7 @@ import { LightMap } from './light-map.js'
 import { buildOccluderGrid, type OccluderSource } from './occluder-grid.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
+import { sceneDrainsOf } from './scene-drains.js'
 import { SceneFog3d } from './scene-fog-3d.js'
 import { ambientIsFull, ambientMultiplier, occluderRevision } from './scene-lighting.js'
 import type { SpriteBatchKey } from './sprite-batch.js'
@@ -142,6 +143,8 @@ export class FrameComposer {
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
     this.fog.sync(game.lighting.fog)
+    // After the fog, which they draw too, and before the occlusion and the picture.
+    if (game.space === '3d') sceneDrainsOf(game).drawAhead(this.surface.renderer)
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
     const lowResolution = game.pixelFrame.lowResolution
     const post = game.post.active || lowResolution

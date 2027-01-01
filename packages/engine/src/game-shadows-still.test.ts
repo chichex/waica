@@ -12,10 +12,12 @@ import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Game } from './game.js'
+import { createReflection3d } from './reflection-3d.js'
 import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
 import { STILL_AFTER } from './still-casters.js'
-import { lastFakeRenderer } from './test-renderer.js'
+import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
+import { giveCoordinateSystem } from './test-reflection-3d.js'
 import { renderFrame, stepFrame } from './test-sprite-batches.js'
 import { drawnMeshes, drawShadowMap, watchShadows, type ShadowOp } from './test-still-shadows.js'
 import { defined } from './test-support.js'
@@ -192,6 +194,47 @@ it.each(KINDS)('draws the map of a %s once in a frame that two cameras draw', as
   const faces = ops.flatMap((op) => (op.kind === 'draw' ? [op.face] : []))
   expect(faces.length).toBeGreaterThan(0)
   expect(new Set(faces).size).toBe(faces.length)
+})
+
+/** Draws the maps in the middle of each render of a reflection too, as three would, and counts those renders. */
+function watchReflection(game: Game): { renders: number } {
+  const renderer = lastFakeRenderer()
+  giveCoordinateSystem(renderer)
+  const watched = fakeRendering.onRender
+  const reflection = { renders: 0 }
+  fakeRendering.onRender = (scene, camera) => {
+    // The target of a reflection has a stencil, and no other does.
+    if ((renderer.renderTarget as THREE.RenderTarget | null)?.stencilBuffer !== true) {
+      watched?.(scene, camera)
+      return
+    }
+    reflection.renders += 1
+    const render = { renderer, scene: scene as THREE.Scene, camera: camera as unknown as THREE.Camera }
+    // As three does before it draws.
+    render.scene.updateMatrixWorld()
+    for (const node of nodesToDraw(game)) drawShadowMap(node, render)
+  }
+  return reflection
+}
+
+it.each(KINDS)('draws the map of a %s once in a frame with a reflection, with what the reflection leaves out (issue #553)', async (kind) => {
+  const puddle: SceneEntityJson = { name: 'Puddle', position: [0, -2, 0], components: [{ type: 'Model', props: { shape: 'plane', size: 6 } }] }
+  const place = await stage([lightEntity(kind), puddle, box('Wall', 0), box('Stone', 1.5)])
+  createReflection3d(place.game, entityOf(place.game, 'Puddle'), [entityOf(place.game, 'Wall')])
+  const reflection = watchReflection(place.game)
+
+  const ops = place.frame()
+
+  expect(reflection.renders).toBe(1)
+  const faces = ops.flatMap((op) => (op.kind === 'draw' ? [op.face] : []))
+  // A PointLight's map has six faces, and every other one.
+  expect(faces).toHaveLength(kind === 'PointLight' ? 6 : 1)
+  const cast = new Set(drawnMeshes(ops))
+  for (const name of ['Puddle', 'Wall', 'Stone']) expect(cast).toContain(meshOf(place.game, name))
+
+  place.settle()
+  expect(place.frame()).toEqual([])
+  expect(reflection.renders).toBeGreaterThan(1)
 })
 
 it('draws the shadow of the moment for a draw made from onFrame, and its own for the frame of the engine', async () => {

@@ -1,14 +1,21 @@
+import type * as THREE from 'three/webgpu'
 import type { GameCamera } from './camera-projection.js'
 import type { Game } from './game.js'
 import { isYSortBatchParticipant, type YSortBatchParticipant } from './render-sort.js'
 
-/** A detached render batch that advances only on Simulation Steps. It y-sorts if it is a YSortBatchParticipant too. */
+/**
+ * What a scene holds beside its entities and frees with itself, asked on each Simulation Step whether it goes on: a
+ * detached render batch, which y-sorts if it is a YSortBatchParticipant too, or a Reflection (issue #553), which draws
+ * ahead of the picture.
+ */
 export interface SceneDrain {
   advanceDrain(dt: number): boolean
   /** Shows its items `behind` seconds before its last Simulation Step, for a frame drawn between two steps. */
   syncDrawn?(behind: number): void
   /** In 3D, turns its items to the camera of the frame about to be drawn. */
   face?(camera: GameCamera): void
+  /** In 3D, draws what the picture of this frame is going to read, before any of it is drawn. */
+  drawAhead?(renderer: THREE.WebGPURenderer): void
   dispose(): void
 }
 
@@ -42,6 +49,10 @@ class SceneDrains {
 
   face(camera: GameCamera): void {
     for (const drain of this.drains) drain.face?.(camera)
+  }
+
+  drawAhead(renderer: THREE.WebGPURenderer): void {
+    for (const drain of this.drains) drain.drawAhead?.(renderer)
   }
 
   participants(): readonly YSortBatchParticipant[] {
