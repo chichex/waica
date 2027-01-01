@@ -3,11 +3,13 @@ import { roleDefinition, type SceneComponentJson, type SceneSpace } from '@waica
 import { useArchetype } from '../../project/archetype'
 import { behaviourTypesIn } from '../../project/chassis'
 import { machineProps, type MachineProps } from '../../project/states'
+import { isViewEditableComponent } from '../component-edit-mode'
 import { StateMachineCard } from '../StateMachinePanel'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { ComponentCard } from './ComponentCard'
 import { OverridableName } from './PropRow'
 import { componentLabel } from './component-meta'
+import type { InspectorProps } from './inspector-props'
 import { ComponentUpdateSchedule } from './update-schedule'
 
 /** Context the Role card needs beyond the generic behaviour plumbing. */
@@ -29,6 +31,7 @@ interface BehavioursSectionProps {
   space: SceneSpace
   canRemove: (comp: SceneComponentJson) => boolean
   machine?: MachineCardContext
+  viewEdit?: InspectorProps['viewEdit']
   /** Playability gap (e.g. logic without its driver), shown above the cards. */
   warning?: string
   overriddenFor?: (type: string) => Set<string> | undefined
@@ -51,16 +54,22 @@ function BehaviourCard({
   comp,
   canRemove,
   overriddenFor,
+  viewEdit,
   onProp,
   onPatchProps,
   onRemove,
   onReset,
   onApply,
 }: BehaviourCardProps) {
+  const { type } = comp
+  const edit = viewEdit && isViewEditableComponent(type)
+    ? { active: viewEdit.active === type, toggle: () => viewEdit.toggle(type) }
+    : undefined
   return (
     <ComponentCard
       id={id}
       comp={comp}
+      viewEdit={edit}
       overridden={overriddenFor?.(comp.type)}
       onProp={(key, value) => onProp(comp.type, key, value)}
       onPatchProps={onPatchProps}

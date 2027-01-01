@@ -32,8 +32,9 @@ export function VectorParamRow({
   name,
   value,
   axes,
+  min,
   onChange,
-}: ParamKindRowProps & { label: string; axes: readonly ('x' | 'y' | 'z')[] }) {
+}: ParamKindRowProps & { label: string; axes: readonly ('x' | 'y' | 'z')[]; min?: number }) {
   const parts = Array.isArray(value) ? value : []
   const numbers = axes.map((_axis, index) => finiteOr0(parts[index]))
   return (
@@ -45,7 +46,12 @@ export function VectorParamRow({
           aria-label={`${label} ${axis}`}
           step={0.1}
           value={numbers[index] ?? 0}
-          onChange={(text) => onChange(numbers.map((current, at) => (at === index ? Number(text) : current)))}
+          onChange={(text, badInput) => {
+            const next = Number(text)
+            if (min !== undefined && (badInput || !Number.isFinite(next))) return
+            // Apply the floor on write, not as the base of the native step grid.
+            onChange(numbers.map((current, at) => at !== index ? current : Math.max(min ?? -Infinity, next)))
+          }}
         />
       ))}
     </div>

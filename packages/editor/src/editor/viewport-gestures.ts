@@ -20,6 +20,7 @@ import {
   type Marquee,
   type ScreenRect,
 } from './viewport-entity-gesture'
+import type { ComponentDrag } from './viewport-3d-component-drag'
 import type { DragPointer, EditorWorld, ViewportLive } from './viewport-live'
 import { hitBoxOutline, hitCameraMarker, hitHandle, pickEntityAt } from './viewport-pointer-targets'
 import { armedTilemap, beginPaint, continuePaint, type PaintStroke } from './viewport-tilemap-paint'
@@ -33,8 +34,8 @@ export type PlaneGesture =
   | { kind: 'marquee'; marquee: Marquee }
   | { kind: 'pan'; px: number; py: number }
 
-/** The drag that runs. The copies brush's is the only one of a 3D scene, whose edit view says where the pointer goes (issue #489). */
-export type Gesture = PlaneGesture | { kind: 'copies'; stroke: CopiesStroke }
+/** The running drag. In 3D, the edit view supplies the copies and component gestures. */
+export type Gesture = PlaneGesture | { kind: 'copies'; stroke: CopiesStroke } | { kind: 'component'; drag: ComponentDrag; pointerId: number }
 
 /** A pointer-down that was handled but started no drag (a Shift-toggle, a paint off the map). */
 const HANDLED = { kind: 'handled' } as const
@@ -204,7 +205,7 @@ function commitCopies(stroke: CopiesStroke, { onCopiesStroke }: GestureCallbacks
 }
 
 /** Commits what the gesture changed, once, on pointer-up. */
-export function endGesture(world: { game: Game | null; live: ViewportLive }, host: GestureHost, gesture: Gesture): void {
+export function endGesture(world: { game: Game | null; live: ViewportLive }, host: GestureHost, gesture: Exclude<Gesture, { kind: 'component' }>): void {
   const { callbacks } = host
   switch (gesture.kind) {
     case 'paint': {

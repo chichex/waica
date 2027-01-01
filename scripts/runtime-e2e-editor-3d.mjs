@@ -17,6 +17,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { resizeCapsuleAndUndo } from './runtime-e2e-editor-collider.mjs'
 import { runCompressedModelFlow } from './runtime-e2e-editor-compressed.mjs'
 import { runPaintCopiesFlow } from './runtime-e2e-editor-copies.mjs'
 import { aimAtKnight, knightClickReport } from './runtime-e2e-editor-knight-click.mjs'
@@ -327,6 +328,7 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     await page.goto(editor.url)
     await openProject(page, await projectFiles())
     await selectKnight(page)
+    await resizeCapsuleAndUndo(page, pagePoint)
     const drag = await dragAndUndo(page)
     const clips = await clipOptions(page)
     const beforeOrbit = await canvasShot(page)
