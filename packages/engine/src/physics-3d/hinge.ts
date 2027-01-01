@@ -151,7 +151,7 @@ export class SceneHinges {
     const target = this.targetOf(entry, entries, params.target)
     if (target === undefined) return false
     const targetPose = target ? poseOf(target.body) : WORLD_POSE
-    const frames = this.framesOf(rigid, leaf, targetPose, params)
+    const frames = this.framesOf(leaf, targetPose, params)
     if (!fits(frames.anchor)) return false
     leaf.body.setEnabled(true)
     const hinge = this.createJoint(target?.body ?? this.worldAnchor(), { leaf, frames, params })
@@ -166,8 +166,8 @@ export class SceneHinges {
   }
 
   /** Frames are local to the anchor: the ones measured on another target mean nothing on this one. */
-  private framesOf(rigid: RigidBody, leaf: BodyRecord, targetPose: Pose, params: Params): Frames {
-    const kept = this.frames.get(rigid)
+  private framesOf(leaf: BodyRecord, targetPose: Pose, params: Params): Frames {
+    const kept = leaf.rigid && this.frames.get(leaf.rigid)
     return kept && kept.target === params.target ? kept.frames : jointFrames(poseOf(leaf.body), targetPose, params)
   }
 
