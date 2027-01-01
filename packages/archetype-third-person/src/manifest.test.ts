@@ -44,14 +44,17 @@ it('bundles the player as the character role and the skeletons as the enemy role
 
 it('binds G-17’s controls and labels every Action (CA-23)', () => {
   expect(THIRD_PERSON_BINDINGS).toMatchObject({
-    jump: ['Space', 'Gamepad:A'],
-    attack: ['Mouse:Left', 'KeyJ', 'Gamepad:X'],
+    up: ['KeyW', 'ArrowUp', 'Gamepad:LeftStickUp', 'Touch:StickUp'],
+    down: ['KeyS', 'ArrowDown', 'Gamepad:LeftStickDown', 'Touch:StickDown'],
+    left: ['KeyA', 'ArrowLeft', 'Gamepad:LeftStickLeft', 'Touch:StickLeft'],
+    right: ['KeyD', 'ArrowRight', 'Gamepad:LeftStickRight', 'Touch:StickRight'],
+    jump: ['Space', 'Gamepad:A', 'Touch:A'],
+    attack: ['Mouse:Left', 'KeyJ', 'Gamepad:X', 'Touch:X'],
     run: ['ShiftLeft', 'ShiftRight', 'Gamepad:LB'],
-    dodge: ['KeyC', 'Gamepad:B'],
+    dodge: ['KeyC', 'Gamepad:B', 'Touch:B'],
     look_left: ['KeyQ', 'Gamepad:RightStickLeft'],
     look_right: ['KeyE', 'Gamepad:RightStickRight'],
   })
-  for (const move of ['up', 'down', 'left', 'right']) expect(THIRD_PERSON_BINDINGS[move]?.length, move).toBe(3)
   expect(Object.keys(THIRD_PERSON_ACTION_LABELS).sort()).toEqual(Object.keys(THIRD_PERSON_BINDINGS).sort())
 })
 

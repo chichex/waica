@@ -9,8 +9,8 @@
 // anything outside its folder and carry nothing of the editor's; holding Right
 // moves the platformer's Player. The platformer's coin art is moved into a
 // subfolder of src/art first, so the build must carry it (issue #322, ADR
-// 0049). Played again on a touch screen (issue #298, ADR 0045), the platformer
-// shows its Touch Controls: the stick moves the Player and A makes it jump.
+// 0049). Played again on a touch screen (ADR 0045), both Players move with
+// the stick; the platformer jumps with A and third person orbits with a drag.
 // It checks logical state, not pixels: the pixel-perfect and third-person legs
 // check the pixels of the same two demos.
 import assert from 'node:assert/strict'
@@ -28,8 +28,8 @@ const execFileAsync = promisify(execFile)
 const FOLDER = '/html/306/'
 /** A Project per archetype, each with a params override the exported game must find beside its index.html. */
 const PROJECTS = [
-  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, touch: true, nestedArt: { file: 'waica-coin.png', prefab: 'src/objects/coin.object.json' } },
-  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, movesRight: false, touch: false },
+  { archetype: 'platformer', params: { Player: { PlatformerMotor: { moveSpeed: 7.25 } } }, rapier: false, movesRight: true, nestedArt: { file: 'waica-coin.png', prefab: 'src/objects/coin.object.json' } },
+  { archetype: 'third-person', params: { Player: { Health: { max: 9 } } }, rapier: true, movesRight: false },
 ]
 /** Written into the Project's editor-only file: no built file may carry it. */
 const EDITOR_MARKER = 'waica-editor-only-306'
@@ -240,40 +240,76 @@ function finger(cdp, type, at) {
 function playerSettles(frame) {
   const still = () => {
     const y = globalThis.__waica.game.find('Player').position.y
-    const settled = globalThis.__e2eLastY === y
+    const last = globalThis.__e2eLastY
     globalThis.__e2eLastY = y
-    return settled
+    // A 3D body at rest on the ground still moves by rounding noise, so "still" is within a millimeter.
+    return last !== undefined && Math.abs(last - y) < 1e-3
   }
   return frame.waitForFunction(still, null, { polling: 200, timeout: 10_000 })
 }
 
-/**
- * The platformer on a touch screen (issue #298): the controls show by
- * themselves ('auto'), a tap on A makes the Player jump, and holding the
- * stick to the right moves it right.
- */
-async function playByTouch(page) {
+async function jumpByTouch({ page, frame, cdp }, startHeight) {
+  const a = await touchPart(page, frame, 'A')
+  await finger(cdp, 'touchStart', a)
+  await finger(cdp, 'touchEnd', a)
+  await frame.waitForFunction((y) => globalThis.__waica.game.find('Player').position.y > y + 0.5, startHeight, { timeout: 10_000 })
+}
+
+async function moveByTouch({ page, frame, cdp }, from) {
+  const stick = await touchPart(page, frame, 'stick')
+  await finger(cdp, 'touchStart', stick)
+  await finger(cdp, 'touchMove', { x: stick.x + stick.radius * 0.9, y: stick.y })
+  await frame.waitForFunction(({ x, z, orbit }) => {
+    const at = globalThis.__waica.game.find('Player').position
+    return orbit ? Math.hypot(at.x - x, at.z - z) > 0.5 : at.x > x + 1
+  }, from, { timeout: 10_000 })
+  await finger(cdp, 'touchEnd', stick)
+  await frame.waitForFunction(() => globalThis.__waica.game.input.heldActions().length === 0, null, { timeout: 10_000 })
+}
+
+/** Orbit with one free finger on a scrollable page; successive moves must keep turning, not scroll it. */
+async function orbitByTouch({ page, frame, cdp }) {
+  const box = await (await page.$('#game')).boundingBox()
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const state = () => frame.evaluate(() => ({ yaw: globalThis.__waica.game.cameraYaw, scroll: globalThis.scrollY }))
+  const scrollable = await frame.evaluate(() => {
+    const spacer = globalThis.document.createElement('div')
+    spacer.style.height = '500px'
+    globalThis.document.body.append(spacer)
+    return globalThis.document.documentElement.scrollHeight > globalThis.innerHeight
+  })
+  assert.ok(scrollable, 'the game page must be able to scroll')
+  const before = await state()
+  await finger(cdp, 'touchStart', at)
+  for (const distance of [40, 110]) {
+    const { yaw } = await state()
+    await finger(cdp, 'touchMove', { x: at.x + distance, y: at.y - distance })
+    await frame.waitForFunction((from) => globalThis.__waica.game.cameraYaw !== from, yaw, { timeout: 10_000 })
+  }
+  await finger(cdp, 'touchEnd', at)
+  const after = await state()
+  assert.notEqual(after.yaw, before.yaw, 'dragging the free area must turn the orbit camera')
+  assert.equal(after.scroll, before.scroll, 'looking around must not scroll the page')
+  return { before, after }
+}
+
+async function playByTouch(page, archetype) {
   const frame = await gameFrame(page)
   const coarse = await frame.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)
   assert.ok(coarse, 'a touch screen must report a coarse primary pointer')
   await frame.waitForFunction(() => globalThis.__waica.game.ui.touchControls.visible, null, { timeout: 10_000 })
   const cdp = await page.context().newCDPSession(page)
+  const touch = { page, frame, cdp }
   const player = () => frame.evaluate(() => ({ ...globalThis.__waica.game.find('Player').position }))
   await playerSettles(frame)
   const start = await player()
-  const a = await touchPart(page, frame, 'A')
-  await finger(cdp, 'touchStart', a)
-  await finger(cdp, 'touchEnd', a)
-  await frame.waitForFunction((y) => globalThis.__waica.game.find('Player').position.y > y + 0.5, start.y, { timeout: 10_000 })
-  const jumped = await player()
-  const stick = await touchPart(page, frame, 'stick')
-  await finger(cdp, 'touchStart', stick)
-  await finger(cdp, 'touchMove', { x: stick.x + stick.radius * 0.9, y: stick.y })
-  await frame.waitForFunction((x) => globalThis.__waica.game.find('Player').position.x > x + 1, jumped.x, { timeout: 10_000 })
-  await finger(cdp, 'touchEnd', stick)
+  const orbit = archetype === 'third-person'
+  if (!orbit) await jumpByTouch(touch, start.y)
+  const from = await player()
+  await moveByTouch(touch, { ...from, orbit })
   const moved = await player()
-  await frame.waitForFunction(() => globalThis.__waica.game.input.heldActions().length === 0, null, { timeout: 10_000 })
-  return { visible: true, coarse, start, jumped, moved }
+  const gesture = orbit ? { looked: await orbitByTouch(touch) } : { jumped: from }
+  return { visible: true, coarse, start, moved, ...gesture }
 }
 
 /** A page of the browser on the site, its page errors collected into `pageErrors`; `hasTouch` makes it a touch screen. */
@@ -292,7 +328,8 @@ async function checkInBrowser({ chrome, playwright, renderLeg, site, spec }) {
     const played = await playExport(page, spec, renderLeg)
     // One game at a time: a second WebGPU page beside the first can drop the first one's device on SwiftShader.
     await page.close()
-    const result = spec.touch ? { ...played, touch: await playByTouch(await openSite(browser, { site, pageErrors, hasTouch: true })) } : played
+    const touchPage = await openSite(browser, { site, pageErrors, hasTouch: true })
+    const result = { ...played, touch: await playByTouch(touchPage, spec.archetype) }
     assert.deepEqual(site.outside, [], 'the exported game must ask for nothing outside its folder')
     assert.deepEqual(pageErrors, [], 'the exported game must raise no page error')
     return result

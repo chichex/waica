@@ -1,9 +1,9 @@
 import { touchSinkOf, type Input } from './input.js'
-import { isUnknownTouchCode, TOUCH_CODE_PREFIX, TOUCH_CODES } from './input-touch.js'
+import { isUnknownTouchCode, TOUCH_CODE_PREFIX, TOUCH_CODES, type TouchSink } from './input-touch.js'
 import { DEFAULT_TOUCH_CONTROLS_PIECE } from './touch-controls-piece.js'
 import { touchButtons, TouchPad } from './touch-pad.js'
 
-/** When the on-screen touch controls show: on a touch screen (`'auto'`), `'always'` or `'never'`. */
+/** When the on-screen touch controls show: with touch input (`'auto'`), `'always'` or `'never'`. */
 export type TouchControlsMode = 'auto' | 'always' | 'never'
 
 const MODES: ReadonlySet<string> = new Set<TouchControlsMode>(['auto', 'always', 'never'])
@@ -28,6 +28,8 @@ export interface TouchControlsOptions {
   input?: Input
   /** Absent means `'auto'`. */
   mode?: TouchControlsMode
+  /** Drops the current orbit gesture and its unread movement. */
+  cancelLook?: () => void
 }
 
 function isMode(value: unknown): value is TouchControlsMode {
@@ -76,8 +78,8 @@ function primaryPointerIsCoarse(): boolean {
  * The on-screen touch controls (ADR 0045): the `touch-controls` UI Piece
  * over the game view, whose stick and buttons press `Touch:` codes in the
  * Input. They show when some Action binds a `Touch:` code and the mode
- * says so: `'always'`, `'never'`, or `'auto'` on a device whose primary
- * pointer is coarse and, on any other, from its first touch on the page.
+ * says so: `'always'`, `'never'`, or `'auto'` while touch is the last
+ * physical input (using the primary pointer before any input).
  * Like every piece they draw only while the game simulates. The piece is
  * mounted the first time they show and again whenever it goes away (a
  * scene that listed it unloads) or the project defines its own, so a
@@ -90,7 +92,8 @@ export class TouchControls {
   private chosen: TouchControlsMode
   private readonly bound: ReadonlyMap<string, string>
   private readonly coarse = primaryPointerIsCoarse()
-  private touched = false
+  private readonly sink: TouchSink | undefined
+  private readonly stopFollowingInput: (() => void) | undefined
   private shown = false
   private checkedButtons = false
   private pad: TouchPad | null = null
@@ -98,7 +101,11 @@ export class TouchControls {
   constructor(private readonly options: TouchControlsOptions) {
     this.chosen = options.mode === undefined ? 'auto' : (checkedMode(options.mode) ?? 'auto')
     this.bound = boundTouchCodes(options.input)
-    if (this.bound.size > 0 && !this.coarse) window.addEventListener('pointerdown', this.onFirstTouch, true)
+    this.sink = options.input && touchSinkOf(options.input)
+    this.stopFollowingInput = this.sink?.onReset((reason) => {
+      // A device switch can happen during the gamepad poll, before the frame hides the pad.
+      if (reason === 'release' || this.mode === 'auto') options.cancelLook?.()
+    })
   }
 
   /** The mode; setting it takes effect on the next frame, and an unknown one warns and changes nothing. */
@@ -108,11 +115,25 @@ export class TouchControls {
 
   set mode(mode: TouchControlsMode) {
     this.chosen = checkedMode(mode) ?? this.chosen
+    if (!this.wanted()) this.options.cancelLook?.()
   }
 
   /** Are the controls shown (they draw while the game simulates)? Updated once a frame. */
   get visible(): boolean {
     return this.shown
+  }
+
+  /** @internal A first touch can start an orbit drag even before auto has shown the pad. */
+  get lookEnabled(): boolean {
+    return this.bound.size > 0 && this.mode !== 'never'
+  }
+
+  /** @internal A custom background may receive touches; none of its controls are a look surface. */
+  isFreeArea(path: readonly EventTarget[]): boolean {
+    const root = this.pad?.root
+    if (!root) return false
+    const index = path.indexOf(root)
+    return index >= 0 && !path.slice(0, index).some((part) => part instanceof Element && part.hasAttribute('data-touch'))
   }
 
   /** The game loop, once a frame: shows or hides the controls as their mode, the device and the bindings say. */
@@ -128,7 +149,7 @@ export class TouchControls {
 
   /** Lets go of every control and stops listening (the Game goes away). */
   dispose(): void {
-    window.removeEventListener('pointerdown', this.onFirstTouch, true)
+    this.stopFollowingInput?.()
     this.pad?.dispose()
     this.pad = null
     this.shown = false
@@ -149,7 +170,7 @@ export class TouchControls {
       case 'never':
         return false
       case 'auto':
-        return this.coarse || this.touched
+        return this.sink?.lastInputWasTouch() ?? this.coarse
     }
   }
 
@@ -159,24 +180,21 @@ export class TouchControls {
   }
 
   private mount(): void {
-    const { ui, input } = this.options
+    const { ui } = this.options
     if (!ui.has(TOUCH_CONTROLS_PIECE)) ui.define(TOUCH_CONTROLS_PIECE, DEFAULT_TOUCH_CONTROLS_PIECE)
     ui.show(TOUCH_CONTROLS_PIECE)
     const root = ui.element(TOUCH_CONTROLS_PIECE)
-    if (!root || !input || this.pad?.root === root) return
+    if (!root || !this.sink || this.pad?.root === root) return
     // A pad on a piece that went away lets go of what it held.
     this.pad?.dispose()
-    this.pad = new TouchPad({ root, sink: touchSinkOf(input), bound: this.bound })
+    this.pad = new TouchPad({
+      root, sink: this.sink, bound: this.bound,
+      accepts: (event) => this.mode !== 'auto' || event.pointerType !== 'mouse',
+    })
   }
 
   private unmount(): void {
     this.pad?.release()
     this.options.ui.hide(TOUCH_CONTROLS_PIECE)
-  }
-
-  private onFirstTouch = (event: PointerEvent): void => {
-    if (event.pointerType !== 'touch') return
-    this.touched = true
-    window.removeEventListener('pointerdown', this.onFirstTouch, true)
   }
 }

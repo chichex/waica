@@ -15,6 +15,8 @@ export interface TouchPadOptions {
   sink: TouchSink
   /** Each bound `Touch:` code → the first Action that binds it; any other control is hidden. */
   bound: ReadonlyMap<string, string>
+  /** In auto mode the still-visible pad must not consume the mouse press that hides it. */
+  accepts(event: PointerEvent): boolean
 }
 
 /** The pointer that holds the stick, and the stick's centre, travel and knob travel when it took hold. */
@@ -95,7 +97,9 @@ export class TouchPad {
     window.addEventListener('pointermove', this.onMove)
     window.addEventListener('pointerup', this.onUp)
     window.addEventListener('pointercancel', this.onUp)
-    this.stopFollowingInput = options.sink.onReleaseAll(() => this.release())
+    this.stopFollowingInput = options.sink.onReset((reason) => {
+      if (reason === 'release') this.release()
+    })
   }
 
   /** The piece's root the controls were found in. */
@@ -133,7 +137,7 @@ export class TouchPad {
   }
 
   private onStickDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || this.grip || !this.stick) return
+    if (event.button !== 0 || !this.options.accepts(event) || this.grip || !this.stick) return
     event.preventDefault()
     const rect = this.stick.getBoundingClientRect()
     this.grip = {
@@ -147,7 +151,7 @@ export class TouchPad {
   }
 
   private onButtonDown(code: string, event: PointerEvent): void {
-    if (event.button !== 0) return
+    if (event.button !== 0 || !this.options.accepts(event)) return
     event.preventDefault()
     const pointers = this.holds.get(code) ?? new Set<number>()
     if (pointers.size === 0) {

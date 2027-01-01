@@ -43,7 +43,7 @@ export class GameUi {
     private readonly stats: Stats,
     /** Resolved lazily: the canvas may not be in the DOM at construction. */
     private readonly host: () => HTMLElement,
-    options: GameUiOptions = {},
+    private readonly options: GameUiOptions = {},
   ) {
     this.anchored = new AnchoredPieces({
       stats,
@@ -55,6 +55,7 @@ export class GameUi {
       source: (name) => this.sources.get(name),
       input: options.input,
       mode: options.touchControls,
+      cancelLook: options.cancelTouchLook,
     })
   }
 
@@ -100,6 +101,7 @@ export class GameUi {
   }
 
   hide(name: string): void {
+    if (name === TOUCH_CONTROLS_PIECE) this.options.cancelTouchLook?.()
     const piece = this.pieces.get(name)
     if (piece) piece.visible = false
     this.sync()
@@ -139,6 +141,7 @@ export class GameUi {
     this.touchControls.sync()
     if (this.active === active) return
     this.active = active
+    if (!active) this.options.cancelTouchLook?.()
     this.sync()
   }
 
@@ -177,6 +180,7 @@ export class GameUi {
   private unmount(name: string): void {
     const piece = this.pieces.get(name)
     if (!piece) return
+    if (name === TOUCH_CONTROLS_PIECE) this.options.cancelTouchLook?.()
     for (const off of piece.unsubs) off()
     piece.shell.remove()
     this.pieces.delete(name)
@@ -256,6 +260,8 @@ export interface GameUiOptions {
   input?: Input
   /** When the touch controls show; absent means `'auto'`. */
   touchControls?: TouchControlsMode
+  /** @internal Drops an orbit gesture when its UI surface goes away. */
+  cancelTouchLook?: () => void
 }
 
 export interface ShowOptions {

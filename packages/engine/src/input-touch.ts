@@ -76,12 +76,16 @@ export function touchKnobOffset(dx: number, dy: number, radius: number): { x: nu
   return { x: dx * scale, y: dy * scale }
 }
 
+export type TouchResetListener = (reason: 'release' | 'non-touch') => void
+
 /** What the on-screen controls press in the Input they belong to: a button as a key, a stick half as an analog value. */
 export interface TouchSink {
   press(code: string): void
   release(code: string): void
   /** Sets an analog source's value; 0 lets it go. */
   setValue(code: string, value: number): void
-  /** Calls `listener` each time the Input lets go of every source (the page lost focus or hid); returns what stops it. */
-  onReleaseAll(listener: () => void): () => void
+  /** Null until the first physical input; injections do not affect this. */
+  lastInputWasTouch(): boolean | null
+  /** Notifies touch consumers of a release or a switch away from touch. Returns an unsubscribe. */
+  onReset(listener: TouchResetListener): () => void
 }

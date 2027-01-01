@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemFS } from '../fs/project-fs'
+import { useEditorHistory } from './use-editor-history'
+import { usePersistence } from './use-persistence'
+import { useProjectSettings } from './use-project-settings'
 import type { LoadedProject } from './use-project-restore'
 import { useProjectRestore } from './use-project-restore'
 
@@ -49,5 +52,25 @@ describe('useProjectRestore under StrictMode', () => {
     await vi.waitFor(() => expect(loaded).toHaveLength(1))
     expect(runner.maxActive).toBe(1)
     expect(runner.transpiles).toBe(1)
+  })
+
+  it("gives third-person Play the file's actions over the archetype's, so a roll without Touch:B shows no roll button", async () => {
+    const fs = new MemFS('no-roll-button', {
+      'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person' }),
+      'src/controls.json': JSON.stringify({ waicaControls: 1, bindings: { dodge: ['ShiftLeft'] } }),
+    })
+    const { result } = renderHook(() => {
+      const settings = useProjectSettings(fs, usePersistence(), useEditorHistory())
+      useProjectRestore(fs, { openScenePath: null, view: null }, {
+        onLoaded: (project) => settings.hydrate(project.settings),
+        onFailed: (message) => { throw new Error(message) },
+      })
+      return settings.controls
+    }, { reactStrictMode: true })
+
+    await waitFor(() => expect(result.current?.dodge).toEqual(['ShiftLeft']))
+    // A file that names only some actions keeps the others playable, touch button included.
+    expect(result.current?.jump).toContain('Touch:A')
+    expect(result.current?.attack).toContain('Touch:X')
   })
 })
