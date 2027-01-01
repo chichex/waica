@@ -9,6 +9,7 @@ import { checkOverriddenCopies } from './model-copies-validation.js'
 import { checkChangedVersions, checkModelVersions } from './model-versions-validation.js'
 import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
+import { validateRagdollTemplate } from './ragdoll-validation.js'
 import { sceneTransitionOverrideFindings, validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validatePrefabNesting } from './scene-nesting-validation.js'
 import { changesStateBehavior, validateStateMachines } from './state-machine-validation.js'
@@ -69,6 +70,7 @@ function validateChildComponents(child: PrefabChildJson, file: string, context: 
     checkComponent(component, file, ref, context)
     checkComponentParams(component, { file, ref }, context)
   }
+  if (context.manifest.space === '3d') validateRagdollTemplate(components, { file, ref }, context)
   checkHeightmaps(components, { file, ref, transform: child }, context)
   checkModelVersions(components, { file, ref }, context)
   validateParamReferences(components.map((component) => ({ component })), components, file, context)

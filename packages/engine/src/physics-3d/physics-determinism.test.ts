@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { GltfModelBackend } from '../assets/model-backend.js'
 import { loadScene, type SceneEntityJson } from '../scene.js'
 import { scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { md5 } from '../test-md5.js'
@@ -15,9 +16,11 @@ import { walker } from './test-character-overlap.js'
 import { table } from './test-compound-collider.js'
 import { BALL_LINK } from './test-hinges.js'
 import { defined } from '../test-support.js'
+import { assemblyOf, expectTied, heroOf, KNIGHT, knightFixture } from './test-ragdolls.js'
 import { boxFile, modelled, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
 
 use3dTestEnvironment()
+afterEach(() => vi.unstubAllGlobals())
 
 /** Ten stacks of twenty unit boxes standing on the floor: tall enough to wobble, topple and settle. */
 function stackedBoxes(): SceneEntityJson[] {
@@ -194,6 +197,42 @@ it('repeats the chain trace with different hull arrival orders', async () => {
   expect(first[0]).not.toEqual(first[30])
   expect(await chainTrace(CHAIN_FILES)).toEqual(first)
   expect(await chainTrace([...CHAIN_FILES].reverse())).toEqual(first)
+})
+
+const RAGDOLL_FLOOR = boxFile([40, 1, 40])
+const LANDING = modelled('Ground', RAGDOLL_FLOOR, { shape: 'mesh', position: [0, -0.5, 0] })
+
+async function articulatedTrace(late: boolean) {
+  const shapes = new ShapedModels()
+  const gltf = new GltfModelBackend()
+  if (late) shapes.hold(RAGDOLL_FLOOR)
+  const models = { load: (url: string) => url === RAGDOLL_FLOOR ? shapes.load(url) : gltf.load(url) }
+  const fixture = await knightFixture([LANDING, KNIGHT], { settle: !late, game: { models } })
+  const { game, ragdoll, hero, step } = fixture
+  await vi.waitFor(() => expect(heroOf(game).animator.current).toBe('Idle'))
+  const before = worldOf(game)
+  expect(ragdoll.goLimp()).toBe(true)
+  const root = assemblyOf(game).root.record.body
+  root.setLinvel({ x: 1, y: 0, z: 0 }, true)
+  root.setAngvel({ x: 0.3, y: 1, z: 0 }, true)
+  if (late) shapes.release(RAGDOLL_FLOOR)
+  await game.assets.ready()
+  step(1)
+  expect(worldOf(game)).not.toBe(before)
+  const trace = Array.from({ length: 24 }, () => {
+    step(5)
+    expectTied(assemblyOf(game), 0.045)
+    return poses(fixture)
+  })
+  expect(ragdoll.recover()).toBe(true)
+  return { trace, at: hero.position.toArray() }
+}
+
+it('rebuilds the articulated character before the first step and repeats its recovery trace with late terrain', async () => {
+  const ordered = await articulatedTrace(false)
+  expect(ordered.trace[0]).not.toEqual(ordered.trace.at(-1))
+  expect(await articulatedTrace(false)).toEqual(ordered)
+  expect(await articulatedTrace(true)).toEqual(ordered)
 })
 
 describe('the simulation is deterministic (CA-11)', () => {

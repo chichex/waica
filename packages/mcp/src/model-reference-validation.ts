@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { unsupportedGltfExtensions, type ArchetypeArt, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { gltfSceneJoints, unsupportedGltfExtensions, type ArchetypeArt, type ParamSpec, type SceneComponentJson } from '@waica/engine'
 import { projectModelTracks } from './animation-files-validation.js'
 import { projectModelClips, type ArchetypeModels } from './animator-validation.js'
 import { artGlobHint, projectArtFiles, type ProjectArtFiles } from './art-files.js'
@@ -65,7 +65,7 @@ async function projectModelDocuments(
 export async function projectArtRefs(
   projectPath: string,
   archetype: ArchetypeModels,
-): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelUnsupportedExtensions' | 'modelClips' | 'modelNodes' | 'modelBones' | 'modelRootMotion' | 'modelTracks'>> {
+): Promise<Pick<ValidationContext, 'artFiles' | 'soundRefs' | 'textureRefs' | 'modelRefs' | 'modelUnsupportedExtensions' | 'modelClips' | 'modelNodes' | 'modelBones' | 'modelJoints' | 'modelRootMotion' | 'modelTracks'>> {
   const { art } = archetype
   const files = await projectArtFiles(projectPath)
   const modelFiles = modelsAmong(files)
@@ -80,6 +80,7 @@ export async function projectArtRefs(
     modelClips: projectModelClips(documents),
     modelNodes: projectModelNodes(documents),
     modelBones: projectModelBones(documents),
+    modelJoints: new Map([...documents].map(([key, document]) => [key, gltfSceneJoints(document)])),
     modelRootMotion,
     modelTracks: projectModelTracks(modelRootMotion),
   }

@@ -1,4 +1,5 @@
 import type { BodyContact, Component } from '../component.js'
+import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
 import type { BodyRecord } from './body-sync.js'
 import type { PhysicsWorld } from './physics-world.js'
@@ -24,19 +25,25 @@ function manifoldContact(sides: readonly [BodyRecord, BodyRecord], manifold: Rap
 }
 
 /** The solid contacts of one body this step, one per other entity however many shapes of the two touch, read from Rapier's narrow phase. */
-function contactsOf(world: PhysicsWorld, record: BodyRecord): BodyContact[] {
-  const contacts = new Map<BodyRecord, BodyContact>()
+function contactsOf(world: PhysicsWorld, records: readonly BodyRecord[]): BodyContact[] {
+  const contacts = new Map<Entity, BodyContact>()
+  for (const record of records) addContacts(world, record, contacts)
+  return [...contacts.values()]
+}
+
+function addContacts(world: PhysicsWorld, record: BodyRecord, contacts: Map<Entity, BodyContact>): void {
+  if (record.sensor) return
   for (const own of record.shapes) {
     world.raw.contactPairsWith(own, (shape) => {
       const other = world.recordOfCollider(shape.handle)
-      if (!other || other === record || contacts.has(other)) return
+      if (!other || other.entity === record.entity || contacts.has(other.entity)) return
       world.raw.contactPair(own, shape, (manifold, flipped) => {
-        const contact = contacts.has(other) ? null : manifoldContact([record, other], manifold, flipped)
-        if (contact) contacts.set(other, contact)
+        if (contacts.has(other.entity)) return
+        const contact = manifoldContact([record, other], manifold, flipped)
+        if (contact) contacts.set(other.entity, contact)
       })
     })
   }
-  return [...contacts.values()]
 }
 
 const listens = (component: Component): boolean => typeof component.onBodyContact === 'function'
@@ -58,8 +65,8 @@ function deliver(contacts: readonly BodyContact[], receivers: readonly Component
 export function dispatchBodyContacts(game: Game, world: PhysicsWorld): void {
   for (const entity of game.entities) {
     if (game.physics.world !== world) return
-    const record = world.recordOf(entity)
-    if (!record || record.sensor || !entity.alive || !entity.components.some(listens)) continue
-    deliver(contactsOf(world, record), entity.components.filter(listens))
+    if (!entity.alive || !entity.components.some(listens)) continue
+    const records = world.partsOf(entity)
+    if (records.length) deliver(contactsOf(world, records), entity.components.filter(listens))
   }
 }

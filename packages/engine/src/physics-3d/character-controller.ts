@@ -191,6 +191,34 @@ export class CharacterMotion {
     return footing && { shape: footing.solid.handle, gap: footing.gap, ground: footing.ground }
   }
 
+  /** Seats a newly restored walking shape on support below the ragdoll's root, not on a roof above it. */
+  standBelow(record: BodyRecord, rootY: number): void {
+    if (!isCharacter(record)) return
+    const { rigid, shape, body, entity } = record
+    const at = shape.translation()
+    const below = reachAlong(this.R, shape, DOWN)
+    const from = { x: at.x, y: rootY + SKIN, z: at.z }
+    const reach = Math.max(FOOTING_REACH, from.y - (at.y - below) + rigid.snapDistance)
+    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
+    const ray = this.world.castRayAndGetNormal(new this.R.Ray(from, DOWN), reach, true, flags, undefined, undefined, body)
+    if (!ray || ray.timeOfImpact <= 0) return
+    const floor = footingOn({ gap: ray.timeOfImpact, normalY: ray.normal.y, solid: ray.collider }, rigid)
+    if (!floor?.ground) return
+    const upright = { ...from, y: from.y + below }
+    const cast = this.castDown(shape, upright, ray.timeOfImpact + REST_GAP)
+    const support = cast && footingOn({ gap: cast.time_of_impact, normalY: cast.normal1.y, solid: cast.collider }, rigid)
+    // Use the earliest walkable support across the shape, not just under its centre.
+    // A hit at zero can be an overhang already overlapping the lifted shape.
+    const drop = support?.ground && support.gap > 0 ? support.gap : floor.gap
+    const next = body.translation()
+    next.y += upright.y - drop + REST_GAP - at.y
+    body.setTranslation(next, true)
+    body.setNextKinematicTranslation(next)
+    entity.position.set(next.x, next.y, next.z)
+    record.grounded = true
+    record.footing = true
+  }
+
   /** Releases the controller; the world is freed right after. */
   free(): void {
     if (this.controller) this.world.removeCharacterController(this.controller)

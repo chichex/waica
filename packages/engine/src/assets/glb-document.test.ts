@@ -1,5 +1,5 @@
 import gltfLoader from 'three/addons/loaders/GLTFLoader.js?raw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as engine from '../index.js'
 import { SUPPORTED_GLTF_EXTENSIONS } from './glb-document.js'
 
@@ -189,6 +189,21 @@ describe('gltfSceneJointNames', () => {
     expect(engine.gltfSceneJointNames(document)).toEqual(['root', 'last'])
     expect([...engine.gltfSceneNodeIndices(document)]).toHaveLength(depth + 1)
   })
+})
+
+it('reads the joint list of a skin once when multiple meshes use it', () => {
+  const readJoints = vi.fn(() => [2])
+  const shared = { get joints() { return readJoints() } }
+  const document = {
+    nodes: [{ mesh: 0, skin: 0 }, { mesh: 1, skin: 0 }, { name: 'Hip', children: [3] }, { name: 'Knee' }, { mesh: 2, skin: 1 }],
+    skins: [shared, { joints: [3] }],
+    scenes: [{ nodes: [0, 1, 2, 4] }],
+  }
+
+  expect(engine.gltfSceneJoints(document)).toEqual([
+    { id: 2, name: 'Hip', ancestors: [] }, { id: 3, name: 'Knee', ancestors: [2] },
+  ])
+  expect(readJoints).toHaveBeenCalledOnce()
 })
 
 describe('gltfSceneNodes (issue #361)', () => {

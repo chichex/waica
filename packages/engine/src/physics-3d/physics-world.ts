@@ -1,8 +1,7 @@
-import type { Box3 } from 'three/webgpu'
 import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
+import type { Ragdoll } from '../components/ragdoll.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
-import { boneOf, parentOf } from '../entity-hierarchy.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
@@ -10,8 +9,12 @@ import { CharacterMotion } from './character-controller.js'
 import { SceneHinges } from './hinge.js'
 import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
-import { levelPose, liveNavigationShape, navigationBounds, NavigationTerrain, type LevelPose, type LevelShape } from './navigation-terrain.js'
+import { NavigationLevel, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
+import { fixedSupport, FollowingBodies, standingShape } from './navigation-support.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
+import type { ArticulatedBody } from './ragdoll-physics.js'
+import { SceneRagdolls } from './scene-ragdolls.js'
+import { refreshWorldQueries } from './query-refresh.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
@@ -26,8 +29,8 @@ export class PhysicsWorld {
   /** The Rapier world itself, for the modules that query it; nothing outside `physics-3d/` and its tests should touch it. */
   readonly raw: RapierWorld
   private readonly records = new Map<Entity, BodyRecord>()
+  private readonly ragdolls = new SceneRagdolls(this)
   private readonly byCollider = new Map<number, { record: BodyRecord; index: number }>()
-  private readonly terrainBounds = new WeakMap<BodyRecord, readonly Box3[]>()
   /** Entities with a RigidBody and, so far, no Collider: warned about at the first step if it stays so. */
   private readonly orphans = new Set<Entity>()
   /** Entities whose Collider takes its Model's shape and has no body, and why: until their file arrives, or for good. */
@@ -40,13 +43,12 @@ export class PhysicsWorld {
   private sensors = 0
   private readonly platforms = new Set<BodyRecord>()
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
-  private readonly carried = new WeakMap<BodyRecord, number[]>()
-  private readonly movedTerrain = new WeakSet<BodyRecord>()
+  private readonly following = new FollowingBodies()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
   private readonly hinges: SceneHinges
-  private level = { poses: new Map<Entity, LevelPose>(), revision: {} }
+  private level = new NavigationLevel()
 
   constructor(
     /** The Rapier module the world was made with, for the shapes and rays its queries build. */
@@ -55,6 +57,9 @@ export class PhysicsWorld {
   ) {
     this.raw = new R.World({ x: gravity[0], y: gravity[1], z: gravity[2] })
     this.raw.timestep = SIMULATION_STEP
+    // Rapier 0.21 aborts in the step after a body is removed when no step of real time came
+    // before the first step of zero seconds (`refreshQueries`). The world is still empty here.
+    this.raw.step()
     this.characters = new CharacterMotion(R, this.raw, (handle) => this.recordOfCollider(handle))
     this.hinges = new SceneHinges(R, this.raw, this.records)
   }
@@ -94,15 +99,61 @@ export class PhysicsWorld {
 
   /** The record that owns a Rapier collider handle. */
   recordOfCollider(handle: number): BodyRecord | undefined {
-    return this.byCollider.get(handle)?.record
+    return this.byCollider.get(handle)?.record ?? this.ragdolls.recordOfCollider(handle)
   }
 
-  /** The bodies of the given entities, in their order. */
+  ragdollOf(entity: Entity): ArticulatedBody | undefined {
+    return this.ragdolls.active.get(entity)
+  }
+
+  /** Every body of the entity: the walking body or its replacement capsules. */
+  partsOf(entity: Entity): readonly BodyRecord[] {
+    const record = this.records.get(entity)
+    return record ? [record] : this.ragdollOf(entity)?.limbs.map(({ record: limb }) => limb) ?? []
+  }
+
+  /** The bodies of the given entities, in entity and then limb list order. */
   bodiesOf(entities: readonly Entity[]): BodyRecord[] {
-    return entities.flatMap((entity) => {
-      const record = this.records.get(entity)
-      return record ? [record] : []
-    })
+    return entities.flatMap((entity) => this.partsOf(entity))
+  }
+
+  goLimp(owner: Ragdoll): boolean {
+    try {
+      if (!this.ragdolls.activate(owner)) return false
+      // Canonicalize even with all assets cached: activation replaced an earlier body.
+      this.late = this.queriesStale = true
+      return true
+    } catch (error: unknown) {
+      const why = error instanceof Error ? error.message : String(error)
+      this.warnOnce(owner.entity, `Ragdoll on "${owner.entity.name}" was refused: ${why}.`)
+      return false
+    }
+  }
+
+  recoverRagdoll(entity: Entity): boolean {
+    const ragdoll = this.ragdollOf(entity)
+    if (!ragdoll) return false
+    const rootY = this.releaseRagdoll(ragdoll)
+    if (rootY === null || !entity.has(Collider) || !entity.has(RigidBody)) return true
+    this.attach(entity)
+    const walking = this.records.get(entity)
+    if (walking?.kind === 'kinematic' && !walking.platform) {
+      this.refreshQueries()
+      this.characters.standBelow(walking, rootY)
+      this.queriesStale = true
+    }
+    entity.markTeleport()
+    return true
+  }
+
+  private releaseRagdoll(ragdoll: ArticulatedBody): number | null {
+    this.queriesStale = true
+    return this.ragdolls.release(ragdoll)
+  }
+
+  /** An unnamed Save keeps the scene alive, but not its temporary ragdolls. */
+  recoverRagdolls(): void {
+    for (const entity of this.ragdolls.active.keys()) this.recoverRagdoll(entity)
   }
 
   /**
@@ -113,6 +164,7 @@ export class PhysicsWorld {
    * loaded, and from `modelChanged` when it is not.
    */
   attach(entity: Entity): void {
+    if (!entity.alive || this.ragdollOf(entity)) return
     const collider = entity.get(Collider)
     const platform = platformMotionOf(entity) !== undefined && collider?.sensor === false
     const rigid = platform ? null : entity.get(RigidBody) ?? null
@@ -153,7 +205,15 @@ export class PhysicsWorld {
     const world = new PhysicsWorld(this.R, this.gravity)
     world.warned = this.warned
     world.level = this.level
-    for (const record of this.bodiesOf(entities)) world.keep(copyBody(world.raw, record))
+    for (const entity of entities) {
+      const ragdoll = this.ragdollOf(entity)
+      const record = this.records.get(entity)
+      if (ragdoll) {
+        world.ragdolls.copyFrom(ragdoll)
+        world.queriesStale = true
+      }
+      else if (record) world.keep(copyBody(world.raw, record))
+    }
     for (const [entity, gap] of this.gaps) world.gaps.set(entity, gap)
     for (const entity of this.orphans) world.orphans.add(entity)
     this.free()
@@ -189,6 +249,8 @@ export class PhysicsWorld {
 
   /** Removes the entity's body and its colliders; a no-op for an entity without one. */
   detach(entity: Entity): void {
+    const ragdoll = this.ragdollOf(entity)
+    if (ragdoll) this.releaseRagdoll(ragdoll)
     this.orphans.delete(entity)
     this.gaps.delete(entity)
     const record = this.records.get(entity)
@@ -220,14 +282,16 @@ export class PhysicsWorld {
     platforms?.afterStep()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
+    this.ragdolls.pose()
   }
 
   private prepareBodies(entities: readonly Entity[]): void {
+    for (const entity of this.ragdolls.unmounted()) this.recoverRagdoll(entity)
     for (const { entity } of this.platforms) {
       if (!platformMotionOf(entity)) this.attach(entity)
     }
     this.warnOrphans()
-    this.followParents()
+    if (this.following.follow(this.records.values())) this.queriesStale = true
     if (this.hinges.prepare(entities)) this.queriesStale = true
     this.characters.follow(this.records.values())
   }
@@ -250,7 +314,7 @@ export class PhysicsWorld {
 
   private preparePlatforms() {
     this.refreshQueries()
-    const moves = preparePlatformMoves(this.raw, [...this.records.values()])
+    const moves = preparePlatformMoves(this.raw, [...this.records.values(), ...this.ragdolls.limbRecords()])
     if (moves) this.queriesStale = true
     this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
     return moves
@@ -263,27 +327,12 @@ export class PhysicsWorld {
 
   /** @internal A fixed support, including level geometry grouped under static nodes. */
   fixedNavigationSupport(handle: number): boolean {
-    const entry = this.byCollider.get(handle)
-    if (!entry) return false
-    const { record, index } = entry
-    return record.terrain && record.entity.alive && record.shapes[index]?.isEnabled() === true && record.body.isEnabled() && !this.carriedSupport(record)
-  }
-
-  private carriedSupport(record: BodyRecord): boolean {
-    if (this.movedTerrain.has(record)) return true
-    for (let child = record.entity, parent = parentOf(child); parent; child = parent, parent = parentOf(child)) {
-      const carrier = this.records.get(parent)
-      if (boneOf(child) || (carrier && carrier.kind !== 'fixed') || platformMotionOf(parent)) return true
-    }
-    return false
+    return fixedSupport(this.byCollider.get(handle), this.records, this.following.moved)
   }
 
   /** @internal The support the last character move actually stood on, not a nearby floor node. */
   navigationSupportOf(entity: Entity): number | undefined {
-    const record = this.records.get(entity)
-    if (!record?.grounded) return undefined
-    const at = record.body.translation()
-    return at.x === entity.position.x && at.y === entity.position.y && at.z === entity.position.z ? record.groundShape : undefined
+    return standingShape(this.records.get(entity), entity)
   }
 
   /** @internal Read support at a planned position without moving the character. */
@@ -294,79 +343,29 @@ export class PhysicsWorld {
   /** @internal Bounds of a solid fixed shape found by the terrain broad phase. */
   navigationShape(collider: RapierCollider): LevelShape | undefined {
     const entry = this.byCollider.get(collider.handle)
-    if (!entry) return undefined
-    const { record, index } = entry
-    const bounds = this.terrainBoundsOf(record)[index]
-    if (!bounds || !record.entity.alive || !record.body.isEnabled() || !collider.isEnabled() || collider.isSensor()) return undefined
-    return liveNavigationShape(collider, bounds, this.R)
-  }
-
-  /** Measured on the first multi-floor plan that meets the body, so a level no such plan walks pays nothing. */
-  private terrainBoundsOf(record: BodyRecord): readonly Box3[] {
-    if (!record.terrain) return []
-    let bounds = this.terrainBounds.get(record)
-    if (!bounds) this.terrainBounds.set(record, (bounds = record.descs.colliders.map((desc) => navigationBounds(this.R, desc))))
-    return bounds
+    return entry && this.level.shape(this.R, collider, entry)
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */
   navigationLevel(): object {
-    const poses = new Map<Entity, LevelPose>()
-    for (const record of this.records.values()) {
-      if (record.kind !== 'fixed' || record.sensor || !record.body.isEnabled()) continue
-      poses.set(record.entity, levelPose(record))
-    }
-    const changed = poses.size !== this.level.poses.size || [...poses].some(([entity, { descs, pose }]) => {
-      const previous = this.level.poses.get(entity)
-      return previous?.descs !== descs || previous.pose !== pose
-    })
-    if (changed) {
-      this.level = { poses, revision: {} }
-      // The next cast must see changes such as a Rapier shape being disabled.
-      this.queriesStale = true
-    }
+    // The next cast must see changes such as a Rapier shape being disabled.
+    if (this.level.update(this.records.values())) this.queriesStale = true
     return this.level.revision
   }
 
   /**
-   * Moves each fixed child body to where its entity hangs now (ADR 0050).
-   * Heightmaps, including roots, follow only translation. These bodies are
-   * put there, not swept: they carry and push nothing.
-   */
-  private followParents(): void {
-    for (const record of this.records.values()) {
-      if (record.kind !== 'fixed' || (!record.translationOnly && !parentOf(record.entity))) continue
-      const { position: t, node } = record.entity
-      const q = node.quaternion
-      const pose = record.translationOnly ? [t.x, t.y, t.z] : [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
-      const last = this.carried.get(record)
-      if (last?.every((value, index) => value === pose[index])) continue
-      if (last) this.movedTerrain.add(record)
-      this.carried.set(record, pose)
-      record.body.setTranslation({ x: t.x, y: t.y, z: t.z }, true)
-      if (!record.translationOnly) record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)
-      this.queriesStale = true
-    }
-  }
-
-  /**
    * Makes ray casts, shape queries and the character controller see the bodies
-   * created or removed since the last step: Rapier only updates the structure
-   * they read inside `step()`, so a body spawned this frame would be invisible
-   * (a character would fall through a floor spawned with it). A step of zero
-   * seconds updates it and moves nothing.
+   * created or removed since the last step (`refreshWorldQueries`).
    */
   refreshQueries(): void {
     if (!this.queriesStale) return
     this.queriesStale = false
-    const timestep = this.raw.timestep
-    this.raw.timestep = 0
-    this.raw.step()
-    this.raw.timestep = timestep
+    refreshWorldQueries(this.raw)
   }
 
   /** Frees the Rapier world and forgets every body. The entities are destroyed (and detached) before this. */
   free(): void {
+    this.ragdolls.clear()
     this.records.clear()
     this.byCollider.clear()
     this.orphans.clear()
