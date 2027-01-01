@@ -277,6 +277,27 @@ export class PhysicsWorld {
     return new NavigationTerrain(this)
   }
 
+  /** @internal A fixed, unparented support, never a moving body or deck. */
+  fixedNavigationSupport(handle: number): boolean {
+    const entry = this.byCollider.get(handle)
+    if (!entry) return false
+    const { record, index } = entry
+    return record.terrain && record.entity.alive && !parentOf(record.entity) && record.shapes[index]?.isEnabled() === true && record.body.isEnabled()
+  }
+
+  /** @internal The support the last character move actually stood on, not a nearby floor node. */
+  navigationSupportOf(entity: Entity): number | undefined {
+    const record = this.records.get(entity)
+    if (!record?.grounded) return undefined
+    const at = record.body.translation()
+    return at.x === entity.position.x && at.y === entity.position.y && at.z === entity.position.z ? record.groundShape : undefined
+  }
+
+  /** @internal Read support at a planned position without moving the character. */
+  navigationFooting(record: BodyRecord, at: { x: number; y: number; z: number }) {
+    return this.characters.navigationFooting(record, at)
+  }
+
   /** @internal Bounds of a solid fixed shape found by the terrain broad phase. */
   navigationShape(collider: RapierCollider): LevelShape | undefined {
     const entry = this.byCollider.get(collider.handle)

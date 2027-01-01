@@ -105,6 +105,12 @@ export class NavigationLayers3d {
     return { reaches: last === goal, end: { ...last.at, feet: last.floor.y } }
   }
 
+  /** A maneuver candidate also pays for the sampled walk it is trying to replace, even on cache hits. */
+  walkBeforeManeuver(from: Foothold, to: Foothold): boolean {
+    const samples = 1 + Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / SAMPLE)
+    return this.probe.terrain.spend(samples) && this.trace(from, to)?.reaches === true
+  }
+
   private nodePoint(cell: GridCell): PointOnFloor | null {
     const floor = this.floorOf(cell)
     const at = centerOf(this.spec, cell)

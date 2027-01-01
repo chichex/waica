@@ -186,6 +186,10 @@ function modelShapeProblems(components: readonly SceneComponentJson[]): Array<[s
   return problems
 }
 
+function navigationLimitsInactive(props: Record<string, unknown>): boolean {
+  return props.multiFloor !== true && ['dropHeight', 'jumpHeight', 'jumpDistance'].some((name) => Object.hasOwn(props, name))
+}
+
 /**
  * Entity-level physics findings from the components it ends up with, prefab,
  * overrides and inline (issue #159 CA-14, CA-20): a RigidBody needs a Collider
@@ -205,12 +209,20 @@ export function physicsCompositionFindings(components: readonly SceneComponentJs
       finding('character-motor-without-body', `Entity "${ref}" has a CharacterMotor, which needs a Collider and a kinematic RigidBody beside it; it does nothing without them.`, { file, ref }),
     )
   }
-  // In 3D, Patrol and Chaser walk through the same body (issue #181 CA-19); the caller runs this for 3D scenes only.
+  return [...findings, ...moverFindings(components, types, { kinematic, file, ref })]
+}
+
+/** In 3D, Patrol and Chaser share the same body and navigation options. */
+function moverFindings(components: readonly SceneComponentJson[], types: ReadonlySet<string>, { kinematic, file, ref }: { kinematic: boolean; file: string; ref: string }): ValidationFinding[] {
+  const findings: ValidationFinding[] = []
   for (const mover of ['Patrol', 'Chaser']) {
-    if (!types.has(mover) || kinematic) continue
-    findings.push(
+    if (!types.has(mover)) continue
+    if (!kinematic) findings.push(
       finding('mover-without-body', `Entity "${ref}" has a ${mover}, which in a 3D scene walks through a Collider and a kinematic RigidBody beside it; it does nothing without them.`, { file, ref }),
     )
+    if (navigationLimitsInactive(propsOf(components, mover))) {
+      findings.push({ severity: 'warning', code: 'navigation-limits-without-multi-floor', message: `${mover} ignores drop and jump limits unless multiFloor is true.`, file, ref: `${ref}:${mover}` })
+    }
   }
   return findings
 }

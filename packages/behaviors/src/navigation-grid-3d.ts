@@ -15,6 +15,7 @@ import {
 import { modelColliderBounds } from './collider-centre.js'
 import { MovingPlatform } from './moving-platform.js'
 import { NavigationLayers3d } from './navigation-layers-3d.js'
+import { navigationManeuvers, type ManeuverContext3d, type ManeuverLimits3d, type NavigationManeuvers3d } from './navigation-maneuvers-3d.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
 
 /** The side of a 3D Navigation Grid's square cells on the ground plane, in world units. */
@@ -147,6 +148,8 @@ export interface NavigationGrid3d extends NavigationGrid {
   readonly agent: NavigationAgent3d
   /** @internal The floor-aware query, absent on the legacy single-floor grid. */
   readonly layers?: NavigationLayers3d
+  /** @internal Omitted without maneuver limits; undefined when the mover's support could not be verified. */
+  readonly maneuvers?: NavigationManeuvers3d
   /** The height of a walkable cell's ground; null for a cell that is not walkable or outside the grid. */
   groundOf(cell: GridCell): number | null
   /** Whether a mover whose feet are at `y` beside the cell may step onto it: walkable, and within a step (plus its slope's rise) of `y`. */
@@ -218,7 +221,7 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
 }
 
 /** Options shared by the 3D Navigation Grid and Route helpers. */
-export interface NavigationOptions3d {
+export interface NavigationOptions3d extends ManeuverLimits3d {
   /** Sample stacked floors instead of using the original single-floor planner (default false). */
   multiFloor?: boolean
 }
@@ -231,20 +234,24 @@ export interface NavigationOptions3d {
  * Built fresh for every plan, like the 2D grid; each cell is sampled at most
  * once, when A* or a line test first asks about it.
  */
-export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Point3d } & NavigationOptions3d, agent: NavigationAgent3d): NavigationGrid3d {
-  const { from, to } = ends
+export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Point3d; maneuver?: ManeuverContext3d } & NavigationOptions3d, agent: NavigationAgent3d): NavigationGrid3d {
+  const { from, to, maneuver } = ends
   const spec = windowSpec(from, to)
   const top = Math.max(from.y, to.y) + agent.height
   const probe = { agent, top, depth: top - (Math.min(from.y, to.y) - agent.height) }
   const terrain = ends.multiFloor === true && validProbe(spec, probe) ? game.physics.world?.navigationTerrain() : undefined
   const geometry = { ...gridGeometry(spec), agent }
-  if (!terrain) return { ...geometry, ...singleFloorRules(agent, groundSampler(game, spec, probe)) }
+  if (!terrain) {
+    const rules = { ...geometry, ...singleFloorRules(agent, groundSampler(game, spec, probe)) }
+    return maneuver ? { ...rules, maneuvers: undefined } : rules
+  }
   const layers = new NavigationLayers3d(spec, {
     agent,
     terrain,
     obstruction: (at, bottom, depth) => terrain.headroom({ x: at.x, y: bottom + SLAB, z: at.y }, 2 * agent.radius, depth),
   })
-  return { ...geometry, ...floorRules(layers) }
+  const rules = { ...geometry, ...floorRules(layers) }
+  return maneuver ? { ...rules, maneuvers: navigationManeuvers(terrain, agent, maneuver) } : rules
 }
 
 function validProbe(spec: TilemapGridSpec, { agent, top, depth }: Probe): boolean {

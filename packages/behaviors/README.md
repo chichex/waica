@@ -54,6 +54,21 @@ within the mover's slope limit and have room for its `Collider`; contacts within
 one step count as one support. A bridge and the path below it are separate floors.
 If the goal cannot be reached, the mover takes the closest reachable point in 3D.
 
+With `multiFloor: true`, a 3D `Chaser` or `Patrol` can also opt into:
+
+- `dropHeight`: the maximum vertical drop, in world units. The mover walks off
+  the edge and continues after landing.
+- `jumpHeight` and `jumpDistance`: the maximum rise above take-off and the
+  maximum horizontal distance, in world units. Set **both** to cross a gap or
+  jump up a step too tall to walk. The body sets the jump with its own gravity.
+
+These limits must be positive finite numbers representable by 3D physics. Without
+limits the mover plans and walks as before. In 3D, `validate_project` warns when
+limits are set without `multiFloor`; 2D ignores them. Both ends of a maneuver
+must be fixed supports with room for the mover. Walking wins ties: a complete
+route with a drop or jump must be shorter in the ground plane than walking, or
+reach a goal that walking cannot. Maneuvers cost the distance between cell centres.
+
 For a project-owned mover, pass `{ multiFloor: true }` as the third argument to
 `Route3d.follow` or `next` (add `stride` to that object if needed). The goal is a
 world-space point at feet height (`feetOf` reads it from an entity). If planning
@@ -92,10 +107,16 @@ Current limits:
   shape; it cannot reveal another floor of the same mesh underneath.
 - A landing too narrow to offer a walkable cell can yield a partial Route. A tread
   shorter than the character controller's 0.20 m landing width may be planned but
-  cannot be climbed. Jumps, drops, moving platform links, and steering are not planned.
+  cannot be climbed. Moving platform links and steering around other movers are not planned.
+- Drop and jump trajectories are sampled at the fixed physics step. A thin
+  obstacle can sit between samples. The controller still resolves collisions;
+  a mover that misses the expected landing replans from its actual support.
+  There is no steering to force a landing after a push and no new animation.
 - A goal without room for the mover on its floor can yield a partial Route; a mover
   on a fifth floor has no node for that floor.
-- Until its first plan, a mover may take provisional steps toward the goal on XZ.
+- Until its first plan, a mover without maneuver limits may take provisional
+  steps toward the goal on XZ. A mover with limits waits for a verified route
+  and waits until it lands before requesting another plan.
   Project-owned movers identify floors by feet height, not by a separate floor ID.
 
 With more than two movers following Routes, `GameOptions.navigation3d.searches`
@@ -105,7 +126,8 @@ request goes first; ties use `Game.entities` order. With one or two followers, a
 eligible searches run on the step they are requested, even both ends of a Patrol.
 
 Only the search is scheduled. Movers still set velocity and turn during their own
-update, following useful waypoints or trying to go straight before they have a Route.
+update. They follow useful waypoints, or, without maneuver limits, try to go
+straight before they have a Route.
 A mover at the end of a partial Route stays put while its retry waits. Searches run
 at the end of the requesting Simulation Step, so calls from `game.onUpdate()` share
 the same budget as component updates. The next update can use the result. For example,
@@ -133,10 +155,12 @@ Invalid values for either setting use its own default. 2D navigation is unchange
 The search limit is per step, not per rendered frame. A catch-up frame can run up to
 six steps, and a drop to two followers during that frame can release more searches
 in the last step than the group budget allows. A `multiFloor` plan allows up to
-65,536 work units for terrain queries, and looks for floors only where it samples.
-At that limit a direct walk keeps its verified prefix; a grid search picks the
-closest node with a verified walk, including nodes still waiting to be expanded.
-The limit counts work, not wall-clock time.
+65,536 work units for terrain queries, maneuver candidates and trajectory samples,
+and looks for floors only where it samples. At that limit a direct walk keeps its
+verified prefix; a grid search picks the closest node with a verified walk,
+including nodes still waiting to be expanded. A maneuver is not taken if the
+search runs out of work before proving it wins. The limit counts work, not
+wall-clock time.
 
 ## Armor and shields
 

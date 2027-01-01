@@ -1,8 +1,12 @@
-import { SIMULATION_STEP, type Entity, type Point3d, type RouteSearch } from '@waica/engine'
+import { RigidBody, SIMULATION_STEP, type Entity, type Point3d, type RouteSearch } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
-import type { GridCell, GridPoint } from './navigation-grid.js'
-import { buildNavigationGrid3d, feetOf, NAVIGATION_CELL_3D, navigationAgentOf, type NavigationAgent3d, type NavigationGrid3d, type NavigationOptions3d } from './navigation-grid-3d.js'
-import { walksOnto, walkToward } from './pathfinding.js'
+import type { GridPoint } from './navigation-grid.js'
+import { buildNavigationGrid3d, feetOf, navigationAgentOf, type NavigationAgent3d, type NavigationOptions3d } from './navigation-grid-3d.js'
+import { maneuverLimits, type ManeuverContext3d, type ManeuverLimits3d } from './navigation-maneuvers-3d.js'
+import { RouteManeuver3d, type ManeuverMotion } from './route-maneuver-3d.js'
+import { distance, planRoute3d, STRAIGHT, type Foothold, type RoutePlan, type RoutePoint } from './route-plan-3d.js'
+
+export { lineIsClear, planRoute3d, type Foothold, type RoutePlan } from './route-plan-3d.js'
 
 /** Simulation Steps between two plans of a Route that reaches its goal: a quarter second. */
 const REPLAN_STEPS = 15
@@ -12,162 +16,13 @@ const REPLAN_DRIFT = 1
 const WAYPOINT_REACHED = 0.3
 /** Within this of its goal, a Route walking straight at it has arrived (the 3D Chaser's old dead band); within half a stride, for a mover whose stride is longer. */
 export const ROUTE_ARRIVAL = 0.1
-/** The line test looks at every quarter cell along the line, so it never steps over a cell. */
-const LINE_SAMPLE = NAVIGATION_CELL_3D / 4
-
-/** A point on the ground plane (`x`, `z` as `x`, `y`) and the height of the feet that stand there. */
-export interface Foothold extends GridPoint {
-  feet: number
-}
-
-type RoutePoint = GridPoint & { feet?: number }
-
-/** What a plan tells a Route to do: walk straight at the goal, or along waypoints that do (`reaches`) or get as near as they can. */
-export type RoutePlan = { kind: 'straight' } | { kind: 'waypoints'; waypoints: RoutePoint[]; reaches: boolean }
-
-const STRAIGHT: RoutePlan = { kind: 'straight' }
-
-const sameColumn = (a: GridCell | null, b: GridCell | null): boolean => a !== null && b !== null && a.column === b.column && a.row === b.row
-const distance = (a: GridPoint, b: GridPoint): number => Math.hypot(b.x - a.x, b.y - a.y)
-
-/**
- * Whether a mover standing at `from` may walk the straight line to `to` on
- * the grid: every cell the line crosses walkable and each a step from the
- * last (diagonals as A* takes them). The mover's own cell counts only when it
- * stands on it. On a layered grid the line must stay on connected ground
- * and end on the requested floor. The unlayered grid retains its exception
- * for a target hugging a wall in a cell the mover cannot stand in.
- */
-export function lineIsClear(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): boolean {
-  return grid.layers ? layeredTrace(grid, from, to)?.reaches === true : singleFloorLine(grid, from, to)
-}
-
-function layeredTrace(grid: NavigationGrid3d, from: Foothold, to: RoutePoint) {
-  const cell = grid.cellAt(to)
-  const feet = to.feet ?? (cell && grid.groundOf(cell))
-  return feet !== null ? grid.layers?.trace(from, { ...to, feet }) ?? null : null
-}
-
-function singleFloorLine(grid: NavigationGrid3d, from: Foothold, to: GridPoint): boolean {
-  const goal = grid.cellAt(to)
-  let previous = grid.cellAt(from)
-  if (!previous || !goal) return false
-  let standing = grid.supports(previous, from.feet) ? previous : null
-  const samples = Math.max(1, Math.ceil(distance(from, to) / LINE_SAMPLE))
-  for (let sample = 1; sample <= samples; sample += 1) {
-    const t = sample / samples
-    const cell = grid.cellAt({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
-    if (!cell) return false
-    if (sameColumn(cell, previous)) continue
-    previous = cell
-    const onto = standing ? walksOnto(grid, standing, cell) : grid.supports(cell, from.feet)
-    if (!onto) return sameColumn(cell, goal) && !grid.isWalkable(cell)
-    standing = cell
-  }
-  return true
-}
-
-/** The cell a plan starts from: the mover's own when it stands on it, else the nearest neighbor within a step of its feet. */
-function startCell(grid: NavigationGrid3d, from: Foothold): GridCell | null {
-  const own = grid.cellAt(from)
-  if (!own) return null
-  const resolve = grid.layers ? (cell: GridCell) => grid.layers?.resolve(cell, from.feet) ?? null :
-    (cell: GridCell) => grid.supports(cell, from.feet) ? cell : null
-  return resolve(own) ?? nearestAround(grid, from, resolve)
-}
-
-/** The cell a plan heads for: the goal's own when walkable, else its nearest walkable neighbor. */
-function goalCell(grid: NavigationGrid3d, to: RoutePoint): GridCell | null {
-  const own = grid.cellAt(to)
-  if (!own) return null
-  if (grid.layers && to.feet !== undefined) {
-    return grid.layers.goalIn(own, { ...to, feet: to.feet })
-  }
-  return grid.isWalkable(own) ? own : nearestAround(grid, to, (cell) => grid.isWalkable(cell) ? cell : null)
-}
-
-/** Of the eight cells around the one holding `point`, the one nearest `point` that `accepts`; ties keep the first in row, then column order. */
-function nearestAround(grid: NavigationGrid3d, point: GridPoint, resolve: (cell: GridCell) => GridCell | null): GridCell | null {
-  const cell = grid.cellAt(point)
-  if (!cell) return null
-  let best: GridCell | null = null
-  let bestDistance = Infinity
-  for (let row = cell.row - 1; row <= cell.row + 1; row += 1) {
-    for (let column = cell.column - 1; column <= cell.column + 1; column += 1) {
-      const around = { column, row }
-      const center = grid.cellCenter(around)
-      if (!center || sameColumn(around, cell)) continue
-      const candidate = resolve(around)
-      if (!candidate) continue
-      const away = distance(center, point)
-      if (away < bestDistance) [best, bestDistance] = [candidate, away]
-    }
-  }
-  return best
-}
-
-/** The cells' centers, keeping only the corners a straight walk cannot cut: each waypoint is the farthest the last one sees. */
-function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCell[]): RoutePoint[] {
-  const centers = cells.flatMap((cell) => {
-    const center = grid.cellCenter(cell)
-    return center ? [{ ...center, feet: grid.groundOf(cell) ?? from.feet }] : []
-  })
-  const waypoints: RoutePoint[] = []
-  let anchor = from
-  let next = 0
-  while (next < centers.length) {
-    let farthest = next
-    while (farthest + 1 < centers.length && lineIsClear(grid, anchor, centers[farthest + 1] ?? anchor)) farthest += 1
-    anchor = centers[farthest] ?? anchor
-    waypoints.push(grid.layers ? anchor : { x: anchor.x, y: anchor.y })
-    next = farthest + 1
-  }
-  return waypoints
-}
-
-/**
- * Plans a mover's walk from `from` to `to` over a 3D Navigation Grid (issue
- * #208, ADR 0038): straight when the line between them is clear; otherwise
- * A* from the cell it stands on to the goal's cell (or, out of reach, the
- * nearest reachable one), smoothed into waypoints. If no starting support is
- * found (for example, in the air or on a Moving Platform over a gap), a layered
- * grid returns an empty partial plan; the unlayered grid tries a straight walk to the goal.
- */
-export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
-  const straight = directPlan(grid, from, to)
-  if (straight) return straight
-  const start = startCell(grid, from)
-  if (!start) return grid.layers ? { kind: 'waypoints', waypoints: [], reaches: false } : STRAIGHT
-  const { cells, reaches } = walkToward(grid, start, { cell: goalCell(grid, to), point: to, verticalCost: heightCost(grid, to) })
-  const walk = sameColumn(grid.cellAt(from), start) ? cells : [start, ...cells]
-  return { kind: 'waypoints', waypoints: smoothed(grid, from, walk), reaches }
-}
-
-function directPlan(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan | null {
-  if (!grid.layers) return singleFloorLine(grid, from, to) ? STRAIGHT : null
-  const trace = layeredTrace(grid, from, to)
-  if (trace?.reaches) return STRAIGHT
-  if (!grid.layers.exhausted || !trace || distance(from, trace.end) === 0) return null
-  return { kind: 'waypoints', waypoints: [trace.end], reaches: false }
-}
-
-function heightCost(grid: NavigationGrid3d, { feet }: RoutePoint): ((cell: GridCell) => number) | undefined {
-  if (!grid.layers || feet === undefined) return undefined
-  return (cell) => ((grid.groundOf(cell) ?? feet) - feet) ** 2
-}
-
-/** The unit direction from `at` to `to` on the ground plane, or null within `arrival` of it. */
-function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity | null {
-  const away = distance(at, to)
-  return away <= arrival ? null : { x: (to.x - at.x) / away, z: (to.y - at.y) / away }
-}
 
 interface RouteGoal {
   to: Foothold
   arrival: number
 }
 
-type RouteMove = number | (NavigationOptions3d & { stride?: number })
+type RouteMove = number | (NavigationOptions3d & { stride?: number; speed?: number })
 
 /** One update's direction and intent, separate from the search the physics phase may run. */
 export interface RouteFollow {
@@ -176,6 +31,10 @@ export interface RouteFollow {
   arrived: boolean
   prepare: (level: object) => RouteSearch | undefined
   canWalk: () => boolean
+  /** @internal A precise approach or committed flight, applied only by the selected mover intent. */
+  maneuver?: ManeuverMotion
+  /** @internal Wait for the actual support rather than picking a different endpoint in the air. */
+  waitingForGround?: boolean
 }
 
 /** A 3D Route's waypoints, waiting age, and Simulation Step cadence (ADR 0038). */
@@ -188,6 +47,9 @@ export class Route3d {
   private lastStep = -Infinity
   private floorBand = WAYPOINT_REACHED
   private multiFloor = false
+  private limits: ManeuverLimits3d | undefined
+  private speed = 0
+  private traversal: RouteManeuver3d | undefined
 
   /** Discards the old walk and its turn, but remembers an unreachable goal's retry delay. */
   reset(): void {
@@ -206,53 +68,107 @@ export class Route3d {
 
   /** Follow the last plan this update; present `prepare` to the scheduler for any new search. */
   follow(entity: Entity, goal: Point3d, move: RouteMove = 0): RouteFollow {
-    this.setMultiFloor(typeof move === 'object' && move.multiFloor === true)
+    this.setMove(move)
     const step = Math.round(entity.game.time.now / SIMULATION_STEP)
-    if (step - this.lastStep > 1) this.reset()
+    const interrupted = step - this.lastStep > 1
+    if (interrupted) this.reset()
     this.lastStep = step
-    const aim = routeGoal(goal, move)
+    return this.inAir(entity, { step, interrupted }) ?? this.walk(entity, routeGoal(goal, move), step)
+  }
+
+  private inAir(entity: Entity, frame: { step: number; interrupted: boolean }): RouteFollow | undefined {
+    const traversal = this.traversal
+    if (traversal?.committed) {
+      const flight = traversal.update(entity, groundPoint(entity), frame)
+      if (flight === 'flying') return waitingForGround(traversal.ongoing(frame.step))
+      if (flight === 'missed') this.invalidate()
+      if (flight === 'landed') this.continueAfterLanding(frame.step)
+    }
+    if (!this.needsGround(entity)) return undefined
+    this.invalidate()
+    return waitingForGround()
+  }
+
+  private continueAfterLanding(step: number): void {
+    if (this.plan?.kind !== 'waypoints') return
+    this.plan.waypoints.shift()
+    this.plannedAt = step
+  }
+
+  private needsGround(entity: Entity): boolean {
+    return this.limits !== undefined && entity.get(RigidBody)?.grounded !== true
+  }
+
+  private walk(entity: Entity, aim: RouteGoal, step: number): RouteFollow {
     const routes = entity.game.physics.routes
     const agent = navigationAgentOf(entity)
-    if (this.multiFloor) this.floorBand = agent ? Math.min(WAYPOINT_REACHED, agent.height / 2) : WAYPOINT_REACHED
-    const pending = agent !== null && this.due(aim.to, routes.level, routes.retrySteps)
-    const way = this.direction(entity, aim)
+    if (this.multiFloor) this.floorBand = Math.min(WAYPOINT_REACHED, agent ? agent.height / 2 : Infinity)
+    const maneuver = this.approach(entity, aim)
+    const way = maneuver ? null : this.direction(entity, aim)
     return {
       way,
-      pending,
-      arrived: way === null && this.plan?.kind !== 'waypoints' && this.atGoal(entity, aim),
-      prepare: (level) => agent && this.due(aim.to, level, routes.retrySteps)
-        ? { since: this.waitingSince ??= step, run: () => { this.replan(entity, aim, { agent, level }); return undefined } }
-        : undefined,
-      canWalk: () => this.direction(entity, aim) !== null,
+      maneuver,
+      pending: agent !== null && this.due(aim.to, routes.level, routes.retrySteps),
+      arrived: !maneuver && way === null && this.atGoal(entity, aim),
+      prepare: (level) => agent ? this.prepare(entity, aim, { agent, level, step }) : undefined,
+      canWalk: () => !!this.approach(entity, aim) || this.direction(entity, aim) !== null,
     }
   }
 
-  private setMultiFloor(enabled: boolean): void {
-    if (enabled === this.multiFloor) return
-    this.multiFloor = enabled
+  private prepare(entity: Entity, aim: RouteGoal, { agent, level, step }: { agent: NavigationAgent3d; level: object; step: number }): RouteSearch | undefined {
+    if (!this.due(aim.to, level, entity.game.physics.routes.retrySteps)) return undefined
+    return { since: this.waitingSince ??= step, run: () => { this.replan(entity, aim, { agent, level }); return undefined } }
+  }
+
+  private approach(entity: Entity, { to }: RouteGoal): ManeuverMotion | undefined {
+    if (!this.limits || this.plan?.kind !== 'waypoints' || this.changedFloor(to)) return undefined
+    const at = this.at(entity)
+    const action = nextWaypoint(at, this.plan.waypoints, this.floorBand)?.maneuver
+    if (!action) return undefined
+    this.traversal ??= new RouteManeuver3d()
+    return this.traversal.approach({ entity, at, action }, { step: this.lastStep, speed: this.speed, invalidate: () => this.invalidate() })
+  }
+
+  private invalidate(): void {
     this.failedLevel = null
     this.reset()
   }
 
+  private setMove(move: RouteMove): void {
+    const options = typeof move === 'object' ? move : undefined
+    const multiFloor = options?.multiFloor === true
+    const limits = maneuverLimits(options)
+    const speed = limits ? options?.speed ?? 3 : 0
+    if (multiFloor !== this.multiFloor || speed !== this.speed || !sameLimits(limits, this.limits)) this.invalidate()
+    this.multiFloor = multiFloor
+    this.limits = limits
+    this.speed = speed
+  }
+
   private atGoal(entity: Entity, { to, arrival }: RouteGoal): boolean {
+    if (this.plan?.kind === 'waypoints') return false
     const vertical = this.multiFloor ? this.floorBand : Infinity
     return hasReached(this.at(entity), to, { planar: arrival, vertical })
   }
 
   private direction(entity: Entity, { to, arrival }: RouteGoal): PlanarVelocity | null {
     const at = this.at(entity)
-    if (!this.plan) return this.failedFor(to) ? null : toward(at, to, arrival)
+    if (!this.plan) return this.limits || this.failedFor(to) ? null : toward(at, to, arrival)
     if (this.changedFloor(to)) return null
-    if (this.plan.kind === 'straight') return toward(at, to, arrival)
-    const waypoint = nextWaypoint(at, this.plan.waypoints, this.floorBand)
-    if (waypoint) return toward(at, waypoint, 0)
-    if (!this.plan.reaches) return null
-    // At the goal's cell: the goal is in plain reach from here.
-    this.plan = STRAIGHT
-    return toward(at, to, arrival)
+    if (this.plan.kind === 'waypoints') {
+      const waypoint = nextWaypoint(at, this.plan.waypoints, this.floorBand)
+      if (waypoint) return waypoint.maneuver ? null : toward(at, waypoint, 0)
+      if (!this.plan.reaches) return null
+      this.plan = STRAIGHT
+    }
+    return toward(at, this.verifiedGoal(to), arrival)
   }
 
-  /** Where the mover is on the ground plane; its feet are read from its Collider only when floors are told apart. */
+  private verifiedGoal(to: Foothold): Foothold {
+    return this.limits ? this.plannedFor ?? to : to
+  }
+
+  /** Read the Collider only when floors are told apart. */
   private at(entity: Entity): Foothold {
     if (this.multiFloor) return groundPoint(entity)
     const { x, y, z } = entity.position
@@ -268,6 +184,7 @@ export class Route3d {
   }
 
   private due(to: Foothold, level: object, retrySteps: number): boolean {
+    if (this.traversal?.committed) return false
     if (!this.plannedFor || this.changedFloor(to) || distance(this.plannedFor, to) > REPLAN_DRIFT) return true
     const elapsed = this.lastStep - this.plannedAt
     return this.failedLevel === null ? elapsed >= REPLAN_STEPS : elapsed >= retrySteps || this.failedLevel !== level
@@ -277,13 +194,22 @@ export class Route3d {
     const { x, y, z } = entity.position
     const feet = y + agent.feet
     const ends = { from: { x, y: feet, z }, to: { x: to.x, y: to.feet, z: to.y }, multiFloor: this.multiFloor }
-    const grid = buildNavigationGrid3d(entity.game, ends, agent)
+    const maneuver: ManeuverContext3d | undefined = this.limits && { entity, limits: this.limits, speed: this.speed }
+    const grid = buildNavigationGrid3d(entity.game, maneuver ? { ...ends, maneuver } : ends, agent)
     this.plan = planRoute3d(grid, { x, y: z, feet }, to)
     this.plannedFor = to
     this.plannedAt = this.lastStep
     this.waitingSince = undefined
     this.failedLevel = this.plan.kind === 'waypoints' && !this.plan.reaches ? level : null
   }
+}
+
+function sameLimits(a: ManeuverLimits3d | undefined, b: ManeuverLimits3d | undefined): boolean {
+  return a?.dropHeight === b?.dropHeight && a?.jumpHeight === b?.jumpHeight && a?.jumpDistance === b?.jumpDistance
+}
+
+function waitingForGround(maneuver?: ManeuverMotion): RouteFollow {
+  return { way: null, maneuver, waitingForGround: true, pending: false, arrived: false, prepare: () => undefined, canWalk: () => false }
 }
 
 function groundPoint(entity: Entity): Foothold {
@@ -296,7 +222,7 @@ function hasReached(at: Foothold, point: RoutePoint, { planar, vertical }: { pla
 }
 
 function nextWaypoint(at: Foothold, waypoints: RoutePoint[], vertical: number): RoutePoint | undefined {
-  const reached = (point: RoutePoint): boolean => hasReached(at, point, { planar: point.feet === undefined ? WAYPOINT_REACHED : WAYPOINT_REACHED / 2, vertical })
+  const reached = (point: RoutePoint): boolean => !point.maneuver && hasReached(at, point, { planar: point.feet === undefined ? WAYPOINT_REACHED : WAYPOINT_REACHED / 2, vertical })
   while (waypoints.length > 1 && reached(waypoints[0] ?? at)) waypoints.shift()
   const next = waypoints[0]
   return next && !reached(next) ? next : undefined
@@ -305,4 +231,9 @@ function nextWaypoint(at: Foothold, waypoints: RoutePoint[], vertical: number): 
 function routeGoal(goal: Point3d, move: RouteMove): RouteGoal {
   const stride = typeof move === 'number' ? move : move.stride ?? 0
   return { to: { x: goal.x, y: goal.z, feet: goal.y }, arrival: Math.max(ROUTE_ARRIVAL, stride / 2) }
+}
+
+function toward(at: GridPoint, to: GridPoint, arrival: number): PlanarVelocity | null {
+  const away = distance(at, to)
+  return away <= arrival ? null : { x: (to.x - at.x) / away, z: (to.y - at.y) / away }
 }

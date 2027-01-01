@@ -71,6 +71,7 @@ export type FindingCode =
   | 'rigid-body-without-collider'
   | 'character-motor-without-body'
   | 'mover-without-body'
+  | 'navigation-limits-without-multi-floor'
   | 'invalid-character-motor-param'
   | 'invalid-checkpoint-param'
   | 'invalid-solid-param'
