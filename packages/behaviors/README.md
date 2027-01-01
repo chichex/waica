@@ -743,6 +743,20 @@ its own path; avoid also animating the parent while it does. Navigation does not
 around or onto platforms. In both spaces the path starts afresh on scene load;
 writing the entity's position from a script is not a platform move.
 
+Known limits of a platform that pushes a character from the side:
+
+- A platform pushes out of the first face that touches. One with an inner corner
+  (an L-shaped pusher) that moves diagonally onto a character can leave its
+  second face inside the character for a step, and the character pops out.
+- An edge that passes less than a centimetre under the top of a character's
+  capsule waits instead of pushing it aside.
+- A fast platform that clips the side of a character's rounded top moves it
+  farther than it needs to get clear, never through a wall.
+- A character being pushed along the floor reads `grounded` as false on some
+  steps, and the platform can lose a step at the foot of a steep walkable ramp.
+- A two-point path whose leg is shorter than a fifth of one step's travel
+  (0.02 units at speed 6) ends some steps at the wrong end of it.
+
 ## Dialogue
 
 A `Dialogue` turns an `Interactable` into a conversation. It goes after

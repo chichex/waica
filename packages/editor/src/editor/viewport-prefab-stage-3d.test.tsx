@@ -13,6 +13,7 @@ vi.mock(
 import { GltfModelBackend, PointLight, SpotLight, Sun, THREE, type Game } from '@waica/engine'
 import { ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
 import { serveRig } from '../../../engine/src/test-rig'
+import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { installEditorDevHook } from '../dev-hook'
 import { STAGE_CAMERA } from './prefab-stage'
@@ -54,6 +55,9 @@ describe('the 3D Prefab Stage (issue #297)', () => {
     expect(game.camera).not.toBe(game.cameraRig.sceneCamera)
     expect(shown(game, 'waica:editor-collider')).toHaveLength(1)
     expect(shown(game, 'waica:editor-grid-3d')).toHaveLength(1)
+    expect(shown(game, 'waica:editor-selection')).toHaveLength(0)
+    const frame = fakeRendering.draws.at(-1)?.scene
+    expect(frame instanceof THREE.Scene && frame.getObjectByName('waica:editor-outline')).toBeTruthy()
     // The crate has a mesh, and the stage has no scene camera: no icon at all.
     expect(shown(game, 'waica:editor-icon')).toHaveLength(0)
     expect(shown(game, 'waica:editor-frustum')).toHaveLength(0)
@@ -238,6 +242,8 @@ describe('the 3D Prefab Stage’s framing (issue #297)', () => {
     const { game } = await mountStage('objects/ghost')
     act(() => defined(liveLoop(), 'the live loop')(32))
     expect(round(perspectiveOf(game.camera).position.toArray())).toEqual(STAGE_CAMERA.position)
+    expect(shown(game, 'waica:editor-selection')).toHaveLength(1)
+    expect(game.drawEditOverlay).toBeNull()
   })
 
   it('keeps the pose it settled at across a stage rebuild instead of framing again', async () => {

@@ -102,8 +102,7 @@ export class ModelMaterials {
   }
 
   dispose(): void {
-    for (const { source, view } of this.mattes.values()) if (view !== source) view.dispose()
-    this.mattes.clear()
+    this.freeMattes(() => true)
   }
 
   /**
@@ -113,9 +112,22 @@ export class ModelMaterials {
    */
   dress(model: DressedModel): void {
     if (model.shape) setShapeWind(model.shape, !model.matte && this.lookOf(model.shape, model).sways)
+    const dressed = new Set<THREE.Object3D>()
     model.root.traverse((object) => {
-      if (isMesh(object)) this.dressMesh(object, model)
+      if (!isMesh(object)) return
+      dressed.add(object)
+      this.dressMesh(object, model)
     })
+    this.freeMattes((mesh) => !model.matte || !dressed.has(mesh))
+  }
+
+  /** Frees the matte views of meshes that are gone (rebuilt copies, a lighter version replaced) or no longer matte. */
+  private freeMattes(stale: (mesh: THREE.Object3D) => boolean): void {
+    for (const [mesh, { source, view }] of this.mattes) {
+      if (!stale(mesh)) continue
+      if (view !== source) view.dispose()
+      this.mattes.delete(mesh)
+    }
   }
 
   /** Before each frame: what the wind moves is culled by where it can get to. */

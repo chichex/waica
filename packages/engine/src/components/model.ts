@@ -4,7 +4,7 @@ import { followModel as follow, type ModelHandle } from '../assets/model-cache.j
 import type { ComponentSpace, ParamSpec } from '../component.js'
 import type { GroundMaterials } from '../ground-material-fields.js'
 import { HEIGHTMAP_PARAMS } from '../heightmap-fields.js'
-import { buildHeightmap, dropHeightmap, hasHeightmap, placeHeightmap } from '../model-heightmap.js'
+import { buildHeightmap, dropHeightmap, hasHeightmap, heightmapSurface, placeHeightmap } from '../model-heightmap.js'
 import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
 import { readModelCopies, type CopyPlace, type ModelCopy } from '../model-copies.js'
 import { hasSkin, leavesSomethingOut } from '../model-parts.js'
@@ -234,6 +234,12 @@ export class Model extends ModelLook {
     this.root?.removeFromParent()
   }
 
+  /** @internal The editor's outline uses the installed drawing, even if distance hides it this frame. */
+  get loadedRoot(): THREE.Group | null {
+    if (hasHeightmap(this)) return heightmapSurface(this).state === 'ready' ? this.root : null
+    return this._primitive || (this._file && hasArrived(this._file)) ? this.root : null
+  }
+
   /** Internal: before each frame, makes room for the wind in what three culls it by, and picks what it draws by its distance from `eye`, where the camera is. `animated` is whether an Animator is beside it. */
   chooseVersion(eye: THREE.Vector3, animated: boolean): void {
     if (placeHeightmap(this)) return
@@ -247,14 +253,10 @@ export class Model extends ModelLook {
   }
 
   /** Whether it draws the one model and not its copies: only an empty text says so. */
-  private get drawsOne(): boolean {
-    return this._copies === ''
-  }
+  private get drawsOne(): boolean { return this._copies === '' }
 
   /** A primitive has no lighter version. */
-  private get declaresLighter(): boolean {
-    return this._src !== '' && this._lighter.length > 0
-  }
+  private get declaresLighter(): boolean { return this._src !== '' && this._lighter.length > 0 }
 
   /** The lighter versions it draws, after warning of what keeps it from them. */
   private lighterFor(animated: boolean): readonly LighterVersion[] {
@@ -376,7 +378,7 @@ export class Model extends ModelLook {
     this.dress()
   }
 
-  protected override hasBuiltLook(): boolean { return this.root !== null }
+  protected override hasBuiltGround(): boolean { return this.root !== null && hasHeightmap(this) }
 
   protected override dress(): void {
     if (!this.root || hasHeightmap(this)) return

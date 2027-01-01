@@ -118,6 +118,8 @@ export class Game {
    * there too, but also in a paused game, where it does.
    */
   editing = false
+  /** @internal Editor-only composition over the finished 3D frame, still in its drawn pose. */
+  drawEditOverlay: ((renderer: THREE.WebGPURenderer) => void) | null = null
 
   /** The browser or the desktop shell (ADR 0032). */
   private readonly platform: PlatformBackend
@@ -587,9 +589,7 @@ export class Game {
   }
 
   /** The live scene's space (`render.space`); `'2d'` with no scene (ADR 0027). */
-  get space(): SceneSpace {
-    return this.sceneSpace
-  }
+  get space(): SceneSpace { return this.sceneSpace }
 
   /** The camera the live scene draws with: orthographic in 2D scenes, perspective in 3D ones, or a host's view camera over a 3D one (`cameraRig.setViewCamera`). */
   get camera(): GameCamera {
@@ -879,7 +879,8 @@ export class Game {
       prepareForCamera(this)
       this.shadows.sync(this.renderer)
       this.frame.draw()
-      if (this.sceneSpace === '3d') this.programs.frameDrawn()
+      const drawOverlay = this.editing ? this.drawEditOverlay : null
+      if (this.sceneSpace === '3d') this.programs.frameDrawn(drawOverlay ? () => drawOverlay(this.renderer) : undefined)
       this.spriteBatches.frameDrawn()
     } finally {
       restoreBase()

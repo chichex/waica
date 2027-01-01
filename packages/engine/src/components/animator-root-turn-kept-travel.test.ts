@@ -40,14 +40,28 @@ it('counter-rotates kept root travel when rootTurn runs without rootMotion', asy
   expect(world.z).toBeCloseTo(0, 2)
 })
 
-it('applies root turn to a sleeping dynamic body the same way a controller turn does', async () => {
+it.each([true, false])('leaves the facing of a dynamic body to physics and says so once (asleep: %s)', async (asleep) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const turn = new THREE.AnimationClip('turn', 1, [yawTrack([0, 1], [0, QUARTER])])
   const rig = rigEntity('Rig', { initialClip: 'turn', fade: 0, clips: { turn: { rootTurn: true, loop: false } } })
   rig.components?.push({ type: 'Collider' }, { type: 'RigidBody', props: { type: 'dynamic' } })
-  const game = await rigGame([rig], { clips: [turn], components: { Collider, RigidBody } })
+  const sensor = { name: 'Sensor', parent: 'Rig', position: [0, 0, 1] as [number, number, number], components: [{ type: 'Collider', props: { sensor: true } }] }
+  const game = await rigGame([rig, sensor], { clips: [turn], components: { Collider, RigidBody } })
   await game.assets.ready()
   const entity = defined(game.find('Rig'))
-  defined(game.physics.recordOf(entity)).body.sleep()
+  const body = defined(game.physics.recordOf(entity)).body
+  if (asleep) body.sleep()
+  step(game, 30)
+  // A turn that held only while the body slept would depend on when Rapier lets it sleep, and be lost on waking.
+  expect(Math.abs(entity.node.quaternion.w)).toBeCloseTo(1, 6)
+  body.wakeUp()
   step(game, 1)
-  expect(entity.node.rotation.y).toBeCloseTo(QUARTER / 60, 5)
+  expect(Math.abs(entity.node.quaternion.w)).toBeCloseTo(1, 6)
+  // What hangs from the body stays where its entity is drawn.
+  const child = defined(game.find('Sensor'))
+  const shape = defined(game.physics.recordOf(child)).shape.translation()
+  expect(shape.x - child.position.x).toBeCloseTo(0, 6)
+  expect(shape.z - child.position.z).toBeCloseTo(0, 6)
+  expect(warn.mock.calls.filter(([message]) => /root turn does not change the facing of a dynamic RigidBody/.test(String(message)))).toHaveLength(1)
+  warn.mockRestore()
 })

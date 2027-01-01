@@ -11,12 +11,17 @@ vi.mock(
 )
 
 import { GltfModelBackend, Model, PointLight, Sun, THREE, type Game, type PrefabJson, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { positionLocal, vec3 } from 'three/tsl'
+import { gray16, groundEntity } from '../../../engine/src/assets/test-heightmap'
 import { boxFile, ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
 import { beforeRender, copyMeshes } from '../../../engine/src/test-model-copies'
-import { fakeRendering } from '../../../engine/src/test-renderer'
+import { fakeRendering, resetFakeRendering } from '../../../engine/src/test-renderer'
+import { heldFiles, RIG_URL, rigBytes, serveRig } from '../../../engine/src/test-rig'
 import { defined } from '../../../engine/src/test-support'
 import { installEditorDevHook } from '../dev-hook'
 import { installViewportHost, liveGame, mountViewport, removeViewportHost, type MountedViewport } from './test-viewport'
+import { selectionBounds } from './viewport-3d-overlays'
+import { maskDraws, modelMesh } from './test-viewport-3d-outline'
 
 const REGISTRY_3D: SceneRegistry = { components: { Model, Sun, PointLight } }
 
@@ -33,7 +38,10 @@ const SCENE: SceneJson = {
   ],
 }
 
-beforeEach(installViewportHost)
+beforeEach(() => {
+  resetFakeRendering()
+  installViewportHost()
+})
 afterEach(removeViewportHost)
 
 const liveLoop = (): ((time: number) => void) | null | undefined =>
@@ -185,28 +193,60 @@ describe('the DEV hook’s viewportPick (issue #446)', () => {
   })
 })
 
-describe('selection boxes (issue #173 CA-13)', () => {
-  it("outlines each selected entity's world bounds in the 2D selection color, following it every frame", async () => {
-    const { mounted, game } = await mount({ selected: 'Crate' })
-    const [box] = overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)
-    if (!(box instanceof THREE.Box3Helper)) throw new Error('expected a Box3Helper')
-    expect(box.box.min.toArray()).toEqual([-4, 0, -1])
-    expect(box.box.max.toArray()).toEqual([-2, 2, 1])
-    const material: unknown = box.material
-    if (!(material instanceof THREE.LineBasicMaterial)) throw new Error('expected a line material')
-    expect(material.color.getHex()).toBe(0xffb703)
+const visibleBoxes = (game: Game) => overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)
 
-    mounted.handle().applyTransform('Crate', { position: [0, 1, 2] })
-    await tick()
-    expect(box.box.min.toArray()).toEqual([-1, 0, 1])
+it('moves loaded Models into the same mask without reselecting and keeps the meshless box', async () => {
+  const ground = groundEntity()
+  const groundUrl = '/src/art/hill.png'
+  const files = heldFiles({ [RIG_URL]: rigBytes(), [groundUrl]: (await gray16([[0, 0], [0, 0]])).buffer })
+  serveRig(files.files)
+  const rig = { name: 'Rig', components: [{ type: 'Model', props: { src: RIG_URL } }] }
+  const scene: SceneJson = { ...SCENE, entities: [...SCENE.entities, rig, ground] }
+  const { game } = await mount({ scene, selected: 'Crate', multiSelected: ['Crate', 'Rig', 'Ground', 'Marker'] })
+  const drawn = maskDraws(game)
+  await tick()
+  expect(game.find('Rig')?.get(Model)?.root).toBeTruthy()
+  expect(visibleBoxes(game)).toHaveLength(3)
+  expect(drawn.mock.calls.map(([object]) => object)).toEqual([modelMesh(game, 'Crate')])
 
-    mounted.rerender({ selected: 'Crate', multiSelected: ['Crate', 'Barrel'] })
-    await tick()
-    expect(overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)).toHaveLength(2)
-    mounted.rerender({ selected: null, multiSelected: [] })
-    await tick()
-    expect(overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)).toHaveLength(0)
+  await files.settle(game, RIG_URL)
+  await files.settle(game, groundUrl)
+  await tick()
+  expect(game.find('Ground')?.get(Model)?.root?.parent).toBe(game.scene)
+  expect(drawn.mock.calls.slice(1).map(([object]) => object)).toEqual([modelMesh(game, 'Crate'), modelMesh(game, 'Rig'), modelMesh(game, 'Ground')])
+  expect(visibleBoxes(game)).toHaveLength(1)
+  expect(visibleBoxes(game)[0]).toMatchObject({ box: { min: { x: -6.5, y: -0.5, z: 3.5 } } })
+})
+
+it('uses the skinned mesh in its drawn pose, with the vertex deformation of its material', async () => {
+  serveRig()
+  const rig = { name: 'Rig', components: [{ type: 'Model', props: { src: RIG_URL } }] }
+  const { game } = await mount({ scene: { ...SCENE, entities: [rig] }, selected: 'Rig' })
+  await game.assets.ready()
+  const mesh = modelMesh(game, 'Rig')
+  if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error('expected a skinned mesh')
+  const material = new THREE.MeshStandardNodeMaterial()
+  material.positionNode = positionLocal.add(vec3(0, 0.125, 0))
+  mesh.material = material
+  game.scene.updateMatrixWorld(true)
+  const rest = mesh.getVertexPosition(0, new THREE.Vector3())
+  defined(mesh.skeleton.bones[0]).position.x += 2
+  game.scene.updateMatrixWorld(true)
+  const posed = mesh.getVertexPosition(0, new THREE.Vector3())
+  const drawn = maskDraws(game)
+  let drawnPosition: THREE.Vector3 | undefined
+  drawn.mockImplementation((object) => {
+    if (object instanceof THREE.SkinnedMesh) drawnPosition = object.getVertexPosition(0, new THREE.Vector3())
   })
+  await tick()
+  expect(posed.distanceTo(rest)).toBeGreaterThan(0.1)
+  const args = defined(drawn.mock.calls[0], 'one skinned draw')
+  const [object, , camera, geometry, coverage] = args
+  expect(object).toBe(mesh)
+  expect(camera).toBe(game.camera)
+  expect(geometry).toBe(mesh.geometry)
+  expect(coverage).toMatchObject({ positionNode: material.positionNode, depthTest: false })
+  expect(drawnPosition).toEqual(posed)
 })
 
 describe('a prefab’s children in the 3D edit view (issue #362, ADR 0061)', () => {
@@ -225,11 +265,14 @@ describe('a prefab’s children in the 3D edit view (issue #362, ADR 0061)', () 
     expect(onSelect).toHaveBeenLastCalledWith('Knight')
   })
 
-  it('boxes the instance with the children it spawns with', async () => {
+  it('outlines only the selected Model but keeps the children in the framing bounds', async () => {
     const { game } = await mount({ scene: KNIGHTS, registry, selected: 'Knight' })
-    const [box] = overlaysNamed(game, 'waica:editor-selection').filter((object) => object.visible)
-    if (!(box instanceof THREE.Box3Helper)) throw new Error('expected a Box3Helper')
-    expect([box.box.min.toArray(), box.box.max.toArray()]).toEqual([[-1, 0, -1], [1, 3.5, 1]])
+    const drawn = maskDraws(game)
+    await tick()
+    expect(visibleBoxes(game)).toHaveLength(0)
+    expect(drawn.mock.calls.map(([object]) => object)).toEqual([modelMesh(game, 'Knight')])
+    const box = defined(selectionBounds(game, { selected: 'Knight' }))
+    expect([box.min.toArray(), box.max.toArray()]).toEqual([[-1, 0, -1], [1, 3.5, 1]])
   })
 })
 
@@ -269,11 +312,13 @@ describe('icons for meshless entities and the camera (issue #173 CA-14)', () => 
     expect(onSelect).toHaveBeenLastCalledWith('Broken')
     vi.unstubAllGlobals()
   })
+})
 
-  it('draws no icon, box or helper in Play', async () => {
-    const { game } = await mount({ mode: 'play', selected: 'Crate' })
-    for (const name of ['waica:editor-icon', 'waica:editor-selection']) {
-      expect(overlaysNamed(game, name).filter((object) => object.visible)).toHaveLength(0)
-    }
-  })
+it('draws no icon, box, outline or helper in Play', async () => {
+  const { game } = await mount({ mode: 'play', selected: 'Crate' })
+  expect(game.drawEditOverlay).toBeNull()
+  expect(fakeRendering.renderTargets).toHaveLength(0)
+  for (const name of ['waica:editor-icon', 'waica:editor-selection']) {
+    expect(overlaysNamed(game, name).filter((object) => object.visible)).toHaveLength(0)
+  }
 })
