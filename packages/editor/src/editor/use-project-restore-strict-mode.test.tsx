@@ -68,9 +68,9 @@ describe('useProjectRestore under StrictMode', () => {
       return settings.controls
     }, { reactStrictMode: true })
 
-    await waitFor(() => expect(result.current.dodge).toEqual(['ShiftLeft']))
+    await waitFor(() => expect(result.current?.dodge).toEqual(['ShiftLeft']))
     // A file that names only some actions keeps the others playable, touch button included.
-    expect(result.current.jump).toContain('Touch:A')
-    expect(result.current.attack).toContain('Touch:X')
+    expect(result.current?.jump).toContain('Touch:A')
+    expect(result.current?.attack).toContain('Touch:X')
   })
 })
