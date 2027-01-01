@@ -131,7 +131,10 @@ it('restores relative to a moving target without pulling it out of position', as
   expect(Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z)).toBeLessThan(1e-5)
 })
 
-it('keeps the bytes and path selection of a Save next to a plain RigidBody', async () => {
+it.each([
+  { kind: 'plain', props: {} },
+  { kind: 'unmounted', props: { hingeEnabled: true, hingeTarget: 'Unloaded Frame' } },
+])('keeps the bytes and path selection of a Save next to a $kind RigidBody', async ({ kind, props }) => {
   class Progress extends Component {
     static override componentName = 'Progress'
     value = 7
@@ -143,15 +146,20 @@ it('keeps the bytes and path selection of a Save next to a plain RigidBody', asy
   const backend = new MemorySaveBackend()
   const game = { saves: { backend } }
   const baseline = await physicsFixture([wall, meter], { components: { Progress }, game })
-  const withBody = await physicsFixture([{ ...wall, components: [...defined(wall.components), { type: 'RigidBody' }] }, meter], { components: { Progress }, game })
+  const withBody = await physicsFixture([{ ...wall, components: [...defined(wall.components), { type: 'RigidBody', props }] }, meter], { components: { Progress }, game })
+  withBody.step(1)
   const twin = defined(withBody.game.find('Twin')?.get(RigidBody))
-  expect(typeof twin.saveState).toBe('undefined')
-  expect(typeof twin.restoreState).toBe('undefined')
+  if (kind === 'plain') {
+    expect(typeof twin.saveState).toBe('undefined')
+    expect(typeof twin.restoreState).toBe('undefined')
+  } else {
+    expect(worldOf(withBody.game).raw.impulseJoints.len()).toBe(0)
+  }
   const captured = baseline.game.saves.capture()
   vi.spyOn(Date.prototype, 'toISOString').mockReturnValue(captured.savedAt)
   expect(await baseline.game.saves.save('baseline')).toBe(true)
-  expect(await withBody.game.saves.save('plain')).toBe(true)
-  expect(await backend.read('plain')).toBe(await backend.read('baseline'))
+  expect(await withBody.game.saves.save('with-body')).toBe(true)
+  expect(await backend.read('with-body')).toBe(await backend.read('baseline'))
   const progress = defined(withBody.game.entities.find((entity) => entity.has(Progress))?.get(Progress))
   progress.value = 0
   expect(await withBody.game.saves.load('baseline')).toBe(true)

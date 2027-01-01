@@ -1,6 +1,6 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import { hingeConfig, HINGE_ANGLE_RANGE, HINGE_DEFAULTS } from '../physics-3d/hinge-params.js'
-import { pendingHinge, restoreSavedHinge } from '../physics-3d/hinge-state.js'
+import { restoreSavedHinge, saveHingeState } from '../physics-3d/hinge-state.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 
 export type RigidBodyType = 'dynamic' | 'kinematic'
@@ -83,8 +83,8 @@ export class RigidBody extends Component {
   /** Pivot in unscaled physics units and axis in the body's local frame. */
   hingePivot: Vec3Json = [...HINGE_DEFAULTS.hingePivot]
   hingeAxis: Vec3Json = [...HINGE_DEFAULTS.hingeAxis]
-  /** Exact name of another entity, or omitted for the world. */
-  hingeTarget?: string
+  /** Exact name of another entity, or omitted/null for the world. */
+  hingeTarget?: string | null
   hingeLimits = HINGE_DEFAULTS.hingeLimits
   hingeMinAngle = HINGE_DEFAULTS.hingeMinAngle
   hingeMaxAngle = HINGE_DEFAULTS.hingeMaxAngle
@@ -139,7 +139,7 @@ export class RigidBody extends Component {
     this.game.physics.attach(this.entity)
     // A body without a hinge must not claim its entity's path in a Save.
     if (this.game.space === '3d' && this.hingeEnabled && hingeConfig(this).kind === 'hinge') {
-      this.saveState = () => this.game.physics.world?.hingeStateOf(this.entity) ?? pendingHinge(this)
+      this.saveState = saveHingeState
       this.restoreState = (state) => restoreSavedHinge(this, state)
     }
   }

@@ -35,6 +35,11 @@ describe('hinge target validation', () => {
     expect(findings.map(({ ref }) => ref)).toEqual(Object.keys(cases).map((name) => `${name}:RigidBody.hingeTarget`))
   })
 
+  it('accepts null as a world anchor overriding a named prefab target', async () => {
+    const instance = { name: 'Gate', prefab: 'objects/gate', overrides: { RigidBody: { hingeTarget: null } } }
+    expect(await findingsOf([instance], true)).toEqual([])
+  })
+
   it('rejects a local body-less match even if there is a valid target in the scene', async () => {
     const instance = { name: 'Gate', prefab: 'objects/gate', childOverrides: { Frame: { Collider: { size: [0, 1, 1] } } } }
     const outside = { name: 'Frame', components: [{ type: 'Collider' }] }

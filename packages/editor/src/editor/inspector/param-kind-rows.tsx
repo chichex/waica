@@ -14,12 +14,12 @@ interface ParamKindRowProps {
   onChange: (value: unknown) => void
 }
 
-/** Blank omits the property rather than writing an empty string. */
+/** Blank writes null so an explicit clear survives JSON and overrides a prefab's text. */
 export function OptionalTextParamRow({ name, value, onChange }: ParamKindRowProps) {
   return (
     <label className="ed-row">
       {name}
-      <input type="text" value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)} />
+      <input type="text" value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || null)} />
     </label>
   )
 }

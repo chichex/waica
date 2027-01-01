@@ -11,6 +11,10 @@ const pending = new WeakMap<RigidBody, HingeState>()
 export const pendingHinge = (rigid: RigidBody): HingeState | undefined => pending.get(rigid)
 export const clearPendingHinge = (rigid: RigidBody): void => { pending.delete(rigid) }
 
+export function saveHingeState(this: RigidBody): HingeState | undefined {
+  return this.game.physics.world?.hingeStateOf(this.entity) ?? pendingHinge(this)
+}
+
 export function restoreSavedHinge(rigid: RigidBody, value: SaveValue): void {
   if (!Array.isArray(value) || value.length !== 2) return
   const [angle, speed] = value

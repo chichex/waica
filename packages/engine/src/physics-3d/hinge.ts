@@ -20,9 +20,10 @@ const WORLD_POSE: Pose = { translation: { x: 0, y: 0, z: 0 }, rotation: { x: 0, 
 const scopedEntity = (entity: Entity) => ({ entity, name: entity.name, scope: prefabInstanceRoot(entity) ?? entity })
 const canSwing = (leaf: BodyRecord): boolean => leaf.kind === 'dynamic' && leaf.sensor === false && leaf.rigid?.lockRotations === false
 
-/** A revolute's frames share an origin and basis in the initial pose. +X in that basis is the free axis. */
-function jointFrames(leaf: BodyRecord, target: Pose, params: Params) {
-  const { translation, rotation } = leaf.descs.body
+const poseOf = (body: RapierBody): Pose => ({ translation: body.translation(), rotation: body.rotation() })
+
+/** The frames share an origin and basis at mounting, defining zero angle even if either body has moved. */
+function jointFrames({ translation, rotation }: Pose, target: Pose, params: Params) {
   const pivot = new Vector3(...params.pivot)
   const frame = new Quaternion().setFromUnitVectors(X, new Vector3(...params.axis))
   const inverse = quat(target.rotation).invert()
@@ -141,7 +142,7 @@ export class SceneHinges {
     const { params } = config
     const target = this.targetOf(entry, entries, params.target)
     if (target === undefined) return false
-    const frames = jointFrames(leaf, target?.descs.body ?? WORLD_POSE, params)
+    const frames = jointFrames(poseOf(leaf.body), target ? poseOf(target.body) : WORLD_POSE, params)
     if (!fits(frames.anchor)) return false
     const body = target ? target.body : this.worldAnchor()
     const hinge = this.createJoint(body, { leaf, frames, params })

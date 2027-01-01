@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SceneCameraJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import type { PrefabJson, SceneCameraJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import { MemFS } from '../fs/project-fs'
+import { clearComponentOverride, setComponentProp } from '../scene/ops'
+import { GlbClipCache } from './glb-clips'
 import { SceneInspector } from './inspector/SceneInspector'
-import { renderInspector, row, section } from './inspector-test-support'
+import { renderInspector, renderInspectorWithClips, row, section } from './inspector-test-support'
 import { defined } from '../../../engine/src/test-support'
 
 afterEach(cleanup)
@@ -218,6 +221,32 @@ it('authors a 3D hinge and reads an unset target as blank', () => {
   expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeTarget', 'Frame')
   expect(screen.getByRole('checkbox', { name: 'Hinge limits' })).toBeDefined()
   expect(screen.getByRole('checkbox', { name: 'Hinge return' })).toBeDefined()
+})
+
+it('keeps a prefab hinge target explicitly blank after reloading, until reset to inherit', () => {
+  const prefab: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'RigidBody', props: { hingeEnabled: true, hingeTarget: 'Frame' } }, { type: 'Collider' }] }
+  let scene: SceneJson = { waicaScene: 3, entities: [{ name: 'Gate', prefab: 'objects/gate' }] }
+  const selection = () => ({ kind: 'entity' as const, entity: defined(scene.entities[0]), sceneName: 'main', space: '3d' as const })
+  const prefabs = { 'objects/gate': prefab }
+  const view = renderInspectorWithClips(selection(), new GlbClipCache(new MemFS('hinge', {})), { prefabs })
+  view.props.onProp.mockImplementation((...args) => {
+    const written = setComponentProp(scene, ...args, prefabs)
+    scene = JSON.parse(JSON.stringify(written)) as SceneJson
+    view.rerender(selection())
+  })
+  view.props.onResetProp.mockImplementation((...args) => {
+    scene = clearComponentOverride(scene, ...args)
+    view.rerender(selection())
+  })
+  const label = 'Hinge target (blank for world)'
+  const target = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Hinge target/ })
+  expect(target().value).toBe('Frame')
+  fireEvent.change(target(), { target: { value: '' } })
+  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeTarget: null } })
+  expect(target().value).toBe('')
+  fireEvent.click(within(row(label)).getByTitle("Reset to the prefab's value"))
+  expect(scene.entities[0]?.overrides).toBeUndefined()
+  expect(target().value).toBe('Frame')
 })
 
 describe('what an entity hangs from (issue #299, ADR 0050)', () => {

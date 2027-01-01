@@ -14,6 +14,7 @@ import { defined } from '../test-support.js'
 import type { RapierBody } from './rapier-module.js'
 import { box, REST, walker } from './test-character-overlap.js'
 import { door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
+import { boxFile, modelled, modelledFixture, ShapedModels } from './test-model-collider.js'
 
 use3dTestEnvironment()
 
@@ -70,7 +71,7 @@ it('uses a single direct joint when the two local axes differ', async () => {
 })
 
 it('shares one fixed collider-less anchor across world hinges', async () => {
-  const fixture = await physicsFixture([door(), { ...door(), name: 'Other Door', position: [10, 1.15, 0] }])
+  const fixture = await physicsFixture([door(), { ...door({ hingeTarget: null }), name: 'Other Door', position: [10, 1.15, 0] }])
   fixture.step(30)
   const first = revoluteOf(fixture, live(fixture).body)
   const other = revoluteOf(fixture, live(fixture, 'Other Door').body)
@@ -114,7 +115,7 @@ describe('hinge targets', () => {
     expect(world.raw.impulseJoints.len()).toBe(4)
   })
 
-  it.each(['', 'Door', 'Frame', 'Missing', 'Decoration', 42, null])('does not turn an invalid name %s into a world anchor', async (hingeTarget) => {
+  it.each(['', 'Door', 'Frame', 'Missing', 'Decoration', 42])('does not turn an invalid name %s into a world anchor', async (hingeTarget) => {
     const frame = box('Frame', [10, 0, 0], {})
     const fixture = await physicsFixture([door({ hingeTarget }), frame, frame, { name: 'Decoration' }])
     fixture.step(1)
@@ -135,6 +136,36 @@ it('leaves invalid hinge fields and ineligible leaves unjointed at runtime', asy
   fixture.step(1)
   expect(worldOf(fixture.game).raw.impulseJoints.len()).toBe(0)
   expect(worldOf(fixture.game).raw.bodies.len()).toBe(leaves.length)
+})
+
+it('mounts on the current pivot and axis when the frame arrives after the leaf has moved', async () => {
+  const model = boxFile([0.1, 2, 0.1])
+  const models = new ShapedModels()
+  models.hold(model)
+  const frame = modelled('Frame', model, { shape: 'hull', position: [0, 1.15, 0] })
+  const fixture = await modelledFixture([door({ hingeTarget: 'Frame' }), frame], { models, settle: false, simulation: ZERO_GRAVITY })
+  await vi.waitFor(() => expect(fixture.game.physics.state).toBe('ready'))
+  fixture.step(1)
+  const { body, state, world } = live(fixture)
+  expect(world.raw.impulseJoints.len()).toBe(0)
+  body.setTranslation({ x: 1, y: 0.3, z: 1 }, true)
+  body.setRotation({ x: 0, y: 0, z: 0.5, w: Math.sqrt(0.75) }, true)
+  const before = body.translation()
+  const axis = new Vector3(0, 1, 0).applyQuaternion(body.rotation())
+
+  models.release(model)
+  await fixture.game.assets.ready()
+  const target = defined(world.recordOf(defined(fixture.game.find('Frame')))).body
+  target.setTranslation({ x: 1, y: 1.15, z: 2 }, true)
+  target.setRotation({ x: 0.5, y: 0, z: 0, w: Math.sqrt(0.75) }, true)
+  fixture.step(1)
+
+  const joint = revoluteOf(fixture, body)
+  expect(new Vector3().copy(body.translation()).distanceTo(before)).toBeLessThan(1e-4)
+  expect(gapOf(joint)).toBeLessThan(1e-4)
+  const worldAxis = new Vector3(1, 0, 0).applyQuaternion(joint.frameX1()).applyQuaternion(target.rotation())
+  expect(axis.distanceTo(worldAxis)).toBeLessThan(1e-4)
+  expect(state()[0]).toBeCloseTo(0, 4)
 })
 
 it('mounts a replacement only once, against the new endpoint', async () => {

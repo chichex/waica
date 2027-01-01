@@ -37,7 +37,8 @@ const isAngle = (value: unknown): value is number =>
 
 const isGain = (value: unknown): value is number => rapierNumber(value) && value >= 0
 
-const isTarget = (value: unknown): value is string | undefined => value === undefined || (typeof value === 'string' && value.trim() !== '')
+const isTarget = (value: unknown): value is string | null | undefined =>
+  value === undefined || value === null || (typeof value === 'string' && value.trim() !== '')
 
 function vectorOf(value: unknown): Vec3Json | null {
   if (!Array.isArray(value) || value.length !== 3) return null
@@ -88,8 +89,8 @@ function frameOf(props: HingeProps, problems: HingeProblem[]): Pick<HingeParams,
   const axis = unitAxis(hingeAxis)
   if (!pivot) problems.push(['hingePivot', 'hingePivot must be three finite Rapier numbers [x, y, z].'])
   if (!axis) problems.push(['hingeAxis', 'hingeAxis must be a nonzero vector of three finite Rapier numbers [x, y, z].'])
-  if (!isTarget(target)) problems.push(['hingeTarget', 'hingeTarget must be a nonempty entity name, or omitted to attach to the world.'])
-  return pivot && axis && isTarget(target) ? { pivot, axis, target } : null
+  if (!isTarget(target)) problems.push(['hingeTarget', 'hingeTarget must be a nonempty entity name, null, or omitted to attach to the world.'])
+  return pivot && axis && isTarget(target) ? { pivot, axis, target: target ?? undefined } : null
 }
 
 /** Shared by the runtime and validate_project, on effective props, not on partial overrides. */

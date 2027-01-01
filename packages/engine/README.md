@@ -1109,17 +1109,18 @@ origin is at its center, this puts the hinge on its left edge:
 - **Pivot and axis** are local to the physics body. The pivot is measured in
   physics units from the body origin, not multiplied by the entity's scale;
   it defaults to `[0, 0, 0]`. The nonzero axis is normalized and defaults to
-  `[0, 1, 0]`. The initial relative pose is zero, and positive angles turn
-  by the right-hand rule about the axis.
-- **Target.** Omit `hingeTarget` for a world anchor; the inspector shows the
-  absent field as blank. For a frame with its own body (for example, a fixed
-  `Collider`), enter the exact entity name. The leaf looks among its prefab
-  instance's root and children first, then in the whole scene if there is no
-  local match. The match must be unique and cannot be the leaf itself. An
-  invalid target does not become a world anchor. A prefab's named target is
-  inherited unless overridden with another name. The joint disables contacts
-  between its endpoints; the leaf still collides with everything else. A frame
-  must not follow the leaf via parenting if it is meant to hold the leaf in place.
+  `[0, 1, 0]`. The bodies' relative pose when the hinge mounts defines zero;
+  positive angles turn by the right-hand rule about the axis.
+- **Target.** Omit `hingeTarget` or set it to `null` for a world anchor. For a
+  frame with its own body (for example, a fixed `Collider`), enter the exact
+  entity name. The leaf looks among its prefab instance's root and children
+  first, then in the whole scene if there is no local match. The match must be
+  unique and cannot be the leaf itself. An invalid target does not become a
+  world anchor. Clearing the inspector field writes `null`, overriding even a
+  prefab's named target; resetting the field inherits it again. The joint
+  disables contacts between its endpoints; the leaf still collides with
+  everything else. A frame must not follow the leaf via parenting if it is
+  meant to hold the leaf in place.
 - **Limits and return** are separately opt-in. Angles are signed degrees in
   `[-180, 180]`; the minimum cannot exceed the maximum. A return angle must
   be within any enabled limits. Stiffness controls how hard the spring pulls;
