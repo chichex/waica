@@ -54,8 +54,8 @@ function malformed(entry: unknown): string | undefined {
 
 /**
  * The entries of `animationFiles` on their own, errors both, whatever the
- * Model: `invalid-animation-file`, one that is neither a path nor a file with,
- * at will, the name of a bone map and a name for its clip, and
+ * Model: `invalid-animation-file`, one that is neither a path nor a file with
+ * an optional bone map name and an optional name for its clip, and
  * `missing-bone-map`, a name `boneMaps` does not have (or has something else
  * than a map under).
  */

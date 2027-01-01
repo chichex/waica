@@ -4,7 +4,8 @@
 // editor can read them all, typed by hand when it cannot. A stored name the
 // glbs lack stays as it is, marked missing, and is never rewritten. An
 // override's fade (issue 205 CA-18) is empty when it inherits the Animator's;
-// its root motion (issue #207) and root turn (issue #509) are stored only when on.
+// its root motion (issue #207), root turn (issue #509) and in place (issue #564)
+// are stored only when on.
 import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import type { SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
