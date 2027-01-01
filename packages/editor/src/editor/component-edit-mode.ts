@@ -46,7 +46,8 @@ export function useComponentEditMode(context: ModeContext) {
   useEffect(() => {
     if (!mode) return
     const escape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      // An open modal owns Escape: it closes first and the mode stays.
+      if (event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return
       event.preventDefault()
       event.stopPropagation()
       setMode(null)

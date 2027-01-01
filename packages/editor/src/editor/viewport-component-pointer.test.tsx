@@ -67,9 +67,17 @@ it.each(['size', 'offset'] as const)('owns the %s drag until release, including 
   expect(onComponentEdited).not.toHaveBeenCalled()
   expect(onSelect).not.toHaveBeenCalled()
 
-  fireEvent.pointerUp(surface, { ...move, clientY: -100 })
   fireEvent.pointerUp(surface, move)
+  fireEvent.pointerUp(surface, { ...move, clientY: -100 })
   expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(MODE, expected)
+})
+
+it.each(['size', 'offset'] as const)('ends the %s drag where the pointer is released, past the last move', async (kind) => {
+  const { mounted, down, move, onComponentEdited } = await componentPress(kind)
+  const half = { ...move, clientX: (down.clientX + move.clientX) / 2, clientY: (down.clientY + move.clientY) / 2 }
+  fireEvent.pointerMove(mounted.canvas, half)
+  fireEvent.pointerUp(mounted.canvas, move)
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(MODE, kind === 'size' ? { radius: 1 } : { offset: [0, 1, 0] })
 })
 
 it.each(['size', 'offset'] as const)('cancels the %s preview and ignores a late release', async (kind) => {

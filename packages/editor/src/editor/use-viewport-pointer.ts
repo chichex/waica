@@ -147,6 +147,8 @@ function releaseViewport({ session, host, running }: PointerContext, e: PointerE
   const gesture = running.current
   if (gesture?.kind === 'component') {
     if (gesture.pointerId !== e.pointerId) return
+    // The release may be past the last move: the handle ends where the pointer is.
+    gesture.drag.follow(liveRef.current, e)
     gesture.drag.finish(liveRef.current, true)
   } else if (gesture) endGesture({ game: gameRef.current, live: liveRef.current }, host, gesture)
   running.current = null

@@ -136,6 +136,18 @@ it('keeps only one mode active; Escape, toggling off and changing selection do n
   expect(screen.queryByRole('button', { ...EDIT, pressed: true })).toBeNull()
 })
 
+it('leaves Escape to an open modal: the modal closes and the mode stays', async () => {
+  const { user } = await openOnKnight(knightScene({ components: [CAPSULE] }))
+  await user.click(screen.getByRole('button', EDIT))
+  await user.click(screen.getByRole('button', { name: 'Export' }))
+  expect(screen.getByRole('dialog', { name: 'Export' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog', { name: 'Export' })).toBeNull()
+  expect(screen.getByRole('button', EDIT).getAttribute('aria-pressed')).toBe('true')
+  await user.keyboard('{Escape}')
+  expect(screen.getByRole('button', EDIT).getAttribute('aria-pressed')).toBe('false')
+})
+
 it('drops the mode on component removal and does not get it back on undo', async () => {
   const { user } = await openComponent(CAPSULE, false)
   await user.click(screen.getByRole('button', EDIT))
