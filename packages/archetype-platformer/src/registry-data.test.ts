@@ -240,18 +240,14 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     openSound: '',
     lockedSound: '',
   },
-  Patrol: {
-    axis: 'horizontal',
-    distance: 3,
-    speed: 2,
-    multiFloor: false,
-  },
+  Patrol: { axis: 'horizontal', distance: 3, speed: 2, multiFloor: false, avoidMovers: false },
   Chaser: {
     mode: 'walker',
     range: 6,
     speed: 3,
     gravity: 42,
     multiFloor: false,
+    avoidMovers: false,
   },
   Hazard: {
     stompable: true,

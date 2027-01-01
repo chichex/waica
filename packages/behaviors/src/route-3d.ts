@@ -34,6 +34,8 @@ export interface RouteFollow {
   canWalk: () => boolean
   /** @internal A precise approach or committed flight, applied only by the selected mover intent. */
   maneuver?: ManeuverMotion
+  /** @internal Spend this turn rebuilding from the pose reached after a lean. */
+  replanAfterLean?: () => void
   /** @internal Wait for the actual support rather than picking a different endpoint in the air. */
   waitingForGround?: boolean
 }
@@ -54,12 +56,14 @@ export class Route3d {
   private railTarget: Foothold | undefined
   private lastSupport: number | undefined
   private wasAirborne = false
+  private leaned = false
 
   /** Discards the old walk and its turn, but remembers an unreachable goal's retry delay. */
   reset(): void {
     this.plan = null
     this.railTarget = undefined
     this.waitingSince = undefined
+    this.leaned = false
     if (this.failedLevel === null) this.plannedFor = null
   }
 
@@ -133,8 +137,9 @@ export class Route3d {
       way,
       maneuver,
       pending: agent !== null && this.due(aim.to, routes.level, routes.retrySteps),
-      arrived: !maneuver && way === null && this.atGoal(entity, aim),
+      arrived: !this.leaned && !maneuver && way === null && this.atGoal(entity, aim),
       prepare: (level) => agent ? this.prepare(entity, aim, { agent, level, step }) : undefined,
+      replanAfterLean: () => this.replanAfterLean(),
       canWalk: () => !!this.approach(entity, aim) || this.direction(entity, aim) !== null,
     }
   }
@@ -156,6 +161,14 @@ export class Route3d {
   private invalidate(): void {
     this.failedLevel = null
     this.reset()
+  }
+
+  private replanAfterLean(): void {
+    this.plan = null
+    this.plannedFor = null
+    this.failedLevel = null
+    this.railTarget = undefined
+    this.leaned = true
   }
 
   private setMove(move: RouteMove): void {
@@ -189,7 +202,8 @@ export class Route3d {
   }
 
   private unplannedDirection(at: Foothold, { to, arrival }: RouteGoal, airborne: boolean): PlanarVelocity | null {
-    return (this.limits && !airborne) || this.failedFor(to) ? null : toward(at, to, arrival)
+    if (this.leaned || (this.limits && !airborne) || this.failedFor(to)) return null
+    return toward(at, to, arrival)
   }
 
   private verifiedGoal(to: Foothold): Foothold {
@@ -229,6 +243,7 @@ export class Route3d {
     this.plannedFor = to
     this.plannedAt = this.lastStep
     this.waitingSince = undefined
+    this.leaned = false
     this.failedLevel = this.plan.kind === 'waypoints' && !this.plan.reaches ? level : null
   }
 }

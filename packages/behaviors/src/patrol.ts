@@ -49,6 +49,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
     distance: { label: 'Distance', min: 0.5, max: 20, step: 0.5 },
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     multiFloor: { label: 'Multi-floor navigation (3D)' },
+    avoidMovers: { label: 'Avoid movers (3D)' },
     ...MANEUVER_PARAMS,
   }
   static override transient = ['originX', 'originY', 'originZ', 'dir', 'asked', 'east', 'west']
@@ -57,6 +58,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
   distance = 3
   speed = 2
   multiFloor = false
+  avoidMovers = false
   dropHeight?: number
   jumpHeight?: number
   jumpDistance?: number
@@ -120,7 +122,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
     const { way, pending, maneuver } = follow
     // A provisional walk or a short alignment step is not evidence of a blockage.
     this.asked = !pending && !maneuver && way && !knockbackVelocity(this.entity) ? way : null
-    driveRoute3d(this.entity, follow, { speed: this.speed, dt })
+    if (driveRoute3d(this.entity, follow, { speed: this.speed, dt, avoidMovers: this.avoidMovers === true })) this.asked = null
   }
 
   private wayAlongRail(stride: number): RouteFollow {

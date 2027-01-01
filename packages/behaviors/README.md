@@ -116,7 +116,7 @@ Current limits:
   shape; it cannot reveal another floor of the same mesh underneath.
 - A landing too narrow to offer a walkable cell can yield a partial Route. A tread
   shorter than the character controller's 0.20 m landing width may be planned but
-  cannot be climbed. Moving platform links and steering around other movers are not planned.
+  cannot be climbed. Moving platform links and other movers are not part of route planning.
 - Drop and jump trajectories are sampled at the fixed physics step. A thin
   obstacle can sit between samples. The controller still resolves collisions;
   a mover that misses the expected landing replans from its actual support.
@@ -170,6 +170,33 @@ verified prefix; a grid search picks the closest node with a verified walk,
 including nodes still waiting to be expanded. A maneuver is not taken if the
 search runs out of work before proving it wins. The limit counts work, not
 wall-clock time.
+
+### Avoiding other movers
+
+Set `avoidMovers: true` on each 3D `Chaser` or `Patrol` that should steer around
+other opted-in movers and the character with the `player` role. Only the boolean
+`true` enables it. It is off by default and ignored in 2D. An enabled mover with
+no traffic in its way walks as before. The player does not yield automatically,
+and crates and other bodies still interact through the character controller.
+
+Routes are still planned independently. While walking, a mover can keep its
+ask, lean to the side by up to its width, or stand and wait; it never backs up.
+The lean needs footing one step ahead; walls are still the controller's job.
+After leaning, the mover asks for a new plan to the same goal from where it
+stands, and waits if its turn is deferred. A Patrol doesn't reverse its rail
+because it leans or yields. The final approach to a take-off and the jump or
+drop itself are unchanged.
+
+The check uses positions and velocity asks from the previous Simulation Step;
+it keeps the original ask until that snapshot is available. It looks at most
+three world units ahead and considers up to six nearby movers, closest first,
+plus the player. When neither side is free and both movers see
+each other before entering, the later mover in scene order yields. Two movers
+already face to face inside a single-file passage can still get stuck there,
+including if the passage is too long for them to see each other before entering.
+Root motion and platform carry are only reflected in the previous step's pose.
+A dense neighborhood can exhaust the visit budget; then the mover keeps its
+original ask, so the usual physical blockage can remain.
 
 ## Armor and shields
 
