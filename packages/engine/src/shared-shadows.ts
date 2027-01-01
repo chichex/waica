@@ -6,6 +6,8 @@ import { createRangedSpotShadow } from './spot-shadow.js'
 
 type Float = THREE.Node<'float'>
 type FloatUniform = THREE.UniformNode<'float', number>
+/** What makes the node of a shared map draw again only what moved. */
+type Keep = (node: THREE.ShadowNode) => void
 
 /** The three lights that take turns: every kind but the Sun's. */
 export type SharingLight = THREE.PointLight | THREE.SpotLight
@@ -27,9 +29,10 @@ interface MapLight<Light extends SharingLight> {
   dispose(): void
 }
 
-function pointMapLight(filter: ShadowFilter): MapLight<THREE.PointLight> {
+function pointMapLight(filter: ShadowFilter, keep: Keep): MapLight<THREE.PointLight> {
   const light = new THREE.PointLight()
   const ranged = createRangedPointShadow(light, filter)
+  keep(ranged.node)
   return {
     light,
     node: ranged.node,
@@ -42,10 +45,11 @@ function pointMapLight(filter: ShadowFilter): MapLight<THREE.PointLight> {
   }
 }
 
-function spotMapLight(filter: ShadowFilter): MapLight<THREE.SpotLight> {
+function spotMapLight(filter: ShadowFilter, keep: Keep): MapLight<THREE.SpotLight> {
   const light = new THREE.SpotLight()
   const ranged = createRangedSpotShadow(light, filter)
   const node = new THREE.ShadowNode(light, light.shadow)
+  keep(node)
   return {
     light,
     node,
@@ -179,9 +183,9 @@ export class SharedShadows {
   private readonly points: SharedShadowSet<THREE.PointLight>
   private readonly spots: SharedShadowSet<THREE.SpotLight>
 
-  constructor(readonly limit: number, filter: ShadowFilter = 'soft') {
-    this.points = new SharedShadowSet(limit, () => pointMapLight(filter))
-    this.spots = new SharedShadowSet(limit, () => spotMapLight(filter))
+  constructor(readonly limit: number, filter: ShadowFilter = 'soft', keep: Keep = () => {}) {
+    this.points = new SharedShadowSet(limit, () => pointMapLight(filter, keep))
+    this.spots = new SharedShadowSet(limit, () => spotMapLight(filter, keep))
   }
 
   /** Makes a light that casts read the shared maps instead of one of its own. */

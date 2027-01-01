@@ -47,6 +47,13 @@ it('maps the top texel row to -Z and the half-texel blend to the middle, indepen
   expect(evaluateGroundAlbedo(groundTextureUv(base, 2), point)).toEqual([7, 5])
 })
 
+it('marks the ground it paints as one whose shadow can stand still, since its node moves nothing (ADR 0090)', () => {
+  const material = new THREE.MeshStandardNodeMaterial()
+  blendGround(material, { ...base, groundMaterials: { source: 'rules', layers: [{ ...layer, rule: { heightAbove: 2 } }] } }, { extra: [], painted: null })
+
+  expect(material.userData.waicaStillShadow).toBe(true)
+})
+
 it('begins rule blends at their thresholds and gives the last full layer priority', () => {
   const material = new THREE.MeshStandardNodeMaterial()
   const groundMaterials: GroundMaterialFields = { source: 'rules', layers: [

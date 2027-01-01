@@ -58,5 +58,7 @@ export function blendGround(material: HeightmapMaterial, fields: HeightmapFields
   } else {
     material.colorNode = group.layers.reduce((below, layer, index) => mix(below, albedo(layer, fields, textures.extra[index]), ruleWeight(layer.rule)), base)
   }
+  // Its node paints and moves nothing, so the shadow of the ground can stand still (ADR 0090).
+  material.userData.waicaStillShadow = true
   material.needsUpdate = true
 }

@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+// A Game's shadow maps keep what stands still (ADR 0090): what each of its frames draws into them.
+import * as THREE from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('three/webgpu', async (importOriginal) =>
+  (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
+)
+
+import { Model } from './components/model.js'
+import { PointLight } from './components/point-light.js'
+import { SpotLight } from './components/spot-light.js'
+import { Sun } from './components/sun.js'
+import type { Game } from './game.js'
+import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
+import { lastFakeRenderer } from './test-renderer.js'
+import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
+import { renderFrame, stepFrame } from './test-sprite-batches.js'
+import { drawnMeshes, drawShadowMap, watchShadows, type ShadowOp } from './test-still-shadows.js'
+import { defined } from './test-support.js'
+
+use3dTestEnvironment()
+
+type Kind = 'Sun' | 'PointLight' | 'SpotLight'
+
+const REGISTRY = registryOf({ Model, Sun, PointLight, SpotLight })
+const KINDS: Kind[] = ['Sun', 'PointLight', 'SpotLight']
+const LIT = KINDS.flatMap((kind) => [{ kind, maxLights: undefined }, { kind, maxLights: 2 }])
+
+function lightEntity(kind: Kind, name = 'Light', x = 0): SceneEntityJson {
+  const props = kind === 'Sun' ? {} : { intensity: 10, distance: 20 }
+  return { name, position: kind === 'SpotLight' ? [x, 6, 0] : [x, 3, 3], components: [{ type: kind, props }] }
+}
+
+const box = (name: string, x: number): SceneEntityJson => ({ name, position: [x, 0, 0], components: [{ type: 'Model', props: { shape: 'box' } }] })
+
+/** The shadow nodes that three would draw now: those of every light that asks for a map, each once. */
+function nodesToDraw(game: Game): THREE.ShadowNode[] {
+  const nodes = new Set<THREE.ShadowNode>()
+  for (const entity of game.entities) {
+    const light = (entity.get(Sun) ?? entity.get(PointLight) ?? entity.get(SpotLight))?.light
+    if (!light?.castShadow) continue
+    light.shadow.shadowNode?.traverse((node) => {
+      if (node instanceof THREE.ShadowNode) nodes.add(node)
+    })
+  }
+  // A shared map with no owner is not drawn, as three reads `autoUpdate`.
+  return [...nodes].filter((node) => (node as unknown as { shadow: THREE.LightShadow }).shadow.autoUpdate)
+}
+
+interface Stage {
+  readonly game: Game
+  /** Runs one frame, one with no Simulation Step by default, and answers what it did to the maps. */
+  frame(run?: (game: Game) => void): ShadowOp[]
+  /** The names of the entities whose meshes a frame drew into some map. */
+  drawn(run?: (game: Game) => void): string[]
+}
+
+async function stage(entities: SceneEntityJson[], shadows: SceneShadowsJson = {}): Promise<Stage> {
+  const { game } = await ready3dGame()
+  loadScene(game, scene3d(entities, { shadows }), REGISTRY)
+  const renderer = lastFakeRenderer()
+  const ops = watchShadows(renderer, (scene, camera) => {
+    for (const node of nodesToDraw(game)) drawShadowMap(node, { renderer, scene, camera })
+  })
+  const frame = (run = renderFrame): ShadowOp[] => {
+    ops.length = 0
+    run(game)
+    return [...ops]
+  }
+  const nameOf = (mesh: THREE.Object3D): string =>
+    defined(game.entities.find((entity) => meshesUnder(entity.node).some((own) => own === mesh)), 'the entity of a mesh').name
+  return { game, frame, drawn: (run) => [...new Set(drawnMeshes(frame(run)).map(nameOf))].sort() }
+}
+
+/** A wall and a floor stone under one light, after the frames it takes to know that they stand still. */
+async function settled(kind: Kind, maxLights?: number): Promise<Stage> {
+  const place = await stage([lightEntity(kind), box('Wall', 0), box('Stone', 1.5)], maxLights === undefined ? {} : { maxLights })
+  expect(place.drawn()).toEqual(['Stone', 'Wall'])
+  place.frame()
+  return place
+}
+
+const entityOf = (game: Game, name: string) => defined(game.find(name), name)
+const meshOf = (game: Game, name: string) => defined(meshesUnder(entityOf(game, name).node)[0], `the mesh of ${name}`)
+
+const CHANGES: [string, (game: Game) => void, string[]][] = [
+  ['something moves', (game) => { entityOf(game, 'Wall').position.x += 0.25 }, ['Stone', 'Wall']],
+  ['something appears', (game) => { game.spawn('Door').add(Model, { shape: 'box' }) }, ['Door', 'Stone', 'Wall']],
+  ['something changes', (game) => { meshOf(game, 'Wall').material = new THREE.MeshStandardMaterial() }, ['Stone', 'Wall']],
+  ['something is hidden', (game) => { entityOf(game, 'Wall').node.visible = false }, ['Stone']],
+  ['something goes away', (game) => { entityOf(game, 'Wall').destroy() }, ['Stone']],
+  ['the layers of the camera change', (game) => { game.camera.layers.enable(2) }, ['Stone', 'Wall']],
+]
+
+describe.each(LIT)('a still scene under a $kind, with maxLights $maxLights', ({ kind, maxLights }) => {
+  it('draws no caster again', async () => {
+    const place = await settled(kind, maxLights)
+
+    expect([place.frame(), place.frame()]).toEqual([[], []])
+  })
+
+  it.each(CHANGES)('draws its casters again in the next frame once %s', async (_name, change, drawn) => {
+    const place = await settled(kind, maxLights)
+
+    change(place.game)
+
+    expect(place.drawn()).toEqual(drawn)
+  })
+})
+
+describe.each(LIT.filter(({ kind }) => kind !== 'Sun'))('a still $kind, with maxLights $maxLights', ({ kind, maxLights }) => {
+  it.each([
+    ['moves', (game: Game) => { entityOf(game, 'Light').position.x += 0.25 }],
+    ['changes its range', (game: Game) => { defined(entityOf(game, 'Light').get(PointLight) ?? entityOf(game, 'Light').get(SpotLight)).distance = 12 }],
+  ])('draws its casters again once it %s', async (_name, change) => {
+    const place = await settled(kind, maxLights)
+
+    change(place.game)
+
+    expect(place.drawn()).toEqual(['Stone', 'Wall'])
+    place.frame()
+    expect(place.frame()).toEqual([])
+  })
+})
+
+it('leaves a shadow node that the game gave the Sun in its place', async () => {
+  const place = await stage([lightEntity('Sun'), box('Wall', 0)])
+  const light = defined(defined(entityOf(place.game, 'Light').get(Sun)).light)
+  const own = new THREE.ShadowNode(light, light.shadow)
+  place.game.shadows.quality = 'off'
+  renderFrame(place.game)
+  light.shadow.shadowNode = own
+  place.game.shadows.quality = 'medium'
+  renderFrame(place.game)
+
+  expect(light.shadow.shadowNode).toBe(own)
+})
+
+it('draws the map of the Sun whole while the camera moves, as it follows it', async () => {
+  const place = await settled('Sun')
+
+  for (const step of [1, 2]) {
+    place.game.camera.position.x += step
+    const ops = place.frame()
+    expect(ops.map((op) => op.kind)).toEqual(['draw'])
+  }
+})
+
+it('draws what stands still of the next light into the shared map it takes over', async () => {
+  const place = await stage([lightEntity('PointLight'), lightEntity('PointLight', 'Other', 2), box('Wall', 0)], { maxLights: 1 })
+  place.frame()
+  place.frame()
+  expect(place.frame()).toEqual([])
+
+  entityOf(place.game, 'Light').destroy()
+
+  expect(place.drawn(stepFrame)).toEqual(['Wall'])
+})
+
+it.each(KINDS)('draws the map of a %s once in a frame that two cameras draw', async (kind) => {
+  const place = await stage([lightEntity(kind), box('Wall', 0)])
+  const renderer = lastFakeRenderer()
+  const mirror = new THREE.PerspectiveCamera()
+  mirror.position.set(0, 2, 10)
+  const ops = watchShadows(renderer, (scene, camera) => {
+    for (const view of [camera, mirror]) for (const node of nodesToDraw(place.game)) drawShadowMap(node, { renderer, scene, camera: view })
+  })
+
+  renderFrame(place.game)
+
+  // The one light of the scene has one map: no face of it is drawn twice.
+  const faces = ops.flatMap((op) => (op.kind === 'draw' ? [op.face] : []))
+  expect(faces.length).toBeGreaterThan(0)
+  expect(new Set(faces).size).toBe(faces.length)
+})
+
+it('draws the shadow of the moment for a draw made from onFrame, and its own for the frame of the engine', async () => {
+  const place = await settled('SpotLight')
+  const mirror = new THREE.PerspectiveCamera()
+  const stop = place.game.onFrame(() => { lastFakeRenderer().render(place.game.scene, mirror) })
+
+  expect(place.frame().map((op) => op.kind)).toEqual(['draw', 'draw'])
+  expect(place.frame().map((op) => op.kind)).toEqual(['draw', 'draw'])
+  stop()
+  place.frame()
+  expect(place.frame()).toEqual([])
+})
