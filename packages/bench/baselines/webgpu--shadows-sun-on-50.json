@@ -1,6 +1,6 @@
 {
   "scenario": "shadows-sun-on-50",
-  "commit": "4b4eb2d8",
+  "commit": "ad7f7afd",
   "backend": "webgpu",
   "host": {
     "platform": "linux",
@@ -9,7 +9,7 @@
     "renderer": "WebGPU: nvidia blackwell"
   },
   "counters": {
-    "drawCalls": 101,
+    "drawCalls": 52,
     "meshes": 51,
     "visibleMeshes": 51,
     "geometries": 51,
@@ -21,14 +21,15 @@
     "materialsCreated": 51,
     "geometriesCreated": 51
   },
+  "triangles": 662,
   "timings": {
     "frames": 60,
-    "medianMs": 1.1999998092651367,
-    "p95Ms": 1.5,
+    "medianMs": 2.149999976158142,
+    "p95Ms": 3.6000001430511475,
     "overBudget": false,
     "gcPauses": {
-      "count": 4,
-      "totalMs": 1.661
+      "count": 6,
+      "totalMs": 1.152
     }
   },
   "shadow": {

@@ -1,15 +1,15 @@
 {
   "scenario": "shadows-spot-on-200",
-  "commit": "fe96d61",
+  "commit": "ad7f7afd",
   "backend": "webgl2",
   "host": {
     "platform": "linux",
     "cpus": 8,
-    "chrome": "Google Chrome 150.0.7871.186",
-    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    "chrome": "Google Chrome 157.0.8103.78",
+    "renderer": "ANGLE (NVIDIA, Vulkan 1.4.351 (NVIDIA NVIDIA GeForce RTX 5070 Ti (0x00002C05)), NVIDIA)"
   },
   "counters": {
-    "drawCalls": 401,
+    "drawCalls": 202,
     "meshes": 201,
     "visibleMeshes": 201,
     "geometries": 201,
@@ -21,14 +21,15 @@
     "materialsCreated": 201,
     "geometriesCreated": 201
   },
+  "triangles": 2462,
   "timings": {
     "frames": 60,
-    "medianMs": 11.400000000372529,
-    "p95Ms": 14.699999999254942,
+    "medianMs": 2.0999999046325684,
+    "p95Ms": 3,
     "overBudget": false,
     "gcPauses": {
-      "count": 3,
-      "totalMs": 1.289
+      "count": 7,
+      "totalMs": 2.117
     }
   },
   "shadow": {

@@ -1,6 +1,6 @@
 {
   "scenario": "indoor-room-1",
-  "commit": "fde2d708",
+  "commit": "ad7f7afd",
   "backend": "webgpu",
   "host": {
     "platform": "linux",
@@ -9,7 +9,7 @@
     "renderer": "WebGPU: nvidia blackwell"
   },
   "counters": {
-    "drawCalls": 658,
+    "drawCalls": 160,
     "meshes": 122,
     "visibleMeshes": 122,
     "geometries": 26,
@@ -21,14 +21,15 @@
     "materialsCreated": 16,
     "geometriesCreated": 26
   },
+  "triangles": 245132,
   "timings": {
     "frames": 60,
-    "medianMs": 5.099999904632568,
-    "p95Ms": 6.799999952316284,
+    "medianMs": 4.200000047683716,
+    "p95Ms": 7.200000047683716,
     "overBudget": false,
     "gcPauses": {
-      "count": 3,
-      "totalMs": 1.46
+      "count": 4,
+      "totalMs": 3.499
     }
   }
 }
