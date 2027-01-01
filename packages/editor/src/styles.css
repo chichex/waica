@@ -824,6 +824,7 @@ button.ed-crumb:hover {
   align-items: center;
 }
 
+.ed-vp-nav button.is-on,
 .ed-vp-tools button.is-on {
   border-color: var(--accent);
   color: var(--accent);

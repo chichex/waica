@@ -1,11 +1,14 @@
 import * as THREE from 'three/webgpu'
 import type { ResolvedLightShadow } from './scene-shadows.js'
 
-interface SunShadowFit {
+interface SunShadowLightFit {
   readonly light: THREE.DirectionalLight
-  readonly camera: THREE.PerspectiveCamera
   readonly settings: Readonly<ResolvedLightShadow>
   readonly direction: readonly [number, number, number]
+}
+
+interface SunShadowFit extends SunShadowLightFit {
+  readonly camera: THREE.PerspectiveCamera
 }
 
 function receiverSphere(camera: THREE.PerspectiveCamera, far: number): THREE.Sphere {
@@ -47,18 +50,31 @@ export function sunCoverageDepth(camera: Pick<THREE.PerspectiveCamera, 'near' | 
   return Number.isFinite(camera.near) && camera.near > 0 && far > camera.near ? far : null
 }
 
-/**
- * Fits the active view's bounded receiver volume without changing its camera.
- * The caller supplies current view matrices and owns shadow resources/passes.
- * False leaves the previous fit intact; it must not be rendered as coverage.
- */
-export function fitSunShadow({ light, camera, settings, direction }: SunShadowFit): boolean {
-  const far = sunCoverageDepth(camera, settings.maxDistance)
-  if (!settings.enabled || far === null) return false
-  light.shadow.mapSize.set(settings.mapSize, settings.mapSize)
+/** The bounded view volume used to fit directional shadows. The caller supplies current view matrices. */
+export function sunShadowReceiver(camera: THREE.PerspectiveCamera, maxDistance: number): THREE.Sphere | null {
+  const far = sunCoverageDepth(camera, maxDistance)
+  if (far === null) return null
   const sphere = receiverSphere(camera, far)
+  return finiteReceiver(sphere) ? sphere : null
+}
+
+function finiteReceiver({ center, radius }: THREE.Sphere): boolean {
+  return radius > 0 && [center.x, center.y, center.z, radius].every(Number.isFinite)
+}
+
+/** Fits the active view without changing its camera. False leaves the previous fit intact. */
+export function fitSunShadow({ camera, ...options }: SunShadowFit): boolean {
+  return options.settings.enabled && fitSunShadowReceiver(options, sunShadowReceiver(camera, options.settings.maxDistance))
+}
+
+/** Fits an explicit receiver volume, leaving its size and center untouched. The caller owns the shadow pass. */
+export function fitSunShadowReceiver({ light, settings, direction }: SunShadowLightFit, receiver: THREE.Sphere | null): boolean {
+  if (!settings.enabled || !receiver) return false
+  const sphere = receiver.clone()
   // One full texel survives the worst-case half-texel center snap.
   sphere.radius /= 1 - 3 / settings.mapSize
+  if (!finiteReceiver(sphere) || !Number.isFinite(2 * sphere.radius + settings.maxDistance)) return false
+  light.shadow.mapSize.set(settings.mapSize, settings.mapSize)
   const travel = new THREE.Vector3(...direction).normalize()
   const shadowCamera = light.shadow.camera
   // Avoid three's parallel-up fallback, which perturbs the light direction.

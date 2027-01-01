@@ -121,20 +121,19 @@ export type EditView3d = ReturnType<typeof createEditView3d>
  * The overlays and the gizmo an edited 3D scene draws, built when the live
  * scene first is 3D: a 2D scene (and a 2D prefab stage) pays nothing for them.
  * A 3D Prefab Stage (issue #297) has no gizmo, since a prefab's pose belongs to
- * each instance, and has its key light and first framing instead. The gizmo is
+ * each instance, and has its key light, ground and first framing instead. The gizmo is
  * let go while the copies brush is armed, which takes the left button (issue #489).
  */
 function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
   const { live } = host
   let overlays: Overlays3d | null = null
   let gizmo: Gizmo3d | null = null
-  let stage: StageAids3d | null = null
+  const stage = stageAidsSession(game, editor, host)
   const copies = createCopiesPainter({ game, editor }, live)
   const handles = componentHandles(game, editor, live)
   const ensureAids = (): void => {
     overlays ??= createOverlays3d(game)
-    if (live.current.prefabStage) stage ??= createStageAids3d(game, editor, host)
-    else gizmo ??= createGizmo3d(game, editor, live)
+    if (!live.current.prefabStage) gizmo ??= createGizmo3d(game, editor, live)
   }
   return {
     copies,
@@ -151,16 +150,32 @@ function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
       overlays?.update(live.current, active, component)
       const painting = copies.sync(active && component === null)
       gizmo?.sync(active && !painting, component !== null, component)
-      stage?.sync(active)
+      stage.sync(active && live.current.prefabStage === true)
     },
     targets: (): PickTarget[] => overlays?.targets() ?? [],
     grabbing: (): boolean => gizmo?.grabbing() ?? false,
     dispose(): void {
       handles.dispose()
-      stage?.dispose()
+      stage.dispose()
       gizmo?.dispose()
       overlays?.dispose()
     },
+  }
+}
+
+function stageAidsSession(game: Game, editor: EditorCamera, host: EditView3dHost) {
+  let aids: StageAids3d | null = null
+  const dispose = (): void => {
+    aids?.dispose()
+    aids = null
+  }
+  return {
+    sync(active: boolean): void {
+      if (!active) return dispose()
+      aids ??= createStageAids3d(game, editor, host)
+      aids.sync()
+    },
+    dispose,
   }
 }
 
