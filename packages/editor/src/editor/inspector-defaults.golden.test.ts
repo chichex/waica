@@ -26,6 +26,8 @@ import { componentDefaults, componentKeys } from './Inspector'
  * Issue #490 adds the Model's `wind`, `windSpeed` and `windMaterials` rows.
  * Issue #498 adds the Model's ground fields, which have no default (0 here)
  * and a row only on a Model that names a `heightmap`.
+ * Issue #515 adds `groundMaterials`, a group written in the scene file: it has
+ * no default either and never a row.
  */
 const GOLDEN: Record<string, Record<string, unknown>> = {
   ParticleEmitter: {
@@ -92,7 +94,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   },
   Model: {
     src: '', shape: 'box', color: 0xffffff, size: 1, lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], castShadows: true, receiveShadows: true, matte: false,
-    heightmap: 0, width: 0, length: 0, maxHeight: 0, texture: 0, texturePeriod: 0,
+    heightmap: 0, width: 0, length: 0, maxHeight: 0, texture: 0, texturePeriod: 0, groundMaterials: 0,
   },
   Sun: {
     direction: [-1, -2, -1], color: 0xffffff, intensity: 1, castShadows: true,
