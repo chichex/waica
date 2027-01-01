@@ -42,7 +42,8 @@ export async function runNewGroundFlow({ page, url, files, scenePath, openProjec
   const image = await heightImage(page)
   await openProject(page, { ...files, [scenePath]: JSON.stringify(SCENE), 'public/editor-hill.png': image })
   await page.getByRole('region', { name: 'Scenes' }).getByRole('button', { name: /main$/i }).click({ button: 'right' })
-  await page.getByText('New ground…', { exact: true }).click()
+  // A menu entry's text starts with its icon: look for it by role and name.
+  await page.getByRole('menuitem', { name: 'New ground…' }).click()
   const picker = page.getByRole('dialog', { name: 'New ground' })
   await picker.getByTitle('editor-hill.png').click()
   await picker.getByRole('button', { name: 'Create ground' }).click()
