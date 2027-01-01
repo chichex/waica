@@ -16,7 +16,7 @@ import { knockBackFrom } from './knockback-3d.js'
 import { buildNavigationGrid3d, feetOf, navigationAgentOf } from './navigation-grid-3d.js'
 import { PATROLLER_ROLE, PATROLLER_STATE_GRAPH } from './patrol.js'
 import { planRoute3d } from './route-3d.js'
-import { prey, recordSearches } from './test-route-3d.js'
+import { prey, recordSearches, walker } from './test-route-3d.js'
 import { FAR, FLOOR, JUMP, mover, NEAR, pad, run, stage } from './test-route-maneuvers-3d.js'
 
 use3dTestEnvironment()
@@ -144,14 +144,21 @@ it('does not launch a cached jump after the live limits no longer allow it', asy
 it('replays both a drop and a jump position by position and support by support', async () => {
   const balcony = pad('Balcony', { x: -2, width: 2, top: 0.8 })
   const landing = pad('Landing', { x: -1.75, width: 3.5, top: 0 })
-  const entities = [balcony, landing, FAR, mover(-1.75, 0.8, { ...JUMP, dropHeight: 0.81 }), prey([2.25, 0.25], 0)]
-  const first = await stage(entities)
+  const sentry = walker('Sentry', [-0.35, 0.25], { type: 'Patrol', props: { speed: 0, avoidMovers: true } })
+  sentry.position = [-0.35, 0.9, 0.77]
+  sentry.components = sentry.components?.map((component) => component.type === 'Collider' ?
+    { ...component, props: { shape: 'capsule', radius: 0.1, height: 1.8 } } : component)
+  const entities = (avoidMovers: boolean) => [
+    balcony, landing, FAR, mover(-1.75, 0.8, { ...JUMP, dropHeight: 0.81, avoidMovers }), sentry, prey([2.25, 0.25], 0),
+  ]
+  const first = await stage(entities(false))
   const jump = vi.spyOn(defined(first.game.find('Mover')?.get(RigidBody)), 'jump')
   const seen = run(first, 220)
   expect(seen.some(({ grounded, x }) => !grounded && x < 0)).toBe(true)
   expect(jump).toHaveBeenCalledTimes(1)
   expect(defined(seen.at(-1)).x).toBeGreaterThan(2)
-  expect(run(await stage(entities), 220)).toEqual(seen)
+  expect(run(await stage(entities(false)), 220)).toEqual(seen)
+  expect(run(await stage(entities(true)), 220)).toEqual(seen)
 })
 
 it('does not search or correct its jump when Patrol resumes its rail before landing', async () => {

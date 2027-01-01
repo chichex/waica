@@ -246,6 +246,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     distance: 3,
     speed: 2,
     multiFloor: false,
+    avoidMovers: false,
   },
   Chaser: {
     mode: 'walker',
@@ -253,6 +254,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     speed: 3,
     gravity: 42,
     multiFloor: false,
+    avoidMovers: false,
   },
   Hazard: {
     stompable: true,

@@ -12,6 +12,7 @@ import { Component, componentSpaceOf, installArchetype, RigidBody, StateMachine,
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
+import { md5 } from '../../engine/src/test-md5.js'
 import { Chaser } from './chaser.js'
 import { Health } from './health.js'
 import { Patrol, PATROLLER_ROLE, PATROLLER_STATE_GRAPH } from './patrol.js'
@@ -66,6 +67,36 @@ function track(fixture: PhysicsFixture, name: string, frames: number): Array<{ x
   }
   return seen
 }
+
+async function walkDigest(type: 'Chaser' | 'Patrol', props: Record<string, unknown> = {}, others: SceneEntityJson[] = []): Promise<string> {
+  const fixture = await arena([walker('Walker', [0, 0], { type, props }), ...others])
+  const entity = defined(fixture.game.find('Walker'))
+  const body = defined(entity.get(RigidBody))
+  const steps = Array.from({ length: 135 }, () => {
+    fixture.step(1)
+    const { x, y, z } = entity.position
+    const ask = body.desiredVelocity
+    return [x, y, z, ask.x, ask.z, entity.node.rotation.y].join(',')
+  })
+  return md5(steps.join(';'))
+}
+
+// Exact positions, asks and yaw, captured on the base before steering was added.
+it.each([undefined, false, true])('replays the original 3D walk when alone (avoidMovers: %s)', async (avoidMovers) => {
+  const props = avoidMovers === undefined ? {} : { avoidMovers }
+  expect(await walkDigest('Chaser', props, [prey([3, 4])])).toBe('fdf61c4fe8a8fae14a577353703b7ce7')
+  expect(await walkDigest('Patrol', props)).toBe('0236ee3ac9a4561797825cbdfd55c56a')
+})
+
+it.each([false, 'false'])('replays the original walk into an opted-in blocker (avoidMovers: %s)', async (avoidMovers) => {
+  const others = [walker('Sentry', [1.5, 0], { type: 'Patrol', props: { speed: 0, avoidMovers: true } })]
+  expect(await walkDigest('Patrol', { avoidMovers }, others)).toBe('4d961038736d96e8844f895238b8efb5')
+})
+
+it('does not treat a mover with a string "false" JSON override as a neighbor', async () => {
+  const others = [walker('Sentry', [1.5, 0], { type: 'Patrol', props: { speed: 0, avoidMovers: 'false' } })]
+  expect(await walkDigest('Patrol', { avoidMovers: true }, others)).toBe('4d961038736d96e8844f895238b8efb5')
+})
 
 it('runs in both spaces: Patrol and Chaser carry no space marker (CA-19)', () => {
   expect(componentSpaceOf(Patrol)).toBe('both')
