@@ -3,7 +3,7 @@ import { isPerspectiveCamera } from './camera-projection.js'
 import { CompileQueue } from './compile-queue.js'
 import { canResolvePostDepth } from './frame-depth-of-field.js'
 import { FrameOcclusion } from './frame-occlusion.js'
-import { drawAhead, recordRenders, type FrameStep } from './frame-passes.js'
+import { drawAhead, giveBackContext, recordRenders, type FrameStep } from './frame-passes.js'
 import type { Game } from './game.js'
 import type { GameResolution } from './game-options.js'
 import { LightMap } from './light-map.js'
@@ -67,8 +67,6 @@ export class FrameComposer {
   private readonly fog: SceneFog3d
   private readonly size = new THREE.Vector2()
   private readonly viewport = new THREE.Vector4()
-  /** The renderer's own context: what draw() draws with, whatever a scene being compiled holds. */
-  private readonly context: THREE.WebGPURenderer['contextNode']
   /** What compile() is recording; null while frames are drawn. */
   private recording: FrameStep[] | null = null
   private readonly queue = new CompileQueue()
@@ -76,7 +74,6 @@ export class FrameComposer {
 
   constructor(private readonly surface: FrameSurface) {
     this.fog = new SceneFog3d(surface.game.scene)
-    this.context = surface.renderer.contextNode
   }
 
   /**
@@ -124,7 +121,7 @@ export class FrameComposer {
   draw(): void {
     // Between two frames of a compile three leaves that compile's target bound, and a scene's compile holds its context.
     this.surface.renderer.setRenderTarget(null)
-    this.surface.renderer.contextNode = this.context
+    giveBackContext(this.surface.renderer)
     // Full Ambient Light: the light-map would be 1 everywhere, so nothing to multiply.
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface

@@ -12,7 +12,7 @@ import type { Game } from './game.js'
 import type { SceneRenderJson } from './scene.js'
 import { registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
 import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
-import { gameInCave, sceneCompiles } from './test-scene-compile.js'
+import { gameInCave, namedMesh, sceneCompiles } from './test-scene-compile.js'
 import { PointLight } from './components/point-light.js'
 import { Sun } from './components/sun.js'
 
@@ -116,6 +116,24 @@ it('draws the shadow maps with the context the frame draws the scene with, as th
 
   // The first is the occlusion's own draw of the surfaces, which has no context of its own.
   expect(shaded).toEqual([false, true, true, true])
+  game.dispose()
+})
+
+it('draws the occlusion and the shadow maps with nothing culled, and culls again after each', async () => {
+  const { game, shown } = await compileYard({ post: { ambientOcclusion: {} } })
+  const far = namedMesh('far')
+  far.position.x = 1000
+  game.scene.add(far)
+  const culled: boolean[] = []
+  fakeRendering.onRender = (scene) => {
+    if (scene === game.scene) culled.push(far.frustumCulled)
+  }
+
+  await shown
+
+  // The occlusion's draw of the surfaces and one for each of the three maps.
+  expect(culled).toEqual([false, false, false, false])
+  expect(far.frustumCulled).toBe(true)
   game.dispose()
 })
 

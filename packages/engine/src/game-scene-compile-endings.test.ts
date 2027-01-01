@@ -7,9 +7,11 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from './component.js'
+import { PointLight } from './components/point-light.js'
 import { FrameOcclusion } from './frame-occlusion.js'
 import type { Game } from './game.js'
-import { use3dTestEnvironment } from './test-game-3d.js'
+import { registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
 import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import {
   SCENES, canvasDraws, compiling, failSceneCompile, gameInCave, gameWith, holdCompiles, yardScene,
@@ -138,6 +140,45 @@ it('rejects with what the load throws, at once and from the next frame', async (
   stepFrame(game)
   renderFrame(game)
   await expect(queued).rejects.toThrow('broken scene')
+  game.dispose()
+})
+
+class Redirect extends Component {
+  static override componentName = 'Redirect'
+  static to: (game: Game) => void = () => {}
+  override onReady(): void {
+    Redirect.to(this.game)
+  }
+}
+
+it.each(['loadSceneByName', 'loadSceneCompiled'] as const)('lets a %s from an onReady of the scene being loaded win', async (method) => {
+  const scenes = { door: scene3d([{ name: 'Door', components: [{ type: 'Redirect' }] }]), cave: SCENES.cave }
+  const { game } = await gameWith(scenes, registryOf({ Redirect, PointLight }))
+  const loaded: unknown[] = []
+  game.events.on('sceneLoaded', (name) => loaded.push(name))
+  let inner: boolean | Promise<boolean> = false
+  Redirect.to = (target) => {
+    inner = target[method]('cave')
+  }
+
+  await expect(game.loadSceneCompiled('door')).resolves.toBe(false)
+
+  await expect(Promise.resolve(inner)).resolves.toBe(true)
+  expect(game.sceneName).toBe('cave')
+  expect(loaded).toEqual(['cave'])
+  game.dispose()
+})
+
+it.each(['yard', 'flat'])('resolves true for %s though a sceneLoaded listener throws, and reports it', async (name) => {
+  const { game } = await gameWith()
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  game.events.on('sceneLoaded', () => {
+    throw new Error('listener')
+  })
+
+  await expect(game.loadSceneCompiled(name)).resolves.toBe(true)
+
+  expect(error.mock.calls.filter(([message]) => String(message).includes('sceneLoaded listener'))).toHaveLength(1)
   game.dispose()
 })
 

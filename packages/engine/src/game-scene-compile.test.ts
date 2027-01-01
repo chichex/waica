@@ -240,6 +240,25 @@ it('compiles the ambient triangle before the shadows in the first 3D scene, as l
   expect(compiled.slice(0, 3)).toEqual(['triangle', 'shadows', 'scene'])
 })
 
+it('queues a change that an onFrame hook asks for on the recorded frame, as on any frame', async () => {
+  const { game } = await gameInCave()
+  const open = holdCompiles()
+  const shown = game.loadSceneCompiled('yard')
+  const off = game.onFrame(() => {
+    off()
+    game.loadSceneByName('flat')
+  })
+  await compiling(game)
+  expect(game.sceneName).toBe('yard')
+
+  renderFrame(game)
+
+  expect(game.sceneName).toBe('flat')
+  await expect(shown).resolves.toBe(false)
+  open()
+  game.dispose()
+})
+
 it('compiles nothing ahead for a 2D scene, which is ready at once', async () => {
   const { game } = await gameWith()
 

@@ -260,6 +260,20 @@ it.each([{ fails: false }, { fails: true }])('keeps the context of the occlusion
   game.dispose()
 })
 
+it('keeps a context the game gave the renderer after the Game was made', async () => {
+  const game = await drawnScene()
+  const renderer = lastFakeRenderer()
+  const given = { value: {} }
+  renderer.contextNode = given
+
+  renderFrame(game)
+  await frameOf(game).compile(() => true)
+  renderFrame(game)
+
+  expect(renderer.contextNode).toBe(given)
+  game.dispose()
+})
+
 it('draws another scene with the renderer\'s own context mid-compile, and starts nothing more of the one that left', async () => {
   const game = await drawnScene({ post: { ambientOcclusion: {}, vignette: { intensity: 0.5, radius: 0.5 } } })
   const renderer = lastFakeRenderer()

@@ -158,10 +158,12 @@ function settledHandle(done: Promise<boolean>, cancel: () => void, superseded: (
  * beside `game.camera` and never written into it. They advance only inside
  * a Simulation Step, right after the scene camera (spec inference 9), so
  * nothing moves while the Game is not simulating or a Run Session is
- * paused. A Shake is an offset the Game adds to the camera only while it
- * draws; a Fade and a Flash are HTML layers over the letterboxed game
- * viewport, above the UI overlay. A Fade is session-scoped (it survives a
- * scene change, ADR 0011); a Shake or Flash dies with its scene.
+ * paused. While a scene of `loadSceneCompiled` waits to be shown, a step
+ * simulates nothing and still advances them (ADR 0089). A Shake is an offset
+ * the Game adds to the camera only while it draws; a Fade and a Flash are
+ * HTML layers over the letterboxed game viewport, above the UI overlay. A
+ * Fade is session-scoped (it survives a scene change, ADR 0011); a Shake or
+ * Flash dies with its scene.
  */
 export class CameraEffects {
   private steps = 0
@@ -442,8 +444,9 @@ export class CameraEffects {
 
 /**
  * Engine-internal: advances every Camera Effect by exactly one Simulation
- * Step. `Game.simulateStep()` calls it right after the scene camera, so
- * nothing advances while the Game is not simulating. Not re-exported from
+ * Step. `Game.simulateStep()` calls it right after the scene camera, or
+ * alone while a scene waits to be shown (ADR 0089), so nothing advances
+ * while the Game is not simulating. Not re-exported from
  * the package entry.
  */
 export function advanceCameraEffects(effects: CameraEffects): void {

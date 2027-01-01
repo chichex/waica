@@ -8,7 +8,7 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 
 **The frame is recorded, not listed.** `draw()` runs once with the renderer's `render` and `clear` replaced, so each render is noted with its target and `contextNode` and none reaches the canvas. Whatever pass `draw()` has today or gains later is compiled without being named twice. Each pass then goes to three's `compileAsync`, one per browser task, in the queue of `assets.prepare()`, with the culling off so that what the camera does not see is compiled too.
 
-**What three cannot compile ahead is drawn aside.** `compileAsync` draws no shadow map and ignores the function the ambient occlusion draws its surfaces with. The occlusion is drawn into its own targets before the scene is compiled. Each shadow map is then drawn alone, with the others off for that draw, into the target of the Post Effects when the scene goes straight to the canvas, so the canvas keeps its last picture.
+**What three cannot compile ahead is drawn aside.** `compileAsync` draws no shadow map and ignores the function the ambient occlusion draws its surfaces with. The occlusion is drawn into its own targets before the scene is compiled. Each shadow map is then drawn alone, with the others off for that draw, into the target of the Post Effects when the scene goes straight to the canvas, so the canvas keeps its last picture. The culling is off for these draws too.
 
 **The wait always ends.** A failed `ready()`, a throw while the frame is prepared, a failed compile or a failed draw warns once and shows the scene as today. Another change of scene, `unloadScene()` and `dispose()` end it with false.
 

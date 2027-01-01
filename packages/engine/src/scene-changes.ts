@@ -39,6 +39,8 @@ export class SceneChanges {
   private queued: QueuedChange | null = null
   /** Ends the wait for the live scene; null while none waits to be shown. */
   private release: Release | null = null
+  /** How many changes were applied: one applied while another loads, from an `onReady`, wins over it. */
+  private applied = 0
   private disposed = false
 
   constructor(
@@ -101,6 +103,7 @@ export class SceneChanges {
       return false
     }
     const apply = (): void => {
+      const turn = ++this.applied
       try {
         loadScene(this.game, json, catalog.registry)
       } catch (error: unknown) {
@@ -108,12 +111,27 @@ export class SceneChanges {
         waiter.failed(error)
         return
       }
+      // Another change won while this one loaded: the name and the wait are that one's.
+      if (waiter && turn !== this.applied) {
+        waiter.dropped()
+        return
+      }
       this.name = name
       // Held before the event: whoever hears it finds the scene already waiting, and may change it again.
       waiter?.loaded()
-      this.game.events.emit('sceneLoaded', name)
+      this.announce(name, waiter)
     }
     return this.applyOrQueue(name, { apply, dropped: waiter?.dropped })
+  }
+
+  /** A listener that throws is reported to who changed the scene, but not to who waits for it: the scene still shows. */
+  private announce(name: string, waiter: Waiter | undefined): void {
+    try {
+      this.game.events.emit('sceneLoaded', name)
+    } catch (error: unknown) {
+      if (!waiter) throw error
+      console.error('[waica] a sceneLoaded listener failed', error)
+    }
   }
 
   private applyOrQueue(name: string, change: QueuedChange): boolean {

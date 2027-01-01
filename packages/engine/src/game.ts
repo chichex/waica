@@ -435,7 +435,7 @@ export class Game {
    * Registers a function that runs once per Simulation Step, with the step
    * as its dt (ADR 0014). While the Game is not simulating (the editor's edit
    * mode) it runs once per render frame instead, so a host can keep drawing
-   * its overlays. Returns the unsubscribe.
+   * its overlays. Neither way while a `loadSceneCompiled` scene waits to be shown. Returns the unsubscribe.
    */
   onUpdate(fn: UpdateFn): () => void {
     this.updateFns.add(fn)
@@ -814,9 +814,15 @@ export class Game {
   /** Records the frame of the live scene, for it to be compiled and drawn aside from the canvas (ADR 0089). */
   private async compileAhead(isLive: () => boolean): Promise<void> {
     let compiled = Promise.resolve()
-    this.renderSurface(() => {
-      compiled = this.frame.compile(isLive)
-    })
+    // A frame like any other to a hook: a change of scene it asks for waits for the next one.
+    this.insideFrame = true
+    try {
+      this.renderSurface(() => {
+        compiled = this.frame.compile(isLive)
+      })
+    } finally {
+      this.insideFrame = false
+    }
     await compiled
   }
 

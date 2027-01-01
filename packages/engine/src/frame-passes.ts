@@ -65,37 +65,49 @@ async function nextTask({ isLive }: AheadFrame): Promise<boolean> {
   return isLive()
 }
 
-/** Turns off the culling of everything under `root`, and returns what had it on. */
-function uncull(root: THREE.Object3D): THREE.Object3D[] {
+/** Runs `work` with nothing under `root` culled: what a camera or a light does not see, it will once either turns. */
+function unculled<Result>(root: THREE.Object3D, work: () => Result): Result {
   const culled: THREE.Object3D[] = []
   root.traverse((object) => {
     if (object.frustumCulled) culled.push(object)
   })
   for (const object of culled) object.frustumCulled = false
-  return culled
+  try {
+    return work()
+  } finally {
+    for (const object of culled) object.frustumCulled = true
+  }
 }
 
 /** three reads the target and what to compile before `compileAsync` returns, so both go back at once. */
 function startCompile(renderer: THREE.WebGPURenderer, { scene, camera, target }: FramePass): Promise<void> {
-  // What the camera does not see is compiled too: it will, once it turns.
-  const culled = uncull(scene)
   renderer.setRenderTarget(target)
   try {
-    return renderer.compileAsync(scene, camera)
+    return unculled(scene, () => renderer.compileAsync(scene, camera))
   } finally {
     renderer.setRenderTarget(null)
-    for (const object of culled) object.frustumCulled = true
   }
+}
+
+/** The renderer's own context, while a compile has another one in its place. */
+const borrowed = new WeakMap<THREE.WebGPURenderer, THREE.WebGPURenderer['contextNode']>()
+
+/** For a draw between two frames of a compile: gives the renderer its own context back, if a compile has it. */
+export function giveBackContext(renderer: THREE.WebGPURenderer): void {
+  const own = borrowed.get(renderer)
+  if (own) renderer.contextNode = own
 }
 
 /** Compiles one render with the target and the context it had. */
 async function compilePass({ renderer, closed }: AheadFrame, pass: FramePass): Promise<void> {
   const own = renderer.contextNode
+  borrowed.set(renderer, own)
   // three reads the context as it builds each material, long after the call: it stays until the compile settles.
   renderer.contextNode = pass.context
   try {
     await Promise.race([startCompile(renderer, pass), closed])
   } finally {
+    borrowed.delete(renderer)
     renderer.contextNode = own
     // three binds the compile's own target again when it settles.
     renderer.setRenderTarget(null)
@@ -108,7 +120,7 @@ function drawPass(renderer: THREE.WebGPURenderer, { scene, camera, target, conte
   renderer.contextNode = context
   renderer.setRenderTarget(target)
   try {
-    renderer.render(scene, camera)
+    unculled(scene, () => renderer.render(scene, camera))
   } finally {
     renderer.setRenderTarget(null)
     renderer.contextNode = own
@@ -178,7 +190,7 @@ async function drawShadowMaps(frame: AheadFrame): Promise<void> {
 export async function drawAhead(frame: AheadFrame): Promise<void> {
   for (const step of frame.steps) {
     if (!(await nextTask(frame))) return
-    if (typeof step === 'function') step()
+    if (typeof step === 'function') unculled(frame.scene, step)
     else await compilePass(frame, step)
   }
   await drawShadowMaps(frame)
