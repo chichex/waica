@@ -54,11 +54,10 @@ describe('useProjectRestore under StrictMode', () => {
     expect(runner.transpiles).toBe(1)
   })
 
-  it('gives third-person Play the same bindings as the exported game, without an omitted dodge', async () => {
-    const bindings = { jump: ['Space', 'Touch:A'], attack: ['KeyJ', 'Touch:X'] }
-    const fs = new MemFS('no-roll', {
+  it("gives third-person Play the file's actions over the archetype's, so a roll without Touch:B shows no roll button", async () => {
+    const fs = new MemFS('no-roll-button', {
       'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person' }),
-      'src/controls.json': JSON.stringify({ waicaControls: 1, bindings }),
+      'src/controls.json': JSON.stringify({ waicaControls: 1, bindings: { dodge: ['ShiftLeft'] } }),
     })
     const { result } = renderHook(() => {
       const settings = useProjectSettings(fs, usePersistence(), useEditorHistory())
@@ -69,6 +68,9 @@ describe('useProjectRestore under StrictMode', () => {
       return settings.controls
     }, { reactStrictMode: true })
 
-    await waitFor(() => expect(result.current).toEqual(bindings))
+    await waitFor(() => expect(result.current.dodge).toEqual(['ShiftLeft']))
+    // A file that names only some actions keeps the others playable, touch button included.
+    expect(result.current.jump).toContain('Touch:A')
+    expect(result.current.attack).toContain('Touch:X')
   })
 })

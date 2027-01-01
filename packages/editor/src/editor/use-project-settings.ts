@@ -5,7 +5,6 @@ import {
   CONTROLS_PATH,
   parseControlLabels,
   parseControls,
-  parseDeclaredBindings,
   serializeControls,
   type ActionLabels,
   type ProjectControls,
@@ -73,9 +72,7 @@ export function useProjectSettings(
   const [, setEditorSettings] = editorSettings
 
   const hydrate = useCallback((loaded: LoadedSettings): void => {
-    // Like the export, Play must not restore actions (and their touch buttons) a third-person project omitted.
-    const declared = loaded.game.archetype === 'third-person' ? parseDeclaredBindings(loaded.controlsText) : null
-    setControls(declared ?? parseControls(loaded.controlsText, loaded.bindings))
+    setControls(parseControls(loaded.controlsText, loaded.bindings))
     setControlLabels(parseControlLabels(loaded.controlsText))
     setStats(parseStats(loaded.statsText))
     setGameSettings(loaded.game)

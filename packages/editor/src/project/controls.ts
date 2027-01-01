@@ -107,7 +107,7 @@ export function parseControls(
 }
 
 /** The bindings a file declares without inherited actions; null when there is no bindings object. */
-export function parseDeclaredBindings(text: string | null): InputBindings | null {
+function parseDeclaredBindings(text: string | null): InputBindings | null {
   const declared = text ? readJsonObject(text)?.bindings : undefined
   if (!isJsonObject(declared)) return null
   return Object.fromEntries(Object.entries(declared).filter((entry): entry is [string, string[]] => isCodeList(entry[1])))

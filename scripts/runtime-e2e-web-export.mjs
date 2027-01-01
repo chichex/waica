@@ -240,9 +240,10 @@ function finger(cdp, type, at) {
 function playerSettles(frame) {
   const still = () => {
     const y = globalThis.__waica.game.find('Player').position.y
-    const settled = globalThis.__e2eLastY === y
+    const last = globalThis.__e2eLastY
     globalThis.__e2eLastY = y
-    return settled
+    // A 3D body at rest on the ground still moves by rounding noise, so "still" is within a millimeter.
+    return last !== undefined && Math.abs(last - y) < 1e-3
   }
   return frame.waitForFunction(still, null, { polling: 200, timeout: 10_000 })
 }

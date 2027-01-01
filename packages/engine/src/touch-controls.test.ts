@@ -105,6 +105,14 @@ it('switches from touch for new gamepad activity, not for an idle or jittering p
   visible(true)
   pad.buttons[0] = { value: 1 }
   visible(false)
+  pad.buttons[0] = { value: 0 }
+  pad.axes[0] = 0.241 // Just past the dead zone and the smallest push that counts.
+  visible(false)
+  pointer(host, 'pointerdown')
+  for (const noise of [0.239, 0.241, 0.239, 0.241]) {
+    pad.axes[0] = noise // A worn stick that rests there is not the player acting.
+    visible(true)
+  }
 })
 
 describe('the touch controls mode', () => {

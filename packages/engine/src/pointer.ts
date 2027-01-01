@@ -122,7 +122,6 @@ export class Pointer {
     this.canvas.addEventListener('pointerdown', this.handlePointerDown)
     if (deps.touchLook) {
       window.addEventListener('touchstart', this.onTouchStart, { capture: true, passive: true })
-      window.addEventListener('touchmove', this.onTouchMove, { capture: true, passive: false })
       window.addEventListener('touchend', this.onTouchEnd, true)
       window.addEventListener('touchcancel', this.onTouchCancel, true)
     }
@@ -140,7 +139,7 @@ export class Pointer {
 
   /** @internal A canceled gesture never picks or passes movement to the camera. */
   cancelTouchLook(): void {
-    this.contact = null
+    this.dropContact()
     this.lookX = this.lookY = 0
   }
 
@@ -200,7 +199,11 @@ export class Pointer {
     const tapCanvas = path.includes(this.canvas)
     if (!tapCanvas && !look.padArea(path)) return
     const touch = event.changedTouches[0]
-    if (touch) this.contact = { id: touch.identifier, x: touch.clientX, y: touch.clientY, tapCanvas, dragged: false }
+    if (!touch) return
+    this.contact = { id: touch.identifier, x: touch.clientX, y: touch.clientY, tapCanvas, dragged: false }
+    // Not passive, to stop the page from scrolling under a look drag: listened to only while a finger looks,
+    // so a page with a game that has no orbit look scrolls without waiting for this.
+    window.addEventListener('touchmove', this.onTouchMove, { capture: true, passive: false })
   }
 
   private onTouchMove = (event: TouchEvent): void => {
@@ -223,8 +226,13 @@ export class Pointer {
   private onTouchEnd = (event: TouchEvent): void => {
     const contact = this.contact
     if (!contact || !changedContact(event, contact.id)) return
-    this.contact = null
+    this.dropContact()
     if (!contact.dragged && contact.tapCanvas) this.pickClientPoint(contact.x, contact.y)
+  }
+
+  private dropContact(): void {
+    this.contact = null
+    window.removeEventListener('touchmove', this.onTouchMove, true)
   }
 
   private onTouchCancel = (event: TouchEvent): void => {

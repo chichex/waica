@@ -403,16 +403,19 @@ export function touchSinkOf(input: Input): TouchSink {
   return input[TOUCH]()
 }
 
-/** Ignore noise near neutral and small changes; slow motion accumulates against the last meaningful reading. */
+/**
+ * Whether a control was pushed since its last reading. Only a push counts: small pushes add up against the lowest
+ * reading since the last one that counted, so a control going back to rest, or noise around any value, never does.
+ */
 function padActed(values: ReadonlyMap<string, number>, previous: Map<string, number>): boolean {
   let acted = false
   for (const [code, value] of values) {
     const before = previous.get(code) ?? 0
-    if (value < PAD_ACTIVITY_DELTA) previous.delete(code)
-    else if (Math.abs(value - before) >= PAD_ACTIVITY_DELTA) {
-      previous.set(code, value)
-      acted = true
-    }
+    const pushed = value - before >= PAD_ACTIVITY_DELTA
+    if (pushed) acted = true
+    else if (value >= before) continue
+    if (value > 0) previous.set(code, value)
+    else previous.delete(code)
   }
   return acted
 }

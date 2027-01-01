@@ -43,7 +43,7 @@ To enable this in an existing project, append the following codes to the corresp
 
 Use the proposed button codes only if they are free: binding the same code to two Actions triggers both. For a conflict, give the new button an unused `data-touch` name and bind `Touch:<name>` instead. If you have a custom `src/ui/touch-controls.html`, keep its design and add or mark up just the missing parts: `data-touch="stick"` with a child `data-touch="knob"`, and `data-touch="A"`, `data-touch="X"` and `data-touch="B"` (or your chosen names) on the corresponding buttons. Give these controls `pointer-events: auto` and `touch-action: none` as in [Touch controls](#touch-controls). Leave the free area unmarked. No UI file is needed for the default piece.
 
-Play in the editor and web exports use the same controls. In both 2D and 3D, `'auto'` now tracks the last input device rather than keeping the controls up after the first touch.
+Play in the editor and web exports use the same controls. An Action left out of `src/controls.json` still takes the archetype's bindings in Play, as before, and those now carry its touch button: for a game without a roll button, keep `dodge` in the file without `Touch:B`. In both 2D and 3D, `'auto'` now tracks the last input device rather than keeping the controls up after the first touch.
 
 ## New in 0.38.0: depth of field in 3D scenes
 

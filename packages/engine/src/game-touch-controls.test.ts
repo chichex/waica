@@ -275,3 +275,20 @@ it('drops only touch look when the gamepad becomes active before auto has shown 
   frame()
   expect(game.cameraYaw).toBe(10)
 })
+
+it('listens to touch moves on the window only while a finger looks', () => {
+  const add = vi.spyOn(window, 'addEventListener')
+  const remove = vi.spyOn(window, 'removeEventListener')
+  const moves = (spy: typeof add | typeof remove): number => spy.mock.calls.filter(([kind]) => kind === 'touchmove').length
+  const { canvas } = orbitGame()
+
+  // Not passive: it would make every scroll of a page that holds a game wait for it.
+  expect(moves(add)).toBe(0)
+  startTouch(canvas)
+  expect(add.mock.calls.filter(([kind]) => kind === 'touchmove').map(([, , options]) => options)).toEqual([{ capture: true, passive: false }])
+  expect(touch(canvas, 'move', MOVE).defaultPrevented).toBe(true)
+  expect(moves(remove)).toBe(0)
+  touch(canvas, 'end', MOVE)
+  expect(moves(remove)).toBe(1)
+  expect(touch(canvas, 'move', START).defaultPrevented).toBe(false)
+})
