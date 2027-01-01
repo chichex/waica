@@ -8,6 +8,8 @@ const LEAN_SECONDS = 0.4
 const SKIN = 0.04
 const BAND_ROUNDING = 0.001
 const MIN_LEAN_PROGRESS = 0.1
+const WAIT_SECONDS = 1
+const STATIONARY_DISTANCE = 0.01
 const STILL: PlanarVelocity = { x: 0, z: 0 }
 /** Angle in degrees from the Route, tried in order on the preferred side, then the other side. */
 const LEAN_ANGLES = [35, 55, 80] as const
@@ -17,6 +19,7 @@ export const MAX_FOOTING_CHECKS = 2 * LEAN_ANGLES.length
 interface Corridor {
   origin: PlanarVelocity
   right: PlanarVelocity
+  limit: number
 }
 
 interface Encounter {
@@ -25,6 +28,7 @@ interface Encounter {
   yielding: boolean
   side?: number
   stoppedSides?: Set<number>
+  waiting?: { at: PlanarVelocity; since: number }
 }
 
 interface Lean {
@@ -73,13 +77,26 @@ function resolveConflict(walk: Walk, blocker: MoverSample, band: Encounter): Cor
   if (footing.exhausted) return undefined
   encounters.set(walk.self.entity, band)
   if (lean) {
+    band.waiting = undefined
     if (band.yielding) band.side = lean.direction
     corridors.set(walk.self.entity, band.corridor)
     watchLean(walk, band, lean)
     return { kind: 'lean', velocity: lean.velocity }
   }
-  if (blocker.player || walk.self.order > blocker.order) return { kind: 'wait', velocity: STILL }
+  if (blocker.player || walk.self.order > blocker.order) return waitForBlocker(walk.self, blocker, band)
   return undefined
+}
+
+function waitForBlocker(self: MoverSample, blocker: MoverSample, band: Encounter): Correction | undefined {
+  const now = self.entity.game.time.now
+  const waiting = band.waiting
+  if (!waiting || Math.hypot(blocker.at.x - waiting.at.x, blocker.at.z - waiting.at.z) > STATIONARY_DISTANCE) {
+    band.waiting = { at: blocker.at, since: now }
+  } else if (now - waiting.since >= WAIT_SECONDS) {
+    // Use the normal walk ask so a Patrol reads an actual physical blockage as usual.
+    return undefined
+  }
+  return { kind: 'wait', velocity: STILL }
 }
 
 /** Let the controller resolve the move; skip a side it could not reach for this encounter. */
@@ -105,7 +122,7 @@ function releaseEncounter(self: MoverSample): void {
   if (!corridor) return
   const across = Math.abs(dot(offset(self.at, corridor.origin), corridor.right))
   // A regular walk can recover the line, or carry on into a new corridor outside the lean band.
-  if (across <= BAND_ROUNDING || across > 2 * self.radius + BAND_ROUNDING) corridors.delete(self.entity)
+  if (across <= BAND_ROUNDING || across > corridor.limit + BAND_ROUNDING) corridors.delete(self.entity)
 }
 
 function firstCheck(entity: Entity): boolean {
@@ -123,11 +140,12 @@ const physical = (value: number): boolean => Number.isFinite(Math.fround(value))
 const dot = (a: PlanarVelocity, b: PlanarVelocity): number => a.x * b.x + a.z * b.z
 const offset = (a: PlanarVelocity, b: PlanarVelocity): PlanarVelocity => ({ x: a.x - b.x, z: a.z - b.z })
 const rightOf = ({ x, z }: PlanarVelocity): PlanarVelocity => ({ x: -z, z: x })
+const clearanceOf = (a: MoverSample, b: MoverSample): number => a.radius + b.radius + SKIN
 
 function interferes({ self, velocity: ask }: Motion, other: MoverSample, horizon = LOOK_SECONDS): boolean {
   const away = offset(other.at, self.at)
   if (dot(away, ask) <= 0) return false
-  const clearance = self.radius + other.radius + SKIN
+  const clearance = clearanceOf(self, other)
   // Inside the buffered contact distance, also check against the current pose: the other
   // body's ask might be stopped by a wall or by another character in the same step.
   const span = { clearance, horizon }
@@ -148,7 +166,8 @@ function encounterFor({ self, velocity }: Walk, blocker: MoverSample): Encounter
   const speed = Math.hypot(velocity.x, velocity.z)
   const side = rightOf(velocity)
   const opposing = dot(velocity, blocker.ask) < -0.5 * speed * Math.hypot(blocker.ask.x, blocker.ask.z)
-  const corridor = corridors.get(self.entity) ?? { origin: self.at, right: { x: side.x / speed, z: side.z / speed } }
+  const line = corridors.get(self.entity) ?? { origin: self.at, right: { x: side.x / speed, z: side.z / speed } }
+  const corridor = { ...line, limit: clearanceOf(self, blocker) }
   return { corridor, blocker: blocker.entity, yielding: opposing && self.order > blocker.order }
 }
 
@@ -195,8 +214,7 @@ function rotated(velocity: PlanarVelocity, right: PlanarVelocity, degrees: numbe
 function withinBand({ self, dt }: Walk, lean: PlanarVelocity, band: Corridor): PlanarVelocity {
   const across = dot(lean, band.right)
   const current = dot(offset(self.at, band.origin), band.right)
-  const bound = 2 * self.radius
-  const next = Math.max(-bound, Math.min(bound, current + across * dt))
+  const next = Math.max(-band.limit, Math.min(band.limit, current + across * dt))
   // Cap just the lateral part, without making a lean retreat even if physics pushed the body out of the band.
   const allowed = Math.sign(across) * Math.max(0, Math.sign(across) * (next - current) / dt)
   const remove = across - allowed
