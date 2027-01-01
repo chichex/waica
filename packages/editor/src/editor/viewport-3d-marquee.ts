@@ -23,17 +23,50 @@ function centreTest(editor: EditorCamera, rect: ScreenRect): (point: THREE.Vecto
   }
 }
 
-/** The Models that can be picked: their own bounds, not those of any prefab child or painted copy. */
+type Drawable = THREE.Mesh | THREE.Line | THREE.Points
+
+function localBounds(object: Drawable): THREE.Box3 | null {
+  if (object instanceof THREE.InstancedMesh) {
+    if (!object.boundingBox) object.computeBoundingBox()
+    return object.boundingBox
+  }
+  const geometry = object.geometry
+  if (!geometry.boundingBox) geometry.computeBoundingBox()
+  return geometry.boundingBox
+}
+
+/** Measures the current pose rather than the cached box of an earlier animation frame. */
+function includePosedMesh(bounds: THREE.Box3, mesh: THREE.Mesh, point: THREE.Vector3): void {
+  const positions = mesh.geometry.getAttribute('position')
+  for (let index = 0; index < (positions?.count ?? 0); index += 1) {
+    bounds.expandByPoint(mesh.getVertexPosition(index, point).applyMatrix4(mesh.matrixWorld))
+  }
+}
+
+/** Measures the version the Model draws, ignoring hidden branches and without changing its cached skin bounds. */
+function drawnBounds(root: THREE.Object3D, bounds: THREE.Box3): THREE.Box3 {
+  const scratch = new THREE.Box3()
+  const point = new THREE.Vector3()
+  root.updateWorldMatrix(true, false)
+  root.updateMatrixWorld(true)
+  bounds.makeEmpty()
+  root.traverseVisible((object) => {
+    if (object instanceof THREE.SkinnedMesh) includePosedMesh(bounds, object, point)
+    else if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) {
+      const box = localBounds(object)
+      if (box) bounds.union(scratch.copy(box).applyMatrix4(object.matrixWorld))
+    }
+  })
+  return bounds
+}
+
+/** A prefab Child and each of its Models are measured separately; painted copies are not selection targets. */
 function hasModelCentre(entity: Entity, inside: (point: THREE.Vector3) => boolean): boolean {
   const bounds = new THREE.Box3()
   const point = new THREE.Vector3()
   return entity.components.some((model) => {
     if (!(model instanceof Model) || !model.root || model.copies !== '' || model.drawnVersion === 'none') return false
-    // Use the Model's own file like a click, not the union of its lighter versions.
-    const root = model.handle?.root ?? model.root
-    root.updateWorldMatrix(true, false)
-    bounds.setFromObject(root)
-    return !bounds.isEmpty() && inside(bounds.getCenter(point))
+    return !drawnBounds(model.root, bounds).isEmpty() && inside(bounds.getCenter(point))
   })
 }
 

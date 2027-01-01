@@ -154,7 +154,7 @@ async function marqueeKnight({ page, url, files }) {
   await openProject(page, { ...files, [SCENE_PATH]: JSON.stringify(scene) })
   const name = page.getByRole('textbox', { name: 'name', exact: true })
   assert.equal(await name.count(), 0, 'the marquee scene must start with no selection')
-  const at = await pagePoint(page, { x, y: y + 0.9, z })
+  const at = await aimAtKnight(page, { x, y: y + 0.9, z })
   const from = { x: at.x - 90, y: at.y - 90 }
   const empty = await page.evaluate(({ x, y }) => !globalThis.__waicaEditor.viewportPick(x, y)?.entity, from)
   assert.ok(empty, 'the marquee must start on empty space')

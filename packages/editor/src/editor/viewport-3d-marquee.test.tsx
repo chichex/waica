@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Model, type SceneEntityJson, type SceneJson } from '@waica/engine'
+import { GltfModelBackend, Model, THREE, type Game, type SceneEntityJson, type SceneJson } from '@waica/engine'
+import { boxMesh, ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
+import { defined } from '../../../engine/src/test-support'
 import { installViewportHost, liveGame, mountViewport, mouseAt, removeViewportHost, tickViewport, type ViewportProps } from './test-viewport'
 
 vi.mock(
@@ -51,6 +53,66 @@ it('replaces selection by centre, including a model that crosses the edge, an oc
   // No centres outside the draw range, including the one behind the camera.
   expect(onRangeSelect).toHaveBeenCalledExactlyOnceWith(['Front', 'Hidden', 'Icon'])
   expect(marquee()).toBeNull()
+})
+
+function drawAround(canvas: HTMLCanvasElement, game: Game, centre: [number, number, number]): void {
+  const { clientX, clientY } = mouseAt(game, centre)
+  drawMarquee(canvas, pixel(clientX - 16, clientY - 16), pixel(clientX + 16, clientY + 16))
+}
+
+it('picks the centre of the drawn lighter version, not the hidden original', async () => {
+  const files = new ShapedModels({
+    '/original.glb': () => [boxMesh([0.2, 0.2, 0.2], [-3, 0, 0])],
+    '/lighter.glb': () => [boxMesh([0.2, 0.2, 0.2], [3, 0, 0])],
+  })
+  vi.spyOn(GltfModelBackend.prototype, 'load').mockImplementation((url) => files.load(url))
+  const props = { src: '/original.glb', lighter: [{ src: '/lighter.glb', from: 5 }] }
+  const scene: SceneJson = { ...SCENE, entities: [{ name: 'Tree', components: [{ type: 'Model', props }] }] }
+  const { mounted, game, onRangeSelect, onSelect } = await setup({ scene })
+  await game.assets.ready()
+  await tickViewport()
+  expect(game.find('Tree')?.get(Model)?.drawnVersion).toBe(1)
+  drawAround(mounted.canvas, game, [-3, 0, 0])
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(null)
+  drawAround(mounted.canvas, game, [3, 0, 0])
+  expect(onRangeSelect).toHaveBeenCalledExactlyOnceWith(['Tree'])
+})
+
+/** Every vertex of this small skin follows one bone. */
+function puppet(root: THREE.Object3D) {
+  const geometry = new THREE.BoxGeometry(0.2, 0.2, 0.2)
+  const count = geometry.getAttribute('position').count
+  const weights = new Float32Array(count * 4)
+  for (let index = 0; index < count; index += 1) weights[index * 4] = 1
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4))
+  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4))
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial())
+  const bone = new THREE.Bone()
+  mesh.add(bone)
+  root.clear().add(mesh)
+  mesh.bind(new THREE.Skeleton([bone]))
+  mesh.computeBoundingBox()
+  return { mesh, bone }
+}
+
+it('uses the currently posed skin rather than its cached rest bounds', async () => {
+  const scene: SceneJson = { ...SCENE, entities: [box('Puppet', [0, 0, 0], 1)] }
+  const { mounted, game, onRangeSelect } = await setup({ scene })
+  const { mesh, bone } = puppet(defined(game.find('Puppet')?.get(Model)?.root))
+  const cached = mesh.boundingBox?.clone()
+  bone.position.x = 3
+  await tickViewport()
+  drawAround(mounted.canvas, game, [3, 0, 0])
+  expect(onRangeSelect).toHaveBeenCalledExactlyOnceWith(['Puppet'])
+  expect(mesh.boundingBox).toEqual(cached)
+})
+
+it('still starts on empty space when only a Model beyond the far plane is under the press', async () => {
+  const scene: SceneJson = { ...SCENE, entities: [box('Far', [0, 0, -30], 2), { name: 'Icon', position: [2, -1, 0] }] }
+  const { mounted, onRangeSelect, onSelect } = await setup({ scene })
+  drawMarquee(mounted.canvas, pixel(400, 300), pixel(540, 390))
+  expect(onSelect).not.toHaveBeenCalled()
+  expect(onRangeSelect).toHaveBeenCalledExactlyOnceWith(['Icon'])
 })
 
 it('toggles the enclosed entities together with Shift, leaving outside entities selected', async () => {

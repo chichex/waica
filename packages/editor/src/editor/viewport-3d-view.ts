@@ -2,7 +2,7 @@
 // the Editor Camera the Game draws through while the live scene is 3D, its
 // first pose (remembered for the scene, else the scene camera's), the pose it
 // remembers per scene, and the moves the viewport's keys and buttons make.
-import { Collider, raycastPick, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
+import { Collider, raycastPick, THREE, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
 import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
 import { alignView, type ViewAlignment } from './viewport-3d-align'
@@ -229,7 +229,11 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
     /** What a click at a client point hits through the editor camera: a Model, an icon (unless `withIcons` is false), the ground, or nothing (CA-13, CA-14). */
     pick: (clientX: number, clientY: number, withIcons = true): RaycastPick<PickedTarget> | null => {
       const at = isActive() ? editor.fractionAt(clientX, clientY) : null
-      return at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
+      const pick = at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
+      if (!withIcons || !pick?.entity) return pick
+      // Selection sees empty space past the far plane. If the closest hit is past it, all later hits are too.
+      const depth = -new THREE.Vector3().copy(pick.point).applyMatrix4(editor.camera.matrixWorldInverse).z
+      return depth <= editor.camera.far ? pick : null
     },
     marquee: (rect: ScreenRect): string[] => isActive() ? marqueeTargets(editor, rect, { entities: game.entities, icons: aids.targets() }) : [],
     align: (direction: ViewAlignment): boolean => canNavigate() && editor.controls.enabled && alignView({ game, live: host.live.current }, editor, direction),

@@ -59,6 +59,38 @@ it.each(['menu', 'keys'] as const)('moves the entity to the Editor Camera pose f
   expect(game.cameraRig.sceneCamera.position.toArray()).toEqual([0, 4, 12])
 })
 
+function underRig(scale: [number, number, number]): SceneJson {
+  return {
+    ...SCENE,
+    camera: { kind: 'perspective', position: [10, 2, 10], target: [0, 2, 0] },
+    entities: [
+      { name: 'Rig', position: [1, 2, 3], scale },
+      { name: 'Foe', parent: 'Rig', position: [1, 0, -3], rotation: [0, 10, 0], scale: [1, 2, 1] },
+    ],
+  }
+}
+
+it.each([[-1, 1, 1], [-2, 3, 2]] satisfies [number, number, number][])('matches the camera under a reflected parent scaled (%s, %s, %s)', async (x, y, z) => {
+  const { game, onTransformed } = await setup({ scene: underRig([x, y, z]) })
+  const entity = defined(game.find('Foe'))
+  alignFrom('keys')
+  expect(entity.position.distanceTo(game.camera.position)).toBeLessThan(1e-6)
+  expect(entity.node.quaternion.angleTo(game.camera.quaternion)).toBeLessThan(1e-6)
+  expect(entity.local?.scale.toArray()).toEqual([1, 2, 1])
+  expect(onTransformed).toHaveBeenCalledTimes(1)
+})
+
+it('does not partly align a child when the parent frame would shear the requested pose', async () => {
+  const { game, onTransformed } = await setup({ scene: underRig([2, 1, 1]) })
+  const entity = defined(game.find('Foe'))
+  const before = entity.position.clone()
+  const rotation = entity.node.quaternion.clone()
+  alignFrom('keys')
+  expect(entity.position.equals(before)).toBe(true)
+  expect(entity.node.quaternion.equals(rotation)).toBe(true)
+  expect(onTransformed).not.toHaveBeenCalled()
+})
+
 it.each(['menu', 'keys'] as const)('looks along the entity from the %s, dropping roll and keeping the orbit radius', async (input) => {
   const { game, onTransformed } = await setup()
   const camera = game.camera
