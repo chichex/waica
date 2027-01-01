@@ -1,3 +1,4 @@
+import type { Box3 } from 'three/webgpu'
 import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
@@ -9,6 +10,7 @@ import { CharacterMotion } from './character-controller.js'
 import { SceneHinges } from './hinge.js'
 import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
+import { liveNavigationShape, navigationBounds, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
@@ -41,7 +43,8 @@ export class PhysicsWorld {
   /** The Rapier world itself, for the modules that query it; nothing outside `physics-3d/` and its tests should touch it. */
   readonly raw: RapierWorld
   private readonly records = new Map<Entity, BodyRecord>()
-  private readonly byCollider = new Map<number, BodyRecord>()
+  private readonly byCollider = new Map<number, { record: BodyRecord; index: number }>()
+  private readonly terrainBounds = new WeakMap<BodyRecord, readonly Box3[]>()
   /** Entities with a RigidBody and, so far, no Collider: warned about at the first step if it stays so. */
   private readonly orphans = new Set<Entity>()
   /** Entities whose Collider takes its Model's shape and has no body, and why: until their file arrives, or for good. */
@@ -107,7 +110,7 @@ export class PhysicsWorld {
 
   /** The record that owns a Rapier collider handle. */
   recordOfCollider(handle: number): BodyRecord | undefined {
-    return this.byCollider.get(handle)
+    return this.byCollider.get(handle)?.record
   }
 
   /** The bodies of the given entities, in their order. */
@@ -176,7 +179,7 @@ export class PhysicsWorld {
   private keep(record: BodyRecord): void {
     this.records.set(record.entity, record)
     this.queriesStale = true
-    for (const { handle } of record.shapes) this.byCollider.set(handle, record)
+    record.shapes.forEach(({ handle }, index) => this.byCollider.set(handle, { record, index }))
     if (record.sensor) this.sensors += 1
     if (record.platform) this.platforms.add(record)
     this.hinges.bodyAdded(record)
@@ -267,6 +270,29 @@ export class PhysicsWorld {
     if (moves) this.queriesStale = true
     this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
     return moves
+  }
+
+  /** @internal A bounded terrain query for one 3D Navigation Grid. */
+  navigationTerrain(): NavigationTerrain {
+    return new NavigationTerrain(this)
+  }
+
+  /** @internal Bounds of a solid fixed shape found by the terrain broad phase. */
+  navigationShape(collider: RapierCollider): LevelShape | undefined {
+    const entry = this.byCollider.get(collider.handle)
+    if (!entry) return undefined
+    const { record, index } = entry
+    const bounds = this.terrainBoundsOf(record)[index]
+    if (!bounds || !record.entity.alive || !record.body.isEnabled() || !collider.isEnabled() || collider.isSensor()) return undefined
+    return liveNavigationShape(collider, bounds, this.R)
+  }
+
+  /** Measured on the first multi-floor plan that meets the body, so a level no such plan walks pays nothing. */
+  private terrainBoundsOf(record: BodyRecord): readonly Box3[] {
+    if (!record.terrain) return []
+    let bounds = this.terrainBounds.get(record)
+    if (!bounds) this.terrainBounds.set(record, (bounds = record.descs.colliders.map((desc) => navigationBounds(this.R, desc))))
+    return bounds
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */

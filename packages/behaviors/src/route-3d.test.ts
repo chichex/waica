@@ -8,13 +8,11 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { installArchetype, RigidBody, type Game, type SceneEntityJson } from '@waica/engine'
+import { installArchetype, RigidBody, type Game } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import type { PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
-import { buildNavigationGrid3d, type NavigationAgent3d, type NavigationGrid3d } from './navigation-grid-3d.js'
-import { lineIsClear, planRoute3d, Route3d } from './route-3d.js'
-import { box, prey, scheduledArena, walker } from './test-route-3d.js'
+import { buildNavigationGrid3d, lineIsClear, planRoute3d, Route3d, walkToward, type NavigationAgent3d, type NavigationGrid3d } from './index.js'
+import { arena, box, prey, track, walker } from './test-route-3d.js'
 
 // Issue #208: how a 3D Chaser or Patrol walks to its goal around the fixed level.
 
@@ -22,23 +20,6 @@ use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: { description: 'The prey Chaser looks for.', states: {} } } }))
 
 const AGENT: NavigationAgent3d = { radius: 0.4, height: 1.8, feet: -0.9, stepHeight: 0.3, maxSlope: 45 }
-
-async function arena(entities: SceneEntityJson[]): Promise<PhysicsFixture> {
-  const fixture = await scheduledArena(entities)
-  fixture.step(1)
-  return fixture
-}
-
-/** The x and z of `name` after each of `frames` steps. */
-function track(fixture: PhysicsFixture, name: string, frames: number): Array<{ x: number; z: number }> {
-  const entity = defined(fixture.game.find(name))
-  const seen: Array<{ x: number; z: number }> = []
-  for (let frame = 0; frame < frames; frame += 1) {
-    fixture.step(1)
-    seen.push({ x: entity.position.x, z: entity.position.z })
-  }
-  return seen
-}
 
 /** A grid over the level from feet at the origin to `to`. */
 const gridOf = (game: Game, to: [number, number]): NavigationGrid3d =>
@@ -108,6 +89,21 @@ describe('planRoute3d (issue #208)', () => {
     const last = defined(plan.waypoints.at(-1))
     expect(last.y).toBeGreaterThan(2)
     expect(last.y).toBeLessThan(3 - 0.4)
+  })
+})
+
+describe('single-floor public routes against the pre-layer planner', () => {
+  it.each([
+    { z: 5, y: 0, reaches: true, waypoints: [[3.75, 1.25], [3.75, 2.75], [0.25, 5.25]], cells: '13,13 14,13 15,14 16,14 17,14 18,14 19,14 19,15 19,16 19,17 18,17 17,17 16,18 15,19 14,20 13,21 12,22' },
+    { z: 10, y: 3, reaches: false, waypoints: [[3.75, 1.25], [3.75, 3.25], [-0.25, 8.25]], cells: '13,13 14,13 15,14 16,14 17,14 18,14 19,14 19,15 19,16 19,17 19,18 18,19 17,20 16,21 16,22 16,23 15,24 14,25 13,26 12,27 11,28' },
+  ] as const)('keeps the exact path to z=$z', async ({ z, y, reaches, waypoints, cells }) => {
+    const { game } = await arena([box('Wall', [0, 2], [6, 2, 0.2]), box('Tower', [0, 10], [2, 3, 2])])
+    const grid = buildNavigationGrid3d(game, { from: { x: 0, y: 0, z: 0 }, to: { x: 0, y, z } }, AGENT)
+    const to = { x: 0, y: z }
+    const walk = walkToward(grid, defined(grid.cellAt(ORIGIN)), { cell: grid.cellAt(to), point: to })
+
+    expect(walk.cells.map((cell) => `${cell.column},${cell.row}`).join(' ')).toBe(cells)
+    expect(planRoute3d(grid, ORIGIN, to)).toEqual({ kind: 'waypoints', reaches, waypoints: waypoints.map(([x, y]) => ({ x, y })) })
   })
 })
 

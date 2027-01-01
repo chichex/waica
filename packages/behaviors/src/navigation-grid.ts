@@ -13,6 +13,8 @@ import {
 export interface GridCell {
   column: number
   row: number
+  /** Distinguishes the additional supports of a 3D cell; absent on its first floor and in 2D. */
+  layer?: number
 }
 
 export interface GridPoint {
@@ -47,6 +49,10 @@ export interface NavigationGrid {
    * Solids (issue #342), which stop a step down into them from outside them.
    */
   canStep?(from: GridCell, to: GridCell): boolean
+  /** The nodes at these coordinates when a column can have multiple supports. */
+  levelsAt?(cell: GridCell): readonly GridCell[]
+  /** A 3D plan may stop with the best point reached when its terrain query runs out. */
+  outOfWork?(): boolean
 }
 
 function findTilemap(game: Game): Tilemap | undefined {
