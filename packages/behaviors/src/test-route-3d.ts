@@ -47,22 +47,33 @@ async function planAlongZ(
 }
 
 /** Two slabs with tops at y = 0 and a 3 m gap between z = 3.875 and z = 6.875. */
-export function planAcrossGap(bridge: 'moving' | 'fixed' | 'none', multiFloor: boolean): Promise<RoutePlan> {
+export function planAcrossGap(bridge: 'moving' | 'fixed' | 'none', multiFloor: boolean, goal = 8.25): Promise<RoutePlan> {
   const slab = (name: string, z: number, length: number): SceneEntityJson => ({
     ...box(name, [0.25, z], [4, 0.5, length]), position: [0.25, -0.25, z],
   })
   const entities = [slab('Near slab', 1.875, 4), slab('Far slab', 8.875, 4)]
   const filler = slab('Bridge', 5.375, 3)
   if (bridge !== 'none') entities.push(bridge === 'moving' ? movingPlatform(filler) : filler)
-  return planAlongZ(entities, { x: 0.25, goal: 8.25, multiFloor })
+  return planAlongZ(entities, { x: 0.25, goal, multiFloor })
 }
 
-export function planPastPlatform(multiFloor: boolean, width: 'thin' | 'wide'): Promise<RoutePlan> {
+export function planPastPlatform(multiFloor: boolean, width: 'thin' | 'wide', goal = 5.25): Promise<RoutePlan> {
   // The thin walker's line at x = 0.05 crosses the platform, but its footprint centred at x = 0.25 misses it.
   // The wide walker's footprint reaches the platform across the cell boundary at x = 0.5.
   const thin = width === 'thin'
   const platform = movingPlatform(box('Thin platform', [thin ? 0.025 : 0.6, 2.25], [0.15, 0.6, 0.2]))
-  return planAlongZ([FLOOR, platform], { x: thin ? 0.05 : 0.25, goal: 5.25, multiFloor }, thin ? { ...AGENT, radius: 0.1 } : AGENT)
+  return planAlongZ([FLOOR, platform], { x: thin ? 0.05 : 0.25, goal, multiFloor }, thin ? { ...AGENT, radius: 0.1 } : AGENT)
+}
+
+export function planPastLowPlatform(obstacle: 'lintel' | 'step'): Promise<RoutePlan> {
+  const base = obstacle === 'step' ? 0.2 : 0
+  const platform = movingPlatform({
+    ...box('Low platform', [0.25, 2.25], [2, 0.2, 1]), position: [0.25, base + 0.1, 2.25],
+  })
+  const other = obstacle === 'step'
+    ? box('Step', [0.25, 2.25], [2, 0.2, 1])
+    : { ...box('Lintel', [0.25, 2.25], [2, 0.2, 1]), position: [0.25, 2, 2.25] } satisfies SceneEntityJson
+  return planAlongZ([FLOOR, platform, other], { x: 0.25, goal: 5.25, multiFloor: false })
 }
 
 export function walker(name: string, at: [number, number], driver: SceneComponentJson): SceneEntityJson {

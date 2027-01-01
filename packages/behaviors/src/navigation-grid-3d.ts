@@ -8,6 +8,7 @@ import {
   type Entity,
   type Game,
   type Point3d,
+  type RayHit3d,
   type SpatialQueryFilter,
   type TilemapGridSpec,
 } from '@waica/engine'
@@ -119,11 +120,18 @@ export function feetOf(entity: Entity): Point3d {
   return { x, y: Number.isFinite(bottom) ? y + bottom : y, z }
 }
 
-/** The ground of a walkable cell: its height and how much it rises per unit across (the tangent of its slope). */
-interface Ground {
+/** A surface's height and the tangent of its slope. */
+interface Surface {
   y: number
   rise: number
 }
+
+interface Ground extends Surface {
+  /** The surface the old sweep would have stepped over, never a floor node. */
+  platform?: Surface
+}
+
+type CellSample = Ground | 'platform-blocked' | null
 
 /** Where the grid looks for ground: from `top` (the higher end's feet plus a body) down `depth`. */
 interface Probe {
@@ -146,6 +154,8 @@ export interface NavigationGrid3d extends NavigationGrid {
   /** Whether a mover whose feet are at `y` beside the cell may step onto it: walkable, and within a step (plus its slope's rise) of `y`. */
   supports(cell: GridCell, y: number): boolean
   canStep(from: GridCell, to: GridCell): boolean
+  /** @internal Whether a platform prevents this single-floor cell from being used as a goal. */
+  platformBlocks?(cell: GridCell): boolean
 }
 
 /** The square of cells, on the lattice anchored at the world origin, covering both ends plus the margin. */
@@ -164,26 +174,25 @@ function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
   return { shape: 'box', center: { x: at.x, y: bottom + SLAB, z: at.y }, size: { x: side, y: 2 * SLAB, z: side } }
 }
 
-/** Find fixed support without overlooking a platform that the narrower clearance sweep would miss. */
-function cellSupport(game: Game, volume: CastVolume3d, { depth, agent }: Probe) {
+/** Sample fixed support, retaining a platform hit only for clearance and step checks (ADR 0038). */
+function sampleCell(game: Game, probe: Probe & { at: GridPoint }): CellSample {
+  const { at, top, depth, agent } = probe
+  const volume = slab(at, top, NAVIGATION_CELL_3D)
   const hit = game.query.cast(volume, DOWN, depth, CLEARANCE)
-  if (!hit || !hit.entity.has(MovingPlatform)) return hit
-  if (hit.distance === 0) return null
+  if (!hit?.entity.has(MovingPlatform)) return clearSurface(game, probe, hit)
+  if (hit.distance === 0) return 'platform-blocked'
 
-  // Look behind the platform for fixed ground. A platform too high to step onto
-  // still obstructs the cell, but its surface never becomes the cell's ground.
+  // A full-cell hit can see a platform that the narrower body sweep misses.
   const fixed = game.query.cast(volume, DOWN, depth, SUPPORT)
-  return fixed && fixed.distance - hit.distance <= agent.stepHeight + HEIGHT_SLACK ? fixed : null
+  if (!fixed || fixed.distance - hit.distance > agent.stepHeight + HEIGHT_SLACK) return 'platform-blocked'
+  const ground = clearSurface(game, probe, fixed)
+  // Walking over a low platform still needs enough headroom above its top.
+  const platform = clearSurface(game, probe, hit)
+  return ground && platform ? { ...ground, platform } : 'platform-blocked'
 }
 
-/**
- * Samples one cell (ADR 0038): its ground is a fixed surface under the cell's
- * square, standable within `maxSlope`. The mover's body must also clear the
- * space above a step under its footprint, moving platforms included.
- */
-function sampleCell(game: Game, at: GridPoint, probe: Probe): Ground | null {
-  const { agent, top } = probe
-  const floor = cellSupport(game, slab(at, top, NAVIGATION_CELL_3D), probe)
+/** A surface is walkable if its slope is climbable and the body clears the space above a step. */
+function clearSurface(game: Game, { at, agent, top }: Probe & { at: GridPoint }, floor: RayHit3d | null): Surface | null {
   // Nothing under it within reach is a pit; a sweep that starts inside the level is under something taller than the probe.
   if (!floor || floor.distance === 0 || floor.normal.y < Math.cos(agent.maxSlope * DEGREES)) return null
   const y = top - floor.distance
@@ -197,15 +206,15 @@ function sampleCell(game: Game, at: GridPoint, probe: Probe): Ground | null {
 }
 
 /** Each cell's ground within `spec`, sampled the first time it is asked for and remembered for the grid's life (A* asks about each cell many times). */
-function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: GridCell) => Ground | null {
-  const sampled = new Map<number, Ground | null>()
+function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: GridCell) => CellSample {
+  const sampled = new Map<number, CellSample>()
   return (cell) => {
     const key = cellIndex(spec.mapWidth, spec.mapHeight, cell.column, cell.row)
     if (key === null) return null
     let ground = sampled.get(key)
     if (ground === undefined) {
       const bounds = gridCellBounds(spec, cell.column, cell.row)
-      ground = bounds ? sampleCell(game, { x: bounds.centerX, y: bounds.centerY }, probe) : null
+      ground = bounds ? sampleCell(game, { ...probe, at: { x: bounds.centerX, y: bounds.centerY } }) : null
       sampled.set(key, ground)
     }
     return ground
@@ -279,9 +288,16 @@ function floorRules(layers: NavigationLayers3d): GroundRules {
   }
 }
 
-function singleFloorRules(agent: NavigationAgent3d, groundAt: (cell: GridCell) => Ground | null): GroundRules {
-  const reach = (ground: Ground, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+function singleFloorRules(agent: NavigationAgent3d, sample: (cell: GridCell) => CellSample): GroundRules {
+  const groundAt = (cell: GridCell): Ground | null => {
+    const ground = sample(cell)
+    return ground === 'platform-blocked' ? null : ground
+  }
+  const reach = (ground: Surface, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  const withinStep = (a: Surface, b: Surface, distance: number): boolean =>
+    Math.abs(a.y - b.y) <= reach(a.rise > b.rise ? a : b, distance)
   return {
+    platformBlocks: (cell) => sample(cell) === 'platform-blocked',
     isWalkable: (cell) => groundAt(cell) !== null,
     groundOf: (cell) => groundAt(cell)?.y ?? null,
     supports(cell, y) {
@@ -293,7 +309,9 @@ function singleFloorRules(agent: NavigationAgent3d, groundAt: (cell: GridCell) =
       const b = groundAt(toCell)
       if (!a || !b) return false
       const distance = Math.hypot(toCell.column - fromCell.column, toCell.row - fromCell.row) * NAVIGATION_CELL_3D
-      return Math.abs(a.y - b.y) <= reach(a.rise > b.rise ? a : b, distance)
+      if (!withinStep(a, b, distance)) return false
+      // A fixed step and a platform on it can form one higher obstacle.
+      return !(a.platform || b.platform) || withinStep(a.platform ?? a, b.platform ?? b, distance)
     },
   }
 }

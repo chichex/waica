@@ -12,7 +12,7 @@ import { installArchetype, RigidBody, type Game } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { buildNavigationGrid3d, lineIsClear, planRoute3d, Route3d, walkToward, type NavigationAgent3d, type NavigationGrid3d } from './index.js'
-import { arena, box, planAcrossGap, planPastPlatform, prey, track, walker } from './test-route-3d.js'
+import { arena, box, planAcrossGap, planPastLowPlatform, planPastPlatform, prey, track, walker } from './test-route-3d.js'
 
 // Issue #208: how a 3D Chaser or Patrol walks to its goal around the fixed level.
 
@@ -105,6 +105,24 @@ it('treats a gap with a flush moving platform like an empty gap, but crosses a f
 
 it.each(['thin', 'wide'] as const)('routes a %s walker around a moving platform in its way on fixed ground', async (width) => {
   expect(await planPastPlatform(false, width)).toMatchObject({ kind: 'waypoints', reaches: true })
+})
+
+it('stops short of a goal on a platform in the first unsupported cell', async () => {
+  expect(await planAcrossGap('moving', false, 4.25)).toEqual({
+    kind: 'waypoints', reaches: false, waypoints: [{ x: 0.25, y: 3.75 }],
+  })
+})
+
+it('does not take a shortcut into the goal cell just behind a thin platform', async () => {
+  expect(await planPastPlatform(false, 'thin', 2.48)).toMatchObject({ kind: 'waypoints', reaches: false })
+})
+
+it('routes around a low platform when the walk over it does not clear a lintel', async () => {
+  expect(await planPastLowPlatform('lintel')).toMatchObject({ kind: 'waypoints', reaches: true })
+})
+
+it('routes around a low platform sitting on a step with a combined rise too high to climb', async () => {
+  expect(await planPastLowPlatform('step')).toMatchObject({ kind: 'waypoints', reaches: true })
 })
 
 describe('single-floor public routes against the pre-layer planner', () => {

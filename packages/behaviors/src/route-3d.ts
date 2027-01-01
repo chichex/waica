@@ -36,7 +36,7 @@ const distance = (a: GridPoint, b: GridPoint): number => Math.hypot(b.x - a.x, b
  * last (diagonals as A* takes them). The mover's own cell counts only when it
  * stands on it. On a layered grid the line must stay on connected ground
  * and end on the requested floor. The unlayered grid retains its exception
- * for a target hugging a wall in a cell the mover cannot stand in.
+ * for a target hugging a wall, but not in a cell blocked by a platform.
  */
 export function lineIsClear(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): boolean {
   return grid.layers ? layeredTrace(grid, from, to)?.reaches === true : singleFloorLine(grid, from, to)
@@ -61,10 +61,19 @@ function singleFloorLine(grid: NavigationGrid3d, from: Foothold, to: GridPoint):
     if (sameColumn(cell, previous)) continue
     previous = cell
     const onto = standing ? walksOnto(grid, standing, cell) : grid.supports(cell, from.feet)
-    if (!onto) return sameColumn(cell, goal) && !grid.isWalkable(cell)
+    if (!onto) return sameColumn(cell, goal) && wallHuggingGoal(grid, cell)
     standing = cell
   }
-  return true
+  // A line wholly within one cell skips the step checks.
+  return permitsExactGoal(grid, goal)
+}
+
+function wallHuggingGoal(grid: NavigationGrid3d, cell: GridCell): boolean {
+  return !grid.isWalkable(cell) && permitsExactGoal(grid, cell)
+}
+
+function permitsExactGoal(grid: NavigationGrid3d, cell: GridCell): boolean {
+  return !grid.platformBlocks?.(cell)
 }
 
 /** The cell a plan starts from: the mover's own when it stands on it, else the nearest neighbor within a step of its feet. */
@@ -79,7 +88,7 @@ function startCell(grid: NavigationGrid3d, from: Foothold): GridCell | null {
 /** The cell a plan heads for: the goal's own when walkable, else its nearest walkable neighbor. */
 function goalCell(grid: NavigationGrid3d, to: RoutePoint): GridCell | null {
   const own = grid.cellAt(to)
-  if (!own) return null
+  if (!own || !permitsExactGoal(grid, own)) return null
   if (grid.layers && to.feet !== undefined) {
     return grid.layers.goalIn(own, { ...to, feet: to.feet })
   }
