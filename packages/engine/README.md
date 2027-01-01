@@ -27,13 +27,14 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 
 ## Migrating to 0.40.0: 3D scenes
 
-A 3D game upgrades with no change: what is new in the `Animator` does nothing until the game asks for it, and a game that does not use it plays as before.
+Most 3D games upgrade with no change: what is new in the `Animator` does nothing until the game asks for it.
 
 **Check these in an existing 3D game:**
 
 - **A piece of a character's clone that the game takes out of it**, such as the sword of its glb dropped with `scene.attach(sword)` and moved in `onUpdate`. With `GameOptions.interpolate` it is no longer drawn between two steps once it leaves the clone. An Entity of its own is: spawn one for what falls.
-- **A node hung from a character later and smoothed by hand** in `onFrame`: take the hand-made part out. See [what changed](#new-in-0400-what-a-game-hangs-from-a-character-later-is-drawn-smoothly-too).
+- **A node hung from a character later, moved in `onUpdate` and also smoothed by hand** in `onFrame`: take the hand-made part out. See [what changed](#new-in-0400-what-a-game-hangs-from-a-character-later-is-drawn-smoothly-too).
 - **A `rootMotion` clip on a layer of a rig that is not upright**, such as an armature exported with Z up: it kept traveling, and now it holds still.
+- **TypeScript that reads `boneMap`** from an entry of `animationFiles`: `MappedAnimationFile.boneMap` is optional now, because an entry can have an `as` alone.
 
 **These can go, if the game has them:**
 
