@@ -1,4 +1,4 @@
-import { Component, RigidBody, SIMULATION_STEP, StateMachine, type Game, type GameOptions, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
+import { Component, RigidBody, SIMULATION_STEP, StateMachine, type Game, type GameOptions, type Point3d, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
 import { vi } from 'vitest'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -122,13 +122,15 @@ const buildGrid = navigation.buildNavigationGrid3d
 export function recordSearches() {
   const spy = vi.spyOn(navigation, 'buildNavigationGrid3d')
   const searches: Array<{ name: string; step: number; goal: number }> = []
+  const origins: Point3d[] = []
   spy.mockImplementation((game, ends, agent) => {
     const { from } = ends
+    origins.push(from)
     const mover = game.entities.find(({ position, name }) => name !== 'Player' && position.x === from.x && position.z === from.z && position.y + agent.feet === from.y)
     searches.push({ name: defined(mover).name, step: Math.round(game.time.now / SIMULATION_STEP), goal: ends.to.x })
     return buildGrid(game, ends, agent)
   })
-  return { searches, stop: () => spy.mockRestore() }
+  return { searches, origins, stop: () => spy.mockRestore() }
 }
 
 export function frame(game: Game, steps: number): void {

@@ -116,7 +116,7 @@ Current limits:
   shape; it cannot reveal another floor of the same mesh underneath.
 - A landing too narrow to offer a walkable cell can yield a partial Route. A tread
   shorter than the character controller's 0.20 m landing width may be planned but
-  cannot be climbed. Moving platform links and steering around other movers are not planned.
+  cannot be climbed. Moving platform links and other movers are not part of route planning.
 - Drop and jump trajectories are sampled at the fixed physics step. A thin
   obstacle can sit between samples. The controller still resolves collisions;
   a mover that misses the expected landing replans from its actual support.
@@ -170,6 +170,69 @@ verified prefix; a grid search picks the closest node with a verified walk,
 including nodes still waiting to be expanded. A maneuver is not taken if the
 search runs out of work before proving it wins. The limit counts work, not
 wall-clock time.
+
+### Avoiding other movers
+
+Set `avoidMovers: true` on each 3D `Chaser` or `Patrol` that should steer around
+other opted-in movers and the character with the `player` role. Only the boolean
+`true` enables it. It is off by default and ignored in 2D. An enabled mover with
+no traffic in its way walks as before. The player does not yield automatically,
+and crates and other bodies still interact through the character controller.
+
+Routes are still planned independently. While walking, a mover can keep its
+ask, lean aside far enough to pass (the two navigation radii plus clearance),
+or stand and wait; it never backs up.
+The lean needs footing one step ahead; walls are still the controller's job.
+If a lean makes almost no sideways progress, the mover skips that side for
+this encounter and can try the other one without probing for walls.
+After leaning, the mover asks for a new plan to the same goal from where it
+stands, and waits if its turn is deferred. If it has waited about a second
+without the blocker moving, it goes back to its original ask. A Chaser keeps
+asking to walk, and a Patrol turns around if that ordinary walk is blocked.
+The final approach to a take-off and the jump or drop itself are unchanged.
+
+The check uses positions and velocity asks from the previous Simulation Step;
+it keeps the original ask until that snapshot is available. It looks at most
+three world units ahead and considers up to six nearby movers, closest first,
+plus the player. When neither side is free and both movers see
+each other before entering, the later mover in scene order yields. Two movers
+already face to face inside a single-file passage can still get stuck there,
+including if the passage is too long for them to see each other before entering.
+Root motion and platform carry are only reflected in the previous step's pose.
+Each mover checks up to 24 bucket entries, keeps up to six neighbors plus the
+separately checked player, and shares 32 units across all candidate leans. A
+local terrain scan, a collider visit, a body cast, and a centre ray each cost one
+unit. If either budget runs out, the mover keeps its original ask, so the usual
+physical blockage can remain. These limits count calls and collider candidates,
+not Rapier's internal tree or mesh traversal.
+
+In the Rapier test with 50 opted-in bodies (11 active drivers) over 25 steps,
+the per-mover maxima were 24 bucket visits, six selected neighbors, and four
+terrain queries: one local scan and three casts or rays. The terrain scan
+visited at most three colliders; the highest footing cost was seven units.
+Reproduce with `pnpm test packages/behaviors/src/mover-footing-3d.test.ts`.
+
+Other limits of this local check:
+
+- Movers first detected inside the clearance margin may not pass. Neighbor
+  positions use entity origins, so horizontally offset Colliders can be
+  missed, and a navigation radius can overstate a long body's sideways width.
+- A reversal or a new goal can inherit the old corridor or yield. A side that
+  failed is skipped for the rest of that encounter, even if another angle or
+  newly opened space on that side would work.
+- The footing check can reject leans under a low ceiling, on a walkable ramp,
+  or atop a dynamic body. It checks the requested landing point; near an
+  edge, a wall slide may leave the body beyond the support that was checked.
+- The snapshot is taken in an after-physics update callback. An earlier callback
+  that rewrites a velocity ask can make the snapshot disagree with what physics used.
+- A mover counts as held when its last step made less than a tenth of its ask,
+  measured in the world: on a platform that carries it back almost as fast as it
+  walks, the mover behind it steers around it as if it stood still.
+- In a passage a few millimetres wider than what two bodies need, a mover can
+  stop for about a second at a time while it goes past a stationary one.
+- Movers in a queue behind a held one can keep changing sides without passing.
+- The two-mover single-file replay checks that both clear the opening, not that
+  either goes all the way to its rail end.
 
 ## Armor and shields
 

@@ -31,6 +31,7 @@ export class Chaser extends Component {
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     gravity: { label: 'Gravity (walker)', min: 5, max: 120, step: 1 },
     multiFloor: { label: 'Multi-floor navigation (3D)' },
+    avoidMovers: { label: 'Avoid movers (3D)' },
     ...MANEUVER_PARAMS,
   }
   static override transient = ['vy', 'target', 'route']
@@ -40,6 +41,7 @@ export class Chaser extends Component {
   speed = 3
   gravity = 42
   multiFloor = false
+  avoidMovers = false
   dropHeight?: number
   jumpHeight?: number
   jumpDistance?: number
@@ -79,7 +81,7 @@ export class Chaser extends Component {
     if (!target) this.route.reset()
     const follow = target ? this.route.follow(this.entity, feetOf(target), this.multiFloor ? this : 0) : null
     if (follow) this.game.physics.routes.request(this.entity, follow.prepare)
-    driveRoute3d(this.entity, follow, { speed: this.speed, dt })
+    driveRoute3d(this.entity, follow, { speed: this.speed, dt, avoidMovers: this.avoidMovers === true })
   }
 
   /** Ground pursuit: chase on X when in sight; gravity and Solids always rule. */
