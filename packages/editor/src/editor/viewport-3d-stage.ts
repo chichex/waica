@@ -14,11 +14,20 @@ export const STAGE_GROUND_NAME = 'waica:editor-stage-ground'
 /** The view slice reaches beyond the orbit target, past the back of a framed subject. */
 const STAGE_VIEW_MARGIN = 1.5
 
-/** True when a live entity of the stage carries a light: the prefab lights the stage itself. */
-export function bringsOwnLight(game: Game): boolean {
-  return game.entities.some(
-    (entity) => entity.alive && entity.components.some((component) => component instanceof Sun || component instanceof PointLight || component instanceof SpotLight),
+type StageLight = Sun | PointLight | SpotLight
+type LightDirection = readonly [number, number, number]
+
+/** Lights the prefab brings, including those on its children. */
+function prefabLights(game: Game): StageLight[] {
+  return game.entities.filter((entity) => entity.alive).flatMap((entity) =>
+    entity.components.filter((component) => component instanceof Sun || component instanceof PointLight || component instanceof SpotLight),
   )
+}
+
+function groundShadowDirections(game: Game, lights: readonly StageLight[]): LightDirection[] {
+  const suns = lights.flatMap((light) => light instanceof Sun && game.shadows.isCasting(light) ? [light.direction] : [])
+  // Keep the usual stage margin for the key light and for prefabs with only local lights.
+  return suns.length > 0 ? suns : [STAGE_KEY_LIGHT.direction]
 }
 
 /** True while a Model of `entity` has no mesh yet: its file is loading (or failed), so its size is unknown. */
@@ -59,18 +68,26 @@ function createStageGround(game: Game) {
   return ground
 }
 
-/** Cover the view and its projection on y = 0 along the key light, even when looking at a raised part. */
-function stageReceiver(editor: EditorCamera): THREE.Sphere | null {
+function projectOntoGround(view: THREE.Sphere, [x, y, z]: LightDirection): THREE.Sphere | null {
+  if (y === 0) return null // Parallel rays do not project a raised subject onto y = 0.
+  const center = new THREE.Vector3(view.center.x - view.center.y * (x / y), 0, view.center.z - view.center.y * (z / y))
+  const radius = view.radius * Math.hypot(1, x / y, z / y)
+  return [center.x, center.z, radius].every(Number.isFinite) ? new THREE.Sphere(center, radius) : null
+}
+
+/** Cover the view and its projections along the casting Sun directions, without changing their shadow maps. */
+function stageReceiver(editor: EditorCamera, directions: readonly LightDirection[]): THREE.Sphere | null {
   const { camera, controls } = editor
   camera.updateWorldMatrix(true, false)
   const distance = camera.position.distanceTo(controls.target)
   const view = sunShadowReceiver(camera, distance * STAGE_VIEW_MARGIN)
   if (!view) return null
-  const [x, y, z] = STAGE_KEY_LIGHT.direction
-  const projected = view.center.clone().addScaledVector(new THREE.Vector3(x, y, z), -view.center.y / y)
-  const radius = view.radius * Math.hypot(1, x / y, z / y)
-  view.union(new THREE.Sphere(projected, radius))
-  return [view.center.x, view.center.y, view.center.z, 2 * view.radius].every(Number.isFinite) ? view : null
+  const receiver = view.clone()
+  for (const direction of directions) {
+    const projected = projectOntoGround(view, direction)
+    if (projected) receiver.union(projected)
+  }
+  return [receiver.center.x, receiver.center.y, receiver.center.z, 2 * receiver.radius].every(Number.isFinite) ? receiver : null
 }
 
 function fitKeyShadow(game: Game, light: THREE.DirectionalLight, receiver: THREE.Sphere): boolean {
@@ -119,8 +136,9 @@ export function createStageAids3d(game: Game, editor: EditorCamera, host: EditVi
   return {
     sync(): void {
       frame()
-      light.visible = !bringsOwnLight(game)
-      const receiver = host.live.current.stageGround !== false ? stageReceiver(editor) : null
+      const lights = prefabLights(game)
+      light.visible = lights.length === 0
+      const receiver = host.live.current.stageGround !== false ? stageReceiver(editor, groundShadowDirections(game, lights)) : null
       ground.visible = receiver !== null
       if (receiver) {
         const diameter = 2 * receiver.radius

@@ -114,10 +114,9 @@ describe('the 3D Prefab Stage’s lighting (issue #297)', () => {
     expect(own.castShadow).toBe(true)
   })
 
-  it.each([Sun, SpotLight])('keeps an authored $componentName casting instead of the key', async (Light) => {
+  it('keeps an authored SpotLight casting instead of the key', async () => {
     const { game } = await mountStage('objects/crate')
-    const own = defined(game.find('crate')).add<Sun | SpotLight>(Light)
-    if (own instanceof SpotLight) own.offsetY = 2
+    const own = defined(game.find('crate')).add(SpotLight, { offsetY: 2 })
     await tick()
 
     expect(keyOf(game)).toMatchObject({ visible: false, castShadow: false })
@@ -126,7 +125,23 @@ describe('the 3D Prefab Stage’s lighting (issue #297)', () => {
   })
 })
 
-describe('stage key shadow fitting (issue #528)', () => {
+describe('stage directional shadow coverage (issue #528)', () => {
+  it('covers the distant shadow of a low authored Sun without moving the camera', async () => {
+    const { game } = await mountStage('objects/crate')
+    const pose = game.camera.position.toArray()
+    const sun = defined(game.find('crate')).add(Sun, { direction: [0, -0.075, -1] })
+    await tick()
+
+    const light = defined(sun.light)
+    expect(light.castShadow).toBe(true)
+    expect(keyOf(game)).toMatchObject({ visible: false, castShadow: false })
+    expect(game.camera.position.toArray()).toEqual(pose)
+    // The ray from the crate's top travels far down the stage, well past the key light's footprint.
+    const shadow = new THREE.Vector3(0, 0, -1 / 0.075)
+    expectInView(shadow, game.camera)
+    expectGroundAndMapCover(game, shadow, light)
+  })
+
   it('keeps lighting without casting when the view no longer admits a fit', async () => {
     const { game } = await mountStage('objects/crate')
     const light = keyOf(game)
@@ -256,11 +271,15 @@ function holdRowModel(): ShapedModels {
   return files
 }
 
-function expectGroundAndMapCover(game: Game, point: THREE.Vector3): void {
+function expectInView(point: THREE.Vector3, camera: THREE.Camera): void {
+  const ndc = point.clone().project(camera)
+  expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z))).toBeLessThan(1)
+}
+
+function expectGroundAndMapCover(game: Game, point: THREE.Vector3, light = keyOf(game)): void {
   const local = groundOf(game).worldToLocal(point.clone())
   expect(Math.max(Math.abs(local.x), Math.abs(local.y))).toBeLessThan(0.5)
-  const shadow = point.clone().project(keyOf(game).shadow.camera)
-  expect(Math.max(Math.abs(shadow.x), Math.abs(shadow.y), Math.abs(shadow.z))).toBeLessThan(1)
+  expectInView(point, light.shadow.camera)
 }
 
 describe('the 3D Prefab Stage of a prefab with copies (issue #482)', () => {
@@ -321,9 +340,7 @@ describe('the 3D Prefab Stage of a prefab with children (issue #362, ADR 0061)',
     expect(aimError(camera, center)).toBeLessThan(0.01)
 
     const top = new THREE.Vector3(-1, 5, -1)
-    const lightCamera = keyOf(game).shadow.camera
-    const ndc = top.clone().project(lightCamera)
-    expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z))).toBeLessThan(1)
+    expectInView(top, keyOf(game).shadow.camera)
     expectGroundAndMapCover(game, top.addScaledVector(new THREE.Vector3(...STAGE_KEY_LIGHT.direction), 5))
   })
 })

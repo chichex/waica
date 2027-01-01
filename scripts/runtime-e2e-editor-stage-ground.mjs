@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 const VIEW_KEY = 'waica:editor:view'
 const KEY_LIGHT = 'waica:editor-stage-light'
 const GROUND = 'waica:editor-stage-ground'
+const TORCH_CASTER = 'stage-shadow-test-caster'
 const groundToggle = (page) => page.getByRole('button', { name: 'Show ground', exact: true })
 
 export async function setStageGround(page, shown) {
@@ -90,16 +91,16 @@ export async function knightGround({ page, inspector, capture, off, empty, model
 }
 
 /** Put a temporary caster between the torch's own PointLight and a known visible spot on y=0. */
-function addTorchCaster(keyName) {
+function addTorchCaster({ keyName, casterName }) {
   const game = globalThis.__waicaEditor.viewportGame()
   const torch = game.find('torch')
   const model = torch.components.find((component) => component.constructor.componentName === 'Model')
   const point = torch.components.find((component) => component.constructor.componentName === 'PointLight')
   const lightAt = point.light.getWorldPosition(torch.position.clone())
   const target = torch.position.clone().set(0.85, 0, 0.8)
-  const caster = game.spawn('stage-shadow-test-caster')
+  const caster = game.spawn(casterName)
   caster.position.copy(lightAt).lerp(target, 0.5)
-  caster.add(model.constructor, { shape: 'box', size: 0.18, castShadows: true })
+  caster.add(model.constructor, { shape: 'box', size: 0.18, castShadows: false, receiveShadows: false })
   game.camera.position.set(1.8, 2.5, 3.2)
   game.camera.lookAt(0, 0.2, 0.25)
   return {
@@ -110,10 +111,14 @@ function addTorchCaster(keyName) {
 }
 
 export async function torchGround({ page, inspector, capture }) {
-  const { sample, ownCasts, keyVisible } = await page.evaluate(addTorchCaster, KEY_LIGHT)
+  const { sample, ownCasts, keyVisible } = await page.evaluate(addTorchCaster, { keyName: KEY_LIGHT, casterName: TORCH_CASTER })
   assert.ok(sample && ownCasts && !keyVisible, 'the torch must cover the sample with its own shadow and no key light')
-  const off = await capture(page)
   await setStageGround(page, true)
+  const off = await capture(page)
+  await page.evaluate((name) => {
+    const [model] = globalThis.__waicaEditor.viewportGame().find(name).components
+    model.castShadows = true
+  }, TORCH_CASTER)
   const on = await capture(page)
   await setStageGround(page, false)
   const pixels = await inspector.evaluate(groundPixels, { off, on, patch: patchAround(sample, 16) })
