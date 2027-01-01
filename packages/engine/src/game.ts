@@ -883,6 +883,7 @@ export class Game {
       if (this.sceneSpace === '3d') this.programs.frameDrawn(drawOverlay ? () => drawOverlay(this.renderer) : undefined)
       this.spriteBatches.frameDrawn()
     } finally {
+      this.shadows.stills.closeFrame()
       restoreBase()
     }
   }
