@@ -93,8 +93,8 @@ class LiveHinge {
 export class SceneHinges {
   private readonly leaves = new Set<Entity>()
   private readonly joints = new Map<Entity, LiveHinge>()
-  /** The first mount defines zero for this leaf, even if a Rapier body is replaced. */
-  private readonly frames = new WeakMap<RigidBody, Frames>()
+  /** The first mount on a target defines zero for this leaf, even if a Rapier body is replaced. */
+  private readonly frames = new WeakMap<RigidBody, { frames: Frames; target: string | undefined }>()
   private ground?: RapierBody
   private dirty = false
 
@@ -151,11 +151,11 @@ export class SceneHinges {
     const target = this.targetOf(entry, entries, params.target)
     if (target === undefined) return false
     const targetPose = target ? poseOf(target.body) : WORLD_POSE
-    const frames = this.frames.get(rigid) ?? jointFrames(poseOf(leaf.body), targetPose, params)
+    const frames = this.framesOf(rigid, leaf, targetPose, params)
     if (!fits(frames.anchor)) return false
     leaf.body.setEnabled(true)
     const hinge = this.createJoint(target?.body ?? this.worldAnchor(), { leaf, frames, params })
-    this.frames.set(rigid, frames)
+    this.frames.set(rigid, { frames, target: params.target })
     this.joints.set(leaf.entity, hinge)
     const pending = pendingHinge(rigid)
     if (pending) {
@@ -163,6 +163,12 @@ export class SceneHinges {
       clearPendingHinge(rigid)
     }
     return true
+  }
+
+  /** Frames are local to the anchor: the ones measured on another target mean nothing on this one. */
+  private framesOf(rigid: RigidBody, leaf: BodyRecord, targetPose: Pose, params: Params): Frames {
+    const kept = this.frames.get(rigid)
+    return kept && kept.target === params.target ? kept.frames : jointFrames(poseOf(leaf.body), targetPose, params)
   }
 
   private worldAnchor(): RapierBody {

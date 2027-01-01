@@ -178,6 +178,24 @@ it.each(['Frame', 'Door'])('keeps zero and remounts only once when rebuilding %s
   expect(rebuilt.state()[0]).toBeCloseTo(38, 2)
 })
 
+it('measures its pivot again when the hinge is given another target', async () => {
+  const post = box('Frame', [-0.5, 1.15, 0], { size: [0.2, 2.2, 0.2] })
+  const fixture = await physicsFixture([post, door()], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const leaf = live(fixture)
+  leaf.rigid.hingeTarget = 'Frame'
+  leaf.world.attach(leaf.entity)
+  fixture.step(3)
+  const rebuilt = live(fixture)
+  const joint = revoluteOf(fixture, rebuilt.body)
+  expect(joint.body1().handle).toBe(defined(rebuilt.world.recordOf(defined(fixture.game.find('Frame')))).body.handle)
+  expect(gapOf(joint)).toBeLessThan(0.002)
+  // The pivot the world held is not read as a place on the post: the door stays where it hangs.
+  expect(rebuilt.body.translation().x).toBeCloseTo(1, 3)
+  expect(rebuilt.body.translation().y).toBeCloseTo(1.15, 3)
+  expect(rebuilt.state()[0]).toBeCloseTo(0, 2)
+})
+
 it('a character pushes the door aside and walks through it', async () => {
   const left = box('Left wall', [-2.1, 1.2, 0], { size: [4, 2.4, 0.16] })
   const right = box('Right wall', [4.15, 1.2, 0], { size: [4, 2.4, 0.16] })

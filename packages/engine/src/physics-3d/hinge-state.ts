@@ -12,7 +12,8 @@ export const pendingHinge = (rigid: RigidBody): HingeState | undefined => pendin
 export const clearPendingHinge = (rigid: RigidBody): void => { pending.delete(rigid) }
 
 export function saveHingeState(this: RigidBody): HingeState {
-  return this.game.physics.world?.hingeStateOf(this.entity) ?? [0, 0]
+  // A Save taken while a loaded angle still waits for its joint writes that angle again, not a closed door.
+  return this.game.physics.world?.hingeStateOf(this.entity) ?? pending.get(this) ?? [0, 0]
 }
 
 export function restoreSavedHinge(rigid: RigidBody, value: SaveValue): void {

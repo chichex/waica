@@ -1139,12 +1139,17 @@ origin is at its center, this puts the hinge on its left edge:
   is removed. There is no special door safety or reopening rule.
 - **Inspection and Save.** `inspect_runtime` reports the mounted leaf's measured
   `physics.bodies[].hingeAngle`, not its return setting. A Save keeps the angle
-  and speed about the hinge relative to its anchor, both zero if the joint is
-  not mounted. Loading puts that swing back at the anchor's current pose, waiting
+  and speed about the hinge relative to its anchor: the ones a load left waiting
+  if the joint is not mounted yet, and zero if there are none. Loading puts that swing back at the anchor's current pose, waiting
   for either endpoint if needed. A Save does not keep an arbitrary body pose,
   the other body's momentum or the solver cache. Several interconnected hinges
   are not restored as a single mechanism. Use unique paths: only the first
   entity at a path with a Save hook participates, even if its hinge has not mounted.
+- **Changing a hinge from code.** Whether a body has a hinge, and so whether it
+  takes part in a Save, is read once, when its entity is ready: turning
+  `hingeEnabled` on or off afterwards is not supported. The other hinge fields
+  are read when the joint mounts; a hinge given another `hingeTarget` measures
+  its pivot and its zero again on the new one.
 
 ### Turning clips
 

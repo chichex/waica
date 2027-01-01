@@ -117,6 +117,22 @@ it('restores at the frame after simulation steps while the collider is loading',
   expect(leaf.body.rotation().y).toBeCloseTo(Math.sin(continued[0] * Math.PI / 360), 3)
 })
 
+it('saves again the angle a load left waiting while the frame is still loading', async () => {
+  const backend = new MemorySaveBackend()
+  const { continued } = await saveWhileTurning(backend)
+  const loading = await saveFixture(backend, true)
+  expect(await loading.game.saves.load()).toBe(true)
+  loading.step(2)
+  expect(live(loading).world.raw.impulseJoints.len()).toBe(0)
+  expect(await loading.game.saves.save()).toBe(true)
+
+  const again = await saveFixture(backend, false)
+  expect(await again.game.saves.load()).toBe(true)
+  await again.game.assets.ready()
+  again.step(1)
+  expect(live(again).state()[0]).toBeCloseTo(continued[0], 1)
+})
+
 it('restores a nameless Save onto the mounted joint and ignores invalid pairs', async () => {
   const fixture = await physicsFixture([door()], { simulation: ZERO_GRAVITY })
   fixture.step(1)
