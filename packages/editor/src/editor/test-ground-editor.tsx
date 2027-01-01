@@ -1,15 +1,33 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { vi } from 'vitest'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { Model, THREE, type PrefabChildJson, type SceneEntityJson, type SceneJson } from '@waica/engine'
 import { gray16, groundEntity, pngResponse, weightPng } from '../../../engine/src/assets/test-heightmap'
+import { installEditorDevHook } from '../dev-hook'
 import { MemFS } from '../fs/project-fs'
-import { MAIN, openEditor, readScene } from './test-editor-harness'
+import { installEditorGlobals, MAIN, openEditor, readScene } from './test-editor-harness'
+import { installViewportHost, removeViewportHost } from './test-viewport'
 import { saveWorkspace } from './workspace'
 
 export const urls = new Map<string, Blob>()
 export const loadTexture = vi.fn<THREE.TextureLoader['load']>()
 
-export function mockGroundAssets(): void {
+export function installGroundEditorTest(): void {
+  installEditorGlobals()
+  let uninstall = (): void => {}
+  beforeEach(() => {
+    installViewportHost()
+    uninstall = installEditorDevHook(() => {})
+    mockGroundAssets()
+  })
+  afterEach(() => {
+    uninstall()
+    removeViewportHost()
+    urls.clear()
+    vi.restoreAllMocks()
+  })
+}
+
+function mockGroundAssets(): void {
   urls.clear()
   loadTexture.mockReset()
   vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
@@ -68,6 +86,14 @@ export async function savedGround(fs: MemFS): Promise<SceneEntityJson | undefine
     await Promise.resolve()
   })
   return (await readScene(fs, MAIN)).entities.find(({ name }) => name === 'Ground')
+}
+
+export async function expectLayers(fs: MemFS, expected: unknown): Promise<void> {
+  expect((await savedGround(fs))?.components?.[0]?.props?.groundMaterials).toEqual(expected)
+  await vi.waitFor(() => {
+    expect(live()?.groundMaterials).toEqual(expected)
+    expect(live()?.root?.children).toHaveLength(1)
+  })
 }
 
 export async function openGround(fs: MemFS) {

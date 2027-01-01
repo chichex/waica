@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 vi.mock(
   new URL('../../../../packages/engine/node_modules/three/build/three.webgpu.js', import.meta.url).pathname,
@@ -11,25 +11,10 @@ vi.mock('./play-runner', async () => (await import('./test-editor-stubs')).playR
 
 import { groundEntity, heldResponse, pngResponse } from '../../../engine/src/assets/test-heightmap'
 import { defined } from '../../../engine/src/test-support'
-import { installEditorDevHook } from '../dev-hook'
-import type { MemFS } from '../fs/project-fs'
-import { installEditorGlobals, MAIN, openEditor } from './test-editor-harness'
-import { live, loadTexture, mainSceneButton, mockGroundAssets, openGround, PREFAB, project, savedGround, treeGround, urls } from './test-ground-editor'
-import { installViewportHost, removeViewportHost } from './test-viewport'
+import { MAIN, openEditor } from './test-editor-harness'
+import { expectLayers, installGroundEditorTest, live, loadTexture, mainSceneButton, openGround, PREFAB, project, savedGround, treeGround, urls } from './test-ground-editor'
 
-installEditorGlobals()
-let uninstall = (): void => {}
-beforeEach(() => {
-  installViewportHost()
-  uninstall = installEditorDevHook(() => {})
-  mockGroundAssets()
-})
-afterEach(() => {
-  uninstall()
-  removeViewportHost()
-  urls.clear()
-  vi.restoreAllMocks()
-})
+installGroundEditorTest()
 
 const undo = '{Control>}z{/Control}'
 const one = { color: 0x808080, texturePeriod: 1, rule: { heightAbove: 0 } }
@@ -89,14 +74,6 @@ it.each(['one', 'all'])('keeps Apply %s available for overrides in a 2D scene', 
   expect((await savedGround(fs))?.overrides).toBeUndefined()
   expect(await fs.readText(PREFAB)).toContain('"color": 17')
 })
-
-async function expectLayers(fs: MemFS, expected: unknown): Promise<void> {
-  expect((await savedGround(fs))?.components?.[0]?.props?.groundMaterials).toEqual(expected)
-  await vi.waitFor(() => {
-    expect(live()?.groundMaterials).toEqual(expected)
-    expect(live()?.root?.children).toHaveLength(1)
-  })
-}
 
 it('adds, moves, edits and removes layers as separate edits in the open view', async () => {
   const fs = await project([groundEntity()])
@@ -288,6 +265,24 @@ it('keeps 3D prefab child materials in the instance when applying other override
   expect(screen.queryByRole('button', { name: /Apply (all|other overrides)/ })).toBeNull()
   const blueprint: unknown = JSON.parse(defined(await fs.readText(PREFAB)))
   expect(blueprint).toMatchObject({ children: [{ name: 'Ridge', components: [{ props: { width: 12, color: 7, groundMaterials: original } }] }] })
+})
+
+it('commits a multi-digit base texture period as one viewport edit and one undo step', async () => {
+  const fs = await project([groundEntity('Ground', { texture: 'src/art/rock.png', texturePeriod: 1 })])
+  const { user } = await openGround(fs)
+  const period = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Ground texture period' })
+  const savedPeriod = async () => (await savedGround(fs))?.components?.[0]?.props?.texturePeriod
+  await user.clear(period)
+  await user.type(period, '25')
+  expect(period.value).toBe('25')
+  expect(await savedPeriod()).toBe(1)
+  expect(live()?.texturePeriod).toBe(1)
+  await user.keyboard('{Enter}')
+  expect(await savedPeriod()).toBe(25)
+  await vi.waitFor(() => expect(live()?.texturePeriod).toBe(25))
+  await user.keyboard(undo)
+  expect(await savedPeriod()).toBe(1)
+  await vi.waitFor(() => expect(live()?.texturePeriod).toBe(1))
 })
 
 it.each([false, true])('swaps base material alternatives and undoes consecutive changes independently (inherited: %s)', async (inherited) => {

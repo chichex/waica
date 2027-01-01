@@ -4,6 +4,7 @@ import { isJsonObject } from '../../json-object'
 import { groundPngChoices, groundTextureChoices } from '../ground-images'
 import type { ArtItem, ProjectArt } from '../use-project-art'
 import { CommittedColor, colorInputValue } from './CommittedColor'
+import { CommittedNumber } from './CommittedNumber'
 import { useGroundMaterialIssue } from './ground-material-diagnostics'
 import { OverridableName } from './PropRow'
 import { ProjectImagePicker } from './TextureControls'
@@ -167,7 +168,7 @@ function LayerFields({ index, hasMap, ...props }: LayerFieldsProps) {
     <>
       <LayerLook {...props} prefix={prefix} />
       <div data-ground-field={`${prefix}.texturePeriod`}>
-        <CommittedNumber label="Texture period" value={texturePeriod} placeholder={texturePeriod === undefined ? 'Default: 1' : undefined} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
+        <CommittedNumber name={<span>Texture period</span>} value={texturePeriod} placeholder={texturePeriod === undefined ? 'Default: 1' : undefined} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
         <FieldProblem issue={issue} field={`${prefix}.texturePeriod`} />
       </div>
       {(!hasMap || rule !== undefined) && (
@@ -194,7 +195,7 @@ function RuleFields({ value, onChange }: { value: unknown; onChange: (rule: Fiel
           <option value="slopeAbove">Above a slope</option>
         </select>
       </label>
-      <CommittedNumber label={kind === 'slopeAbove' ? 'Slope threshold (degrees)' : 'Height threshold'} value={threshold} onChange={(number) => onChange({ [kind]: number })} />
+      <CommittedNumber name={<span>{kind === 'slopeAbove' ? 'Slope threshold (degrees)' : 'Height threshold'}</span>} value={threshold} onChange={(number) => onChange({ [kind]: number })} />
     </>
   )
 }
@@ -212,23 +213,6 @@ function ImageChoice({ label, value, choices, onChange }: { label: string; value
         setOpen(false)
       }} />}
     </>
-  )
-}
-
-/** One confirmed number edit, not one structural rebuild per digit. */
-function CommittedNumber({ label, value, placeholder, onChange }: { label: string; value: unknown; placeholder?: string; onChange: (number: number) => void }) {
-  const text = typeof value === 'number' ? String(value) : ''
-  return (
-    <label className="ed-row">
-      <span>{label}</span>
-      <input key={text} type="number" step="any" defaultValue={text} placeholder={placeholder}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-        onBlur={(event) => {
-          const next = event.currentTarget.valueAsNumber
-          if (Number.isFinite(next) && next !== value) onChange(next)
-          else event.currentTarget.value = text
-        }} />
-    </label>
   )
 }
 
