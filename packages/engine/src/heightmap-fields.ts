@@ -1,5 +1,5 @@
 import type { ParamSpec } from './component.js'
-import { inGroundRange, MAX_GROUND_DIMENSION, readGroundLayer, readGroundMaterials, type GroundLayerFields, type GroundMaterialFields } from './ground-material-fields.js'
+import { inGroundRange, MAX_GROUND_DIMENSION, readGroundLayer, readGroundMaterials, type GroundLayerFields, type GroundMaterialField, type GroundMaterialFields } from './ground-material-fields.js'
 
 export const HEIGHTMAP_PARAMS = {
   heightmap: { label: 'Heightmap PNG' },
@@ -18,15 +18,16 @@ export function heightmapConflicts(props: object): string[] {
   return EXCLUDES.filter((key) => Object.hasOwn(props, key))
 }
 
-const projectSegments = (value: string): boolean => !/[:?#\\\p{Cc}]/u.test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
+const projectSegments = (value: string, textureFilename = false): boolean =>
+  !(textureFilename ? /[:\\\p{Cc}]/u : /[:?#\\\p{Cc}]/u).test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
 
-function groundProjectPath(value: string): string | null {
+function groundProjectPath(value: string, textureFilename = false): string | null {
   if (value !== value.trim()) return null
   const relative = value.replace(/^(\.\/|\/)/, '')
   if (!projectSegments(relative)) return null
   try {
     const decoded = decodeURIComponent(relative)
-    if (!projectSegments(decoded) || decoded.split('/').length !== relative.split('/').length) return null
+    if (!projectSegments(decoded, textureFilename) || decoded.split('/').length !== relative.split('/').length) return null
     if (value.startsWith('src/art/')) return value
     if (decoded.startsWith('public/')) return null
     return `public/${decoded}`
@@ -44,7 +45,8 @@ export function heightmapProjectPath(value: unknown): string | null {
 export function resolveGroundAsset(ref: string, resolve: (ref: string) => string): string {
   const url = resolve(ref)
   if (url !== ref) return url
-  const file = groundProjectPath(ref)
+  // Percent-encoded URL delimiters may be literal characters in served texture filenames.
+  const file = groundProjectPath(ref, true)
   if (!file?.startsWith('public/')) return ref
   const served = resolve(file)
   return served === file ? ref : served
@@ -73,22 +75,36 @@ export interface HeightmapFields extends GroundLayerFields {
 // Keep grid edges distinct and avoid over/underflow in single-precision normals and mesh contact calculations.
 const MIN_SIDE = 0.001
 
-type HeightmapResult = { fields: HeightmapFields; problem: null } | { fields: null; problem: string }
-const problem = (message: string): HeightmapResult => ({ fields: null, problem: message })
+export interface GroundMaterialIssue { field: GroundMaterialField; message: string }
+
+/** The Model prop a problem of the ground itself is about; the materials' problems name theirs in `materialIssue`. */
+export type GroundBaseField = 'heightmap' | 'width' | 'length' | 'maxHeight' | 'color' | 'texture' | 'texturePeriod'
+
+type HeightmapResult = { fields: HeightmapFields; problem: null; field?: never; materialIssue?: never }
+  | { fields: null; problem: string; field?: GroundBaseField; materialIssue?: GroundMaterialIssue }
+const problem = (message: string, field: GroundBaseField): HeightmapResult => ({ fields: null, problem: message, field })
+const isSide = (value: unknown): value is number => inGroundRange(value, MIN_SIDE, MAX_GROUND_DIMENSION)
+
+/** Wording shared by the file validator and the Inspector. */
+export const GROUND_PNG_MISSING = 'missing or not a regular file inside the project'
+export const GROUND_PNG_UNREADABLE = 'could not read project PNG'
+export const groundPngUnbundled = (hint: string): string => `not bundled by the project.${hint}`
+export const groundFieldProblem = (entity: string, why: string): string => `Ground on "${entity}": ${why}.`
+export const groundPngProblem = (entity: string, ref: string, why: string): string => `Ground on "${entity}": "${heightmapLabel(ref)}": ${why}`
 
 /** Shared authoring rules for a Model with `heightmap`, after prefab overrides are applied. */
 export function readHeightmapFields(props: Partial<Record<keyof HeightmapFields, unknown>>): HeightmapResult {
   const { heightmap, width, length, maxHeight } = props
-  if (typeof heightmap !== 'string' || heightmapProjectPath(heightmap) === null) return problem('heightmap must be a project PNG reference')
-  if (!inGroundRange(width, MIN_SIDE, MAX_GROUND_DIMENSION) || !inGroundRange(length, MIN_SIDE, MAX_GROUND_DIMENSION)) {
-    return problem(`width and length must each be ${MIN_SIDE} to ${MAX_GROUND_DIMENSION} world units`)
+  if (typeof heightmap !== 'string' || heightmapProjectPath(heightmap) === null) return problem('heightmap must be a project PNG reference', 'heightmap')
+  if (!isSide(width) || !isSide(length)) {
+    return problem(`width and length must each be ${MIN_SIDE} to ${MAX_GROUND_DIMENSION} world units`, isSide(width) ? 'length' : 'width')
   }
-  if (!inGroundRange(maxHeight, 0, MAX_GROUND_DIMENSION)) return problem(`maxHeight must be 0 to ${MAX_GROUND_DIMENSION} world units`)
+  if (!inGroundRange(maxHeight, 0, MAX_GROUND_DIMENSION)) return problem(`maxHeight must be 0 to ${MAX_GROUND_DIMENSION} world units`, 'maxHeight')
   const size = { heightmap, width, length, maxHeight }
   const base = readGroundLayer(props, size, true)
-  if (typeof base === 'string') return problem(base)
+  if ('message' in base) return problem(base.message, base.field)
   if (!Object.hasOwn(props, 'groundMaterials')) return { fields: { ...size, ...base }, problem: null }
   const groundMaterials = readGroundMaterials(props.groundMaterials, size, heightmapProjectPath)
-  if (typeof groundMaterials === 'string') return problem(groundMaterials)
+  if ('message' in groundMaterials) return { fields: null, problem: groundMaterials.message, materialIssue: groundMaterials }
   return { fields: { ...size, ...base, groundMaterials }, problem: null }
 }

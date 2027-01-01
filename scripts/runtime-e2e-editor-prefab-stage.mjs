@@ -13,6 +13,7 @@
 // leg that runs (the WebGPU one draws on SwiftShader since issue #304; pull request
 // CI runs WebGL2 alone, ADR 0054).
 import assert from 'node:assert/strict'
+import { knightGround, torchGround, withStageGroundOff } from './runtime-e2e-editor-stage-ground.mjs'
 
 const PLAYER_PREFAB_PATH = 'src/characters/player.character.json'
 const SKELETON_PREFAB_PATH = 'src/characters/skeleton.character.json'
@@ -120,7 +121,8 @@ async function knightFramed(page, inspector, base) {
     apply: () => { globalThis.__waicaEditor.viewportGame().find('player').node.visible = false },
     undo: () => { globalThis.__waicaEditor.viewportGame().find('player').node.visible = true },
   })
-  return inspector.evaluate(diffBoxInPage, { left: base, right: hidden })
+  const model = await inspector.evaluate(diffBoxInPage, { left: base, right: hidden })
+  return { model, empty: hidden }
 }
 
 /** What the stage's key light adds: the Knight with it against the Knight with it at intensity 0. */
@@ -239,13 +241,14 @@ function assertKnightPixels({ model, light, helpers, grid, orbit, preview, blade
 }
 
 /** The torch's stage: it brings its own PointLight, so it is lit by that alone, with its icon and its flame's shown. */
-async function torchStage(page, helpers, label) {
+async function torchStage({ page, inspector, helpers, label, includeShadows }) {
   const torch = await openStage(page, 'torch')
   assert.deepEqual(torch.lights, ['PointLight'], 'the torch brings its own PointLight')
   assert.equal(torch.keyLight, false, 'the stage leaves a prefab with a light to its own light')
   assert.equal(torch.icons, 2, "the torch's PointLight and its flame show their icons on the stage")
   await helpers.keepScreenshot(`${label}-prefab-stage-torch.png`, await canvasShot(page))
-  return torch
+  const groundShadow = includeShadows ? await torchGround({ page, inspector, capture: canvasShot }) : undefined
+  return { ...torch, groundShadow }
 }
 
 /** Runs in the editor's page: how the skeleton's stage holds its sword: who hangs from whom, how far from the feet, what the selection box and the view take in. */
@@ -294,10 +297,8 @@ async function skeletonStage({ page, inspector, helpers, label }) {
   return { skeleton, group, blade }
 }
 
-/** The flow, with its pixel checks on both Render Backends. */
-export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
-  const prefabBefore = await readText(page, PLAYER_PREFAB_PATH)
-  const knight = await openStage(page, 'player')
+/** The Knight's historical captures have no receiver or self-shadow from the key light. */
+async function knightStage({ page, inspector, helpers, label, includeShadows }, { knight, prefabBefore }) {
   assert.deepEqual(knight.entities, ['player'], 'the stage shows the prefab alone')
   assert.equal(knight.keyLight, true, 'the stage lights a prefab that brings no light')
   assert.equal(knight.gizmo, false, 'the stage has no gizmo: a prefab has no pose of its own')
@@ -306,7 +307,8 @@ export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
 
   const base = await canvasShot(page)
   await helpers.keepScreenshot(`${label}-prefab-stage-knight.png`, base)
-  const model = await knightFramed(page, inspector, base)
+  const { model, empty } = await knightFramed(page, inspector, base)
+  const groundShadow = includeShadows ? await knightGround({ page, inspector, capture: canvasShot, off: base, empty, model }) : undefined
   const light = await keyLightShading(page, inspector, base)
   const helperPixels = await helpersDrawn(page, inspector, base)
   const grid = await gridDrawn(page, inspector, base)
@@ -319,19 +321,25 @@ export async function runPrefabStageFlow({ page, inspector, helpers, label }) {
   await page.waitForTimeout(SAVE_SETTLE_MS)
   assert.equal(await readText(page, PLAYER_PREFAB_PATH), prefabBefore, "the stage's navigation and previews must leave the Knight's prefab byte for byte")
 
-  const torch = await torchStage(page, helpers, label)
-  const { blade, ...skeleton } = await skeletonStage({ page, inspector, helpers, label })
+  const orbit = await inspector.evaluate(diffBoxInPage, { left: base, right: orbited })
+  const preview = await inspector.evaluate(diffBoxInPage, { left: orbited, right: posed })
+  return { knight: { ...knight, groundShadow }, camera, blend, clip, pixels: { model, light, helpers: helperPixels, grid, orbit, preview } }
+}
 
-  const pixels = {
-    model,
-    light,
-    helpers: helperPixels,
-    grid,
-    orbit: await inspector.evaluate(diffBoxInPage, { left: base, right: orbited }),
-    preview: await inspector.evaluate(diffBoxInPage, { left: orbited, right: posed }),
-    blade,
-  }
-  const report = { knight, torch, skeleton, camera, blend, clip, gridReach: grid.box ? grid.box.maxY / grid.height : 0, pixels: Object.fromEntries(Object.entries(pixels).map(([key, value]) => [key, value.count])) }
-  assertKnightPixels(pixels)
-  return report
+/** The flow on either Render Backend; the new ground pixels only run when shadows are requested. */
+export async function runPrefabStageFlow({ page, includeShadows = true, ...rest }) {
+  const stages = await withStageGroundOff(page, async () => {
+    const prefabBefore = await readText(page, PLAYER_PREFAB_PATH)
+    const knight = await openStage(page, 'player')
+    const context = { page, includeShadows, ...rest }
+    const { pixels: knightPixels, ...report } = await knightStage(context, { knight, prefabBefore })
+    const torch = await torchStage(context)
+    const { blade, ...skeleton } = await skeletonStage(context)
+    const pixels = { ...knightPixels, blade }
+    assertKnightPixels(pixels)
+    const { grid } = pixels
+    return { ...report, torch, skeleton, gridReach: grid.box ? grid.box.maxY / grid.height : 0, pixels: Object.fromEntries(Object.entries(pixels).map(([key, value]) => [key, value.count])) }
+  })
+  await page.getByTitle('Back to the scene', { exact: true }).click()
+  return stages
 }

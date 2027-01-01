@@ -11,6 +11,9 @@ import { AppearanceSection } from './AppearanceSection'
 import { BehavioursSection, type MachineCardContext } from './BehavioursSection'
 import { CollisionSection, InlineCollisionSection } from './CollisionSection'
 import { EntityIdentityRows, InstanceChip } from './EntityIdentity'
+import { isGroundModel } from '../ground-prop-edits'
+import { groundBaseProblem } from './ground-material-diagnostics'
+import { GroundMaterialsRow } from './GroundMaterialsRow'
 import { useKnownClips } from '../glb-clips'
 import { isPickableImage } from '../use-project-art'
 import { characterClipsWarning, driverWarning } from './component-meta'
@@ -239,6 +242,7 @@ function EntityBehaviours({
   const { entity, prefabs, onPatchProps } = props
   const split = splitComponents(components)
   const clips = useKnownClips(split.appearance, components)
+  const ground = props.space === '3d' ? components.find(isGroundModel)?.props : undefined
   return (
     <BehavioursSection
       id={entity.name}
@@ -250,6 +254,7 @@ function EntityBehaviours({
       machine={entityMachineContext(props, clips)}
       viewEdit={props.space === '3d' ? props.viewEdit : undefined}
       overriddenFor={instanceOverrides(entity, props.onResetProp, props.onApplyProp).overridesOf}
+      problemFor={(type) => (type === 'Model' && ground ? groundBaseProblem(entity.name, ground) : undefined)}
       onProp={(type, key, value) => props.onProp(entity.name, type, key, value)}
       onPatchProps={onPatchProps && ((patches) => onPatchProps(entity.name, patches))}
       onRemove={(type) => props.onRemoveComponent(entity.name, type)}
@@ -258,6 +263,13 @@ function EntityBehaviours({
       onApply={(type, key) => props.onApplyProp(entity.name, type, key)}
     />
   )
+}
+
+function EntityGround({ entity, model, art, textureFiles, onProp, onResetProp }: Pick<EntityInspectorProps, 'entity' | 'art' | 'textureFiles' | 'onProp' | 'onResetProp'> & { model: Record<string, unknown> }) {
+  const overridden = Object.hasOwn(entity.overrides?.Model ?? {}, 'groundMaterials')
+  return <GroundMaterialsRow key={entity.name} entity={entity.name} model={model} art={art} textureFiles={textureFiles}
+    onChange={(group) => onProp(entity.name, 'Model', 'groundMaterials', group)}
+    onReset={overridden ? () => onResetProp(entity.name, 'Model', 'groundMaterials') : undefined} />
 }
 
 export function EntityInspector(props: EntityInspectorProps) {
@@ -269,6 +281,7 @@ export function EntityInspector(props: EntityInspectorProps) {
   const prefab = entity.prefab ? prefabs[entity.prefab] : undefined
   const split = splitComponents(components)
   const tilemap = components.find((component) => component.type === 'Tilemap')
+  const ground = props.space === '3d' ? components.find(isGroundModel)?.props : undefined
   const updateSchedule = updateScheduleFor(entity.name, components, archetype.registry.components)
   return (
     <UpdateScheduleContext.Provider value={updateSchedule}>
@@ -287,8 +300,9 @@ export function EntityInspector(props: EntityInspectorProps) {
         )}
         <EntityCollision {...props} collision={split.collision} prefab={prefab} />
         {tilemap && <EntityTilemap {...props} art={imageArt} tilemap={tilemap} />}
-        <EntityCopies {...props} components={components} />
+        {!ground && <EntityCopies {...props} components={components} />}
         <EntityBehaviours {...props} components={components} />
+        {ground && <EntityGround {...props} model={ground} />}
         <button className="ed-danger" onClick={() => props.onDelete(entity.name)}>
           🗑 Delete entity
         </button>

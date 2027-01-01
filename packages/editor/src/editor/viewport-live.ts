@@ -56,6 +56,8 @@ export interface ViewportLive {
   project?: string
   /** Draws the 3D helpers (camera frustum, lights, colliders) in edit mode; the icons do not follow it (issue #173 CA-17). */
   helpers3d?: boolean
+  /** Shows the shadow-catching ground on the 3D Prefab Stage. */
+  stageGround?: boolean
   /** The 3D gizmo's mode, space and snap steps (issue #173 CA-18, CA-20). */
   gizmo?: GizmoSettings
   /** Commits the transforms a released gizmo drag left (issue #173 CA-19, CA-21). */

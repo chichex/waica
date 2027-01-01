@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resizeCapsuleAndUndo } from './runtime-e2e-editor-collider.mjs'
 import { runCompressedModelFlow } from './runtime-e2e-editor-compressed.mjs'
 import { runPaintCopiesFlow } from './runtime-e2e-editor-copies.mjs'
+import { runNewGroundFlow } from './runtime-e2e-editor-ground.mjs'
 import { aimAtKnight, knightClickReport } from './runtime-e2e-editor-knight-click.mjs'
 import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
@@ -338,15 +339,16 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     await helpers.keepScreenshot(`${label}-editor-3d-after-orbit.png`, afterOrbit)
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
-    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label })
+    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label, includeShadows })
     const compressed = await inOwnPage(browser, editor.url, runCompressedModelFlow)
     const copies = await inOwnPage(browser, editor.url, runPaintCopiesFlow)
+    const ground = await inOwnPage(browser, editor.url, runNewGroundFlow)
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
     assert.ok(differing >= MIN_DIFFERING_PIXELS, `orbiting must change at least ${MIN_DIFFERING_PIXELS} pixels; ${differing} did`)
     assert.deepEqual(pageErrors, [], 'the editor must raise no page error')
-    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, compressed, copies, differingAfterOrbit: differing }, ...(await shadowFlow()) }
+    return { editor3d: { durationMs: Date.now() - startedAt, drag, clips, camera, preview, newPrefab, prefabStage, compressed, copies, ground, differingAfterOrbit: differing }, ...(await shadowFlow()) }
   } finally {
     // Each resource closes on its own, so one failing close leaves no other open.
     const closers = [inspector && (() => inspector.close()), browser && (() => browser.close()), editor && (() => editor.close())]

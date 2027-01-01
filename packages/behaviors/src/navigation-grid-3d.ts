@@ -8,10 +8,12 @@ import {
   type Entity,
   type Game,
   type Point3d,
+  type RayHit3d,
   type SpatialQueryFilter,
   type TilemapGridSpec,
 } from '@waica/engine'
 import { modelColliderBounds } from './collider-centre.js'
+import { MovingPlatform } from './moving-platform.js'
 import { NavigationLayers3d } from './navigation-layers-3d.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
 
@@ -27,8 +29,9 @@ const SLAB = 0.01
 const HEIGHT_SLACK = 1e-3
 const DOWN = { x: 0, y: -1, z: 0 }
 const DEGREES = Math.PI / 180
-/** What a cell stands on: the fixed level only. Moving bodies (characters, crates) are not ground, and a cast never reads sensors. */
-const LEVEL: SpatialQueryFilter = { without: [RigidBody] }
+/** Characters, crates and sensors do not count; moving platforms can still obstruct a walk. */
+const CLEARANCE: SpatialQueryFilter = { without: [RigidBody] }
+const SUPPORT: SpatialQueryFilter = { without: [RigidBody, MovingPlatform] }
 
 /** What a 3D mover's body asks of the ground it walks on. */
 export interface NavigationAgent3d {
@@ -117,10 +120,15 @@ export function feetOf(entity: Entity): Point3d {
   return { x, y: Number.isFinite(bottom) ? y + bottom : y, z }
 }
 
-/** The ground of a walkable cell: its height and how much it rises per unit across (the tangent of its slope). */
-interface Ground {
+/** A surface's height and the tangent of its slope. */
+interface Surface {
   y: number
   rise: number
+}
+
+interface Ground extends Surface {
+  /** The surface the old sweep would have stepped over, never a floor node. */
+  platform?: Surface
 }
 
 /** Where the grid looks for ground: from `top` (the higher end's feet plus a body) down `depth`. */
@@ -162,14 +170,25 @@ function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
   return { shape: 'box', center: { x: at.x, y: bottom + SLAB, z: at.y }, size: { x: side, y: 2 * SLAB, z: side } }
 }
 
-/**
- * Samples one cell (ADR 0038): its ground is the highest fixed surface under
- * the cell's square below the probe's top, standable within `maxSlope`; the
- * cell is walkable when the mover's body, from a step above the ground under
- * its footprint to its top, clears the fixed level over that footprint.
- */
-function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Ground | null {
-  const floor = game.query.cast(slab(at, top, NAVIGATION_CELL_3D), DOWN, depth, LEVEL)
+/** Sample fixed support, retaining a platform hit only for clearance and step checks (ADR 0038). */
+function sampleCell(game: Game, probe: Probe & { at: GridPoint }): Ground | null {
+  const { at, top, depth, agent } = probe
+  const volume = slab(at, top, NAVIGATION_CELL_3D)
+  const hit = game.query.cast(volume, DOWN, depth, CLEARANCE)
+  if (!hit?.entity.has(MovingPlatform)) return clearSurface(game, probe, hit)
+  if (hit.distance === 0) return null
+
+  // A full-cell hit can see a platform that the narrower body sweep misses.
+  const fixed = game.query.cast(volume, DOWN, depth, SUPPORT)
+  if (!fixed || fixed.distance - hit.distance > agent.stepHeight + HEIGHT_SLACK) return null
+  const ground = clearSurface(game, probe, fixed)
+  // Walking over a low platform still needs enough headroom above its top.
+  const platform = clearSurface(game, probe, hit)
+  return ground && platform ? { ...ground, platform } : null
+}
+
+/** A surface is walkable if its slope is climbable and the body clears the space above a step. */
+function clearSurface(game: Game, { at, agent, top }: Probe & { at: GridPoint }, floor: RayHit3d | null): Surface | null {
   // Nothing under it within reach is a pit; a sweep that starts inside the level is under something taller than the probe.
   if (!floor || floor.distance === 0 || floor.normal.y < Math.cos(agent.maxSlope * DEGREES)) return null
   const y = top - floor.distance
@@ -178,7 +197,7 @@ function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Gr
   // On a slope, a footprint wider than the cell reaches farther uphill than the cell's own highest point, `y`.
   const uphill = (Math.max(0, agent.radius - NAVIGATION_CELL_3D / 2) * (Math.abs(nx) + Math.abs(nz))) / tilt
   const clearance = agent.height - agent.stepHeight - uphill - HEIGHT_SLACK
-  if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, LEVEL)) return null
+  if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, CLEARANCE)) return null
   return { y, rise: Math.sqrt(Math.max(0, 1 - tilt * tilt)) / tilt }
 }
 
@@ -191,7 +210,7 @@ function groundSampler(game: Game, spec: TilemapGridSpec, probe: Probe): (cell: 
     let ground = sampled.get(key)
     if (ground === undefined) {
       const bounds = gridCellBounds(spec, cell.column, cell.row)
-      ground = bounds ? sampleCell(game, { x: bounds.centerX, y: bounds.centerY }, probe) : null
+      ground = bounds ? sampleCell(game, { ...probe, at: { x: bounds.centerX, y: bounds.centerY } }) : null
       sampled.set(key, ground)
     }
     return ground
@@ -266,7 +285,9 @@ function floorRules(layers: NavigationLayers3d): GroundRules {
 }
 
 function singleFloorRules(agent: NavigationAgent3d, groundAt: (cell: GridCell) => Ground | null): GroundRules {
-  const reach = (ground: Ground, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  const reach = (ground: Surface, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  const withinStep = (a: Surface, b: Surface, distance: number): boolean =>
+    Math.abs(a.y - b.y) <= reach(a.rise > b.rise ? a : b, distance)
   return {
     isWalkable: (cell) => groundAt(cell) !== null,
     groundOf: (cell) => groundAt(cell)?.y ?? null,
@@ -279,7 +300,9 @@ function singleFloorRules(agent: NavigationAgent3d, groundAt: (cell: GridCell) =
       const b = groundAt(toCell)
       if (!a || !b) return false
       const distance = Math.hypot(toCell.column - fromCell.column, toCell.row - fromCell.row) * NAVIGATION_CELL_3D
-      return Math.abs(a.y - b.y) <= reach(a.rise > b.rise ? a : b, distance)
+      if (!withinStep(a, b, distance)) return false
+      // A fixed step and a platform on it can form one higher obstacle.
+      return !(a.platform || b.platform) || withinStep(a.platform ?? a, b.platform ?? b, distance)
     },
   }
 }

@@ -88,6 +88,7 @@ export interface ExplorerProps {
   /** Selects the open scene's built-in camera. */
   onSelectCamera: () => void
   onAddEntity: () => void
+  onAddGround?: (heightmap: string) => void
   onCreateScene: () => void
   onCreateFolder: () => void
   onRenameFolder: (from: string, to: string) => void
