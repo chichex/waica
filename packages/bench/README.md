@@ -126,7 +126,20 @@ the game, so every run draws the same picture from the first camera, and prints 
 
 ## Depth of field (issue #507)
 
-Pending the close of this stage of #432. Measure `indoor-room-1` on an integrated GPU,
+Measured at the close of its stage (0.38.0) on an integrated AMD GPU (RADV), Chrome 157, at
+1920×1080, with other work running on the host. Median ms per frame, without and with
+`depthOfField: {}`:
+
+| Scene | Render Backend | Without | With |
+|---|---|---|---|
+| `indoor-room-1`, no limit of lights | WebGPU | 29.0 | 37.5 |
+| `indoor-room-1`, no limit of lights | WebGL2 | 36.4 | 43.4 |
+| Night forest | WebGPU | 21.9 | 25.9 |
+| Night forest | WebGL2 | 22.2 | 31.2 |
+
+The room is one run of each, as below; its p95 moved with the load of the host and is not
+compared. The forest is the mean time between frames on its own page, two rounds. To repeat
+the room, measure `indoor-room-1` on an integrated GPU,
 at an effective 1920×1080, using two runs from the same commit:
 
 ```sh
@@ -376,8 +389,22 @@ the mean of 40 frames paced by `requestAnimationFrame`, two runs each.
 | WebGL2 | 37.8 to 38.3 ms | 32.1 to 32.3 ms |
 
 Draw calls (360 a frame) and triangles are the same with both, so the baselines do not
-change. The full sweep (`pnpm bench --backend=both --gpu --check`) runs at the close of
-this stage of #432.
+change.
+
+### The forest at 0.38.0
+
+Against 0.37.0, side by side in the same run, integrated AMD GPU, Chrome 157, 1920×1080,
+mean time between frames, two rounds each, with other work running on the host:
+
+| Render Backend | 0.37.0 | 0.38.0 |
+|---|---|---|
+| WebGPU | 37.8 ms | 21.9 ms |
+| WebGL2 | 39.7 ms | 22.2 ms |
+
+That is about 45 frames per second: the target of 16.7 ms is still not met at that size. The
+fast shadow filter and the matte trees and ground are what changed. Each matte mesh has a
+material of its own, so the scene counts 52 materials where it counted 25; the draw calls are
+the same, and both `night-forest-1` baselines were recorded again on the NVIDIA RTX 5070 Ti.
 
 ### Local light range (issue #491, pending the close of this stage of #432)
 

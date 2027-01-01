@@ -1,35 +1,35 @@
 {
   "scenario": "night-forest-1",
-  "commit": "29b945fa",
+  "commit": "f92fb5e8",
   "backend": "webgl2",
   "host": {
     "platform": "linux",
     "cpus": 8,
     "chrome": "Google Chrome 157.0.8103.78",
-    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+    "renderer": "ANGLE (NVIDIA, Vulkan 1.4.351 (NVIDIA NVIDIA GeForce RTX 5070 Ti (0x00002C05)), NVIDIA)"
   },
   "counters": {
     "drawCalls": 180,
     "meshes": 71,
     "visibleMeshes": 57,
     "geometries": 34,
-    "materials": 25,
+    "materials": 52,
     "textures": 2,
     "textureSources": 2,
     "entitiesSpawned": 34,
     "entitiesDestroyed": 0,
-    "materialsCreated": 25,
+    "materialsCreated": 52,
     "geometriesCreated": 34
   },
   "triangles": 1494702,
   "timings": {
     "frames": 8,
-    "medianMs": 1866.9999998807907,
-    "p95Ms": 2300.899999856949,
+    "medianMs": 3.200000047683716,
+    "p95Ms": 25.299999952316284,
     "overBudget": true,
     "gcPauses": {
-      "count": 0,
-      "totalMs": 0
+      "count": 1,
+      "totalMs": 1.581
     }
   }
 }

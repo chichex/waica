@@ -88,7 +88,8 @@ short horizontal streak, and the halo of a large blurred object has a small notc
 its convex corners. It does not redraw
 the scene, and uses three frame-sized targets when the scene would otherwise draw straight
 to the canvas. See the [integrated GPU benchmark procedure](../bench/README.md#depth-of-field-issue-507);
-the measured cost is pending the close of this stage of #432.
+on an integrated AMD GPU at 1920×1080 it took 4 to 9 ms more per frame, a quarter to a half
+of a 60 fps frame: on such a GPU, keep it for a cut-scene or a smaller canvas.
 
 ## Migrating to 0.38.0: root motion
 
