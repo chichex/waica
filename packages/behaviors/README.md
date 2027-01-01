@@ -63,9 +63,27 @@ directly, pass `{ from, to, multiFloor: true }` as the second argument to
 A multi-floor waypoint carries `feet`; check height as well as planar distance
 before advancing. Existing calls still use the original single-floor planner.
 
+**Changed in 0.38.0:** Neither planner uses a `MovingPlatform` as ground. A mover
+that used to cross a gap because a platform happened to bridge it now ends its
+Route at the nearest reachable point instead. On fixed ground, the single-floor
+planner still considers a platform that blocks the mover's clearance, while the
+multi-floor planner checks clearance against fixed Colliders only.
+
 Current limits:
 
-- A straight stretch looks for floors along its centre line. A low kerb that only
+- A mover already on a platform can start a plan without fixed support, just as
+  if it were in the air. If no starting support is found, the single-floor planner
+  tries straight ahead and the multi-floor planner returns an empty partial Route.
+  Neither plans how to board, ride or leave a platform.
+- Single-floor mode keeps its usual final approach: it can aim straight at a
+  goal on a platform beside fixed ground in the last cell, just as it can aim at
+  a goal beside a wall. This does not make the platform ground for a route across
+  the gap. A cell can also sample fixed ground at its edge even when its center
+  (the waypoint) overhangs a gap, whether or not a platform is there.
+- In single-floor mode, a goal on fixed ground right behind a platform that stands
+  in the goal's own cell is also aimed at in a straight line for that last cell:
+  the mover walks up to the platform and stops against it.
+- With `multiFloor` on, a straight stretch looks for floors along its centre line. A low kerb that only
   the side of the mover's `Collider` touches is not seen: where it lifts the mover
   into something overhead, such as a low bridge, the mover can stop against it.
   Keep kerbs under low ceilings clear of the walking line, or as wide as the mover.

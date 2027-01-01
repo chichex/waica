@@ -15,3 +15,7 @@ A navigation mesh was rejected. Recast's WASM port would be a second native depe
 ## Consequences
 
 `@waica/engine` gains `game.query.cast` and the `CastVolume3d` type; a cast in a 2D scene throws, as every 3D form does. `@waica/behaviors` gains `buildNavigationGrid3d`, `navigationAgentOf`, `feetOf`, `planRoute3d`, `lineIsClear`, `Route3d`, `walkToward` and `walksOnto`, the constants `NAVIGATION_CELL_3D`, `NAVIGATION_MARGIN_3D` and `ROUTE_ARRIVAL`, the types `NavigationAgent3d`, `NavigationGrid3d`, `Foothold`, `RoutePlan` and `WalkGoal`, and `NavigationGrid.canStep`. A 3D `Chaser` no longer walks into a wall between it and the player, and a 3D `Patrol` no longer turns around at a fixed obstacle on its rail: it walks around it. Its turnaround at an end comes within 0.1 of it, or half its stride, instead of past it. Jumps and drops off ledges, moving platforms and steering around other bodies are not planned here; a mover pushes past a crate as the character controller lets it.
+
+## Amendment (0.38.0, issue #530)
+
+A `MovingPlatform` is no longer ground for a cell. The sweep that finds a cell's ground leaves out the entities with a `MovingPlatform` as well as those with a `RigidBody`; the sweeps that check the mover's clearance and the step between two cells still see a platform, so one standing on fixed ground blocks a walk as before. A gap that only a platform bridges is a gap, wherever the platform is when the plan is made. The planner over several floors (issue #521) already read its floors from the fixed terrain only.

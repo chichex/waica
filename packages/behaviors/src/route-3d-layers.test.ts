@@ -13,7 +13,7 @@ import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { physicsFixture, worldOf } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { buildNavigationGrid3d, feetOf, lineIsClear, planRoute3d, Route3d, type Foothold, type NavigationGrid3d } from './index.js'
-import { arena, box, prey, track, walker } from './test-route-3d.js'
+import { arena, box, planAcrossGap, planPastPlatform, prey, track, walker } from './test-route-3d.js'
 
 use3dTestEnvironment()
 beforeEach(() => installArchetype({ roles: { player: { description: 'The prey Chaser looks for.', states: {} } } }))
@@ -64,6 +64,22 @@ it.each([0, UPPER])('takes the bridge route at feet height %s', async (height) =
   const end = defined(track(fixture, 'Ghoul', 90).at(-1))
   expect(end.z).toBeCloseTo(to.y, 0)
   expect(feetOf(defined(fixture.game.find('Ghoul'))).y).toBeCloseTo(height, 1)
+})
+
+it('treats a gap with a flush moving platform like an empty gap, but crosses a fixed bridge', async () => {
+  const plan = await planAcrossGap('moving', true)
+
+  expect(plan).toEqual(await planAcrossGap('none', true))
+  expect(plan).toMatchObject({ kind: 'waypoints', reaches: false })
+  if (plan.kind !== 'waypoints') return
+  const last = defined(plan.waypoints.at(-1))
+  expect(last).toMatchObject({ x: 0.25, y: 3.75 })
+  expect(last.feet).toBeCloseTo(0, 3)
+  expect(await planAcrossGap('fixed', true)).toEqual({ kind: 'straight' })
+})
+
+it.each(['thin', 'wide'] as const)('only checks fixed ground and headroom for a %s walker near a moving platform', async (width) => {
+  expect(await planPastPlatform(true, width)).toEqual({ kind: 'straight' })
 })
 
 it('finds the two floors in the sampled columns between bridge piers', async () => {
