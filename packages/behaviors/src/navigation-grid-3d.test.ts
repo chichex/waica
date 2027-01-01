@@ -191,10 +191,18 @@ describe('navigationAgentOf and feetOf on a mirrored body and on one of several 
 describe('buildNavigationGrid3d over a table that is one entity (issue #472)', () => {
   it('goes under its top, whose underside clears the body, and around its legs', async () => {
     // Its legs, 0.2 wide, stand 1.9 from its centre on x and z.
-    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]), true)
+    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]))
 
     expect(under.groundOf(at(under, 0.1, 2.6))).toBeCloseTo(0, 3)
     // Straight ahead, cell by cell.
+    expect(findPath(under, at(under, 0.1, 0.1), at(under, 0.1, 4.9))).toHaveLength(9)
+    for (const [x, z] of [[-1.9, 0.6], [1.9, 0.6], [-1.9, 4.4], [1.9, 4.4]] as const) expect(under.isWalkable(at(under, x, z))).toBe(false)
+  })
+
+  it('does the same with several floors turned on (issue #521)', async () => {
+    const under = gridOf(await level([table('Table', { position: [0, 0, 2.5], width: 4, height: 2.4 })]), true)
+
+    expect(under.groundOf(at(under, 0.1, 2.6))).toBeCloseTo(0, 3)
     expect(findPath(under, at(under, 0.1, 0.1), at(under, 0.1, 4.9))).toHaveLength(9)
     for (const [x, z] of [[-1.9, 0.6], [1.9, 0.6], [-1.9, 4.4], [1.9, 4.4]] as const) expect(under.supports(at(under, x, z), 0)).toBe(false)
   })

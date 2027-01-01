@@ -1,3 +1,4 @@
+import type { Box3 } from 'three/webgpu'
 import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
@@ -7,7 +8,7 @@ import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
-import { liveNavigationShape, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
+import { liveNavigationShape, navigationBounds, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
@@ -41,6 +42,7 @@ export class PhysicsWorld {
   readonly raw: RapierWorld
   private readonly records = new Map<Entity, BodyRecord>()
   private readonly byCollider = new Map<number, { record: BodyRecord; index: number }>()
+  private readonly terrainBounds = new WeakMap<BodyRecord, readonly Box3[]>()
   /** Entities with a RigidBody and, so far, no Collider: warned about at the first step if it stays so. */
   private readonly orphans = new Set<Entity>()
   /** Entities whose Collider takes its Model's shape and has no body, and why: until their file arrives, or for good. */
@@ -253,9 +255,17 @@ export class PhysicsWorld {
     const entry = this.byCollider.get(collider.handle)
     if (!entry) return undefined
     const { record, index } = entry
-    const bounds = record.terrainBounds[index]
+    const bounds = this.terrainBoundsOf(record)[index]
     if (!bounds || !record.entity.alive || !record.body.isEnabled() || !collider.isEnabled() || collider.isSensor()) return undefined
     return liveNavigationShape(collider, bounds, this.R)
+  }
+
+  /** Measured on the first multi-floor plan that meets the body, so a level no such plan walks pays nothing. */
+  private terrainBoundsOf(record: BodyRecord): readonly Box3[] {
+    if (!record.terrain) return []
+    let bounds = this.terrainBounds.get(record)
+    if (!bounds) this.terrainBounds.set(record, (bounds = record.descs.colliders.map((desc) => navigationBounds(this.R, desc))))
+    return bounds
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */

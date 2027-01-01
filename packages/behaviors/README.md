@@ -65,6 +65,10 @@ before advancing. Existing calls still use the original single-floor planner.
 
 Current limits:
 
+- A straight stretch looks for floors along its centre line. A low kerb that only
+  the side of the mover's `Collider` touches is not seen: where it lifts the mover
+  into something overhead, such as a low bridge, the mover can stop against it.
+  Keep kerbs under low ceilings clear of the walking line, or as wide as the mover.
 - Put stacked surfaces in separate collider shapes. A single mesh Collider is queried
   through Rapier's acceleration structure, with one support per column from that
   shape; it cannot reveal another floor of the same mesh underneath.

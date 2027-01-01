@@ -236,11 +236,11 @@ export class Route3d {
 
   private atGoal(entity: Entity, { to, arrival }: RouteGoal): boolean {
     const vertical = this.multiFloor ? this.floorBand : Infinity
-    return hasReached(groundPoint(entity), to, { planar: arrival, vertical })
+    return hasReached(this.at(entity), to, { planar: arrival, vertical })
   }
 
   private direction(entity: Entity, { to, arrival }: RouteGoal): PlanarVelocity | null {
-    const at = groundPoint(entity)
+    const at = this.at(entity)
     if (!this.plan) return this.failedFor(to) ? null : toward(at, to, arrival)
     if (this.changedFloor(to)) return null
     if (this.plan.kind === 'straight') return toward(at, to, arrival)
@@ -250,6 +250,13 @@ export class Route3d {
     // At the goal's cell: the goal is in plain reach from here.
     this.plan = STRAIGHT
     return toward(at, to, arrival)
+  }
+
+  /** Where the mover is on the ground plane; its feet are read from its Collider only when floors are told apart. */
+  private at(entity: Entity): Foothold {
+    if (this.multiFloor) return groundPoint(entity)
+    const { x, y, z } = entity.position
+    return { x, y: z, feet: y }
   }
 
   private changedFloor(to: Foothold): boolean {
