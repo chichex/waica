@@ -45,6 +45,13 @@ Use the proposed button codes only if they are free: binding the same code to tw
 
 Play in the editor and web exports use the same controls. An Action left out of `src/controls.json` still takes the archetype's bindings in Play, as before, and those now carry its touch button: for a game without a roll button, keep `dodge` in the file without `Touch:B`. In both 2D and 3D, `'auto'` now tracks the last input device rather than keeping the controls up after the first touch.
 
+## New in 0.38.0: 3D navigation on stacked floors
+
+`Chaser` and `Patrol` can walk between floors joined by stairs or a ramp. The live
+fixed Colliders supply up to four walkable floors per grid cell, lowest first.
+Use separate collider shapes for stacked surfaces. See [3D navigation](../behaviors/README.md#3d-navigation)
+for project-owned movers and the feet-height convention. No scene migration is required.
+
 ## New in 0.38.0: depth of field in 3D scenes
 
 Set `render.post.depthOfField` to `{}` to keep the camera’s aim in focus. Or set a

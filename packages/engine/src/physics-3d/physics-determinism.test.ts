@@ -148,7 +148,10 @@ describe('the simulation is deterministic (CA-11)', () => {
   it('reaches the committed position hash on every platform: 200 stacked boxes, 300 steps', async () => {
     const fixture = await physicsFixture(stackedBoxes())
 
-    fixture.step(300)
+    fixture.step(150)
+    const terrain = worldOf(fixture.game).navigationTerrain({ height: 1.8, maxSlope: 45 })
+    expect(terrain.supports({ x: 0, z: 0, side: 0.5 })[0]?.y).toBeCloseTo(0, 3)
+    fixture.step(150)
 
     expect(positionHash(fixture)).toBe('f3f6d146e88130818f3548d17ba253bb')
   })

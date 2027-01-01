@@ -7,6 +7,7 @@ import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
+import { liveNavigationShape, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
@@ -240,6 +241,23 @@ export class PhysicsWorld {
     if (moves) this.queriesStale = true
     this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
     return moves
+  }
+
+  /** @internal A bounded terrain query for one 3D Navigation Grid. */
+  navigationTerrain(body: { height: number; maxSlope: number }): NavigationTerrain {
+    return new NavigationTerrain(this, body)
+  }
+
+  /** @internal Live fixed Collider shapes; empty entries also count against the caller's work budget. */
+  *fixedNavigationShapes(): Iterable<LevelShape | undefined> {
+    for (const record of this.records.values()) {
+      yield undefined
+      if (record.terrainBounds.length === 0 || !record.entity.alive || !record.body.isEnabled()) continue
+      for (const [index, bounds] of record.terrainBounds.entries()) {
+        const shape = record.shapes[index]
+        yield shape?.isEnabled() && !shape.isSensor() ? liveNavigationShape(shape, bounds, this.R) : undefined
+      }
+    }
   }
 
   /** Identity of the current solid level as sampled by the 3D Navigation Grid. Never moves colliders. */

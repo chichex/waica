@@ -12,6 +12,7 @@ import {
   type TilemapGridSpec,
 } from '@waica/engine'
 import { modelColliderBounds } from './collider-centre.js'
+import { NavigationLayers3d } from './navigation-layers-3d.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
 
 /** The side of a 3D Navigation Grid's square cells on the ground plane, in world units. */
@@ -136,6 +137,8 @@ interface Probe {
  */
 export interface NavigationGrid3d extends NavigationGrid {
   readonly agent: NavigationAgent3d
+  /** @internal The floor-aware query, absent on the legacy single-floor grid. */
+  readonly layers?: NavigationLayers3d
   /** The height of a walkable cell's ground; null for a cell that is not walkable or outside the grid. */
   groundOf(cell: GridCell): number | null
   /** Whether a mover whose feet are at `y` beside the cell may step onto it: walkable, and within a step (plus its slope's rise) of `y`. */
@@ -207,15 +210,34 @@ export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Poi
   const { from, to } = ends
   const spec = windowSpec(from, to)
   const top = Math.max(from.y, to.y) + agent.height
-  const groundAt = groundSampler(game, spec, { agent, top, depth: top - (Math.min(from.y, to.y) - agent.height) })
-  const reach = (ground: Ground, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  const depth = top - (Math.min(from.y, to.y) - agent.height)
+  const valid = validProbe(spec, { agent, top, depth })
+  const terrain = valid ? game.physics.world?.navigationTerrain(agent) : undefined
+  const layers = terrain && (terrain.layered || terrain.exhausted) ? new NavigationLayers3d(spec, {
+    agent,
+    terrain,
+    obstruction: (at, bottom, depth) => terrain.headroom({ x: at.x, y: bottom + SLAB, z: at.y }, 2 * agent.radius, depth),
+  }) : undefined
+  const groundAt = valid ? groundSampler(game, spec, { agent, top, depth }) : () => null
+  return {
+    ...gridGeometry(spec),
+    agent,
+    ...(layers ? floorRules(layers) : singleFloorRules(agent, groundAt)),
+  }
+}
+
+function validProbe(spec: TilemapGridSpec, { agent, top, depth }: Probe): boolean {
+  const { radius, height, feet, maxSlope, stepHeight } = agent
+  const values = [spec.originX, spec.originY, spec.mapWidth * spec.mapHeight, top, depth, 2 * radius, height, feet, maxSlope, stepHeight]
+  return agent.radius > 0 && agent.height > 0 && agent.stepHeight >= 0 && values.every((value) => value !== undefined && Number.isFinite(Math.fround(value))) &&
+    Number.isSafeInteger(spec.mapWidth * spec.mapHeight)
+}
+
+function gridGeometry(spec: TilemapGridSpec): Pick<NavigationGrid, 'spec' | 'columns' | 'rows' | 'cellAt' | 'cellCenter'> {
   return {
     spec,
     columns: spec.mapWidth,
     rows: spec.mapHeight,
-    agent,
-    isWalkable: (cell) => groundAt(cell) !== null,
-    groundOf: (cell) => groundAt(cell)?.y ?? null,
     cellAt(point) {
       const cell = gridCellAt(spec, point.x, point.y)
       return cell ? { column: cell.column, row: cell.row } : null
@@ -224,6 +246,28 @@ export function buildNavigationGrid3d(game: Game, ends: { from: Point3d; to: Poi
       const bounds = gridCellBounds(spec, cell.column, cell.row)
       return bounds ? { x: bounds.centerX, y: bounds.centerY } : null
     },
+  }
+}
+
+type GroundRules = Omit<NavigationGrid3d, keyof ReturnType<typeof gridGeometry> | 'agent'>
+
+function floorRules(layers: NavigationLayers3d): GroundRules {
+  return {
+    layers,
+    levelsAt: (cell) => layers.levelsAt(cell),
+    isWalkable: (cell) => layers.groundOf(cell) !== null,
+    groundOf: (cell) => layers.groundOf(cell),
+    supports: (cell, feet) => layers.resolve(cell, feet) !== null,
+    canStep: (from, to) => layers.canStep(from, to),
+    outOfWork: () => layers.exhausted,
+  }
+}
+
+function singleFloorRules(agent: NavigationAgent3d, groundAt: (cell: GridCell) => Ground | null): GroundRules {
+  const reach = (ground: Ground, distance: number): number => agent.stepHeight + distance * ground.rise + HEIGHT_SLACK
+  return {
+    isWalkable: (cell) => groundAt(cell) !== null,
+    groundOf: (cell) => groundAt(cell)?.y ?? null,
     supports(cell, y) {
       const ground = groundAt(cell)
       return ground !== null && Math.abs(ground.y - y) <= reach(ground, NAVIGATION_CELL_3D)

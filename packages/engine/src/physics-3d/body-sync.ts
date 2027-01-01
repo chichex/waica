@@ -4,6 +4,7 @@ import { colliderShapes, extraShapesProblem, isVec3, sizesProblem, type PlacedCo
 import { RIGID_BODY_TYPES, RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { modelShapeDesc, type PlacedShape } from './model-shape.js'
+import { navigationBounds } from './navigation-terrain.js'
 import type { RapierBody, RapierBodyDesc, RapierCollider, RapierColliderDesc, RapierModule, RapierWorld } from './rapier-module.js'
 
 /** Rapier's three body types, as the Runtime Snapshot names them. */
@@ -37,6 +38,7 @@ export interface BodyRecord {
   readonly forms: PerShape<ColliderShape>
   /** What Rapier built it from, to build it again just as it was (`copyBody`). */
   readonly descs: { readonly body: RapierBodyDesc; readonly colliders: PerShape<RapierColliderDesc> }
+  readonly terrainBounds: readonly ReturnType<typeof navigationBounds>[]
   readonly body: RapierBody
   /** The Collider's own shape, the only one a kinematic body walks with (ADR 0072). */
   readonly shape: RapierCollider
@@ -230,6 +232,7 @@ export function createBody(R: RapierModule, world: RapierWorld, parts: BodyParts
     sensor: collider.sensor,
     forms: [collider.shape, ...placed.extras.map(({ shape }) => shape)],
     descs,
+    terrainBounds: !rigid && !parts.platform && !collider.sensor ? descs.colliders.map((desc) => navigationBounds(R, desc)) : [],
     body,
     shape: shapes[0],
     shapes,

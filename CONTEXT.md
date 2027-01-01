@@ -187,11 +187,11 @@ The pointer-issued objective a grid player is currently pursuing: a logical poin
 _Avoid_: destination, waypoint
 
 **Navigation Grid**:
-The transient lattice of walkable cells that pathfinding plans over, derived from the live scene and never authored. In a 2D scene it is rasterized from the Solids (Tilemap cells included) in Logical Coordinates, a One-way Solid's cells walkable but never entered by a step down from outside it; in a 3D scene it lies on the ground plane, each cell sampled from the fixed Colliders the first time a plan asks about it: walkable where the ground under it is within the mover's slope and its body fits above it, one step from a neighbour whose ground is within the mover's step height.
+The transient lattice of walkable cells that pathfinding plans over, derived from the live scene and never authored. In a 2D scene it is rasterized from the Solids (Tilemap cells included) in Logical Coordinates, a One-way Solid's cells walkable but never entered by a step down from outside it; in a 3D scene it lies on the ground plane, each cell sampled from the fixed Colliders the first time a plan asks about it. A cell keeps up to four floors, lowest first, where the slope allows the mover to stand and its body fits above the floor. A walk between floors needs continuous support and clearance, with slopes or steps the mover can climb.
 _Avoid_: navmesh, pathfinding map
 
 **Route**:
-The way a 3D `Chaser` or `Patrol` walks to its goal over the Navigation Grid: straight at it while the line between them is clear, otherwise from corner to corner of an A* path, or only to the nearest point it can reach. Route searches share a Simulation Step budget when more than two movers follow Routes. A reachable goal is eligible for replanning every quarter second; a failed attempt waits longer unless the goal moves more than a unit or fixed collision geometry changes.
+The way a 3D `Chaser` or `Patrol` walks to its goal over the Navigation Grid: straight at it while the line between them is clear, otherwise from corner to corner of an A* path, or only to the nearest point it can reach. Route searches share a Simulation Step budget when more than two movers follow Routes. A reachable goal is eligible for replanning every quarter second; a failed attempt waits longer unless the goal moves more than a unit, changes floor, or fixed collision geometry changes.
 _Avoid_: path (the cells A* returns), navmesh agent, steering
 
 **Session-scoped**:

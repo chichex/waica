@@ -156,6 +156,17 @@ it.each([[8, 8], [Infinity, 60], [7.5, 60]])('retries after %s steps (effective 
   expect(log.searches.map(({ step }) => step)).toEqual([1, expected + 1])
 })
 
+it('charges early replans for a goal that changes floor in place to the existing search budget', async () => {
+  const deck = { ...box('Deck', [0.25, 4], [3, 0.2, 3]), position: [0.25, 2.3, 4] } satisfies SceneEntityJson
+  const fixture = await scheduledArena([...group(3), deck, prey([0.25, 4], 0)])
+  const log = recordSearches()
+  fixture.step(3)
+  defined(fixture.game.find('Player')).position.y = 2.4
+  fixture.step(3)
+
+  expect(log.searches.map(({ step }) => step)).toEqual([1, 2, 3, 4, 5, 6])
+})
+
 it('retries early when the goal moves by more than one unit from the failed attempt', async () => {
   const fixture = await unreachable()
   const log = recordSearches()

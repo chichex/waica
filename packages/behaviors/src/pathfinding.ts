@@ -13,7 +13,7 @@ const NEIGHBORS: readonly [number, number][] = [
 ]
 
 function key(cell: GridCell): string {
-  return `${cell.column},${cell.row}`
+  return cell.layer ? `${cell.column},${cell.row},${cell.layer}` : `${cell.column},${cell.row}`
 }
 
 /** Whether a mover may walk from `cell` onto its walkable neighbor `next` (the grid's step rule, if it has one). */
@@ -30,12 +30,18 @@ function enters(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
 export function walksOnto(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
   if (!enters(grid, cell, next)) return false
   if (next.column === cell.column || next.row === cell.row) return true
-  return enters(grid, cell, { column: next.column, row: cell.row }) && enters(grid, cell, { column: cell.column, row: next.row })
+  return entersColumn(grid, cell, { column: next.column, row: cell.row }) && entersColumn(grid, cell, { column: cell.column, row: next.row })
+}
+
+function entersColumn(grid: NavigationGrid, from: GridCell, column: GridCell): boolean {
+  return grid.levelsAt ? grid.levelsAt(column).some((next) => enters(grid, from, next)) : enters(grid, from, column)
 }
 
 /** The neighbors of a cell a mover may walk onto, in NEIGHBORS order. */
 function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
-  return NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr })).filter((next) => walksOnto(grid, cell, next))
+  const columns = NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr }))
+  const candidates = grid.levelsAt ? columns.flatMap((column) => grid.levelsAt?.(column) ?? []) : columns
+  return candidates.filter((next) => walksOnto(grid, cell, next))
 }
 
 function stepCost(dc: number, dr: number): number {
@@ -154,23 +160,27 @@ function search(grid: NavigationGrid, start: GridCell, goal: GridCell | null): S
     entered.set(cellKey, order)
     open.push({ cell, key: cellKey, f: g + (goal ? octile(cell, goal) : 0), order })
   }
+  const expand = ({ cell, key: currentKey }: OpenEntry): void => {
+    const currentG = scoreOf(gScore, currentKey)
+    for (const next of neighbors(grid, cell)) {
+      const nextKey = key(next)
+      if (closed.has(nextKey)) continue
+      const tentativeG = currentG + stepCost(next.column - cell.column, next.row - cell.row)
+      if (tentativeG < (gScore.get(nextKey) ?? Infinity)) {
+        cameFrom.set(nextKey, cell)
+        gScore.set(nextKey, tentativeG)
+        enqueue(next, nextKey, tentativeG)
+      }
+    }
+  }
   enqueue(start, startKey, 0)
   for (let entry = open.pop(); entry; entry = open.pop()) {
     // A cell whose cost dropped while it waited is in the list twice: the cheaper entry comes out first.
     if (closed.has(entry.key)) continue
     if (entry.key === goalKey) return { found: true, cameFrom, closed }
     closed.set(entry.key, entry.cell)
-    const currentG = scoreOf(gScore, entry.key)
-    for (const next of neighbors(grid, entry.cell)) {
-      const nextKey = key(next)
-      if (closed.has(nextKey)) continue
-      const tentativeG = currentG + stepCost(next.column - entry.cell.column, next.row - entry.cell.row)
-      if (tentativeG < (gScore.get(nextKey) ?? Infinity)) {
-        cameFrom.set(nextKey, entry.cell)
-        gScore.set(nextKey, tentativeG)
-        enqueue(next, nextKey, tentativeG)
-      }
-    }
+    if (grid.outOfWork?.()) break
+    expand(entry)
   }
   return { found: false, cameFrom, closed }
 }
@@ -190,7 +200,6 @@ function tracedTo(cameFrom: ReadonlyMap<string, GridCell>, end: GridCell): GridC
  */
 export function findPath(grid: NavigationGrid, start: GridCell, goal: GridCell): GridCell[] | null {
   if (!grid.isWalkable(start) || !grid.isWalkable(goal)) return null
-  if (start.column === goal.column && start.row === goal.row) return []
   const { found, cameFrom } = search(grid, start, goal)
   return found ? tracedTo(cameFrom, goal) : null
 }
@@ -199,6 +208,8 @@ export function findPath(grid: NavigationGrid, start: GridCell, goal: GridCell):
 export interface WalkGoal {
   cell: GridCell | null
   point: GridPoint
+  /** Additional squared distance off the ground plane, when comparing floors. */
+  verticalCost?: (cell: GridCell) => number
 }
 
 /**
@@ -212,10 +223,9 @@ export interface WalkGoal {
 export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal): { cells: GridCell[]; reaches: boolean } {
   if (!grid.isWalkable(start)) return { cells: [], reaches: false }
   const aim = goal.cell && grid.isWalkable(goal.cell) ? goal.cell : null
-  if (aim && aim.column === start.column && aim.row === start.row) return { cells: [], reaches: true }
   const { found, cameFrom, closed } = search(grid, start, aim)
   if (found && aim) return { cells: tracedTo(cameFrom, aim), reaches: true }
-  const nearest = nearestOf(grid, closed.values(), goal.point)
+  const nearest = nearestOf(grid, closed.values(), goal)
   return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 
@@ -226,24 +236,23 @@ function squaredDistance(a: GridPoint, b: GridPoint): number {
 }
 
 /** Of `cells`, the one whose center is nearest the logical point `to`; ties keep the lowest row then column, for determinism. */
-function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, to: GridPoint): GridCell | null {
+function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, { point, verticalCost }: Omit<WalkGoal, 'cell'>): GridCell | null {
   let best: GridCell | null = null
   let bestDistance = Infinity
   for (const cell of cells) {
     const center = grid.cellCenter(cell)
     if (!center) continue
-    const distance = squaredDistance(center, to)
-    if (
-      distance < bestDistance ||
-      (distance === bestDistance &&
-        best &&
-        (cell.row < best.row || (cell.row === best.row && cell.column < best.column)))
-    ) {
+    const distance = squaredDistance(center, point) + (verticalCost?.(cell) ?? 0)
+    if (distance < bestDistance || (distance === bestDistance && best && earlierCell(cell, best))) {
       best = cell
       bestDistance = distance
     }
   }
   return best
+}
+
+function earlierCell(a: GridCell, b: GridCell): boolean {
+  return a.row < b.row || (a.row === b.row && a.column < b.column)
 }
 
 /**
@@ -256,7 +265,7 @@ export function nearestReachableCell(
   start: GridCell,
   to: GridPoint,
 ): GridCell | null {
-  return nearestOf(grid, reachableCells(grid, start), to)
+  return nearestOf(grid, reachableCells(grid, start), { point: to })
 }
 
 export interface PlannedPath {
