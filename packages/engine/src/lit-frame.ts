@@ -1,18 +1,20 @@
 import * as THREE from 'three/webgpu'
 import { isPerspectiveCamera } from './camera-projection.js'
-import { Tilemap } from './components/tilemap.js'
-import type { Entity } from './entity.js'
+import { CompileQueue } from './compile-queue.js'
 import { canResolvePostDepth } from './frame-depth-of-field.js'
 import { FrameOcclusion } from './frame-occlusion.js'
+import { drawAhead, giveBackContext, recordRenders, type FrameStep } from './frame-passes.js'
 import type { Game } from './game.js'
 import type { GameResolution } from './game-options.js'
 import { LightMap } from './light-map.js'
-import { buildOccluderGrid, type OccluderSource } from './occluder-grid.js'
+import { buildOccluderGrid } from './occluder-grid.js'
+import { occluderSignature, occluderSources } from './occluder-sources.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
+import { drawLikeCanvas } from './render-output.js'
 import { sceneDrainsOf } from './scene-drains.js'
 import { SceneFog3d } from './scene-fog-3d.js'
-import { ambientIsFull, ambientMultiplier, occluderRevision } from './scene-lighting.js'
+import { ambientIsFull, ambientMultiplier } from './scene-lighting.js'
 import type { SpriteBatchKey } from './sprite-batch.js'
 import type { PreparingSpriteBatch, SpriteBatches } from './sprite-batches.js'
 
@@ -30,36 +32,6 @@ export interface FrameSurface {
 /** Layer 0 alone: every drawable that is not Emissive. */
 const LIT_MASK = 1
 const EMISSIVE_MASK = 1 << EMISSIVE_LAYER
-
-/**
- * What the occluder grid is built from: the solid tiles' revision and every
- * Tilemap's origin, so moving a Tilemap rebuilds it too (review) — still
- * never per frame while nothing changes.
- */
-export function occluderSignature(game: Game): string {
-  const origins = occluderSources(game.entities).map(({ originX, originY }) => `${originX},${originY}`)
-  return `${occluderRevision(game.lighting)}|${origins.join(';')}`
-}
-
-/** Every Tilemap of the scene as an occluder source (inference 8). */
-export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
-  const sources: OccluderSource[] = []
-  for (const entity of entities) {
-    for (const component of entity.components) {
-      if (!(component instanceof Tilemap)) continue
-      sources.push({
-        originX: entity.position.x,
-        originY: entity.position.y,
-        cellSize: component.cellSize,
-        mapWidth: component.mapWidth,
-        mapHeight: component.mapHeight,
-        cells: component.cells,
-        solidTiles: component.solidTiles,
-      })
-    }
-  }
-  return sources
-}
 
 /**
  * Draws one frame (issue #78, ADR 0026). Off path (B4): an unlit scene with
@@ -80,6 +52,8 @@ export function occluderSources(entities: readonly Entity[]): OccluderSource[] {
  * #409), because it knows every target a frame may go through: it builds the
  * passes of those targets even if no scene ever draws through them, takes
  * one batch at a time, and `dispose()` ends whatever is still in the queue.
+ * A 3D scene compiled before it is shown (`compile()`, ADR 0089) waits in
+ * that same queue.
  */
 export class FrameComposer {
   private lightMap: LightMap | null = null
@@ -95,16 +69,10 @@ export class FrameComposer {
   private readonly fog: SceneFog3d
   private readonly size = new THREE.Vector2()
   private readonly viewport = new THREE.Vector4()
-  /** Settles, never rejecting, once every prepare() so far did. */
-  private prepared: Promise<void> = Promise.resolve()
-  /** How many prepare() calls did not settle yet. */
-  private preparing = 0
+  /** What compile() is recording; null while frames are drawn. */
+  private recording: FrameStep[] | null = null
+  private readonly queue = new CompileQueue()
   private disposed = false
-  private close: () => void = () => {}
-  /** Resolves on dispose(). */
-  private readonly closed = new Promise<void>((resolve) => {
-    this.close = resolve
-  })
 
   constructor(private readonly surface: FrameSurface) {
     this.fog = new SceneFog3d(surface.game.scene)
@@ -120,25 +88,43 @@ export class FrameComposer {
   prepare(key: SpriteBatchKey): Promise<void> {
     if (this.disposed) return Promise.resolve()
     const batch = this.surface.spriteBatches.prepare(key)
-    this.preparing += 1
-    const done = this.prepared.then(() => this.prepareBatch(batch)).finally(() => {
-      this.preparing -= 1
-      batch.done()
-    })
-    this.prepared = done.catch(() => {})
-    return done
+    return this.queue.add(() => this.prepareBatch(batch).finally(() => batch.done()))
+  }
+
+  /**
+   * Compiles, and draws aside, what draw() would draw now, touching the canvas not at all: its renders are recorded in
+   * this very call and then, after what is queued, compiled one at a time, and what compileAsync leaves out drawn aside
+   * (ADR 0089).
+   * It stops once `isLive` is false.
+   */
+  compile(isLive: () => boolean): Promise<void> {
+    const { renderer, game } = this.surface
+    const steps: FrameStep[] = []
+    this.recording = steps
+    try {
+      recordRenders(renderer, steps, () => this.draw())
+    } finally {
+      this.recording = null
+    }
+    return this.queue.add(() => drawAhead({
+      renderer,
+      scene: game.scene,
+      steps,
+      isLive: () => !this.disposed && isLive(),
+      closed: this.queue.closed,
+      offscreen: () => this.offscreen(),
+    }))
   }
 
   /** Starts `compile` in this very call, and the next prepare() waits for it; does nothing while one is under way, since a compile cannot start before another settles. */
   compileNow(compile: () => Promise<void>): void {
-    if (this.preparing > 0) return
-    // A disposed renderer may never settle it.
-    this.prepared = Promise.race([compile(), this.closed]).catch(() => {})
+    this.queue.now(compile)
   }
 
   draw(): void {
-    // Between two frames of a compile (prepare()) three leaves that compile's target bound.
+    // Between two frames of a compile three leaves that compile's target bound, and a scene's compile holds its context.
     this.surface.renderer.setRenderTarget(null)
+    giveBackContext(this.surface.renderer)
     // Full Ambient Light: the light-map would be 1 everywhere, so nothing to multiply.
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
@@ -166,7 +152,7 @@ export class FrameComposer {
 
   dispose(): void {
     this.disposed = true
-    this.close()
+    this.queue.dispose()
     this.lightMap?.dispose()
     this.lightMap = null
     this.occlusion?.dispose()
@@ -176,6 +162,12 @@ export class FrameComposer {
     this.pixelPass = null
     this.hdrPass = null
     this.releaseFocusedPass()
+  }
+
+  /** A new target drawn like the canvas, at the frame's size, for a draw that must not reach it; whoever asks disposes it. */
+  private offscreen(): THREE.RenderTarget {
+    const { width, height } = this.frameSize()
+    return drawLikeCanvas(new THREE.RenderTarget(width, height, { samples: this.canvasSamples }))
   }
 
   private async prepareBatch({ mesh, texture }: PreparingSpriteBatch): Promise<void> {
@@ -191,7 +183,7 @@ export class FrameComposer {
     if (this.disposed) return
     try {
       // A disposed renderer may never settle its compile.
-      await Promise.race([this.startCompile(target, mesh), this.closed])
+      await Promise.race([this.startCompile(target, mesh), this.queue.closed])
     } catch (error: unknown) {
       if (!this.disposed) throw error
     } finally {
@@ -303,9 +295,13 @@ export class FrameComposer {
       render()
       return
     }
-    this.occlusion ??= new FrameOcclusion(renderer)
-    this.occlusion.compute({ scene: game.scene, camera: game.camera, ...this.drawnSize() }, effect)
-    this.occlusion.shade(render)
+    const occlusion = (this.occlusion ??= new FrameOcclusion(renderer))
+    const view = { scene: game.scene, camera: game.camera, ...this.drawnSize() }
+    const compute = (): void => occlusion.compute(view, effect)
+    // It draws with a function of its own for each object, which compileAsync ignores: a recorded frame draws it later.
+    if (this.recording) this.recording.push(compute)
+    else compute()
+    occlusion.shade(render)
   }
 
   /** The scene for one layer mask, restoring the camera's own mask after. */

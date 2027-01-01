@@ -13,7 +13,7 @@ import { EntityUpdateSchedules } from './entity-update-schedules.js'
 import { Emitter } from './events.js'
 import { RigidBody } from './components/rigid-body.js'
 import { ShadowLight } from './components/shadow-light.js'
-import { consumeSimulationSteps, MAX_CHAINED_HOPS, SIMULATION_STEP, snapElapsedToStep } from './fixed-step.js'
+import { consumeSimulationSteps, SIMULATION_STEP, snapElapsedToStep } from './fixed-step.js'
 import type { GameOptions, GameResolution, ParamOverrides, SceneCatalog, UpdateFn } from './game-options.js'
 import { gameRuntimeBridgeHost } from './game-runtime-bridge.js'
 import { advanceGameTime, GameTime } from './game-time.js'
@@ -33,14 +33,8 @@ import { projectIsometric } from './projection.js'
 import { canvasBackground, capPixelRatio, createGameRenderer } from './render-output.js'
 import { RenderReadiness, type RenderBackend } from './render-readiness.js'
 import { applyYSort } from './render-sort.js'
-import {
-  loadScene,
-  registryEntry,
-  spawnPrefabEntity,
-  type SpawnPrefabOptions,
-  type SceneRegistry,
-  type SceneRenderJson,
-} from './scene.js'
+import { spawnPrefabEntity, type SpawnPrefabOptions, type SceneRegistry, type SceneRenderJson } from './scene.js'
+import { SceneChanges } from './scene-changes.js'
 import { sceneDrainsOf } from './scene-drains.js'
 import { ScenePrograms } from './scene-programs.js'
 import { resolveSceneSimulation, type SceneSimulationJson } from './scene-simulation.js'
@@ -183,8 +177,12 @@ export class Game {
   /** Seconds discarded by frame-rate snapping, not yet repaid (round 3 correctness). */
   private snapResidual = 0
   private runtimeBridge: EngineRuntimeBridge | null = null
-  /** Host-registered scenes by name, resolved by loadSceneByName. Session-scoped. */
-  private sceneCatalog: SceneCatalog | null = null
+  /** The scene catalog, the change queued for the next frame and the wait of loadSceneCompiled (ADR 0089). */
+  private readonly sceneChanges = new SceneChanges(this, {
+    isMidFrame: () => this.insideFrame,
+    compileAhead: (isLive) => this.compileAhead(isLive),
+    waitEnded: () => this.pointer.takePending(),
+  })
   /**
    * How audio and `assets.preload()` resolve a URI: late, through the catalog
    * registered via registerSceneCatalog at call time, never game.registry.
@@ -192,16 +190,12 @@ export class Game {
    * untouched, which is exactly what a { scope: 'session' } music bed needs
    * across a scene swap, and the catalog outlives every scene.
    */
-  private readonly resolveSessionAsset = (uri: string): string => rememberAssetUri(this.sceneCatalog?.registry.resolveAsset?.(uri) ?? uri, uri)
-  /** The live scene's name (its catalog key), or null with no scene loaded. */
-  private liveSceneName: string | null = null
+  private readonly resolveSessionAsset = (uri: string): string => rememberAssetUri(this.sceneChanges.catalog?.registry.resolveAsset?.(uri) ?? uri, uri)
   /** True for the whole extent of a runFrame() call, incl. its tail. */
   private insideFrame = false
   /** Set by dispose(): a disposed Game never starts again nor reports its renderer (review #3). */
   private disposed = false
   private playing = false
-  /** A loadSceneByName() enqueued while insideFrame; applied at the next runFrame's start. */
-  private pendingSceneLoad: (() => void) | null = null
 
   constructor(options: GameOptions) {
     const { canvas, background = 0x1a1a2e, viewHeight = 10, antialias = true, maxPixelRatio = 2 } = options
@@ -346,8 +340,8 @@ export class Game {
     this.shadows.unloadScene()
     this.post.unloadScene()
     // An explicit unload means "no scene": a swap queued earlier this frame
-    // would otherwise flush next frame and resurrect one.
-    this.pendingSceneLoad = null
+    // would otherwise flush next frame and resurrect one. Whoever waits for this scene to show is told it will not.
+    this.sceneChanges.leave()
     // Entity.destroy() splices itself out of `this.entities` in place — the
     // Pointer holds that array by reference, so it must never be reassigned.
     for (const entity of [...this.entities]) entity.destroy()
@@ -370,24 +364,25 @@ export class Game {
     this.sceneCamera = null
     this.sceneSpace = '2d'
     this.cameraRig.reset()
-    this.liveSceneName = null
+    this.sceneChanges.name = null
     this.pixelFrame.adopt(false)
     this.setViewHeight(this.baseViewHeight)
   }
 
   /** Registers the Project's scenes by name, resolved by loadSceneByName. */
   registerSceneCatalog(catalog: SceneCatalog): void {
-    this.sceneCatalog = catalog
+    this.sceneChanges.catalog = catalog
   }
 
   /** The live scene's name (its catalog key), or null with no scene loaded. */
   get sceneName(): string | null {
-    return this.liveSceneName
+    return this.sceneChanges.name
   }
 
   /** Names registered via registerSceneCatalog, in registration order. */
   get availableScenes(): string[] {
-    return this.sceneCatalog ? Object.keys(this.sceneCatalog.scenes) : []
+    const { catalog } = this.sceneChanges
+    return catalog ? Object.keys(catalog.scenes) : []
   }
 
   /**
@@ -404,34 +399,18 @@ export class Game {
    * Once it loaded, deferred or not, `events` emits 'sceneLoaded' with its name.
    */
   loadSceneByName(name: string): boolean {
-    const catalog = this.sceneCatalog
-    const json = catalog ? registryEntry(catalog.scenes, name) : undefined
-    if (!catalog || !json) {
-      console.warn(`[waica] unknown scene: "${name}"`)
-      return false
-    }
-    const apply = (): void => {
-      loadScene(this, json, catalog.registry)
-      this.liveSceneName = name
-      this.events.emit('sceneLoaded', name)
-    }
-    if (!this.insideFrame) {
-      // Authoritative: dropping the queue is the point. A swap a transition
-      // enqueued earlier would otherwise flush on the next frame and silently
-      // undo this load, reporting success for a scene the caller never got.
-      this.pendingSceneLoad = null
-      apply()
-      return true
-    }
-    if (this.pendingSceneLoad) {
-      // Two transitions resolving in the same collision dispatch: the one the
-      // simulation reached first wins, and the loser is told. Last-write-wins
-      // would drop the player in the other door's destination with no signal.
-      console.warn(`[waica] a scene swap is already queued this frame; ignoring "${name}"`)
-      return false
-    }
-    this.pendingSceneLoad = apply
-    return true
+    return this.sceneChanges.load(name)
+  }
+
+  /**
+   * `loadSceneByName` that compiles a 3D scene before it shows it (ADR 0089). The scene changes as there, at once or at
+   * the next frame, 'sceneLoaded' included; until it is ready it is neither drawn nor simulated: the canvas keeps its
+   * last picture, and the UI, the Camera Effects and the audio go on. Resolves true once the scene can be drawn, and
+   * false when it was not loaded or another change, `unloadScene()` or `dispose()` came first. A 2D scene is ready at
+   * once, and a compile that fails shows the scene as `loadSceneByName` would. Rejects only with what the load throws.
+   */
+  loadSceneCompiled(name: string): Promise<boolean> {
+    return this.sceneChanges.loadCompiled(name)
   }
 
   /** Loads persisted parameter overrides (waica.params.json). */
@@ -457,7 +436,7 @@ export class Game {
    * Registers a function that runs once per Simulation Step, with the step
    * as its dt (ADR 0014). While the Game is not simulating (the editor's edit
    * mode) it runs once per render frame instead, so a host can keep drawing
-   * its overlays. Returns the unsubscribe.
+   * its overlays. Neither way while a `loadSceneCompiled` scene waits to be shown. Returns the unsubscribe.
    */
   onUpdate(fn: UpdateFn): () => void {
     this.updateFns.add(fn)
@@ -652,6 +631,7 @@ export class Game {
   /** Shuts the game down completely (loop, input, GPU). */
   dispose(): void {
     this.disposed = true
+    this.sceneChanges.dispose()
     this.stop()
     this.unregisterRuntimeBridge()
     this.input.dispose()
@@ -787,10 +767,16 @@ export class Game {
    * them handed exactly SIMULATION_STEP (CA-1); then the input frame ends.
    */
   private simulateStep(): void {
-    this.interpolation?.stepBegins()
     this.input.pollGamepad()
     this.pointer.applyTouchLook(this.input)
     this.input.pollMouse()
+    // A scene that waits to be shown is not simulated: only what covers the change moves (ADR 0089).
+    if (this.sceneChanges.waiting) {
+      advanceCameraEffects(this.cameraEffects)
+      this.finishStep()
+      return
+    }
+    this.interpolation?.stepBegins()
     advanceGameTime(this.time)
     // Existing drains advance before entity updates, so one detached during
     // this step begins on the next Simulation Step (ADR 0022).
@@ -810,22 +796,13 @@ export class Game {
 
   /** Closes a step (real or the non-simulating stand-in): host callbacks, then the input frame. */
   private finishStep(): void {
-    for (const fn of this.updateFns) fn(SIMULATION_STEP)
+    // While a scene waits to be shown none of them runs, simulating or not.
+    if (!this.sceneChanges.waiting) for (const fn of this.updateFns) fn(SIMULATION_STEP)
     this.input.endFrame()
   }
 
   private flushPendingSceneLoad(): void {
-    // Drains the whole chain, not just one level: a loadSceneByName called
-    // from the incoming scene's onReady (still insideFrame) re-queues
-    // pendingSceneLoad, and a frame that runs zero steps never reaches the
-    // per-step flush that would otherwise pick it up next. Capped like the
-    // state machine's chained-transition loop (MAX_CHAINED_HOPS), so a
-    // degenerate scene cycle can't hang here either.
-    for (let hops = 0; hops < MAX_CHAINED_HOPS && this.pendingSceneLoad; hops += 1) {
-      const pending = this.pendingSceneLoad
-      this.pendingSceneLoad = null
-      pending()
-    }
+    this.sceneChanges.flush()
   }
 
   private unregisterRuntimeBridge = (): void => {
@@ -835,7 +812,28 @@ export class Game {
     this.audio.setSilenced(false)
   }
 
-  private renderSurface(): void {
+  /** Records the frame of the live scene, for it to be compiled and drawn aside from the canvas (ADR 0089). */
+  private async compileAhead(isLive: () => boolean): Promise<void> {
+    let compiled = Promise.resolve()
+    // A frame like any other to a hook: a change of scene it asks for waits for the next one.
+    this.insideFrame = true
+    try {
+      this.renderSurface(() => {
+        compiled = this.frame.compile(isLive)
+      })
+    } finally {
+      this.insideFrame = false
+    }
+    await compiled
+  }
+
+  /** Whether a frame reaches three: not before ready(), nor while a scene waits to be shown, but for the one that records it. */
+  private canDraw(record: (() => void) | undefined): boolean {
+    return this.readiness.isReady && (record !== undefined || !this.sceneChanges.waiting)
+  }
+
+  /** Draws a frame, or with `record` only gets as far as what draws it and hands that over. */
+  private renderSurface(record?: () => void): void {
     resolveTransforms(this)
     if (this.sceneProjection === 'isometric') {
       for (const entity of this.entities) {
@@ -845,20 +843,20 @@ export class Game {
       }
     }
     // Before the y-sort, so the draw order follows what a hook moved; never on a frame that draws nothing.
-    if (this.readiness.isReady) this.runFrameHooks()
+    if (this.canDraw(record)) this.runFrameHooks()
     // Only the picture is drawn between two steps (ADR 0014): the exact places come back whatever happens in between.
     const back = 1 - this.stepFraction
     try {
       this.interpolation?.takeBack(back)
       // That took a 3D camera back too: only a 2D one still stands at the last step.
-      this.drawSurface(this.sceneSpace === '3d' ? 0 : back)
+      this.drawSurface(this.sceneSpace === '3d' ? 0 : back, record)
     } finally {
       this.interpolation?.putBack()
     }
   }
 
   /** Draws the entities where they are now, from a camera `back` of its last step's motion behind. */
-  private drawSurface(back: number): void {
+  private drawSurface(back: number, record?: () => void): void {
     if (this.renderSort === 'y') applyYSort(this.entities, sceneDrainsOf(this).participants())
     this.ui.setActive(this.simulate)
     this.ambientLight3d.sync(this.sceneSpace, this.lighting.ambient)
@@ -872,12 +870,14 @@ export class Game {
     const restoreBase = this.cameraRig.shake(offset, this.viewHeight, this.pixelFrame.pixels())
     try {
       anchoredPiecesOf(this.ui).place()
-      // Before ready() the frame simulated, but three cannot draw yet.
-      if (!this.readiness.isReady) return
+      // Before ready() the frame simulated, but three cannot draw yet; a scene that waits keeps the last picture.
+      if (!this.canDraw(record)) return
       // Before the shadows, which make uniforms of their own for the scene's lights.
       if (this.sceneSpace === '3d') this.ambientLight3d.prepare(this.renderer, this.camera, this.frame)
       prepareForCamera(this)
       this.shadows.sync(this.renderer)
+      // A recorded frame is not a drawn one: nothing the scene before left is freed for it.
+      if (record) return record()
       this.frame.draw()
       const drawOverlay = this.editing ? this.drawEditOverlay : null
       if (this.sceneSpace === '3d') this.programs.frameDrawn(drawOverlay ? () => drawOverlay(this.renderer) : undefined)
