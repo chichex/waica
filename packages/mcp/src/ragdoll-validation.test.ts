@@ -1,4 +1,5 @@
-import { afterEach, expect, it } from 'vitest'
+import * as engine from '@waica/engine'
+import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, makeProject } from './test-helpers.js'
 import { validateProject } from './validation.js'
 
@@ -72,6 +73,37 @@ it('does not check a prefab rig against a bone list that its instance overrides'
   expect(findings.filter(({ code }) => code === 'invalid-ragdoll').map(({ file, ref }) => [file, ref])).toEqual([
     [FILE, 'Unchanged'], [FILE, 'Unchanged › Doll'],
   ])
+})
+
+it('checks an omitted prefab list only after applying instance overrides', async () => {
+  const prefab = 'characters/hero'
+  const findings = await report([
+    { name: 'Configured', prefab, overrides: { Ragdoll: { bones: bones('Root', 'leg.L') } } },
+    { name: 'Unconfigured', prefab },
+  ], { components: [MODEL, ...WALKING, { type: 'Ragdoll' }] })
+  const invalid = findings.filter(({ code }) => code === 'invalid-ragdoll')
+  expect(invalid.map(({ file, ref }) => [file, ref])).toEqual([[FILE, 'Unconfigured']])
+  expect(invalid[0]?.message).toContain('2 to 64')
+})
+
+it('resolves the same model and list once for many prefab instances', async () => {
+  const resolve = vi.spyOn(engine, 'resolveRagdoll')
+  try {
+    const prefab = 'characters/hero'
+    const instances = Array.from({ length: 64 }, (_, index) => ({ name: `Doll ${index}`, prefab }))
+    const findings = await report(instances, { components: carrier('Doll', 'Root', 'leg.L').components })
+    expect(findings.filter(({ code }) => code === 'invalid-ragdoll')).toEqual([])
+    expect(resolve).toHaveBeenCalledOnce()
+  } finally {
+    resolve.mockRestore()
+  }
+})
+
+it('reports a repeated authored bone on a prefab that has no scene instance', async () => {
+  const findings = await report([], { components: [ragdoll('Root', 'Root')] })
+  const invalid = findings.filter(({ code }) => code === 'invalid-ragdoll')
+  expect(invalid.map(({ file }) => file)).toEqual([PREFAB])
+  expect(invalid[0]?.message).toContain('bone "Root" selects a repeated joint')
 })
 
 it('checks a prefab child capsule with scale inherited from the scene and its prefab parent', async () => {

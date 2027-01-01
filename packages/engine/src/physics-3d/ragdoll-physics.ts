@@ -53,41 +53,62 @@ function ancestorsOf(bone: Bone, root: Object3D): Object3D[] {
   return ancestors
 }
 
-/** Mounted bones from the skins actually drawn, including repeated names but not repeated references. */
-function rigJoints(rig: Object3D): RagdollJoint<Object3D>[] {
+/** Mounted bones from the skins actually drawn, with ancestor chains built only for selected joints. */
+function rigJoints(rig: Object3D) {
   const drawn = new Set<Bone>()
   const bound = new Set<Bone>()
+  const skins = new Set<SkinnedMesh['skeleton']>()
   rig.traverse((node) => {
     if (isBone(node)) drawn.add(node)
-    if (isSkinned(node)) for (const bone of node.skeleton.bones) bound.add(bone)
+    if (!isSkinned(node) || skins.has(node.skeleton)) return
+    skins.add(node.skeleton)
+    for (const bone of node.skeleton.bones) bound.add(bone)
   })
-  return [...drawn].filter((bone) => bound.has(bone)).map((id) => {
+  const joints: RagdollJoint<Object3D>[] = [...drawn].filter((bone) => bound.has(bone)).map((id) => {
     const name: unknown = id.userData.name
-    return { id, name: typeof name === 'string' ? name : id.name, ancestors: ancestorsOf(id, rig) }
+    let chain: readonly Object3D[] | undefined
+    return {
+      id, name: typeof name === 'string' ? name : id.name,
+      get ancestors() { return chain ??= ancestorsOf(id, rig) },
+    }
   })
+  return { joints, bound }
 }
 
-function segment(joint: RagdollJoint<Object3D>, joints: readonly RagdollJoint<Object3D>[], pivot: Vector3): Vector3 {
+function pushChildren(stack: Object3D[], node: Object3D): void {
+  for (let i = node.children.length - 1; i >= 0; i -= 1) {
+    const child = node.children[i]
+    if (child) stack.push(child)
+  }
+}
+
+/** Just the next bones along this segment, through non-bone nodes in rig order. */
+function segment(joint: RagdollJoint<Object3D>, bound: ReadonlySet<Bone>, pivot: Vector3): Vector3 {
   const direction = new Vector3()
-  for (const child of joints) {
-    if (child.ancestors.find(isBone) !== joint.id) continue
-    direction.add(child.id.getWorldPosition(new Vector3()).sub(pivot).normalize())
+  const position = new Vector3()
+  const stack: Object3D[] = []
+  pushChildren(stack, joint.id)
+  for (let child = stack.pop(); child; child = stack.pop()) {
+    // The pivot's world matrix is current. Update the path down once, not the path back up for each child.
+    child.updateWorldMatrix(false, false)
+    if (!isBone(child)) pushChildren(stack, child)
+    else if (bound.has(child)) direction.add(position.setFromMatrixPosition(child.matrixWorld).sub(pivot).normalize())
   }
   if (direction.lengthSq() < 1e-10) {
     const parent = joint.ancestors.find(isBone)
-    if (parent) direction.copy(pivot).sub(parent.getWorldPosition(new Vector3()))
+    if (parent) direction.copy(pivot).sub(position.setFromMatrixPosition(parent.matrixWorld))
   }
   return direction.lengthSq() < 1e-10 ? UP : direction.normalize()
 }
 
-function limbPose(bone: RagdollBone & { joint: RagdollJoint<Object3D> }, joints: readonly RagdollJoint<Object3D>[], scale: number): LimbPose {
+function limbPose(bone: RagdollBone & { joint: RagdollJoint<Object3D> }, bound: ReadonlySet<Bone>, scale: number): LimbPose {
   const { id, ancestors } = bone.joint
   if (!isBone(id)) throw new Error('the selected joint is not a bone')
   const radius = bone.radius * scale
   const height = bone.height * scale
   if (!ragdollSizeValid(radius, height)) throw new Error(`bone "${bone.bone}" has invalid capsule dimensions after scaling`)
   const at = id.getWorldPosition(new Vector3())
-  const axis = segment(bone.joint, joints, at)
+  const axis = segment(bone.joint, bound, at)
   const rotation = new Quaternion().setFromUnitVectors(UP, axis)
   const pivot = new Vector3(0, (radius - height) / 2, 0)
   const translation = at.sub(pivot.clone().applyQuaternion(rotation))
@@ -135,12 +156,12 @@ export function mountRagdoll(world: World, { owner, walking, animator }: { owner
   if (!rig) throw new Error('Animator has no mounted rig yet')
   const config = ragdollConfig({ bones: owner.bones, preset: owner.preset, mass: walking.rigid?.mass })
   if ('problem' in config) throw new Error(config.problem)
-  const joints = rigJoints(rig)
+  const { joints, bound } = rigJoints(rig)
   const selected = resolveRagdoll(config.bones, joints)
   if ('problem' in selected) throw new Error(selected.problem)
   const { entity } = walking
   const scale = Math.max(Math.abs(entity.scale.x), Math.abs(entity.scale.y), Math.abs(entity.scale.z))
-  const poses = selected.bones.map((bone) => limbPose(bone, joints, scale))
+  const poses = selected.bones.map((bone) => limbPose(bone, bound, scale))
   const indices = new Map(selected.bones.map(({ joint }, index) => [joint.id, index]))
   const ties = selected.bones.flatMap(({ parent }, child) => {
     const index = parent === undefined ? undefined : indices.get(parent)

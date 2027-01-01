@@ -72,10 +72,13 @@ export function ragdollBones({ bones, preset }: { bones?: unknown; preset?: unkn
   if ('problem' in read) return read
   const { entries } = read
   const parsed: RagdollBone[] = []
+  const names = new Set<string>()
   for (const [index, entry] of entries.entries()) {
     const bone = readBone(entry)
     if (!bone) return { problem: `bones[${index}] needs a bone name, numeric radius and numeric height` }
     if (!ragdollSizeValid(bone.radius, bone.height)) return { problem: `bone "${bone.bone}" needs radius at least ${MIN_SIZE} and height between twice the radius and ${MAX_SIZE}` }
+    if (names.has(bone.bone)) return { problem: `bone "${bone.bone}" selects a repeated joint` }
+    names.add(bone.bone)
     parsed.push(bone)
   }
   return { bones: parsed }

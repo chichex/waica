@@ -1,6 +1,7 @@
 import {
   RigidBody, THREE, entityTransformIssues, prefabChildHierarchy, ragdollBones, ragdollConfig, ragdollSizeValid,
-  resolvePrefabChildren, resolveRagdoll, sceneHierarchy, sceneSpawnOrder, type PrefabJson, type SceneComponentJson, type SceneHierarchy,
+  resolvePrefabChildren, resolveRagdoll, sceneHierarchy, sceneSpawnOrder,
+  type PrefabJson, type RagdollBone, type RagdollJoint, type SceneComponentJson, type SceneHierarchy,
 } from '@waica/engine'
 import { componentList } from './component-validation.js'
 import { propsOf } from './physics-param-validation.js'
@@ -35,8 +36,22 @@ function configProblem(components: readonly SceneComponentJson[], scale: number,
   const { src } = propsOf(components, 'Model')
   const joints = typeof src === 'string' ? context.modelJoints.get(src) : undefined
   if (!joints) return `cannot read the mounted skeleton of Model "${typeof src === 'string' ? src : ''}"`
-  const resolved = resolveRagdoll(config.bones, joints)
-  return 'problem' in resolved ? resolved.problem : null
+  return rigProblem(config.bones, joints)
+}
+
+/** Model joint lists belong to one validation run; only the name resolution is shared across instances. */
+const rigProblems = new WeakMap<readonly RagdollJoint<number>[], Map<string, string | null>>()
+
+function rigProblem(bones: readonly RagdollBone[], joints: readonly RagdollJoint<number>[]): string | null {
+  const key = JSON.stringify(bones.map(({ bone }) => bone))
+  const problems = rigProblems.get(joints) ?? new Map<string, string | null>()
+  const cached = problems.get(key)
+  if (cached !== undefined) return cached
+  const resolved = resolveRagdoll(bones, joints)
+  const problem = 'problem' in resolved ? resolved.problem : null
+  problems.set(key, problem)
+  rigProblems.set(joints, problems)
+  return problem
 }
 
 const defaultMass = new RigidBody().mass
@@ -51,6 +66,7 @@ function reportProblem(problem: string, { file, ref }: RagdollSite, context: Val
 export function validateRagdollTemplate(components: readonly SceneComponentJson[], site: RagdollSite, context: ValidationContext): void {
   if (!hasRagdoll(components)) return
   const { bones, preset } = propsOf(components, 'Ragdoll')
+  if (bones === undefined && (preset === undefined || preset === '')) return
   const read = ragdollBones({ bones, preset })
   if ('problem' in read) reportProblem(read.problem, site, context)
 }

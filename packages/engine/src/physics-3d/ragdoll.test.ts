@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Quaternion, Vector3 } from 'three/webgpu'
+import { Bone, Group, Quaternion, Vector3 } from 'three/webgpu'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('three/webgpu', async (importOriginal) =>
@@ -11,7 +11,7 @@ import { use3dTestEnvironment } from '../test-game-3d.js'
 import { FLOOR, worldOf } from '../test-physics-3d.js'
 import { bonesOf, heldFiles, rigBytes, rigEntity, rigGame, step } from '../test-rig.js'
 import { defined } from '../test-support.js'
-import type { SceneEntityJson } from '../scene.js'
+import { spawnFromJson, type SceneEntityJson, type SceneRegistry } from '../scene.js'
 import { assemblyOf, CAPSULE, expectCounts, expectTied, heroOf, KNIGHT, knightFixture, pointOf, RAGDOLL_CLASSES, WALK_BODY } from './test-ragdolls.js'
 import { Collider } from '../components/collider.js'
 import { Ragdoll } from '../components/ragdoll.js'
@@ -120,6 +120,52 @@ it('writes a child listed before its ancestor onto its body, through skipped int
     expect(limb.bone.getWorldPosition(new Vector3()).distanceTo(pointOf(limb))).toBeLessThan(1e-5)
     expect(limb.bone.getWorldQuaternion(new Quaternion()).normalize().angleTo(rotation)).toBeLessThan(1e-4)
   }
+})
+
+it('only walks the shared deep branch for the two chosen bones', async () => {
+  const { game, hero, ragdoll } = await knightFixture([FLOOR, withBones(['hips', 'chest'].map((bone) => ({ bone, ...CAPSULE })))])
+  const bones = bonesOf(hero)
+  const hips = defined(bones.find(({ name }) => name === 'hips'))
+  const parent = defined(hips.parent)
+  const branch = new Group()
+  parent.add(branch)
+  let tip = branch
+  for (let i = 0; i < 256; i += 1) {
+    const next = new Group()
+    tip.add(next)
+    tip = next
+  }
+  tip.add(hips)
+  for (let i = 0; i < 256; i += 1) {
+    const unselected = new Bone()
+    tip.add(unselected)
+    bones.push(unselected)
+  }
+  const readParent = vi.fn(() => parent)
+  Object.defineProperty(branch, 'parent', { configurable: true, get: readParent })
+  try {
+    expect(ragdoll.goLimp()).toBe(true)
+    expectCounts(game, 3, 1)
+    expect(readParent.mock.calls.length).toBeLessThan(20)
+  } finally {
+    Object.defineProperty(branch, 'parent', { configurable: true, writable: true, value: parent })
+  }
+})
+
+it('gives each scene instance its own prefab bone list and capsule descriptors', async () => {
+  const { game, registry } = await knightFixture()
+  const bones = ['hips', 'chest'].map((bone) => ({ bone, ...CAPSULE }))
+  const prefab = 'characters/doll'
+  const sceneRegistry: SceneRegistry = {
+    ...registry,
+    prefabs: { [prefab]: { waicaPrefab: 1, type: 'character', components: [{ type: 'Ragdoll', props: { bones } }] } },
+  }
+  const first = defined(spawnFromJson(game, { name: 'First', prefab }, sceneRegistry).get(Ragdoll))
+  const second = defined(spawnFromJson(game, { name: 'Second', prefab }, sceneRegistry).get(Ragdoll))
+  expect(first.bones).not.toBe(second.bones)
+  Object.assign(defined(first.bones[0]), { radius: 0.2 })
+  expect(second.bones[0]?.radius).toBe(CAPSULE.radius)
+  expect(bones[0]?.radius).toBe(CAPSULE.radius)
 })
 
 const BAD_LISTS = [
