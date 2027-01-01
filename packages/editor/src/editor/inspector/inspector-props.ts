@@ -11,6 +11,7 @@ import type {
 import type { ResolutionSetting } from '../../project/game'
 import type { MachineProps } from '../../project/states'
 import type { ProjectStats } from '../../project/stats'
+import type { ViewEditableComponent } from '../component-edit-mode'
 import type { CopiesBrush } from '../model-copies-brush'
 import type { StateTarget } from '../StateMachinePanel'
 import type { TilemapBrushSelection } from '../tilemap-brush'
@@ -101,6 +102,8 @@ export interface InspectorProps {
   /** The brush that paints the copies of a 3D scene's Model (issue #489). */
   copiesBrush?: CopiesBrush
   onCopiesBrush?: (brush: CopiesBrush) => void
+  /** Offered only on a selected entity in a 3D scene being edited. */
+  viewEdit?: { active?: ViewEditableComponent; toggle: (type: ViewEditableComponent) => void }
   onDelete(name: string): void
   onOpenPrefab(ref: string): void
   onPrefabProp(ref: string, componentType: string, key: string, value: unknown): void

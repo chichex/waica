@@ -365,8 +365,12 @@ function inspectableKeys(component: Component): string[] {
     }
   }
 
-  if (component instanceof RigidBody && component.hingeEnabled === false) {
-    for (const key of [...Object.keys(HINGE_DEFAULTS), 'hingeTarget']) keys.delete(key)
+  if (component instanceof RigidBody) {
+    if (component.hingeEnabled === false) {
+      for (const key of [...Object.keys(HINGE_DEFAULTS), 'hingeTarget']) keys.delete(key)
+    } else if (component.hingeType === 'hinge') {
+      keys.delete('hingeType')
+    }
   }
   return [...keys].sort()
 }

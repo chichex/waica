@@ -5,7 +5,7 @@ import { collisionParamDiagnostics, type ParamDiagnostic } from '../collision-ca
 import { isGroundModel, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
 import { entityIcon } from '../icons'
 import { CommittedNumber } from './CommittedNumber'
-import { ANIMATION_KEYS, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
+import { ANIMATION_KEYS, boundedComponentChange, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { PropRow } from './PropRow'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow } from './light-shadow-overrides'
@@ -120,7 +120,7 @@ function MultiComponentSection({ type, comps, names, space, archetype, onMultiPr
       {keys.map((key) => {
         const values = comps.map((c) => valueOf(c, key))
         return <MultiPropRow key={`multi.${names.length}.${type}.${key}`} type={type} param={key} values={values}
-          spec={bulkSpec(key, specs[key], values)} names={names} sceneGround={sceneGround} onChange={(value) => onMultiProp(names, type, key, value)} />
+          spec={bulkSpec(key, specs[key], values)} names={names} sceneGround={sceneGround} onChange={boundedComponentChange(type, key, (value) => onMultiProp(names, type, key, value))} />
       })}
     </div>
   )

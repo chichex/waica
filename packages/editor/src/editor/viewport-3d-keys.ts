@@ -26,7 +26,7 @@ function navigationStep(event: Pick<KeyboardEvent, 'key' | 'shiftKey'>): Navigat
 
 /** Moves the Editor Camera for a key pressed on the focused viewport element; false for any other key. */
 export function navigate3d(view: EditView3d, event: ReactKeyboardEvent<HTMLElement>): boolean {
-  if (!view.isActive() || event.ctrlKey || event.metaKey || event.altKey) return false
+  if (!view.isActive() || view.draggingComponent() || event.ctrlKey || event.metaKey || event.altKey) return false
   const step = navigationStep(event)
   if (!step) return false
   event.preventDefault()

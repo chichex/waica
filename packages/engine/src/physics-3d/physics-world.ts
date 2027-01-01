@@ -7,7 +7,7 @@ import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
 import { SceneHinges } from './hinge.js'
-import type { HingeState } from './hinge-state.js'
+import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
@@ -251,6 +251,12 @@ export class PhysicsWorld {
 
   restoreHinge(entity: Entity, state: HingeState): boolean {
     if (!this.hinges.restore(entity, state)) return false
+    this.queriesStale = true
+    return true
+  }
+
+  restoreBall(entity: Entity, state: BallState): boolean {
+    if (!this.hinges.restoreBall(entity, state)) return false
     this.queriesStale = true
     return true
   }

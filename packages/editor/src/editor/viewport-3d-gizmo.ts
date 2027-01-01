@@ -5,14 +5,16 @@
 // lasts, snaps while Ctrl is held, and on release commits every dragged
 // entity's transform at once.
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { applyWorldTransformJson, authoredTransform, THREE, type Entity, type Game } from '@waica/engine'
+import { applyWorldTransformJson, authoredTransform, Collider, THREE, type Entity, type Game } from '@waica/engine'
 import type { RefObject } from 'react'
+import type { ComponentEditPatch } from './component-edit-mode'
 import type { EditorCamera } from './editor-camera'
 import { draggedTransforms, rounded, type DraggedEntity, type Pose } from './group-transform'
 import { selectedNames } from './viewport-3d-overlays'
 import { addOverlay } from './viewport-selection-gizmos'
 import type { GizmoSettings } from './editor-view-settings'
 import { withoutCarried } from './viewport-entity-gesture'
+import { componentOffset, draggedMeasure, type EditableComponent, type HandleMotion, type HandlePointer } from './viewport-3d-component-drag'
 import type { TransformChange, ViewportLive } from './viewport-live'
 
 const poseOf = (object: THREE.Object3D): Pose => ({
@@ -99,11 +101,19 @@ const samePose = (a: Pose, b: Pose): boolean => a.position.equals(b.position) &&
  * selected entities' starts are kept; while the pivot moves, the live entities
  * follow it; released, every dragged transform is committed at once.
  */
-function followDrags(gizmo: TransformControls, pivot: THREE.Object3D, scope: { game: Game; editor: EditorCamera; live: RefObject<ViewportLive> }): void {
-  const { game, editor, live } = scope
+interface GizmoScope {
+  game: Game
+  editor: EditorCamera
+  live: RefObject<ViewportLive>
+  entityMode: () => boolean
+}
+
+function followDrags(gizmo: TransformControls, pivot: THREE.Object3D, scope: GizmoScope): void {
+  const { game, editor, live, entityMode } = scope
   let drag: { entities: DraggedEntity[]; pivot: Pose } | null = null
   const dragged = () => (drag ? draggedTransforms(drag.entities, drag.pivot, poseOf(pivot)) : [])
   gizmo.addEventListener('dragging-changed', (event) => {
+    if (!entityMode()) return
     const grabbed = event.value === true
     editor.controls.enabled = !grabbed
     if (grabbed) {
@@ -124,41 +134,163 @@ function followDrags(gizmo: TransformControls, pivot: THREE.Object3D, scope: { g
   })
 }
 
+const OFFSET_KEYS = ['offsetX', 'offsetY', 'offsetZ'] as const
+
+function moveProps(component: EditableComponent, offset: THREE.Vector3): ComponentEditPatch {
+  return component instanceof Collider ? { offset: offset.toArray() } : { offsetX: offset.x, offsetY: offset.y, offsetZ: offset.z }
+}
+
+/** Three's internal DOM adapter passes just NDC x/y and button to these methods.
+ * Its declarations say PointerEvent, but no other event property is read. */
+function gizmoPoint(editor: EditorCamera, pointer: HandlePointer, button: number): PointerEvent | null {
+  const at = editor.fractionAt(pointer.clientX, pointer.clientY)
+  return at && ({ x: 2 * at.nx - 1, y: 1 - 2 * at.ny, button } as PointerEvent)
+}
+
+function placeOffsetPivot(pivot: THREE.Object3D, component: EditableComponent): void {
+  pivot.position.copy(component.entity.node.localToWorld(componentOffset(component)))
+  pivot.quaternion.copy(component.entity.node.quaternion)
+  pivot.scale.setScalar(1)
+  pivot.updateMatrixWorld()
+}
+
+interface OffsetStart {
+  origin: THREE.Vector3
+  inverse: THREE.Quaternion
+  scale: THREE.Vector3
+  local: THREE.Vector3
+  axis: string
+}
+
+function movedOffset(position: THREE.Vector3, start: OffsetStart, step: number | undefined): THREE.Vector3 {
+  const delta = position.clone().sub(start.origin).applyQuaternion(start.inverse)
+  const offset = start.local.clone()
+  for (const key of ['x', 'y', 'z'] as const) {
+    if (start.scale[key] !== 0 && start.axis.includes(key.toUpperCase()) && Math.abs(delta[key]) > 1e-8) {
+      offset[key] = draggedMeasure(start.local[key] + delta[key] / start.scale[key], step)
+    }
+  }
+  return offset
+}
+
+/** The same Move control, driven by the viewport's captured component gesture instead of DOM listeners. */
+function offsetMove(gizmo: TransformControls, pivot: THREE.Object3D, editor: EditorCamera) {
+  const hover = (pointer: HandlePointer): void => {
+    const point = gizmoPoint(editor, pointer, 0)
+    if (point) gizmo.pointerHover(point)
+  }
+  return {
+    hover,
+    begin(component: EditableComponent, pointer: HandlePointer): HandleMotion | null {
+      const point = gizmoPoint(editor, pointer, 0)
+      if (!point) return null
+      gizmo.pointerHover(point)
+      const axis = gizmo.axis
+      if (!axis) return null
+      gizmo.getHelper().updateMatrixWorld(true)
+      gizmo.pointerDown(point)
+      const start = {
+        local: componentOffset(component), origin: pivot.position.clone(),
+        inverse: pivot.quaternion.clone().invert(), scale: component.entity.node.scale.clone(), axis,
+      }
+      return {
+        watches: component instanceof Collider ? ['offset'] : OFFSET_KEYS,
+        follow(pointer, step) {
+          const at = gizmoPoint(editor, pointer, -1)
+          if (!at) return null
+          gizmo.pointerMove(at)
+          const offset = movedOffset(pivot.position, start, step)
+          if (!offset.toArray().every(Number.isFinite)) {
+            placeOffsetPivot(pivot, component)
+            return null
+          }
+          pivot.position.copy(component.entity.node.localToWorld(offset.clone()))
+          return moveProps(component, offset)
+        },
+        end: () => gizmo.pointerUp(null),
+      }
+    },
+  }
+}
+
+/** Native listeners belong to entity editing only. In component mode the same control
+ * joins the size marks in the viewport's single pointer capture/commit pipeline. */
+function gizmoInputMode(gizmo: TransformControls, element: HTMLElement) {
+  let editingComponent = false
+  return {
+    entityMode: (): boolean => !editingComponent,
+    set(component: boolean): void {
+      if (component === editingComponent) return
+      // Don't route an ending component drag through the entity commit path.
+      gizmo.pointerUp(null)
+      editingComponent = component
+      if (component) {
+        gizmo.disconnect()
+        element.style.touchAction = 'none' // OrbitControls is still connected.
+        gizmo.setTranslationSnap(null)
+      } else gizmo.connect(element)
+    },
+  }
+}
+
+function syncOffsetPivot(gizmo: TransformControls, pivot: THREE.Object3D, component: EditableComponent | null): void {
+  if (!component || !componentOffset(component).toArray().every(Number.isFinite)) {
+    gizmo.detach()
+    return
+  }
+  placeOffsetPivot(pivot, component)
+  gizmo.setMode('translate')
+  gizmo.setSpace('local')
+  const { x, y, z } = component.entity.node.scale
+  gizmo.showX = x !== 0
+  gizmo.showY = y !== 0
+  gizmo.showZ = z !== 0
+  if (gizmo.object !== pivot) gizmo.attach(pivot)
+  gizmo.getHelper().updateMatrixWorld(true)
+}
+
+function syncEntityPivot(gizmo: TransformControls, pivot: THREE.Object3D, { entities, settings }: { entities: Entity[]; settings?: GizmoSettings }): void {
+  gizmo.showX = gizmo.showY = gizmo.showZ = true
+  if (entities.length === 0) {
+    if (gizmo.object) gizmo.detach()
+    return
+  }
+  placePivot(pivot, entities)
+  if (gizmo.object !== pivot) gizmo.attach(pivot)
+  if (settings && gizmo.mode !== settings.mode) gizmo.setMode(settings.mode)
+  if (settings && gizmo.space !== settings.space) gizmo.setSpace(settings.space)
+}
+
 export type Gizmo3d = ReturnType<typeof createGizmo3d>
 
 export function createGizmo3d(game: Game, editor: EditorCamera, live: RefObject<ViewportLive>) {
-  let controls: TransformControls | null = null
-  const unsnap = snapOnCtrl(editor.element, live, () => controls)
-  const gizmo = new TransformControls(editor.camera, editor.element)
-  controls = gizmo
+  const gizmo = new TransformControls(editor.camera)
+  const input = gizmoInputMode(gizmo, editor.element)
+  const unsnap = snapOnCtrl(editor.element, live, () => input.entityMode() ? gizmo : null)
+  gizmo.connect(editor.element)
   const helper = gizmo.getHelper()
   helper.name = 'waica:editor-gizmo'
   const pivot = new THREE.Object3D()
   pivot.name = 'waica:editor-gizmo-pivot'
   // Editor overlays live on the Emissive layer (the root only: the handles stay on the layer the gizmo raycasts).
   addOverlay(game, helper, pivot)
-  followDrags(gizmo, pivot, { game, editor, live })
+  followDrags(gizmo, pivot, { game, editor, live, entityMode: input.entityMode })
 
   return {
+    offset: offsetMove(gizmo, pivot, editor),
     /** Once per frame: attached to the selection of an edited 3D scene, in the toolbar's mode and space; else detached. */
-    sync(active: boolean): void {
+    sync(active: boolean, editingComponent: boolean, component: EditableComponent | null): void {
+      input.set(editingComponent)
       if (gizmo.dragging) {
         editor.controls.enabled = false
         return
       }
+      if (editingComponent) return syncOffsetPivot(gizmo, pivot, component)
       const entities = active ? selectedNames(live.current).flatMap((name) => game.find(name) ?? []) : []
-      if (entities.length === 0) {
-        if (gizmo.object) gizmo.detach()
-        return
-      }
-      placePivot(pivot, entities)
-      if (gizmo.object !== pivot) gizmo.attach(pivot)
-      const settings = live.current.gizmo
-      if (settings && gizmo.mode !== settings.mode) gizmo.setMode(settings.mode)
-      if (settings && gizmo.space !== settings.space) gizmo.setSpace(settings.space)
+      syncEntityPivot(gizmo, pivot, { entities, settings: live.current.gizmo })
     },
     /** True while the pointer holds or hovers a handle: a click there drags, it does not pick. */
-    grabbing: (): boolean => gizmo.dragging || gizmo.axis !== null,
+    grabbing: (): boolean => input.entityMode() && (gizmo.dragging || gizmo.axis !== null),
     dispose(): void {
       unsnap()
       gizmo.detach()

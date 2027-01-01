@@ -12,6 +12,7 @@ import { ready3dGame, registryOf, runtimeBridgeOf, use3dTestEnvironment } from '
 import { crate, FLOOR, physicsFixture } from './test-physics-3d.js'
 import { loadRapier } from './physics-3d/rapier-module.js'
 import { table } from './physics-3d/test-compound-collider.js'
+import { door } from './physics-3d/test-hinges.js'
 import { modelled, modelledFixture, ShapedModels, solidOf } from './physics-3d/test-model-collider.js'
 import { defined } from './test-support.js'
 
@@ -55,6 +56,20 @@ describe('Runtime Snapshot physics section (CA-17)', () => {
 
     expect(snapshot().physics?.bodies[0]?.velocity).toEqual([0.123457, -2, 0])
   })
+})
+
+it('shows the ball selector without a hinge angle or extra fields on existing bodies', async () => {
+  const swivel = { ...door({ hingeType: 'ball' }), name: 'Swivel', position: [10, 2, 0] as [number, number, number] }
+  const { snapshot, step } = await physicsFixture([door(), swivel, crate('Crate', 5)])
+  step(1)
+  const { entities, physics } = snapshot()
+  const state = (index: number) => entities[index]?.components.find(({ type }) => type === 'RigidBody')?.state
+  expect(state(0)).toHaveProperty('hingeEnabled', true)
+  expect(state(0)).not.toHaveProperty('hingeType')
+  expect(state(1)).toHaveProperty('hingeType', 'ball')
+  expect(state(2)).not.toHaveProperty('hingeType')
+  expect(physics?.bodies[0]).toHaveProperty('hingeAngle')
+  expect(physics?.bodies[1]).not.toHaveProperty('hingeAngle')
 })
 
 const still = { velocity: [0, 0, 0], grounded: false }

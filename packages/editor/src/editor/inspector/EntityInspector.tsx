@@ -250,6 +250,7 @@ function EntityBehaviours({
       warning={driverWarning(components, archetype)}
       canRemove={(c) => !prefabOwns(entity, c.type, prefabs)}
       machine={entityMachineContext(props, clips)}
+      viewEdit={props.space === '3d' ? props.viewEdit : undefined}
       overriddenFor={instanceOverrides(entity, props.onResetProp, props.onApplyProp).overridesOf}
       onProp={(type, key, value) => props.onProp(entity.name, type, key, value)}
       onPatchProps={onPatchProps && ((patches) => onPatchProps(entity.name, patches))}

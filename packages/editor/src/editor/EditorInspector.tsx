@@ -3,6 +3,7 @@ import type { InputBindings } from '@waica/engine'
 import { DEFAULT_GAME_SETTINGS } from '../project/game'
 import { reportRejection } from '../report-rejection'
 import { useBlendPreview } from './blend-preview-session'
+import { componentEditOwner } from './component-edit-mode'
 import { createRoleFile } from './code-file-commands'
 import type { EditorCore } from './editor-commits'
 import { EMPTY_STATS } from './EditorCenter'
@@ -48,6 +49,7 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
         onEditState={setStateTarget}
         {...projectProps(core)}
         {...brushProps(core)}
+        viewEdit={viewEditProps(core)}
         {...entityPropHandlers(core, viewport)}
         {...entityTransformHandlers(core, viewport)}
         {...entityComponentHandlers(core, viewport)}
@@ -69,6 +71,16 @@ function brushProps(core: EditorCore) {
   const [tilemapBrush, onTilemapBrush] = core.stage.tilemapBrush
   const [copiesBrush, onCopiesBrush] = core.stage.copiesBrush
   return { tilemapBrush, onTilemapBrush, copiesBrush, onCopiesBrush } satisfies Partial<ComponentProps<typeof Inspector>>
+}
+
+function viewEditProps(core: EditorCore): ComponentProps<typeof Inspector>['viewEdit'] {
+  const owner = componentEditOwner(core)
+  if (!owner) return undefined
+  const [mode, setMode] = core.stage.componentEdit
+  return {
+    active: mode?.type,
+    toggle: (type) => setMode((current) => current?.type === type ? null : { scenePath: owner.scenePath, entity: owner.entity.name, type }),
+  }
 }
 
 /** The project facts the Inspector's forms offer: stats, actions, bone maps, code files and game settings. */

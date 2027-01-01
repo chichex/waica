@@ -2,6 +2,8 @@ import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { EXTRA_SHAPE_ITEM, type ExtraColliderShape } from './collider-shapes.js'
 
+const MIN_AUTHORED_SIZE = 0.01
+
 export type ColliderShape = 'box' | 'sphere' | 'capsule' | 'cylinder' | 'mesh' | 'hull'
 
 export const COLLIDER_SHAPES: readonly ColliderShape[] = ['box', 'sphere', 'capsule', 'cylinder', 'mesh', 'hull']
@@ -48,9 +50,9 @@ export class Collider extends Component {
   static override space: ComponentSpace = '3d'
   static override params = {
     shape: { label: 'Shape', options: [...COLLIDER_SHAPES] },
-    size: { label: 'Size', kind: 'vector3' },
-    radius: { label: 'Radius', min: 0.01, step: 0.05 },
-    height: { label: 'Height', min: 0.01, step: 0.05 },
+    size: { label: 'Size', kind: 'vector3', min: MIN_AUTHORED_SIZE },
+    radius: { label: 'Radius', min: MIN_AUTHORED_SIZE, step: 0.05 },
+    height: { label: 'Height', min: MIN_AUTHORED_SIZE, step: 0.05 },
     offset: { label: 'Offset', kind: 'vector3' },
     shapes: { label: 'Extra Shapes', kind: 'list', item: EXTRA_SHAPE_ITEM },
     sensor: { label: 'Sensor' },

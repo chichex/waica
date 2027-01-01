@@ -49,6 +49,53 @@ describe('hinge target validation', () => {
   })
 })
 
+it('validates ball targets and pivots without reading hinge-only limits or axis', async () => {
+  const cases = { Own: 'Own', Ambiguous: 'Gate', Missing: 'Absent', Bodyless: 'Decoration' }
+  const leaves = Object.entries(cases).map(([name, hingeTarget]) => leafWith(name, { hingeType: 'ball', hingeTarget }))
+  const findings = await findingsOf([
+    ...namedHinges.scene.entities, ...leaves,
+    leafWith('Bad pivot', { hingeType: 'ball', hingePivot: [0, 0, 1e24] }),
+    leafWith('Bad kind', { hingeType: 'rope' }),
+    leafWith('World', { hingeType: 'ball', hingeTarget: null, hingeAxis: [0, 0, 0], hingeLimits: true, hingeMinAngle: 40, hingeMaxAngle: 10 }),
+    leafWith('Named', { hingeType: 'ball', hingeTarget: 'waica:level-frame' }),
+  ], true)
+  expect(findings.map(({ ref }) => ref)).toEqual([
+    ...Object.keys(cases).map((name) => `${name}:RigidBody.hingeTarget`), 'Bad pivot:RigidBody.hingePivot', 'Bad kind:RigidBody.hingeType',
+  ])
+})
+
+it('validates balls declared by effective scene and prefab child overrides', async () => {
+  const instance = { name: 'Gate', prefab: 'objects/gate', overrides: { RigidBody: { hingeType: 'ball', hingeTarget: null } } }
+  const broken = {
+    ...instance, name: 'Broken', overrides: { RigidBody: { hingeType: 'ball' } },
+    childOverrides: { Frame: { Collider: { size: [0, 1, 1] } }, Latch: { RigidBody: { hingeType: 'ball', hingePivot: [0, null, 0] } } },
+  }
+  const findings = await findingsOf([instance, broken], true)
+  expect(findings.map(({ ref }) => ref)).toEqual(['Broken:RigidBody.hingeTarget', 'Broken › Latch:RigidBody.hingePivot'])
+})
+
+it('reports target cycles in ball branches, including a cycle introduced by a prefab override', async () => {
+  const findings = await findingsOf([
+    leafWith('A', { hingeType: 'ball', hingeTarget: 'B' }),
+    leafWith('B', { hingeTarget: 'A' }),
+    leafWith('Old left', { hingeTarget: 'Old right' }),
+    leafWith('Old right', { hingeTarget: 'Old left' }),
+    { name: 'Gate', prefab: 'objects/gate', overrides: { RigidBody: { hingeType: 'ball', hingeTarget: 'Latch' } } },
+  ], true)
+  expect(findings.map(({ ref }) => ref)).toEqual([
+    'A:RigidBody.hingeTarget', 'B:RigidBody.hingeTarget', 'Gate:RigidBody.hingeTarget', 'Gate › Latch:RigidBody.hingeTarget',
+  ])
+  for (const { message } of findings) expect(message).toContain('forms a cycle')
+})
+
+it('rejects a computed ball anchor outside the joint range but respects the leaf rotation', async () => {
+  const anchor = { name: 'Frame', position: [0, -1.5e19, 0], components: [{ type: 'Collider' }] }
+  const props = { hingeType: 'ball', hingeTarget: 'Frame', hingePivot: [0, 1.5e19, 0] }
+  const findings = await findingsOf([anchor, leafWith('Outside', props), { ...leafWith('Inside', props), rotation: [0, 0, 180] }])
+  expect(findings.map(({ ref }) => ref)).toEqual(['Outside:RigidBody.hingeTarget'])
+  expect(findings[0]?.message).toContain('outside the Rapier joint range')
+})
+
 it('allows a heightmap that supplies a fixed Collider when its image loads', async () => {
   const ground = { name: 'Ground', components: [{ type: 'Model', props: { heightmap: 'src/art/ground.png', width: 10, length: 10, maxHeight: 1 } }] }
   expect(await findingsOf([ground, leafWith('Leaf', { hingeTarget: 'Ground' })])).toEqual([])
