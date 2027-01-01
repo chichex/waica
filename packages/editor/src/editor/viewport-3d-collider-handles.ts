@@ -6,6 +6,9 @@ import { disposeObject } from './viewport-3d-helpers'
 import { addOverlay } from './viewport-selection-gizmos'
 
 const MARK_RADIUS_PX = 6
+const MARK_DIAMETER_PX = 2 * MARK_RADIUS_PX
+// As with Move, leave an almost head-on axis to a different camera angle.
+const AXIS_HIDE_THRESHOLD = 0.99
 const MIN_SIZE = Collider.params.size.min
 const DIAGONAL = Math.SQRT1_2
 const AXES = [0, 1, 2] as const
@@ -53,11 +56,15 @@ function sizeMarks(collider: Collider): SizeMark[] {
     watches: shape === 'capsule' ? ['shape', 'radius', 'height', 'offset'] : ['shape', 'radius', 'offset'],
     patch: (delta, step) => ({ radius: Math.min(cap, Math.max(MIN_SIZE, draggedMeasure(radius + delta, step))) }),
   })
-  if (shape === 'capsule') marks.push({
-    name: 'height', axis: new THREE.Vector3(0, 1, 0), at: new THREE.Vector3(0, height / 2, 0),
-    watches: ['shape', 'radius', 'height', 'offset'],
-    patch: (delta, step) => ({ height: Math.max(MIN_SIZE, radius * 2, draggedMeasure(height + 2 * delta, step)) }),
-  })
+  if (shape === 'capsule') {
+    // The wire draws a sphere when an authored capsule is shorter than its diameter.
+    const tip = Math.max(height / 2, radius)
+    marks.push({
+      name: 'height', axis: new THREE.Vector3(0, 1, 0), at: new THREE.Vector3(0, tip, 0),
+      watches: ['shape', 'radius', 'height', 'offset'],
+      patch: (delta, step) => ({ height: Math.max(MIN_SIZE, radius * 2, draggedMeasure(2 * (tip + delta), step)) }),
+    })
+  }
   return marks
 }
 
@@ -78,12 +85,42 @@ function worldMarks(collider: Collider): WorldMark[] {
   })).filter(({ at, direction }) => at.toArray().every(Number.isFinite) && direction.lengthSq() > 0)
 }
 
-/** Drag on a camera-facing plane through the mark and along its world axis. */
-function slideOnAxis(editor: EditorCamera, { at, direction }: WorldMark) {
+interface ScreenMark extends WorldMark {
+  screen: THREE.Vector2
+  depth: number
+  plane: THREE.Plane
+}
+
+/** A camera-facing plane through the mark, containing its drag axis. */
+function dragPlane(camera: THREE.Camera, { at, direction }: WorldMark): THREE.Plane | null {
+  const eye = camera.position.clone().sub(at).normalize()
+  const axis = direction.clone().normalize()
+  const alignment = eye.dot(axis)
+  if (Math.abs(alignment) > AXIS_HIDE_THRESHOLD) return null
+  const normal = eye.addScaledVector(axis, -alignment).normalize()
+  return new THREE.Plane().setFromNormalAndCoplanarPoint(normal, at)
+}
+
+/** Project once for drawing and hit-testing; crowding must not leave invisible hotspots. */
+function screenMarks(editor: EditorCamera, collider: Collider, rect: DOMRect): ScreenMark[] {
+  const { camera } = editor
+  const project = (at: THREE.Vector3): THREE.Vector2 => {
+    const ndc = at.clone().project(camera)
+    return new THREE.Vector2(rect.left + (ndc.x + 1) * rect.width / 2, rect.top + (1 - ndc.y) * rect.height / 2)
+  }
+  const marks = worldMarks(collider).flatMap((mark) => {
+    const depth = -mark.at.clone().applyMatrix4(camera.matrixWorldInverse).z
+    const plane = dragPlane(camera, mark)
+    return plane && depth > camera.near && depth < camera.far ? [{ ...mark, depth, plane, screen: project(mark.at) }] : []
+  })
+  // Keep face marks off the Move center and off one another. Zooming or orbiting exposes them again.
+  const center = collider.shape === 'box' ? project(collider.entity.node.localToWorld(new THREE.Vector3(...collider.offset))) : null
+  return marks.filter((mark) => (!center || mark.screen.distanceTo(center) > MARK_DIAMETER_PX) &&
+    marks.every((other) => mark === other || mark.screen.distanceTo(other.screen) > MARK_DIAMETER_PX))
+}
+
+function slideOnAxis(editor: EditorCamera, { at, direction, plane }: ScreenMark) {
   const lengthSq = direction.lengthSq()
-  const normal = editor.camera.position.clone().sub(at)
-  normal.addScaledVector(direction, -normal.dot(direction) / lengthSq).normalize()
-  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, at)
   const ray = new THREE.Raycaster()
   return ({ clientX, clientY }: HandlePointer): number | null => {
     const fraction = editor.fractionAt(clientX, clientY)
@@ -94,31 +131,9 @@ function slideOnAxis(editor: EditorCamera, { at, direction }: WorldMark) {
   }
 }
 
-/** Only the visible screen-size marks can start a resize. */
-function markAt(editor: EditorCamera, marks: readonly WorldMark[], pointer: HandlePointer): WorldMark | null {
-  const { camera, element } = editor
-  const rect = element.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return null
-  let nearest = MARK_RADIUS_PX
-  let hit: WorldMark | null = null
-  for (const mark of marks) {
-    const depth = viewDepth(camera, mark.at)
-    if (depth <= camera.near || depth >= camera.far) continue
-    const ndc = mark.at.clone().project(camera)
-    const x = rect.left + (ndc.x + 1) * rect.width / 2
-    const y = rect.top + (1 - ndc.y) * rect.height / 2
-    const distance = Math.hypot(x - pointer.clientX, y - pointer.clientY)
-    if (distance > nearest) continue
-    nearest = distance
-    hit = mark
-  }
-  return hit
-}
-
-const viewDepth = (camera: THREE.Camera, at: THREE.Vector3): number => -at.clone().applyMatrix4(camera.matrixWorldInverse).z
-
-function beginSize(editor: EditorCamera, marks: readonly WorldMark[], pointer: HandlePointer): HandleMotion | null {
-  const mark = markAt(editor, marks, pointer)
+function beginSize(editor: EditorCamera, marks: readonly ScreenMark[], pointer: HandlePointer): HandleMotion | null {
+  const point = new THREE.Vector2(pointer.clientX, pointer.clientY)
+  const mark = marks.find(({ screen }) => screen.distanceTo(point) <= MARK_RADIUS_PX)
   if (!mark) return null
   const scalarAt = slideOnAxis(editor, mark)
   const start = scalarAt(pointer)
@@ -135,30 +150,30 @@ function beginSize(editor: EditorCamera, marks: readonly WorldMark[], pointer: H
 
 export function createColliderHandles(game: Game, editor: EditorCamera) {
   let meshes: THREE.Mesh[] = []
-  let marks: WorldMark[] = []
+  let marks: ScreenMark[] = []
   return {
     sync(collider: Collider | null): void {
-      marks = collider ? worldMarks(collider) : []
-      if (marks.length === 0) {
+      if (!collider) {
+        marks = []
         for (const mesh of meshes) mesh.visible = false
         return
       }
+      const { camera, element } = editor
+      const rect = element.getBoundingClientRect()
+      marks = rect.width > 0 && rect.height > 0 ? screenMarks(editor, collider, rect) : []
       while (meshes.length < marks.length) {
         const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0x9dffd2, depthTest: false, depthWrite: false }))
         mesh.renderOrder = 1
         addOverlay(game, mesh)
         meshes.push(mesh)
       }
-      const { camera, element } = editor
-      const height = element.getBoundingClientRect().height
       meshes.forEach((mesh, index) => {
         const mark = marks[index]
-        const depth = mark ? viewDepth(camera, mark.at) : 0
-        mesh.visible = depth > camera.near && depth < camera.far && height > 0
-        if (!mark || !mesh.visible) return
-        mesh.name = `waica:editor-collider-size-${mark.name}`
+        mesh.visible = mark !== undefined
+        mesh.name = mark ? `waica:editor-collider-size-${mark.name}` : ''
+        if (!mark) return
         mesh.position.copy(mark.at)
-        mesh.scale.setScalar(MARK_RADIUS_PX * 2 * depth / (height * camera.projectionMatrix.elements[5]))
+        mesh.scale.setScalar(MARK_DIAMETER_PX * mark.depth / (rect.height * camera.projectionMatrix.elements[5]))
       })
     },
     begin: (pointer: HandlePointer): HandleMotion | null => beginSize(editor, marks, pointer),

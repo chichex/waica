@@ -135,17 +135,28 @@ it.each([{ button: 0, altKey: true }, { button: 1 }])('lets a navigation press o
   expect(onSelect).not.toHaveBeenCalled()
 })
 
-it('disarms size marks when helpers are hidden so clicks there go back to picking', async () => {
-  const { mounted, game, onSelect, onComponentEdited } = await componentViewport()
+it('keeps the active wire and handles usable without turning passive helpers back on', async () => {
+  const { mounted, game, onComponentEdited } = await componentViewport({ componentEdit: null })
+  const toggle = screen.getByTitle('Show helpers')
+  fireEvent.click(toggle)
+  await tickViewport()
+  const wire = defined(game.scene.getObjectByName('waica:editor-collider'))
+  const frustum = defined(game.scene.getObjectByName('waica:editor-frustum'))
+  expect(wire.visible).toBe(false)
+  mounted.rerender({ componentEdit: MODE })
+  expect(wire.visible).toBe(true)
+  expect(frustum.visible).toBe(false)
+  expect(gizmoControls(game).object?.name).toBe('waica:editor-gizmo-pivot')
   const mark = defined(game.scene.getObjectByName(RADIUS_MARK))
-  const at = mouseAt(game, mark.position.toArray())
-  fireEvent.click(screen.getByTitle('Show helpers'))
-  expect(mark.visible).toBe(false)
-  fireEvent.pointerDown(mounted.canvas, at)
-  fireEvent.pointerUp(mounted.canvas, at)
-  expect(onSelect).toHaveBeenCalledTimes(1)
-  expect(onComponentEdited).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByTitle('Show helpers'))
+  expect(mark.visible).toBe(true)
+  const to = mouseAt(game, mark.position.clone().multiplyScalar(2).toArray())
+  fireEvent.pointerDown(mounted.canvas, mouseAt(game, mark.position.toArray()))
+  fireEvent.pointerMove(mounted.canvas, to)
+  fireEvent.pointerUp(mounted.canvas, to)
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(MODE, { radius: 1 })
+  mounted.rerender({ componentEdit: null })
+  expect(wire.visible).toBe(false)
+  fireEvent.click(toggle)
 })
 
 it('only shows the active component’s handles, then gives control back to the entity’s Rotate mode', async () => {
@@ -158,16 +169,32 @@ it('only shows the active component’s handles, then gives control back to the 
   expect(control.mode).toBe('translate')
   expect(game.scene.getObjectByName(RADIUS_MARK)?.visible).toBe(true)
   mounted.rerender({ componentEdit: { ...MODE, type: 'SpotLight' } })
-  expect(game.scene.getObjectByName(RADIUS_MARK)?.visible).toBe(false)
+  expect(game.scene.getObjectByName(RADIUS_MARK)?.visible).not.toBe(true)
   expect(control.mode).toBe('translate')
   mounted.rerender({ componentEdit: null })
   expect(control.mode).toBe('rotate')
 })
 
 it.each<Partial<ViewportProps>>([
-  { selected: null }, { multiSelected: ['Ball', 'Other'] },
-  { mode: 'play' }, { prefabStage: true }, { scene: { ...BALL, render: undefined, camera: undefined, entities: [] } },
+  { multiSelected: ['Ball', 'Other'] }, { mode: 'play' }, { prefabStage: true },
 ])('does not create component marks outside single-entity 3D scene editing (%j)', async (props) => {
   const { game } = await componentViewport(props)
   expect(game.scene.getObjectByName(RADIUS_MARK)).toBeUndefined()
+})
+
+it('hides both component handles after clearing the selection', async () => {
+  const { mounted, game } = await componentViewport()
+  expect(game.scene.getObjectByName(RADIUS_MARK)?.visible).toBe(true)
+  expect(gizmoControls(game).object).toBeDefined()
+  mounted.rerender({ selected: null })
+  expect(game.scene.getObjectByName(RADIUS_MARK)?.visible).not.toBe(true)
+  expect(gizmoControls(game).object).toBeUndefined()
+})
+
+it('does not build component handles in 2D even if the selected Collider and mode match', async () => {
+  const { game } = await componentViewport({ scene: { ...BALL, render: undefined, camera: undefined } })
+  expect(game.space).toBe('2d')
+  expect(game.find('Ball')?.get(Collider)).toBeInstanceOf(Collider)
+  expect(game.scene.getObjectByName(RADIUS_MARK)).toBeUndefined()
+  expect(game.scene.getObjectByName('waica:editor-gizmo')).toBeUndefined()
 })

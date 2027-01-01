@@ -124,14 +124,14 @@ function ColorRow({ name, value, onChange }: ValueRowProps<number>) {
 /** A number param: a color picker for `color`, a slider when ranged, else a plain field. */
 function NumberRow({
   label,
+  inputLabel,
   name,
   value,
   spec,
   onChange,
-}: ValueRowProps<number> & { label: string; spec?: ParamSpec }) {
-  if (spec?.kind === 'color' || label === 'color') {
-    return <ColorRow name={name} value={value} onChange={onChange} />
-  }
+}: ValueRowProps<number> & { label: string; inputLabel: string; spec?: ParamSpec }) {
+  const inputId = useId()
+  if (spec?.kind === 'color' || label === 'color') return <ColorRow name={name} value={value} onChange={onChange} />
   if (spec?.min !== undefined && spec?.max !== undefined) {
     return (
       <label className="ed-row ed-row-slider">
@@ -149,9 +149,9 @@ function NumberRow({
     )
   }
   return (
-    <label className="ed-row">
+    <label className="ed-row" htmlFor={inputId}>
       {name}
-      <NumberField step={0.1} value={value} onChange={(t) => onChange(Number(t))} />
+      <NumberField id={inputId} aria-label={inputLabel} step={0.1} value={value} onChange={(t) => onChange(Number(t))} />
     </label>
   )
 }
@@ -238,7 +238,7 @@ function ValueRow({
   const byKind = kindRow({ label, name, value, spec, onChange })
   if (byKind) return byKind
   if (typeof value === 'number') {
-    return <NumberRow label={label} name={name} value={value} spec={spec} onChange={onChange} />
+    return <NumberRow label={label} inputLabel={spec?.label ?? label} name={name} value={value} spec={spec} onChange={onChange} />
   }
   if (typeof value === 'string') {
     return (

@@ -20,7 +20,7 @@ async function capsuleRadiusDrag(page, pagePoint) {
 /** Drag the Knight's capsule radius from the viewport and undo it in the Inspector. */
 export async function resizeCapsuleAndUndo(page, pagePoint) {
   const collider = page.locator('.ed-comp').filter({ has: page.getByText('Collider', { exact: true }) })
-  const radius = collider.getByRole('spinbutton', { name: /^Radius/ })
+  const radius = collider.getByRole('spinbutton', { name: 'Radius', exact: true })
   const edit = collider.getByRole('button', { name: 'Edit in view' })
   const before = await radius.inputValue()
   await edit.click()
@@ -32,7 +32,7 @@ export async function resizeCapsuleAndUndo(page, pagePoint) {
   const moved = await radius.inputValue()
   assert.ok(Number(moved) > Number(before), `dragging the capsule radius outward must enlarge it, got ${before} → ${moved}`)
   await page.keyboard.press('Control+z')
-  await page.waitForFunction((before) => [...globalThis.document.querySelectorAll('.ed-comp input[type=number]')].some((input) => input.closest('label')?.textContent.trim() === 'Radius' && input.value === before), before)
+  await page.waitForFunction((before) => globalThis.document.querySelector('.ed-comp input[aria-label="Radius"]')?.value === before, before)
   assert.equal(await radius.inputValue(), before, 'one undo restores the capsule radius')
   await page.keyboard.press('Escape')
   assert.equal(await edit.getAttribute('aria-pressed'), 'false')

@@ -111,14 +111,14 @@ it.each(['mesh', 'hull'])('of a %s appears with the file of its Model and change
   expect(wired(game)).toEqual([0, 0, -1, 2, 2, 1])
 })
 
-async function editing(shape: string) {
+async function editing(shape: string, props: SceneComponentJson['props'] = {}, camera: SceneJson['camera'] = { kind: 'perspective', position: [6, 5, 8], target: [0, 0, 0] }) {
   const path = 'src/scenes/collider.scene.json'
   const onComponentEdited = vi.fn()
   const scene: SceneJson = {
     waicaScene: 3,
     render: { space: '3d' },
-    camera: { kind: 'perspective', position: [6, 5, 8], target: [0, 0, 0] },
-    entities: [{ name: 'Solid', components: [{ type: 'Collider', props: { shape, size: [2, 2, 2], height: 3, shapes: [{ offset: [3, 0, 0] }] } }] }],
+    camera,
+    entities: [{ name: 'Solid', components: [{ type: 'Collider', props: { shape, size: [2, 2, 2], height: 3, shapes: [{ offset: [3, 0, 0] }], ...props } }] }],
   }
   const mode = { scenePath: path, entity: 'Solid', type: 'Collider' } as const
   const view = mountViewport({ scene, scenePath: path, selected: 'Solid', componentEdit: mode, registry: { components: { Collider } }, onComponentEdited })
@@ -150,6 +150,44 @@ it.each([[0, -1], [0, 1], [1, -1], [1, 1], [2, -1], [2, 1]])('resizes box face %
   expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { size: expectedSize, offset: expectedOffset })
 })
 
+const sizeMark = (game: Game, key: string): THREE.Object3D | undefined => game.scene.getObjectByName(`waica:editor-collider-size-${key}`)
+
+it('does not offer a box face head-on, and exposes it again when the camera orbits', async () => {
+  const { view, game } = await editing('box', {}, { kind: 'perspective', position: [8, 0, 0], target: [0, 0, 0] })
+  expect(sizeMark(game, 'box-0-1')?.visible).not.toBe(true)
+  expect(sizeMark(game, 'box-0--1')?.visible).not.toBe(true)
+  expect(sizeMark(game, 'box-1-1')?.visible).toBe(true)
+
+  const surface = defined(view.canvas.parentElement)
+  for (let step = 0; step < 4; step += 1) fireEvent.keyDown(surface, { key: 'ArrowRight' })
+  await tick()
+  expect(sizeMark(game, 'box-0-1')?.visible).toBe(true)
+  expect(sizeMark(game, 'box-0--1')?.visible).toBe(true)
+})
+
+it('does not choose either face when their hit areas overlap away from the Move center', async () => {
+  const { game } = await editing('box', {}, { kind: 'perspective', position: [8, 8, 0], target: [0, 0, 0] })
+  expect(sizeMark(game, 'box-0-1')?.visible).not.toBe(true)
+  expect(sizeMark(game, 'box-1--1')?.visible).not.toBe(true)
+  expect(sizeMark(game, 'box-2-1')?.visible).toBe(true)
+})
+
+it('moves a small box from the Move center without grabbing any crowded face', async () => {
+  const size = [0.02, 0.02, 0.02]
+  const { view, game, mode, onComponentEdited } = await editing('box', { size })
+  expect(game.scene.children.some((child) => child.name.startsWith('waica:editor-collider-size-') && child.visible)).toBe(false)
+
+  const from = mouseAt(game, [0, 0, 0])
+  const to = mouseAt(game, [0, 1, 0])
+  fireEvent.pointerDown(view.canvas, from)
+  fireEvent.pointerMove(view.canvas, to)
+  fireEvent.pointerUp(view.canvas, to)
+  const collider = colliderOf(game)
+  expect(collider.size).toEqual(size)
+  expect(collider.offset[1]).toBeGreaterThan(0)
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { offset: collider.offset })
+})
+
 it.each([
   { shape: 'box', handle: 'box-0-1', delta: [-3, 0, 0], expected: { size: [0.01, 2, 2], offset: [-0.995, 0, 0] } },
   { shape: 'sphere', handle: 'radius', delta: [-1, 0, -1], expected: { radius: 0.01 } },
@@ -162,6 +200,24 @@ it.each([
   fireEvent.pointerDown(view.canvas, mouseAt(game, start.toArray()))
   fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray(), { ctrlKey: true }))
   fireEvent.pointerUp(view.canvas, mouseAt(game, to.toArray()))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, expected)
+})
+
+it.each([
+  { handle: 'radius', delta: [Math.SQRT1_2 / 4, 0, Math.SQRT1_2 / 4], height: 3, tip: 1.5, expected: { radius: 0.75 }, extent: [0.75, 1.5] },
+  { handle: 'height', delta: [0, 0.25, 0], height: 3, tip: 1.5, expected: { height: 3.5 }, extent: [0.5, 1.75] },
+  { handle: 'height', delta: [0, 0.25, 0], height: 0.5, tip: 0.5, expected: { height: 1.5 }, extent: [0.5, 0.75] },
+] as const)('drags the capsule $handle along the wire from height $height', async ({ handle, delta, height, tip, expected, extent }) => {
+  const { view, game, mode, onComponentEdited } = await editing('capsule', { height })
+  const from = defined(sizeMark(game, handle)).position.clone()
+  expect(wired(game)?.[4]).toBe(tip)
+  if (handle === 'height') expect(from.y).toBe(tip)
+  const to = mouseAt(game, from.clone().add(new THREE.Vector3(...delta)).toArray())
+  fireEvent.pointerDown(view.canvas, mouseAt(game, from.toArray()))
+  fireEvent.pointerMove(view.canvas, to)
+  await tick()
+  expect(wired(game)?.slice(3, 5)).toEqual(extent)
+  fireEvent.pointerUp(view.canvas, to)
   expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, expected)
 })
 

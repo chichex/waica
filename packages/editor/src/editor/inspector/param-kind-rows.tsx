@@ -35,11 +35,11 @@ export function VectorParamRow({
           key={axis}
           aria-label={`${label} ${axis}`}
           step={0.1}
-          min={min}
           value={numbers[index] ?? 0}
           onChange={(text, badInput) => {
             const next = Number(text)
             if (min !== undefined && (badInput || !Number.isFinite(next))) return
+            // Apply the floor on write, not as the base of the native step grid.
             onChange(numbers.map((current, at) => at !== index ? current : Math.max(min ?? -Infinity, next)))
           }}
         />

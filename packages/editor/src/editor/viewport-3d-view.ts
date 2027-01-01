@@ -6,7 +6,7 @@ import { Collider, raycastPick, type Game, type PickedTarget, type PickTarget, t
 import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
 import { createColliderHandles } from './viewport-3d-collider-handles'
-import { componentTarget, createComponentDrag, type ComponentDrag, type HandlePointer } from './viewport-3d-component-drag'
+import { componentTarget, createComponentDrag, type ComponentDrag, type EditableComponent, type HandlePointer } from './viewport-3d-component-drag'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
 import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
@@ -83,21 +83,18 @@ function componentHandles(game: Game, editor: EditorCamera, live: RefObject<View
   const sizes = createColliderHandles(game, editor)
   let drag: ComponentDrag | null = null
   const target = () => componentTarget(game, live.current)
-  const visibleTarget = () => live.current.helpers3d === false ? null : target()
   const dragging = (): boolean => drag?.active() ?? false
   return {
-    editing: (): boolean => target() !== null,
-    visibleTarget,
+    target,
     dragging,
-    sync(): void {
+    sync(component: EditableComponent | null): void {
       drag?.validate(live.current)
       if (dragging()) editor.controls.enabled = false
       else drag = null
-      const component = visibleTarget()?.component
       sizes.sync(component instanceof Collider ? component : null)
     },
     begin(gizmo: Gizmo3d | null, pointer: HandlePointer): ComponentDrag | null {
-      const chosen = visibleTarget()
+      const chosen = target()
       if (!chosen || dragging()) return null
       const motion = (chosen.component instanceof Collider ? sizes.begin(pointer) : null) ?? gizmo?.offset.begin(chosen.component, pointer)
       if (!motion) return null
@@ -141,19 +138,19 @@ function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
   }
   return {
     copies,
-    editingComponent: handles.editing,
+    editingComponent: (): boolean => handles.target() !== null,
     draggingComponent: handles.dragging,
     beginComponentDrag: (pointer: HandlePointer) => handles.begin(gizmo, pointer),
     hoverComponent: (pointer: HandlePointer): void => {
-      if (handles.visibleTarget() && !handles.dragging()) gizmo?.offset.hover(pointer)
+      if (handles.target() && !handles.dragging()) gizmo?.offset.hover(pointer)
     },
     sync(active: boolean): void {
       if (active) ensureAids()
-      handles.sync()
-      overlays?.update(live.current, active)
-      const editing = handles.editing()
-      const painting = copies.sync(active && !editing)
-      gizmo?.sync(active && !painting, editing, handles.visibleTarget()?.component ?? null)
+      const component = handles.target()?.component ?? null
+      handles.sync(component)
+      overlays?.update(live.current, active, component)
+      const painting = copies.sync(active && component === null)
+      gizmo?.sync(active && !painting, component !== null, component)
       stage?.sync(active)
     },
     targets: (): PickTarget[] => overlays?.targets() ?? [],

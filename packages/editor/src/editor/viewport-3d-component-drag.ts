@@ -96,7 +96,7 @@ export function createComponentDrag({ game, live: initial }: EditorWorld, target
   let ended = false
   const saved = (live: ViewportLive) => live.scene === initial.scene && live.registry.prefabs === initial.registry.prefabs ? before : savedProps(live, target)
   const valid = (live: ViewportLive): boolean => {
-    if (ended || live.helpers3d === false || componentTarget(game, live)?.mode !== target.mode || !preview.intact()) return false
+    if (ended || componentTarget(game, live)?.mode !== target.mode || !preview.intact()) return false
     const current = saved(live)
     return motion.watches.every((key) => sameValue(before?.[key], current?.[key]))
   }

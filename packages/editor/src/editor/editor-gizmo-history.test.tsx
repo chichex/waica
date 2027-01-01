@@ -79,6 +79,7 @@ const CAPSULE = { type: 'Collider', props: { shape: 'capsule', radius: 0.5, heig
 
 const cases = [
   { handle: 'box', component: { type: 'Collider', props: { size: [1, 1, 1], offset: [0, 0, 0] } }, patch: { size: [2, 3, 4], offset: [0.5, 0, 0] }, field: 'Size x', display: '2', before: '1' },
+  { handle: 'radius', component: { type: 'Collider', props: { shape: 'sphere', radius: 0.5 } }, patch: { radius: 0.7 }, field: 'Radius', display: '0.7', before: '0.5' },
   { handle: 'radius', component: CAPSULE, patch: { radius: 0.7 }, field: 'Radius', display: '0.7', before: '0.5' },
   { handle: 'height', component: CAPSULE, patch: { height: 2.5 }, field: 'Height', display: '2.5', before: '1.8' },
   { handle: 'offset', component: CAPSULE, patch: { offset: [0, 2, 0] }, field: 'Offset y', display: '2', before: '0' },
@@ -91,7 +92,7 @@ function openComponent(component: SceneComponentJson, instance: boolean) {
   return openOnKnight(scene, instance ? { [PREFAB_PATH]: prefab } : {}).then((opened) => ({ ...opened, scene, prefab }))
 }
 
-const fieldValue = (name: string): string => screen.getByRole<HTMLInputElement>('spinbutton', { name: new RegExp(`^${name}`) }).value
+const fieldValue = (name: string): string => screen.getByRole<HTMLInputElement>('spinbutton', { name }).value
 
 for (const instance of [false, true]) {
   describe(instance ? 'a prefabricated component' : 'an inline component', () => {

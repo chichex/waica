@@ -9,6 +9,7 @@ import { createHelpers3d, disposeObject } from './viewport-3d-helpers'
 import { createIcons3d } from './viewport-3d-icons'
 import { prefabGroup } from './prefab-groups'
 import type { ViewportLive } from './viewport-live'
+import type { EditableComponent } from './viewport-3d-component-drag'
 import { addOverlay, SELECTION_AMBER } from './viewport-selection-gizmos'
 import { createPlatformPaths } from './viewport-platform-paths'
 import { createShadowHelpers } from './viewport-shadow-helpers'
@@ -142,11 +143,11 @@ export function createOverlays3d(game: Game) {
   const paths = createPlatformPaths(game)
   return {
     /** Draws everything while `active` (a 3D scene being edited), and hides it otherwise. */
-    update(live: ViewportLive, active: boolean): void {
+    update(live: ViewportLive, active: boolean, component: EditableComponent | null = null): void {
       grid(live.grid, active && live.grid.show)
       selection.sync(live, active)
       icons.sync(live, active)
-      helpers.sync(live, active && live.helpers3d !== false)
+      helpers.sync(live, active && live.helpers3d !== false, component)
       const editing = active && live.mode === 'edit'
       const selected = editing ? selectedNames(live) : []
       paths(live.helpers3d === false ? [] : selected)
