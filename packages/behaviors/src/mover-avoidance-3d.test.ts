@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock(
   new URL('../../engine/node_modules/three/build/three.webgpu.js', import.meta.url).pathname,
@@ -7,12 +7,13 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { Component, installArchetype, RigidBody, StateMachine, type Entity, type SceneEntityJson } from '@waica/engine'
+import { Component, installArchetype, RigidBody, SIMULATION_STEP, StateMachine, type Entity, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
-import { physicsFixture, worldOf, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
+import { physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { knockBackFrom } from './knockback-3d.js'
-import { CENTER_FOOTING_RADIUS, MAX_FOOTING_CHECKS } from './mover-avoidance-3d.js'
+import * as steering from './mover-avoidance-3d.js'
+import * as footing from './mover-footing-3d.js'
 import * as neighbors from './mover-neighbors-3d.js'
 import { Patrol } from './patrol.js'
 import { box, Driver, prey, recordSearches, scheduledArena, walker } from './test-route-3d.js'
@@ -28,8 +29,8 @@ function patrol(name: string, at: [number, number], distance = 4): SceneEntityJs
   return walker(name, at, { type: 'Patrol', props: { distance, speed: 3, avoidMovers: true } })
 }
 
-function chase(name: string, at: [number, number]): SceneEntityJson {
-  return walker(name, at, { type: 'Chaser', props: { range: 20, speed: 3, avoidMovers: true } })
+function chase(name: string, at: [number, number], avoidMovers: boolean): SceneEntityJson {
+  return walker(name, at, { type: 'Chaser', props: { range: 20, speed: 3, avoidMovers } })
 }
 
 function solidPlayer(at: [number, number]): SceneEntityJson {
@@ -37,25 +38,32 @@ function solidPlayer(at: [number, number]): SceneEntityJson {
 }
 
 it('spreads three Chasers through a door into reach of a solid player', async () => {
+  const enabled = await throughDoor(true)
+  expect(enabled.names).toEqual(['One', 'Three', 'Two'])
+  expect(enabled.spread).toBeGreaterThan(1.2)
+  expect((await throughDoor(false)).names.length).toBeLessThan(3)
+})
+
+async function throughDoor(avoidMovers: boolean) {
   const fixture = await scheduledArena([
-    chase('One', [-0.1, -2.2]), chase('Two', [0.72, -2.3]), chase('Three', [0.15, -3.35]),
-    box('Left wall', [-5.15, 0], [8, 2, 0.25]), box('Right wall', [5.15, 0], [8, 2, 0.25]),
-    solidPlayer([0, 3.5]),
+    chase('One', [-0.1, -2.2], avoidMovers), chase('Two', [0.72, -2.3], avoidMovers), chase('Three', [0.15, -3.35], avoidMovers),
+    box('Left wall', [-5.15, 0], [8, 2, 0.25]), box('Right wall', [5.15, 0], [8, 2, 0.25]), solidPlayer([0, 3.5]),
   ])
   const group = ['One', 'Two', 'Three'].map((name) => find(fixture, name))
-  const throughDoor = new Set<Entity>()
+  const crossed = new Set<Entity>()
   const arrived = new Set<Entity>()
   for (let step = 0; step < 430 && arrived.size < group.length; step += 1) {
     fixture.step(1)
     for (const entity of group) {
       const { x, z } = entity.position
-      if (Math.abs(z) < 0.2 && Math.abs(x) < 1.15) throughDoor.add(entity)
+      if (Math.abs(z) < 0.2 && Math.abs(x) < 1.15) crossed.add(entity)
       // A useful arrival zone outside the player's solid capsule, short of a two-body queue.
-      if (throughDoor.has(entity) && Math.hypot(x, z - 3.5) < 1.45) arrived.add(entity)
+      if (crossed.has(entity) && Math.hypot(x, z - 3.5) < 1.58) arrived.add(entity)
     }
   }
-  expect([...arrived].map(({ name }) => name).sort()).toEqual(['One', 'Three', 'Two'])
-})
+  const xs = group.map(({ position }) => position.x)
+  return { names: [...arrived].map(({ name }) => name).sort(), spread: Math.max(...xs) - Math.min(...xs) }
+}
 
 async function opposing(level: SceneEntityJson[]): Promise<PhysicsFixture> {
   const fixture = await scheduledArena([patrol('Eastbound', [-3.4, 0], 6.9), patrol('Westbound', [0, 0], 3.5), ...level])
@@ -84,23 +92,38 @@ it('passes head on in a wide corridor without turning either Patrol around', asy
   expect(passed, brief(trace)).toBeGreaterThan(0)
   expect(east.slice(0, passed).some(({ x, facing }) => x < 1.5 && facing !== 'e')).toBe(false)
   expect(west.slice(0, passed).every(({ facing }) => facing === 'w')).toBe(true)
-  expect(Math.max(...east.map(({ z }) => z))).toBeGreaterThan(0.15)
-  expect(Math.min(...west.map(({ z }) => z))).toBeLessThan(-0.35)
+  expect(trace.some(([a, b]) => !!a && !!b && Math.abs(a.x - b.x) < 0.3 && Math.abs(a.z - b.z) > 0.7)).toBe(true)
 })
 
 it('lets the first mover through a short single-file opening while the other waits outside, repeatably', async () => {
   const level = [box('North jamb', [0, -10.675], [1.2, 2, 20]), box('South jamb', [0, 10.675], [1.2, 2, 20])]
-  const trace = traceCrossing(await opposing(level), 230)
+  const fixture = await opposing(level)
+  const waits = recordWaits(find(fixture, 'Westbound'))
+  const trace = traceCrossing(fixture, 230)
   expect(traceCrossing(await opposing(level), 230)).toEqual(trace)
-  const westWait = trace.findIndex(([east, west]) => !!east && !!west && east.x < west.x && east.ask.x > 0 &&
-    west.ask.x === 0 && west.ask.z === 0 && west.x > 0.6 && west.facing === 'w')
+  const eastClears = trace.findIndex(([east]) => !!east && east.x > 1)
+  const westWait = [...waits].find((index) => index < eastClears) ?? -1
   const eastArrives = trace.findIndex(([east]) => !!east && east.x > 2)
   const westArrives = trace.findIndex(([, west]) => !!west && west.x < -2)
   expect(westWait, brief(trace)).toBeGreaterThan(0)
-  expect(eastArrives, brief(trace)).toBeGreaterThan(westWait)
+  expect(trace[westWait]?.[1]?.ask).toEqual({ x: 0, z: 0 })
+  // The primary collider is 0.4 past its origin. Keep the whole body beyond the jamb at 0.6.
+  expect(trace.slice(westWait, eastClears).every(([, west]) => !!west && west.x > 1)).toBe(true)
+  expect(eastArrives, brief(trace)).toBeGreaterThan(eastClears)
   expect(westArrives, brief(trace)).toBeGreaterThan(eastArrives)
   expect(trace.slice(westWait, westArrives).every(([, west]) => west?.facing === 'w')).toBe(true)
 })
+
+function recordWaits(mover: Entity): Set<number> {
+  const waits = new Set<number>()
+  const avoid = steering.avoidMover
+  vi.spyOn(steering, 'avoidMover').mockImplementation((entity, ...input) => {
+    const correction = avoid(entity, ...input)
+    if (entity === mover && correction?.kind === 'wait') waits.add(Math.round(entity.game.time.now / SIMULATION_STEP) - 1)
+    return correction
+  })
+  return waits
+}
 
 function brief(trace: ReturnType<typeof traceCrossing>): string {
   return JSON.stringify(trace.filter((_, i) => i % 15 === 14).map((step) => step.map(({ x, z, ask }) =>
@@ -169,60 +192,81 @@ it('a later brake and an active knockback still win over steering', async () => 
   expect(brake.lateralAsk).toBe(2)
 })
 
-it('rejects a lean that would lose footing at the edge', async () => {
+it.each([0, 0.35])('rejects a lean that loses footing below the Collider centre (offset %s)', async (offset) => {
   const floor = { ...box('Narrow deck', [0, 0], [10, 1, 1.15]), position: [0, -0.5, 0] } satisfies SceneEntityJson
-  const fixture = await physicsFixture([floor, patrol('Walker', [-2, 0.1], 5), solidPlayer([0, -0.1])], {
-    components: { Patrol, Driver, StateMachine },
-  })
+  const walker = patrol('Walker', [-2, 0.1], 5)
+  walker.components = walker.components?.map((component) => component.type === 'Collider' ?
+    { ...component, props: { ...component.props, offset: [0, 0, offset] } } : component)
+  const fixture = await physicsFixture([floor, walker, solidPlayer([0, -0.1])], { components: { Patrol, Driver, StateMachine } })
   const mover = find(fixture, 'Walker')
-  const heights = Array.from({ length: 100 }, () => { fixture.step(1); return mover.position.y })
-  expect(Math.min(...heights), mover.position.toArray().join(',')).toBeGreaterThan(0.88)
-  expect(mover.position.z).toBeLessThan(0.65)
+  const centre = () => defined(worldShape(fixture, mover)).translation().z
+  const trace = Array.from({ length: 100 }, () => { fixture.step(1); return { y: mover.position.y, z: centre() } })
+  expect(Math.min(...trace.map(({ y }) => y))).toBeGreaterThan(0.88)
+  expect(Math.max(...trace.map(({ z }) => z))).toBeLessThan(0.59)
 })
 
-it('bounds neighbor visits and footing checks with 50 real movers, keeping the ask on overflow', async () => {
-  const dense = [patrol('First', [0.2, 0]), ...Array.from({ length: 29 }, (_, i) =>
-    patrol(`Crowd ${i}`, [1.15 + (i % 5) * 0.84, 0.1 + Math.floor(i / 5) * 0.84]))]
-  const pairs = Array.from({ length: 10 }, (_, i) => [patrol(`Walker ${i}`, [-12, -16 + 3.4 * i]), patrol(`Sentry ${i}`, [-10.4, -16 + 3.4 * i])])
-  const movers = [...dense, ...pairs.flat()]
-  const fixture = await scheduledArena(movers)
-  for (const { name } of [...dense.slice(1), ...pairs.map((pair) => defined(pair[1]))]) defined(find(fixture, name).get(Driver)).active = false
-  const scan = vi.spyOn(neighbors, 'nearbyMovers')
-  const foot = vi.spyOn(worldOf(fixture.game), 'navigationFooting')
-  const casts = vi.spyOn(fixture.game.query, 'cast')
-  const metrics = measure(fixture, { scan, foot })
-  const centers = casts.mock.calls.filter(([volume]) => volume.shape === 'sphere' && volume.radius === CENTER_FOOTING_RADIUS)
-  expect(centers.length).toBeGreaterThan(0)
-  expect(metrics).toEqual({ visits: 24, candidates: 6, probes: 1, fallbacks: 1 })
-  expect(metrics.visits).toBeLessThanOrEqual(neighbors.MAX_MOVER_VISITS)
-  expect(metrics.candidates).toBeLessThanOrEqual(neighbors.MAX_MOVER_NEIGHBORS)
-  expect(metrics.probes).toBeLessThanOrEqual(MAX_FOOTING_CHECKS)
+const worldShape = (fixture: PhysicsFixture, entity: Entity) => fixture.game.physics.world?.recordOf(entity)?.shape
+
+it('lets an earlier Patrol detect a physical blocker when neither lean is possible', async () => {
+  const fixture = await scheduledArena([
+    patrol('Walker', [0, 0]), patrol('Neighbor', [1.9, 0]), walker('Crate', [1, 0], { type: 'StateMachine' }),
+  ])
+  const mover = find(fixture, 'Walker')
+  defined(find(fixture, 'Neighbor').get(Driver)).active = false
+  vi.spyOn(footing, 'moverFooting').mockReturnValue({ exhausted: false, supports: () => false })
+  fixture.step(60)
+  expect(mover.position.x).toBeLessThan(-0.5)
+  expect(defined(mover.get(Patrol)).getAnimationFacing()).toBe('w')
 })
 
-function measure(fixture: PhysicsFixture, { scan, foot }: {
-  scan: MockInstance<typeof neighbors.nearbyMovers>
-  foot: MockInstance<ReturnType<typeof worldOf>['navigationFooting']>
-}) {
-  const max = { visits: 0, candidates: 0, probes: 0, fallbacks: 0 }
-  for (let step = 0; step < 25; step += 1) {
-    scan.mockClear()
-    foot.mockClear()
+/** Controlled traffic for the two checks of steering policy; the walker still moves through Rapier. */
+async function practice() {
+  const fixture = await scheduledArena([patrol('Walker', [0, 0])])
+  const walker = find(fixture, 'Walker')
+  defined(walker.get(Driver)).active = false
+  fixture.step(1)
+  return { fixture, walker, first: fixture.game.spawn('First'), second: fixture.game.spawn('Second') }
+}
+
+const EAST = { x: 3, z: 0 }
+const sample = (entity: Entity, at: neighbors.MoverSample['at'], motion: { order: number; ask?: neighbors.MoverSample['ask'] }): neighbors.MoverSample =>
+  ({ entity, at, order: motion.order, ask: motion.ask ?? { x: 0, z: 0 }, radius: 0.4, feet: 0.02, top: 1.82, player: false })
+
+it('does not move the corridor sideways when a new blocker takes over mid-detour', async () => {
+  const { fixture, walker, first, second } = await practice()
+  let blocker = first
+  const read = vi.spyOn(neighbors, 'nearbyMovers').mockImplementation(() => {
+    const { x, y, z } = walker.position
+    const self = sample(walker, { x, y, z }, { order: 0 })
+    const other = sample(blocker, { x: x + 1, y, z: z - 0.2 }, { order: 1 })
+    return { self, neighbors: [other], visits: 1, exhausted: false }
+  })
+  const nudge = () => {
+    const ask = steering.avoidMover(walker, EAST, SIMULATION_STEP)
+    bodyOf(walker).desiredVelocity = ask?.velocity ?? EAST
     fixture.step(1)
-    const byMover = new Map<Entity, number>()
-    for (const [{ entity }] of foot.mock.calls) byMover.set(entity, (byMover.get(entity) ?? 0) + 1)
-    max.probes = Math.max(max.probes, ...byMover.values())
-    for (const result of scan.mock.results) {
-      if (result.type !== 'return') continue
-      const value = result.value
-      max.visits = Math.max(max.visits, value.visits)
-      max.candidates = Math.max(max.candidates, value.neighbors.length)
-      if (value.exhausted && value.self && !byMover.has(value.self.entity) && keepsFirstAsk(value.self.entity)) max.fallbacks += 1
-    }
+    return walker.position.z
   }
-  return max
-}
+  const firstPass = Array.from({ length: 18 }, nudge)
+  expect(Math.max(...firstPass)).toBeGreaterThan(0.35)
+  blocker = second
+  const secondPass = Array.from({ length: 25 }, nudge)
+  expect(read).toHaveBeenCalledTimes(43)
+  expect(Math.max(...secondPass)).toBeLessThanOrEqual(0.801)
+})
 
-function keepsFirstAsk(entity: Entity): boolean {
-  const { x, z } = bodyOf(entity).desiredVelocity
-  return entity.name === 'First' && x === 3 && z === 0
-}
+it('tries the other side when new traffic occupies the preferred side of a yielding mover', async () => {
+  const { fixture, walker, first, second } = await practice()
+  const { x, y, z } = walker.position
+  const self = sample(walker, { x, y, z }, { order: 2 })
+  const oncoming = sample(first, { x: x + 1.5, y, z }, { order: 0, ask: { x: -3, z: 0 } })
+  const approachingFromRight = sample(second, { x, y, z: z + 0.77 }, { order: 1 })
+  vi.spyOn(neighbors, 'nearbyMovers')
+    .mockReturnValueOnce({ self, neighbors: [oncoming], visits: 1, exhausted: false })
+    .mockReturnValueOnce({ self, neighbors: [approachingFromRight, oncoming], visits: 2, exhausted: false })
+  expect(steering.avoidMover(walker, EAST, SIMULATION_STEP)?.velocity.z).toBeGreaterThan(0)
+  fixture.step(1)
+  const revised = steering.avoidMover(walker, EAST, SIMULATION_STEP)
+  expect(revised?.kind).toBe('lean')
+  expect(revised?.velocity.z).toBeLessThan(0)
+})

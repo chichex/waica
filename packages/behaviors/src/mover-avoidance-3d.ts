@@ -1,23 +1,25 @@
-import { RigidBody, SIMULATION_STEP, type Entity, type Point3d } from '@waica/engine'
+import { SIMULATION_STEP, type Entity } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
+import { moverFooting } from './mover-footing-3d.js'
 import { nearbyMovers, type MoverSample } from './mover-neighbors-3d.js'
 
 const LOOK_SECONDS = 0.65
 const LEAN_SECONDS = 0.4
 const SKIN = 0.04
+const BAND_ROUNDING = 0.001
 const STILL: PlanarVelocity = { x: 0, z: 0 }
 /** Angle in degrees from the Route, tried in order on the preferred side, then the other side. */
 const LEAN_ANGLES = [35, 55, 80] as const
 const YIELD_ANGLES = [88, 80] as const
 export const MAX_FOOTING_CHECKS = 2 * LEAN_ANGLES.length
-/** A small central footprint rules out hanging off an edge on the rim of a capsule. */
-export const CENTER_FOOTING_RADIUS = 0.005
-const DOWN = { x: 0, y: -1, z: 0 }
-const GROUND = { without: [RigidBody] }
 
-interface Encounter {
+interface Corridor {
   origin: PlanarVelocity
   right: PlanarVelocity
+}
+
+interface Encounter {
+  corridor: Corridor
   blocker: Entity
   yielding: boolean
   side?: number
@@ -25,9 +27,11 @@ interface Encounter {
 
 /** Holds the corridor fixed while a mover leans and replans in the same encounter. */
 const encounters = new WeakMap<Entity, Encounter>()
+const corridors = new WeakMap<Entity, Corridor>()
 const lastCheck = new WeakMap<Entity, number>()
 
-type Correction = { kind: 'lean' | 'wait' | 'priority'; velocity: PlanarVelocity }
+type Correction = { kind: 'lean' | 'wait'; velocity: PlanarVelocity }
+type Footing = NonNullable<ReturnType<typeof moverFooting>>
 
 interface Motion {
   self: MoverSample
@@ -48,17 +52,34 @@ export function avoidMover(entity: Entity, velocity: PlanarVelocity, dt: number)
   const held = heldEncounter(self, neighbors)
   const blocker = held?.blocker ?? neighbors.find((other) => interferes(walk, other))
   if (!blocker) {
-    encounters.delete(entity)
+    releaseEncounter(self)
     return undefined
   }
   return resolveConflict(walk, blocker, held?.band ?? encounterFor(walk, blocker))
 }
 
-function resolveConflict(walk: Walk, blocker: MoverSample, band: Encounter): Correction {
-  const lean = leanAside(walk, { band, blocker })
-  if (lean) return { kind: 'lean', velocity: lean }
+function resolveConflict(walk: Walk, blocker: MoverSample, band: Encounter): Correction | undefined {
+  const footing = moverFooting(walk.self)
+  if (!footing) return undefined
+  const lean = leanAside(walk, { band, blocker, footing })
+  if (footing.exhausted) return undefined
+  encounters.set(walk.self.entity, band)
+  if (lean) {
+    if (band.yielding) band.side = lean.direction
+    corridors.set(walk.self.entity, band.corridor)
+    return { kind: 'lean', velocity: lean.velocity }
+  }
   if (blocker.player || walk.self.order > blocker.order) return { kind: 'wait', velocity: STILL }
-  return { kind: 'priority', velocity: walk.velocity }
+  return undefined
+}
+
+function releaseEncounter(self: MoverSample): void {
+  encounters.delete(self.entity)
+  const corridor = corridors.get(self.entity)
+  if (!corridor) return
+  const across = Math.abs(dot(offset(self.at, corridor.origin), corridor.right))
+  // A regular walk can recover the line, or carry on into a new corridor outside the lean band.
+  if (across <= BAND_ROUNDING || across > 2 * self.radius + BAND_ROUNDING) corridors.delete(self.entity)
 }
 
 function firstCheck(entity: Entity): boolean {
@@ -101,7 +122,8 @@ function encounterFor({ self, velocity }: Walk, blocker: MoverSample): Encounter
   const speed = Math.hypot(velocity.x, velocity.z)
   const side = rightOf(velocity)
   const opposing = dot(velocity, blocker.ask) < -0.5 * speed * Math.hypot(blocker.ask.x, blocker.ask.z)
-  return { origin: self.at, right: { x: side.x / speed, z: side.z / speed }, blocker: blocker.entity, yielding: opposing && self.order > blocker.order }
+  const corridor = corridors.get(self.entity) ?? { origin: self.at, right: { x: side.x / speed, z: side.z / speed } }
+  return { corridor, blocker: blocker.entity, yielding: opposing && self.order > blocker.order }
 }
 
 /** The later mover keeps its side instead of aiming back into the other walker's line on every replan. */
@@ -109,22 +131,19 @@ function heldEncounter(self: MoverSample, neighbors: readonly MoverSample[]) {
   const band = encounters.get(self.entity)
   if (!band?.yielding) return undefined
   const blocker = neighbors.find((other) => other.entity === band.blocker)
-  return blocker && dot(offset(blocker.at, self.at), rightOf(band.right)) < 0 ? { band, blocker } : undefined
+  return blocker && dot(offset(blocker.at, self.at), rightOf(band.corridor.right)) < 0 ? { band, blocker } : undefined
 }
 
-function leanAside(walk: Walk, { band, blocker }: { band: Encounter; blocker: MoverSample }): PlanarVelocity | undefined {
-  const { self, velocity } = walk
+function leanAside(walk: Walk, { band, blocker, footing }: { band: Encounter; blocker: MoverSample; footing: Footing }) {
+  const { velocity } = walk
   const side = rightOf(velocity)
   const preferred = band.side ?? preferredSide(walk, blocker, side)
-  encounters.set(self.entity, band)
   const angles = band.yielding ? YIELD_ANGLES : LEAN_ANGLES
-  const directions = band.side === undefined ? [preferred, -preferred] : [preferred]
-  for (const direction of directions) {
+  for (const direction of [preferred, -preferred]) {
     for (const angle of angles) {
-      const lean = withinBand(walk, rotated(velocity, side, direction * angle), band)
-      if (!canLean(walk, lean)) continue
-      if (band.yielding) band.side = direction
-      return lean
+      if (footing.exhausted) return undefined
+      const lean = withinBand(walk, rotated(velocity, side, direction * angle), band.corridor)
+      if (canLean(walk, lean, footing)) return { velocity: lean, direction }
     }
   }
   return undefined
@@ -143,7 +162,7 @@ function rotated(velocity: PlanarVelocity, right: PlanarVelocity, degrees: numbe
   return { x: forward * velocity.x + across * right.x, z: forward * velocity.z + across * right.z }
 }
 
-function withinBand({ self, dt }: Walk, lean: PlanarVelocity, band: Encounter): PlanarVelocity {
+function withinBand({ self, dt }: Walk, lean: PlanarVelocity, band: Corridor): PlanarVelocity {
   const across = dot(lean, band.right)
   const current = dot(offset(self.at, band.origin), band.right)
   const bound = 2 * self.radius
@@ -151,24 +170,13 @@ function withinBand({ self, dt }: Walk, lean: PlanarVelocity, band: Encounter): 
   // Cap just the lateral part, without making a lean retreat even if physics pushed the body out of the band.
   const allowed = Math.sign(across) * Math.max(0, Math.sign(across) * (next - current) / dt)
   const remove = across - allowed
-  return { x: lean.x - band.right.x * remove, z: lean.z - band.right.z * remove }
+  const forward = { x: band.right.z, z: -band.right.x }
+  const backwards = Math.min(0, dot(lean, forward))
+  return { x: lean.x - band.right.x * remove - forward.x * backwards, z: lean.z - band.right.z * remove - forward.z * backwards }
 }
 
-function canLean({ self, neighbors, dt, velocity }: Walk, lean: PlanarVelocity): boolean {
+function canLean({ self, neighbors, dt, velocity }: Walk, lean: PlanarVelocity, footing: Footing): boolean {
   const motion = { self, velocity: lean }
   if (dot(lean, velocity) <= 0 || neighbors.some((other) => interferes(motion, other, LEAN_SECONDS))) return false
-  const at = { x: self.at.x + lean.x * dt, y: self.at.y, z: self.at.z + lean.z * dt }
-  return hasFooting(self, at)
-}
-
-function hasFooting({ entity, feet }: MoverSample, at: Point3d): boolean {
-  const world = entity.game.physics.world
-  const probe = world?.navigationTerrain().maneuverProbe(entity)
-  if (!probe || ![at.x, at.y, at.z, feet].every(physical)) return false
-  const contact = probe.ground(at)
-  if (!contact?.ground || contact.gap > probe.groundReach) return false
-  const center = { ...at, y: feet + probe.groundReach }
-  const below = { shape: 'sphere' as const, center, radius: CENTER_FOOTING_RADIUS }
-  const support = entity.game.query.cast(below, DOWN, 2 * probe.groundReach, GROUND)
-  return !!support && support.normal.y > 0
+  return footing.supports({ x: self.at.x + lean.x * dt, y: self.at.y, z: self.at.z + lean.z * dt })
 }

@@ -195,8 +195,18 @@ each other before entering, the later mover in scene order yields. Two movers
 already face to face inside a single-file passage can still get stuck there,
 including if the passage is too long for them to see each other before entering.
 Root motion and platform carry are only reflected in the previous step's pose.
-A dense neighborhood can exhaust the visit budget; then the mover keeps its
-original ask, so the usual physical blockage can remain.
+Each mover checks up to 24 bucket entries, keeps up to six neighbors plus the
+separately checked player, and shares 32 units across all candidate leans. A
+local terrain scan, a collider visit, a body cast, and a centre ray each cost one
+unit. If either budget runs out, the mover keeps its original ask, so the usual
+physical blockage can remain. These limits count calls and collider candidates,
+not Rapier's internal tree or mesh traversal.
+
+In the Rapier test with 50 opted-in bodies (11 active drivers) over 25 steps,
+the per-mover maxima were 24 bucket visits, six selected neighbors, and four
+terrain queries: one local scan and three casts or rays. The terrain scan
+visited at most three colliders; the highest footing cost was seven units.
+Reproduce with `pnpm test packages/behaviors/src/mover-footing-3d.test.ts`.
 
 ## Armor and shields
 

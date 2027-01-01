@@ -89,6 +89,20 @@ interface Column {
   side: number
 }
 
+interface WalkingFootprint {
+  at: Point3d
+  feet: number
+  radius: number
+  height: number
+}
+
+interface FootingCast {
+  shape: RapierCollider
+  lifted: Point3d
+  ray: InstanceType<RapierModule['Ray']>
+  minNormal: number
+}
+
 interface SupportHit {
   y: number
   normal: Point3d
@@ -106,6 +120,9 @@ export class NavigationTerrain {
 
   get exhausted(): boolean { return this.left <= 0 }
 
+  /** @internal Use a smaller work allowance for a local query without changing the search default. */
+  limitWork(units: number): void { this.left = Math.min(this.left, units) }
+
   /** @internal Charge even for a candidate or trajectory sample that needs no broad-phase query. */
   spend(units = 1): boolean {
     if (this.left < units) {
@@ -119,20 +136,66 @@ export class NavigationTerrain {
   /** One downward contact per shape in the column, independent of either end's height. */
   supports({ x, z, side }: Column): SupportHit[] {
     const half = side / 2
-    if (!(half > 0) || ![x, z, half].every(finitePhysicsNumber) || !this.spend()) return []
-    this.world.refreshQueries()
-    const candidates: RapierCollider[] = []
-    this.world.raw.collidersWithAabbIntersectingAabb({ x, y: 0, z }, { x: half, y: MAX_HEIGHT, z: half }, (collider) => {
-      if (!this.spend()) return false
-      candidates.push(collider)
-      return true
-    })
+    if (!(half > 0) || ![x, z, half].every(finitePhysicsNumber)) return []
+    const candidates = this.localColliders({ x, y: 0, z }, { x: half, y: MAX_HEIGHT, z: half })
+    if (this.exhausted || candidates.length === 0) return []
     const slab = new this.world.R.Cuboid(half, PAD, half)
     return candidates.flatMap((collider) => {
       if (this.exhausted) return []
       const shape = this.shapeOf(collider)
       return shape && this.spend() ? sweepDown(shape, { x, z, slab }) : []
     })
+  }
+
+  private localColliders(at: Point3d, half: Point3d, refresh = true): RapierCollider[] {
+    if (!this.spend()) return []
+    if (refresh) this.world.refreshQueries()
+    const candidates: RapierCollider[] = []
+    this.world.raw.collidersWithAabbIntersectingAabb(at, half, (collider) => {
+      if (!this.spend()) return false
+      candidates.push(collider)
+      return !this.exhausted
+    })
+    return candidates
+  }
+
+  /** @internal Read footing under the body and its centre using the same bounded set of colliders. */
+  walkFooting(entity: Entity, { at, feet, radius, height }: WalkingFootprint): boolean {
+    const record = this.world.recordOf(entity)
+    if (!record?.rigid || record.sensor || record.kind !== 'kinematic') return false
+    const { shape, body } = record
+    const from = body.translation()
+    const centre = shape.translation()
+    const lifted = { x: centre.x + at.x - from.x, y: centre.y + at.y - from.y + FOOTING_REACH, z: centre.z + at.z - from.z }
+    const rayAt = { ...lifted, y: feet + GROUND_PROBE }
+    // Enclose the primary shape even for a yawed box or a hull whose origin is off-centre.
+    const half = { x: 3 * radius, y: height + FOOTING_REACH + GROUND_PROBE, z: 3 * radius }
+    if (![lifted, rayAt, half].every(physicalPoint)) return false
+    // A walk asks against the previous physics step; don't step the world to refresh this lookup.
+    const candidates = this.localColliders(lifted, half, false)
+    const ray = new this.world.R.Ray(rayAt, DOWN)
+    const cast = { shape, lifted, ray, minNormal: Math.cos(record.rigid.maxSlope * Math.PI / 180) }
+    return this.footingOnCandidates(record, cast, candidates)
+  }
+
+  private footingOnCandidates(record: BodyRecord, probe: FootingCast, candidates: readonly RapierCollider[]): boolean {
+    let nearest = { distance: Infinity, ground: false }
+    let centreSupported = false
+    for (const solid of candidates) {
+      if (this.exhausted) return false
+      const surface = footingSurface(this.world, solid, record)
+      if (!surface || !this.spend()) continue
+      const hit = footingSweep(solid, probe)
+      if (hit && hit.distance < nearest.distance) nearest = hit
+      centreSupported ||= this.centreFooting(solid, surface, probe)
+    }
+    return !this.exhausted && centreSupported && nearest.ground
+  }
+
+  private centreFooting(solid: RapierCollider, surface: BodyRecord, { ray, minNormal }: FootingCast): boolean {
+    if (!(surface.terrain || surface.platform) || !this.spend()) return false
+    const hit = solid.castRayAndGetNormal(ray, 2 * GROUND_PROBE, true)
+    return !!hit && hit.timeOfImpact > 0 && hit.normal.y >= minNormal
   }
 
   /** @internal Samples the mover's own physical shape at hypothetical body positions. */
@@ -200,6 +263,18 @@ export class NavigationTerrain {
 
 const finitePhysicsNumber = (value: number): boolean => Number.isFinite(Math.fround(value))
 const physicalPoint = ({ x, y, z }: Point3d): boolean => [x, y, z].every(finitePhysicsNumber)
+
+function footingSurface(world: PhysicsWorld, solid: RapierCollider, character: BodyRecord): BodyRecord | undefined {
+  const record = world.recordOfCollider(solid.handle)
+  return record && record.body !== character.body && solid.isEnabled() && !solid.isSensor() ? record : undefined
+}
+
+function footingSweep(solid: RapierCollider, { shape, lifted, minNormal }: FootingCast) {
+  const hit = solid.castShape(STILL, shape.shape, lifted, shape.rotation(), DOWN, 0, FOOTING_REACH + GROUND_PROBE, true)
+  if (!hit) return undefined
+  const normal = new Vector3().copy(hit.normal1).applyQuaternion(solid.rotation())
+  return { distance: hit.time_of_impact, ground: hit.time_of_impact > 0 && normal.y >= minNormal }
+}
 
 /** Bounds at the collider's live pose, not its entity's possibly different transform. */
 export function liveNavigationShape(collider: RapierCollider, local: Box3, R: RapierModule): LevelShape | undefined {
