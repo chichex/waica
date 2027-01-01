@@ -347,6 +347,13 @@ function authoredGroundProps(Class: ComponentClass, props: SceneComponentJson['p
   return Class === Model && props && Object.hasOwn(props, 'heightmap') ? props : undefined
 }
 
+/** A misplaced group must never reach the recursive asset resolver. */
+function propsWithoutMisplacedMaterials(Class: ComponentClass, props: SceneComponentJson['props'], name: string): SceneComponentJson['props'] {
+  if (Class !== Model || !props || !Object.hasOwn(props, 'groundMaterials')) return props
+  console.warn(`[waica] "${name}": groundMaterials requires a Model with a heightmap`)
+  return Object.fromEntries(Object.entries(props).filter(([key]) => key !== 'groundMaterials'))
+}
+
 /** Adds a scene entity's components (its prefab's, then its own) to a spawned entity. */
 function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: SceneRegistry): Entity {
   const components = resolveEntityComponents(json, registry.prefabs)
@@ -362,7 +369,7 @@ function addSceneComponents(entity: Entity, json: SceneEntityJson, registry: Sce
     try {
       const ground = authoredGroundProps(Class, comp.props)
       if (ground && entity.components.some(hasHeightmap)) continue
-      const props = ground ?? resolveProps(comp.props, registry)
+      const props = ground ?? resolveProps(propsWithoutMisplacedMaterials(Class, comp.props, json.name), registry)
       entity.add(Class, sceneProps(props, comp.type, json.name))
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

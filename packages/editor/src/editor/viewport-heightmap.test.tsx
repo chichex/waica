@@ -11,8 +11,9 @@ vi.mock(
 )
 
 import { Model, THREE, type SceneJson } from '@waica/engine'
-import { gray16, groundEntity, pngResponse } from '../../../engine/src/assets/test-heightmap'
+import { gray16, groundEntity, pngResponse, weightPng } from '../../../engine/src/assets/test-heightmap'
 import { meshesUnder } from '../../../engine/src/test-game-3d'
+import { GROUND_TEXTURES, groundSamplers } from '../../../engine/src/test-ground-material'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { installViewportHost, liveGame, mountViewport, removeViewportHost } from './test-viewport'
@@ -26,9 +27,10 @@ const scene: SceneJson = {
   entities: [groundEntity('Hill', { color: 0x508040, heightmap: '/board/hill.png' })],
 }
 
-async function drawnGround(mode: 'edit' | 'play') {
-  const resolveAsset = (ref: string) => ref === 'public/board/hill.png' ? 'blob:project-hill' : ref
-  const mounted = mountViewport({ scene, registry: { components: { Model }, resolveAsset }, mode })
+const hillUrl = (ref: string) => ref === 'public/board/hill.png' ? 'blob:project-hill' : ref
+
+async function drawnGround(mode: 'edit' | 'play', drawing = scene, resolveAsset = hillUrl) {
+  const mounted = mountViewport({ scene: drawing, registry: { components: { Model }, resolveAsset }, mode })
   const game = liveGame(mounted)
   await game.assets.ready()
   await vi.waitFor(() => expect(fakeRendering.renderers.filter((renderer) => !renderer.disposed).at(-1)?.loop).toBeTruthy())
@@ -53,5 +55,29 @@ it('draws the same fitted and lit heightmap through the edit and Play cameras', 
     expect(drawn.material).toBeInstanceOf(THREE.MeshStandardNodeMaterial)
     expect(drawn.material).toMatchObject({ fog: true, color: new THREE.Color(0x508040) })
     expect(drawn).toMatchObject({ castShadow: true, receiveShadow: true })
+  }
+})
+
+it.each(['edit', 'play'] as const)('draws all four project textures and their periods in %s', async (mode) => {
+  const png = await gray16([[0, 65535], [0, 65535]])
+  const paint = await weightPng({ alpha: true })
+  const weightMap = 'src/art/paint.png'
+  const [base, ...layers] = GROUND_TEXTURES
+  const urls = new Map(GROUND_TEXTURES.map(({ texture, texturePeriod }) => [`blob:${texture}`, texturePeriod]))
+  const resolveAsset = (ref: string) => ref.startsWith('src/art/') ? `blob:${ref}` : hillUrl(ref)
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(pngResponse(url === `blob:${weightMap}` ? paint : png))))
+  const load = vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation((url, loaded) => {
+    const result = new THREE.Texture(new Image(defined(urls.get(url)) * 10, 2))
+    loaded?.(result)
+    return result
+  })
+  const drawing = { ...scene, entities: [groundEntity('Hill', { ...base, heightmap: '/board/hill.png', groundMaterials: { weightMap, layers } })] }
+  const drawn = await drawnGround(mode, drawing, resolveAsset)
+  const sampled = groundSamplers(drawn.material)
+  expect(sampled.size).toBe(5)
+  expect(load.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining([...urls.keys()]))
+  for (const period of urls.values()) {
+    const sampledMap = defined([...sampled.keys()].find((texture) => texture.source.getSize(new THREE.Vector3()).x === period * 10))
+    expect(sampled.get(sampledMap)).toContain(period)
   }
 })

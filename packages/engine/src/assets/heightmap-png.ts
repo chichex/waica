@@ -7,6 +7,15 @@ export interface HeightmapImage {
 }
 
 export const MAX_HEIGHTMAP_SAMPLES = 513
+export const MAX_WEIGHT_MAP_SAMPLES = 1024
+const MAX_WEIGHT_MAP_BYTES = 16 * 1024 * 1024
+
+/** Linear RGB weights, in row order, regardless of PNG color profiles or alpha. */
+export interface WeightMapImage {
+  readonly width: number
+  readonly height: number
+  readonly rgb: Float32Array
+}
 
 /** Safe to report to an author: never contains data from the image or its transport. */
 export class HeightmapPngError extends Error {}
@@ -30,9 +39,15 @@ class PngBytes {
   private chunk: Uint8Array = new Uint8Array()
   private at = 0
 
-  constructor(private readonly reader: ReadableStreamDefaultReader<Uint8Array>) {}
+  constructor(private readonly reader: ReadableStreamDefaultReader<Uint8Array>, private remaining = Infinity) {}
+
+  private checkBudget(length: number): void {
+    if (length > this.remaining) throw new HeightmapPngError('weight map PNG exceeds the 16 MiB limit')
+  }
 
   async take(length: number): Promise<Uint8Array<ArrayBuffer>> {
+    this.checkBudget(length)
+    this.remaining -= length
     const bytes = new Uint8Array(length)
     let read = 0
     while (read < length) {
@@ -56,6 +71,7 @@ class PngBytes {
     const name = String.fromCharCode(...type)
     const length = word(bytes)
     if (!/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(name) || length > 0x7fffffff) throw invalid()
+    this.checkBudget(length + 4)
     return { name, length, crc: crcOf(type) }
   }
 
@@ -97,20 +113,30 @@ interface Header {
   stride: number
 }
 
-async function readHeader(file: PngBytes): Promise<Header> {
+async function readHeader(file: PngBytes, weights: boolean): Promise<Header> {
   if (!(await file.take(8)).every((byte, at) => byte === SIGNATURE[at])) throw new HeightmapPngError('expected a PNG image')
   const chunk = await file.header()
   if (chunk.name !== 'IHDR' || chunk.length !== 13) throw invalid()
   const bytes = await file.checked(chunk)
-  return { width: sampleCount(word(bytes)), height: sampleCount(word(bytes, 4)), ...imageFormat(bytes) }
+  const limit = weights ? MAX_WEIGHT_MAP_SAMPLES : MAX_HEIGHTMAP_SAMPLES
+  return { width: sampleCount(word(bytes), limit), height: sampleCount(word(bytes, 4), limit), ...imageFormat(bytes, weights) }
 }
 
-function sampleCount(side: number): number {
-  if (side >= 2 && side <= MAX_HEIGHTMAP_SAMPLES) return side
-  throw new HeightmapPngError(`both image axes must have 2 to ${MAX_HEIGHTMAP_SAMPLES} samples`)
+function sampleCount(side: number, limit: number): number {
+  if (side >= 2 && side <= limit) return side
+  throw new HeightmapPngError(`both image axes must have 2 to ${limit} samples`)
 }
 
-function imageFormat(bytes: Uint8Array): Omit<Header, 'width' | 'height'> {
+function weightFormat(bytes: Uint8Array): void {
+  const color = bytes[9]
+  if (color === 3) throw new HeightmapPngError('indexed weight map PNGs are not supported; export a non-indexed RGB or RGBA PNG')
+  if ((color !== 2 && color !== 6) || ![8, 16].some((depth) => depth === bytes[8]) || bytes[12] !== 0) {
+    throw new HeightmapPngError('expected a non-interlaced 8- or 16-bit RGB or RGBA weight map PNG')
+  }
+}
+
+function imageFormat(bytes: Uint8Array, weights: boolean): Omit<Header, 'width' | 'height'> {
+  if (weights) weightFormat(bytes)
   const depth = bytes[8]
   const color = bytes[9] ?? -1
   const channels = CHANNELS.get(color)
@@ -175,22 +201,23 @@ function inflate(data: AsyncGenerator<Uint8Array<ArrayBuffer>>): ReadableStream<
   return compressed.pipeThrough(new DecompressionStream('deflate'))
 }
 
-async function readScanlines(stream: ReadableStream<Uint8Array>, size: number, cancelInput: () => Promise<unknown>): Promise<Uint8Array> {
+async function readScanlines(stream: ReadableStream<Uint8Array>, size: number, options: { cancelInput: () => Promise<unknown>; requireEnd: boolean }): Promise<Uint8Array> {
   const bytes = new Uint8Array(size)
   const reader = stream.getReader()
   let sizeRead = 0
   try {
-    while (sizeRead < size) {
+    while (options.requireEnd || sizeRead < size) {
       const next = await reader.read()
-      if (next.done) throw invalid()
+      if (next.done) break
       if (next.value.length > size - sizeRead) throw new HeightmapPngError('PNG expands past its declared scanline size')
       bytes.set(next.value, sizeRead)
       sizeRead += next.value.length
     }
+    if (sizeRead !== size) throw invalid()
     return bytes
   } finally {
-    // Stop at the declared size, releasing any pending input read before cancelling the pipe.
-    await cancelInput()
+    // Release any pending input read before cancelling the pipe.
+    await options.cancelInput()
     await reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
@@ -248,18 +275,41 @@ function paletteLuma(colors: Uint8Array | undefined, index: number): number {
   return luma(colors[at] ?? 0, colors[at + 1] ?? 0, colors[at + 2] ?? 0)
 }
 
+function weightsOf(bytes: Uint8Array, { width, height, depth, stride }: Header): Float32Array {
+  const channel = channelReader(bytes, depth)
+  const step = depth / 8
+  const max = depth === 8 ? 255 : 65535
+  const rgb = new Float32Array(width * height * 3)
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const from = pixel * stride + Math.floor(pixel / width) + 1
+    for (let c = 0; c < 3; c += 1) rgb[pixel * 3 + c] = channel(from + c * step) / max
+  }
+  return rgb
+}
+
 /** Decode one static project PNG, retaining only its bounded scanlines and its height samples. */
 export async function readHeightmapPng(stream: ReadableStream<Uint8Array>): Promise<HeightmapImage> {
+  const { header, bytes, palette } = await decodePng(stream, false)
+  return { width: header.width, height: header.height, depth: header.depth, samples: samplesOf(bytes, header, palette) }
+}
+
+/** Verify the complete PNG through IEND and preserve the independent red, green and blue weights. */
+export async function readWeightMapPng(stream: ReadableStream<Uint8Array>): Promise<WeightMapImage> {
+  const { header, bytes } = await decodePng(stream, true)
+  return { width: header.width, height: header.height, rgb: weightsOf(bytes, header) }
+}
+
+async function decodePng(stream: ReadableStream<Uint8Array>, weights: boolean) {
   const reader = stream.getReader()
   const cancel = () => reader.cancel().catch(() => undefined)
   try {
-    const file = new PngBytes(reader)
-    const header = await readHeader(file)
+    const file = new PngBytes(reader, weights ? MAX_WEIGHT_MAP_BYTES : Infinity)
+    const header = await readHeader(file, weights)
     const { width, height, stride } = header
     const palette: Palette = {}
-    const bytes = await readScanlines(inflate(imageData(file, header, palette)), height * (1 + width * stride), cancel)
+    const bytes = await readScanlines(inflate(imageData(file, header, palette)), height * (1 + width * stride), { cancelInput: cancel, requireEnd: weights })
     unfilter(bytes, header)
-    return { width, height, depth: header.depth, samples: samplesOf(bytes, header, palette) }
+    return { header, bytes, palette }
   } catch (error: unknown) {
     throw error instanceof HeightmapPngError ? error : invalid()
   } finally {

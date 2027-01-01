@@ -1,5 +1,5 @@
 import { heightmapLabel, heightmapProjectPath, resolveGroundAsset } from '../heightmap-fields.js'
-import { HeightmapPngError, readHeightmapPng, type HeightmapImage } from './heightmap-png.js'
+import { HeightmapPngError, readHeightmapPng, readWeightMapPng, type HeightmapImage, type WeightMapImage } from './heightmap-png.js'
 
 export interface HeightmapRequest {
   readonly label: string
@@ -35,14 +35,22 @@ function networkUrl(url: string, fromResolver: boolean): string | null {
 }
 
 export async function loadHeightmap(url: string | null, signal: AbortSignal): Promise<HeightmapImage> {
-  if (url === null) throw new HeightmapPngError('heightmap must resolve to an image of the project')
+  return readHeightmapPng(await projectPng(url, signal))
+}
+
+export async function loadWeightMap(url: string | null, signal: AbortSignal): Promise<WeightMapImage> {
+  return readWeightMapPng(await projectPng(url, signal))
+}
+
+async function projectPng(url: string | null, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  if (url === null) throw new HeightmapPngError('reference must resolve to an image of the project')
   let response: Response
   try {
     response = await fetch(url, { redirect: 'error', signal })
   } catch {
     throw new HeightmapPngError('could not fetch project PNG')
   }
-  if (response.ok && response.body) return readHeightmapPng(response.body)
+  if (response.ok && response.body) return response.body
   await response.body?.cancel().catch(() => undefined)
   throw new HeightmapPngError('could not read project PNG')
 }

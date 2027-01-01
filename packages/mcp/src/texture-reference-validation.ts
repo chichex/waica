@@ -168,6 +168,13 @@ export function checkSurroundingImages(render: unknown, file: string, context: V
   for (const [where, value] of images) reportTexture({ where, ref: where, value, file }, context)
 }
 
+export function checkGroundLayerTextures(layers: readonly { texture: string }[], site: { file: string; ref: string }, context: ValidationContext): void {
+  for (const [index, { texture: value }] of layers.entries()) {
+    const ref = `Model.groundMaterials.layers[${index}].texture`
+    reportTexture({ where: `Ground on "${site.ref}" param "${ref}"`, ref, file: site.file, value, safeLabel: groundTextureLabel(value) }, context)
+  }
+}
+
 /** One authored texture value: what holds it, as the message starts, and the finding's `ref`. */
 interface AuthoredTexture {
   where: string

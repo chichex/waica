@@ -13,13 +13,19 @@ function pngChunk(type, data) {
 }
 
 /** A `width` by `height` RGB PNG whose columns have each the color `colorAt(x)` gives, as [r, g, b] bytes. */
-export function columnsPng({ width, height }, colorAt) {
+export function columnsPng(size, colorAt) {
+  return rgbPng(size, colorAt)
+}
+
+export function rgbPng({ width, height }, colorAt) {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
   // Eight bits per channel, truecolor.
   header.set([8, 2], 8)
-  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, (_, x) => Buffer.from(colorAt(x)))])
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))
+  const rows = Array.from({ length: height }, (_, y) => Buffer.concat([
+    Buffer.from([0]), ...Array.from({ length: width }, (_, x) => Buffer.from(colorAt(x, y))),
+  ]))
+  const pixels = deflateSync(Buffer.concat(rows))
   return Buffer.concat([SIGNATURE, pngChunk('IHDR', header), pngChunk('IDAT', pixels), pngChunk('IEND', Buffer.alloc(0))])
 }
