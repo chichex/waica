@@ -205,7 +205,8 @@ describe('the meshes that say whether the character is in view', () => {
     const { root, bone, body } = character
     root.add(newMesh())
     step(character)
-    body.visible = false
+    // Still shown, so nothing but the new list has the mesh that is in view.
+    body.position.x = 1000
 
     step(character, advance(bone))
 

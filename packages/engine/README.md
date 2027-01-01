@@ -43,6 +43,7 @@ Still shadow maps come with the upgrade, and most games change nothing for them.
 With `GameOptions.interpolate`, what is added under the clone of an animated `Model` after the character was first drawn, such as the string that a component hangs from a hand when a bow comes out, is now drawn between its two poses like the rest of the skeleton, from its first whole step there (issue #559). Before, it moved once per step while the hand that held it moved at the rate of the screen. There is nothing new to call and nothing to migrate, and a game without the option runs as before.
 
 - **In the step in which it is added** it is drawn where it stands. So is a node moved to another parent, and one that is taken out is left alone.
+- **A node added later that jumps to another place within a step** is now drawn going from one place to the other during that step. Taking it out and hanging it from another parent in that step avoids it.
 - **Beside the clone**, as in `entity.node`, a node still moves once per step within its entity: hang it from a bone, or from another node of the Model.
 - **If the game already smooths such a node by hand** in `onFrame` and also moves it in `onUpdate`, take the hand-made part out: the two together can make it shake.
 
