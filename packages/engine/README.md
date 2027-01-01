@@ -189,7 +189,7 @@ What to know:
 
 - **Once in each step, over what the clips left**, whether or not they moved the bone, so it never adds up: over a held clip, a finished one, a bone with no track and while animation files load. It holds until the next call for that bone, through fades, other clips, layers and a rebuilt `Model`.
 - **When it shows.** In the next update of the `Animator`: in that same step when given before it, as from the hooks of the states of a `StateMachine`, and in the next one when given after it.
-- **It is the pose of the step**: what hangs from the bone, `inspect_runtime`, the shadows and `interpolate` see it.
+- **It is the pose of the step**: what hangs from the bone, `inspect_runtime`, the shadows and `interpolate` see it. One exception: while the animation files load for the first time, `inspect_runtime` and `interpolate` do not follow the skeleton yet.
 - **Several bones of one chain**, such as the neck and the head, turn from the parent to the child, whatever the order of the calls, and their turns add: 0.3 on each leaves the head at 0.6.
 - **A ragdoll** is left alone: what is given while it falls holds once it is back.
 - **A bone the Model does not have**, or a value that is not three finite numbers, warns once and changes nothing.

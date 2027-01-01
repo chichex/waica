@@ -102,14 +102,19 @@ describe('a turn taken out', () => {
 describe('two bones of one chain', () => {
   it('turn from the parent to the child, whatever the order they were given in', async () => {
     const game = await bodies({ Hero: { initialClip: 'stand' }, Other: { initialClip: 'stand' }, Twin: { initialClip: 'stand' } })
-    const turn: Turn = [0, THREE.MathUtils.degToRad(20), 0]
-    for (const bone of ['spine01', 'arml']) animatorOf(game, 'Hero').setBoneTurn(bone, turn)
-    for (const bone of ['arml', 'spine01']) animatorOf(game, 'Other').setBoneTurn(bone, turn)
+    // About two axes, so the turns do not commute and the order shows.
+    const onSpine: Turn = [0, 0.7, 0]
+    const onArm: Turn = [0.9, 0, 0]
+    animatorOf(game, 'Hero').setBoneTurn('spine01', onSpine)
+    animatorOf(game, 'Hero').setBoneTurn('arml', onArm)
+    animatorOf(game, 'Other').setBoneTurn('arml', onArm)
+    animatorOf(game, 'Other').setBoneTurn('spine01', onSpine)
     step(game, 3)
 
     expect(poseOf(game, 'Other', EVERY_BONE)).toEqual(poseOf(game, 'Hero', EVERY_BONE))
-    expectTurned(game, 'spine01', turn)
-    expectTurned(game, 'arml', [0, THREE.MathUtils.degToRad(40), 0])
+    expectTurned(game, 'spine01', onSpine)
+    // The spine carries the arm, which then takes its own turn over that: x over y, as XYZ order reads them.
+    expectTurned(game, 'arml', [0.9, 0.7, 0])
   })
 })
 
