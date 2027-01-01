@@ -65,18 +65,26 @@ export abstract class ModelLook extends Component {
     this.dress()
   }
 
-  /** Whether this Model draws matte (Lambert without sky/environment reflections). Read on build; only literal `true` enables it. */
+  /**
+   * Whether this Model draws matte (Lambert: no highlights, and no light from the Environment Light).
+   * Only literal `true` enables it. A new value redresses the Model at once; a ground reads it when it is built.
+   */
   get matte(): boolean {
     return this._matte
   }
   set matte(value: unknown) {
-    if (this.hasBuiltLook()) return
     const { matte, problem } = readModelMatte(value)
     this.warnOnce('matte', problem === null ? null : `a field of its Model counts as false: ${problem}`)
+    if (matte === this._matte) return
+    if (this.hasBuiltGround()) {
+      this.warnOnce('matte:ground', 'the matte of a ground is read when the ground is built; this change is ignored')
+      return
+    }
     this._matte = matte
+    this.dress()
   }
 
-  protected hasBuiltLook(): boolean {
+  protected hasBuiltGround(): boolean {
     return false
   }
 

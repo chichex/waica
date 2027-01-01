@@ -378,7 +378,7 @@ export class Model extends ModelLook {
     this.dress()
   }
 
-  protected override hasBuiltLook(): boolean { return this.root !== null }
+  protected override hasBuiltGround(): boolean { return this.root !== null && hasHeightmap(this) }
 
   protected override dress(): void {
     if (!this.root || hasHeightmap(this)) return

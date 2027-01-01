@@ -32,12 +32,15 @@ const LIVE_FIELDS = [
   'color', 'map', 'alphaMap', 'alphaTest', 'transparent', 'opacity', 'side',
   'depthWrite', 'depthTest', 'vertexColors', 'normalMap', 'normalScale',
   'emissive', 'emissiveMap', 'emissiveIntensity', 'toneMapped', 'alphaToCoverage', 'blending',
+  'aoMap', 'aoMapIntensity', 'flatShading', 'fog', 'wireframe', 'visible', 'shadowSide',
+  'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
 ] as const
 
 const NODE_FIELDS = ['colorNode', 'opacityNode', 'alphaTestNode', 'normalNode', 'emissiveNode'] as const
 
+/** A material that writes its whole fragment, or its whole output, has no lighting to make matte. */
 function hasCustomFragment(material: THREE.Material): boolean {
-  return 'fragmentNode' in material && Boolean((material as { fragmentNode?: unknown }).fragmentNode)
+  return ['fragmentNode', 'outputNode'].some((field) => Boolean(Reflect.get(material, field)))
 }
 
 function forwardLiveField(target: MatteNodeMaterial, source: THREE.Material, { field, fallback }: { field: string; fallback: unknown }): void {
@@ -57,8 +60,8 @@ function forwardLiveField(target: MatteNodeMaterial, source: THREE.Material, { f
 /**
  * A live Lambert view over `source` with no environment reflections. Reads
  * color, textures, draw flags and compatible surface nodes directly from the
- * live source material so later edits stay visible. A full custom fragmentNode
- * shader keeps its own output and is returned untouched.
+ * live source material so later edits stay visible. A material with its own
+ * fragmentNode or outputNode keeps its output and is returned untouched.
  */
 export function createMatteView(source: THREE.Material, sways: boolean): THREE.Material {
   if (hasCustomFragment(source)) return source
