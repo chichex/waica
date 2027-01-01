@@ -274,6 +274,10 @@ _Avoid_: mist, haze, depth cue, draw distance (nothing stops being drawn)
 A drawable that ignores Ambient Light and the lights around it and always shows at full brightness — a torch flame, sparks, a glowing sign. Everything else in a lit scene is darkened or brightened by the light that reaches it.
 _Avoid_: unlit, glow, fullbright
 
+**Reflection**:
+What a flat surface of a 3D scene shows of it, as a mirror or a puddle does, for a material of the game's to read: everything, or only the entities that the game chose and what hangs from them, over the scene's background, lit, shadowed and fogged as in the picture and with no ambient occlusion. A game makes one from code; no scene declares it.
+_Avoid_: mirror (the left–right turn of a 2D entity), reflector (three's node), environment map (the Environment Light)
+
 **Space**:
 What a scene's `z` axis and camera mean, declared as `render.space`. A `2d` scene (the default) is the orthographic world, where `z` only orders what is drawn; a `3d` scene makes `z` a world axis under a perspective camera, with a depth buffer deciding what is in front and no layer bands, y-sort, isometric projection, Sprite Batches or light-map. A scene is one or the other; 2D and 3D components do not mix in it.
 _Avoid_: mode, dimension, 2.5D

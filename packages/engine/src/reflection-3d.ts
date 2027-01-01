@@ -25,6 +25,8 @@ export interface Reflection3d {
   add(entity: Entity): void
   /** Takes `entity` out of the choice; with no choice it does nothing. */
   remove(entity: Entity): void
+  /** Frees it before its scene does: it is drawn no more and `node` reads an empty texture. Calling it again does nothing. */
+  dispose(): void
 }
 
 type DrawObject = NonNullable<Parameters<THREE.WebGPURenderer['setRenderObjectFunction']>[0]>
@@ -54,6 +56,8 @@ interface MirroredView {
   readonly mirrored: THREE.Camera
   readonly surface: THREE.Object3D
   readonly chosen: ReadonlySet<Entity> | null
+  /** The same for every reflection drawn in one frame. */
+  readonly frame: object
 }
 
 /** What in the scene draws for an entity, and which of it are particles. */
@@ -76,6 +80,21 @@ function sceneOwners(entities: readonly Entity[]): SceneOwners {
     }
   }
   return { owners, emitters }
+}
+
+const NO_OWNERS: SceneOwners = { owners: new Map(), emitters: new Map() }
+/** What the reflections of one frame share, by the frame. */
+const ownersOfFrames = new WeakMap<object, SceneOwners>()
+
+/** The owners, walked once in a frame; not at all for a reflection of everything with no particles to turn. */
+function ownersFor({ game: { entities }, chosen, frame }: MirroredView): SceneOwners {
+  if (!chosen && !entities.some((entity) => entity.has(ParticleEmitter3D))) return NO_OWNERS
+  let owned = ownersOfFrames.get(frame)
+  if (!owned) {
+    owned = sceneOwners(entities)
+    ownersOfFrames.set(frame, owned)
+  }
+  return owned
 }
 
 /** Whether the entity, or any that it hangs from, was chosen. */
@@ -102,7 +121,7 @@ function isReflected(object: THREE.Object3D, { surface, chosen }: MirroredView, 
  * that draws them: those that go in turn to the mirrored one, and back to the game's once it is drawn.
  */
 function drawChosen(renderer: THREE.WebGPURenderer, view: MirroredView, draw: () => void): void {
-  const owned = sceneOwners(view.game.entities)
+  const owned = ownersFor(view)
   const turned = new Set<ParticleEmitter3D>()
   const previous = renderer.getRenderObjectFunction()
   const drawObject: DrawObject = previous ?? renderer.renderObject.bind(renderer)
@@ -174,6 +193,8 @@ class SceneReflection implements Reflection3d, SceneDrain {
   private readonly standIn = { visible: true }
   private readonly linear = new THREE.Color()
   private readonly box = new THREE.Box3()
+  private isSurfaceChecked = false
+  private isDisposed = false
 
   constructor(private readonly game: Game, private readonly surface: Entity, entities?: Iterable<Entity>) {
     this.chosen = entities === undefined ? null : new Set(entities)
@@ -199,7 +220,10 @@ class SceneReflection implements Reflection3d, SceneDrain {
     return this.surface.alive
   }
 
-  drawAhead(renderer: THREE.WebGPURenderer): void {
+  drawAhead(renderer: THREE.WebGPURenderer, frame: object): void {
+    // A frame recorded to be compiled runs this tasks later: the game may have disposed it meanwhile.
+    if (this.isDisposed) return
+    this.checkSurface()
     const camera = fittedCamera(this.game, renderer)
     const surface = this.surfaceInView(camera)
     if (!surface) return
@@ -213,7 +237,7 @@ class SceneReflection implements Reflection3d, SceneDrain {
     drawnInto.stencilBuffer = true
     this.node.value = this.blank.texture
     try {
-      const view = { game: this.game, mirrored, surface, chosen: this.chosen }
+      const view = { game: this.game, mirrored, surface, chosen: this.chosen, frame }
       drawChosen(renderer, view, () => this.drawMirrored(renderer, camera))
     } finally {
       this.node.value = drawnInto.texture
@@ -221,10 +245,21 @@ class SceneReflection implements Reflection3d, SceneDrain {
   }
 
   dispose(): void {
+    if (this.isDisposed) return
+    this.isDisposed = true
+    sceneDrainsOf(this.game).remove(this)
     this.node.value = this.blank.texture
     this.mirror.target.removeFromParent()
     this.mirror.dispose()
     this.blank.dispose()
+  }
+
+  /** Warns, at its first draw, of a surface with no Model: by then whoever made it had the chance to give it one. */
+  private checkSurface(): void {
+    if (this.isSurfaceChecked) return
+    this.isSurfaceChecked = true
+    const { alive, name } = this.surface
+    if (alive && !this.surface.get(Model)) console.warn(`[waica] "${name}": a reflection needs a surface with a Model; it reflects nothing without one`)
   }
 
   /** The root of the surface's Model when `camera` has it in view; null when there is nothing to draw a reflection for. */
@@ -255,6 +290,7 @@ class SceneReflection implements Reflection3d, SceneDrain {
  * scene, lit, shadowed and fogged as in the picture. It goes with the scene, and with its surface.
  */
 export function createReflection3d(game: Game, surface: Entity, entities?: Iterable<Entity>): Reflection3d {
+  if (game.space !== '3d') console.warn(`[waica] "${surface.name}": a reflection needs a 3D scene; it is ignored`)
   const reflection = new SceneReflection(game, surface, entities)
   sceneDrainsOf(game).add(reflection, true)
   return reflection

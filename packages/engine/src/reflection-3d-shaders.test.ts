@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const reflectionOf = (): Reflection3d => createReflection3d({} as Game, { node: new THREE.Group() } as unknown as Entity)
+const reflectionOf = (): Reflection3d => createReflection3d({ space: '3d' } as Game, { node: new THREE.Group() } as unknown as Entity)
 
 /** The fragment shader of a flat surface whose color is `color`. */
 function fragmentOf(forceWebGL: boolean, color: THREE.Node<'vec4'>): string {

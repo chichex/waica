@@ -10,7 +10,9 @@ The engine gives `createReflection3d(game, surface, entities?)`: a texture node 
 
 The reflection is a pass of its own, after the fog of the frame is set and before the ambient occlusion and the picture, and the material of the game only reads a texture. A `reflector()` in a material draws in the middle of the picture, and on WebGPU what it writes in the buffers of copies and particles then changes what the picture had already queued (`model-copies-mesh.ts` has the same problem with shadows). Drawn one after the other, both write the same buffers in turn, so copies need no buffer of their own for the reflection, and particles are turned to the mirrored camera and back.
 
-Reflections are kept with the `SceneDrain`s, which `game.ts` already asks on each Simulation Step and empties with the scene.
+Reflections are kept with the `SceneDrain`s, which `game.ts` already asks on each Simulation Step and empties with the scene. `dispose()` takes one out before that.
+
+A scene compiled before it is shown (ADR 0089) draws each reflection for real, in a browser task of its own, before the occlusion: `compileAsync` takes no render object function, so a recorded render of the mirrored camera would compile it unfiltered, with a target that nothing drew. A reflection whose surface is out of view then compiles as it is first drawn.
 
 The shadow maps are drawn once in the frame, by the first render that reads them, which is now the reflection, with every caster (ADR 0090).
 

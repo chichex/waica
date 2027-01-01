@@ -25,10 +25,9 @@ import { assertDepthOfField } from './runtime-e2e-third-person-depth-of-field.mj
 import { assertFog } from './runtime-e2e-third-person-fog.mjs'
 import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
-import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseChain, exerciseHingedDoor, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
-import { assertReflection } from './runtime-e2e-third-person-reflection.mjs'
+import { assertOcclusionAndReflection } from './runtime-e2e-third-person-reflection.mjs'
 import { exerciseCompile, exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
@@ -79,7 +78,8 @@ async function samplePoints(view) {
     farFromTorches: project([-8, 0, -1]),
     // The glb floor's visible top is y=0.05. Both points were raycast-confirmed
     // on real floor meshes at the shipped frame, not on a torch or wall.
-    shippedPool: project([-4, 0.05, -8.6]), shippedControl: project([-8, 0.05, -1]),
+    shippedPool: project([-4, 0.05, -8.6]),
+    shippedControl: project([-8, 0.05, -1]),
     blocker: project(BLOCKER.position),
     boardNear: project([0.45, 2, 6.25]),
     boardFar: project([1.6, 2, 6.25]),
@@ -294,8 +294,7 @@ async function assertPixels(context) {
     lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
     highRange: await assertHighRange(context),
     particles: await assertParticles(context, { capture, projector, shadowOff }),
-    occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
-    reflection: await assertReflection(context, { capture, projector, shadowOff }),
+    ...(await assertOcclusionAndReflection(context, { capture, projector, shadowOff })),
     fog: await assertFog(context, { capture, projector, shadowOff }),
     sky: await assertSky(context),
     depthOfField: await assertDepthOfField(context, capture),
@@ -310,7 +309,8 @@ async function exerciseLift(context) {
     player.position = [0, 2.22, 0]
     scene.entities = [player, ...scene.entities.filter((entity) => entity.name === 'Sun'), {
       name: 'Lift', position: [0, 2, 0], scale: [3, 0.4, 3], components: [
-        { type: 'Model', props: { shape: 'box' } }, { type: 'Collider' },
+        { type: 'Model', props: { shape: 'box' } },
+        { type: 'Collider' },
         { type: 'MovingPlatform', props: { path: [[0, 4, 0]], speed: 4, pause: 1 } },
       ],
     }]

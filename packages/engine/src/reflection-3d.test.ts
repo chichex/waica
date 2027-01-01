@@ -14,10 +14,10 @@ import { particleCorner } from './components/test-particle-emitter.js'
 import { PointLight } from './components/point-light.js'
 import { createReflection3d, type Reflection3d } from './reflection-3d.js'
 import { adoptBackgroundColor } from './render-output.js'
-import type { SceneEntityJson } from './scene.js'
-import { BACKDROP, boxAt, drawnNames, flameAt, nameOf, puddle, reflectionStage, reflectionsIn, type Render, type ReflectionStage, type StageOptions } from './test-reflection-3d.js'
-import { meshesUnder, use3dTestEnvironment } from './test-game-3d.js'
-import { stepFrame } from './test-sprite-batches.js'
+import { loadScene, type SceneEntityJson } from './scene.js'
+import { BACKDROP, boxAt, drawnNames, flameAt, nameOf, puddle, REFLECTION_REGISTRY, reflectionStage, reflectionsIn, type Render, type ReflectionStage, type StageOptions } from './test-reflection-3d.js'
+import { meshesUnder, ready3dGame, use3dTestEnvironment } from './test-game-3d.js'
+import { renderFrame, stepFrame } from './test-sprite-batches.js'
 import { defined } from './test-support.js'
 
 use3dTestEnvironment()
@@ -202,6 +202,62 @@ it('leaves the background of the picture as the canvas stores it, and reads the 
   expect(mirrored?.background).toEqual(linear)
   expect(renders.find((render) => render.camera === place.game.camera)?.background).toBe(canvas)
   expect(place.game.scene.background).toBe(canvas)
+})
+
+it('is drawn no more once disposed, frees its targets and has its node read the empty texture, however often', async () => {
+  const place = await yard(['Hero'], [...YARD, puddle('Mirror')])
+  const empty = place.reflection.node.value
+  createReflection3d(place.game, place.entity('Mirror'), [place.entity('Grass')])
+  const [first] = reflectionsIn(place.frame())
+  let freed = 0
+  defined(first?.target).addEventListener('dispose', () => { freed += 1 })
+
+  place.reflection.dispose()
+  place.reflection.dispose()
+
+  expect(place.reflected()).toEqual(['Grass'])
+  expect(place.reflection.node.value).toBe(empty)
+  expect(freed).toBe(1)
+  expect(place.entity('Puddle').node.children.map(({ name }) => name)).not.toContain('waica:reflection')
+})
+
+it('keeps the other reflections when one ends with its surface, and frees them all with the scene', async () => {
+  const place = await yard(['Hero'], [...YARD, puddle('Mirror')])
+  const mirror = createReflection3d(place.game, place.entity('Mirror'), [place.entity('Grass')])
+
+  place.entity('Puddle').destroy()
+  expect(place.reflected(stepFrame)).toEqual(['Grass'])
+  const [render] = reflectionsIn(place.frame())
+  let freed = 0
+  defined(render?.target).addEventListener('dispose', () => { freed += 1 })
+  place.game.unloadScene()
+
+  expect(freed).toBe(1)
+  expect(mirror.node.value).not.toBe(render?.target?.texture)
+})
+
+it('warns once of a surface with no Model, at its first draw', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const place = await yard()
+  createReflection3d(place.game, place.game.spawn('Bare'))
+  expect(warn).not.toHaveBeenCalled()
+
+  place.frame()
+  place.frame()
+
+  expect(warn.mock.calls).toEqual([['[waica] "Bare": a reflection needs a surface with a Model; it reflects nothing without one']])
+})
+
+it('warns once of a scene that is not 3D', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { game } = await ready3dGame()
+  loadScene(game, { waicaScene: 3, entities: [] }, REFLECTION_REGISTRY)
+
+  createReflection3d(game, game.spawn('Puddle'))
+  renderFrame(game)
+  renderFrame(game)
+
+  expect(warn.mock.calls).toEqual([['[waica] "Puddle": a reflection needs a 3D scene; it is ignored']])
 })
 
 it('has its node read an empty texture while it is drawn, and the drawing after it', async () => {

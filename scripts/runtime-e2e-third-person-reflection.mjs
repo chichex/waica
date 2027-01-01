@@ -2,28 +2,44 @@
 // (runtime-e2e-third-person.mjs). A component written into that Project gives a puddle the reflection of a red box and of
 // a wall of more than a thousand copies, and leaves a green box out. The pixels are read on a stage of its own, floating
 // over the courtyard under a full Ambient Light: each thing's image is where its mirrored point shows through the camera.
+// The compiled scene check (runtime-e2e-third-person-compile.mjs) uses the same component.
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { maxChannelDifference } from './runtime-e2e-lighting.mjs'
+import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 
-/** Goes after the Model of its entity. At the first step, if `reflects`, it draws that Model with the reflection of `chosen`. */
+/**
+ * Goes after the Model of its entity, and that entity after the `chosen` in its scene. As the scene loads, if
+ * `reflects`, it draws that Model with their reflection.
+ */
 const PUDDLE = `import { Component, createReflection3d, Model, THREE } from '@waica/engine'
 export class PuddleReflection extends Component {
   static componentName = 'PuddleReflection'
   chosen = []
   reflects = true
-  isMade = false
-  onUpdate() {
-    if (this.isMade || !this.reflects) return
-    this.isMade = true
+  material = null
+  onReady() {
+    if (!this.reflects) return
     const reflection = createReflection3d(this.game, this.entity, this.chosen.map((name) => this.game.find(name)))
-    const material = new THREE.MeshBasicNodeMaterial()
-    material.colorNode = reflection.node
-    this.entity.get(Model).setMaterial(material)
+    this.material = new THREE.MeshBasicNodeMaterial()
+    this.material.colorNode = reflection.node
+    this.entity.get(Model).setMaterial(this.material)
+  }
+  onDestroy() {
+    this.material?.dispose()
   }
 }
 `
+
+/** Writes the component into `project`; returns what takes it out. */
+export async function writePuddleReflection(project) {
+  const components = path.join(project, 'src/components')
+  const file = path.join(components, 'puddle-reflection.ts')
+  await mkdir(components, { recursive: true })
+  await writeFile(file, PUDDLE)
+  return () => rm(file)
+}
 
 /** The Game's clear color (template main.ts), which the puddle reflects where nothing chosen stands. */
 const BACKGROUND = [0x1a, 0x1a, 0x2e]
@@ -71,11 +87,9 @@ async function stagePoints(projector, view) {
   }
 }
 
-/** The chosen show in the puddle where they must, the one left out does not, and the picture keeps its copies. The helpers are the third-person leg's own. */
-export async function assertReflection(context, { capture, projector, shadowOff }) {
-  const components = path.join(context.project, 'src/components')
-  await mkdir(components, { recursive: true })
-  await writeFile(path.join(components, 'puddle-reflection.ts'), PUDDLE)
+/** The chosen show in the puddle where they must, the one left out does not, and the picture keeps its copies. */
+async function assertReflection(context, { capture, projector, shadowOff }) {
+  await writePuddleReflection(context.project)
   const frameOf = async (name, reflects) => {
     const frame = await capture(context, (scene) => {
       shadowOff(scene)
@@ -99,4 +113,12 @@ export async function assertReflection(context, { capture, projector, shadowOff 
   assert.ok(reflected.copy[2] > 100, `the picture must show the copies; ${detail}`)
   assert.ok(maxChannelDifference(reflected.copy, plain.copy) <= SAME_TOLERANCE, `the reflection must leave the copies of the picture as they were; ${detail}`)
   return { plain, reflected }
+}
+
+/** The two passes that draw ahead of the picture, on stages of their own. The helpers are the third-person leg's own. */
+export async function assertOcclusionAndReflection(context, helpers) {
+  return {
+    occlusion: await assertOcclusion(context, helpers),
+    reflection: await assertReflection(context, helpers),
+  }
 }

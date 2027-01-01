@@ -1,8 +1,8 @@
 // Issue #550, ADR 0089: what the first frames of a 3D scene cost when it was compiled before it was shown, in the
 // third-person leg's own Project and on WebGL2 alone. A Game leaves a small interior for an exterior it never drew, with
 // a Sun and a lamp that cast shadows, fog, a sky, an Environment Light and an ambient occlusion, once straight to the
-// canvas, once in high dynamic range with bloom and once with depth of field. With loadSceneCompiled the first frames
-// create no program but those written down here; with loadSceneByName, the control, they do. A restart after either
+// canvas, once in high dynamic range with bloom, once with depth of field and once with a puddle that reflects two of its
+// things (issue #553). With loadSceneCompiled the first frames create no program but those written down here; with loadSceneByName, the control, they do. A restart after either
 // still links three lit shaders again, each an earlier one with `cameraWorldMatrix` in another place of a uniform block:
 // the compiled run must link no more than the control, and nothing else. Every load is a fresh page, opened without the
 // Runtime Bridge, as a player does. It also reports the longest block of the page and each one over 100 ms, during the
@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import { inFreshPage, serveProject } from './runtime-e2e-asset-prepare.mjs'
 import { columnsPng } from './runtime-e2e-png.mjs'
 import { exposeGame } from './runtime-e2e-third-person-interpolation.mjs'
+import { writePuddleReflection } from './runtime-e2e-third-person-reflection.mjs'
 
 /**
  * The programs the first frames of a compiled scene may still create, as `{ part, why }`: `part` is a piece of the
@@ -48,13 +49,21 @@ const OUTSIDE = {
   environment: {},
 }
 
-const exterior = (post) =>
+/** In view in front of the camera, and listed last: it takes what it reflects as the scene loads. */
+const PUDDLE = {
+  name: 'Puddle',
+  position: [0, 0.01, 2],
+  components: [model({ shape: 'plane', size: 4 }), { type: 'PuddleReflection', props: { chosen: ['Knight', 'Crate'] } }],
+}
+
+const exterior = (post, more = []) =>
   sceneOf(
     [
       entity('Sun', [0, 0, 0], { type: 'Sun', props: { direction: [-0.5, -1, -0.35] } }),
       lamp,
       entity('Knight', [2, 0, 0], model({ src: 'src/art/knight.glb' })),
       box('Crate', [-2, 0.5, 1], 0xc04040),
+      ...more,
     ],
     { lighting: OUTSIDE, post: { ambientOcclusion: {}, ...post } },
   )
@@ -63,6 +72,7 @@ const VARIANTS = {
   canvas: exterior({}),
   bloom: exterior({ hdr: true, bloom: {} }),
   depthOfField: exterior({ depthOfField: { focusDistance: 9 } }),
+  reflection: exterior({}, [PUDDLE]),
 }
 
 // The functions down to `enterExterior` run in the page, serialized by Playwright: each reads only its argument and the
@@ -246,6 +256,7 @@ async function compareInBrowser({ playwright, chrome, renderLeg, url }) {
 export async function exerciseCompile({ project, viteBin, chrome, playwright, renderLeg }) {
   if (renderLeg && renderLeg.backend !== 'webgl2') return { skipped: `on ${renderLeg.backend}: it counts WebGL2 calls` }
   const restore = await exposeGame(project)
+  const removeReflection = await writePuddleReflection(project)
   try {
     const server = await serveProject(project, viteBin)
     try {
@@ -254,6 +265,7 @@ export async function exerciseCompile({ project, viteBin, chrome, playwright, re
       await server.close()
     }
   } finally {
+    await removeReflection()
     await restore()
   }
 }

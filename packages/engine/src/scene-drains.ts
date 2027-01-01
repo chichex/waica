@@ -14,8 +14,8 @@ export interface SceneDrain {
   syncDrawn?(behind: number): void
   /** In 3D, turns its items to the camera of the frame about to be drawn. */
   face?(camera: GameCamera): void
-  /** In 3D, draws what the picture of this frame is going to read, before any of it is drawn. */
-  drawAhead?(renderer: THREE.WebGPURenderer): void
+  /** In 3D, draws what the picture of this frame is going to read, before any of it is drawn; `frame` is one for all that draw in it. */
+  drawAhead?(renderer: THREE.WebGPURenderer, frame: object): void
   dispose(): void
 }
 
@@ -34,13 +34,16 @@ class SceneDrains {
     this.still.clear()
     let index = 0
     while (index < this.drains.length) {
-      const drain = this.drains[index]
-      if (drain?.advanceDrain(dt)) index += 1
-      else {
-        drain?.dispose()
-        this.drains.splice(index, 1)
-      }
+      if (this.drains[index]?.advanceDrain(dt)) index += 1
+      // Out before it is disposed, as one that takes itself out on dispose() finds itself gone.
+      else this.drains.splice(index, 1)[0]?.dispose()
     }
+  }
+
+  /** Lets go of a drain that ends on its own, and frees what it holds itself. */
+  remove(drain: SceneDrain): void {
+    const index = this.drains.indexOf(drain)
+    if (index !== -1) this.drains.splice(index, 1)
   }
 
   syncDrawn(behind: number): void {
@@ -51,8 +54,10 @@ class SceneDrains {
     for (const drain of this.drains) drain.face?.(camera)
   }
 
-  drawAhead(renderer: THREE.WebGPURenderer): void {
-    for (const drain of this.drains) drain.drawAhead?.(renderer)
+  /** What the drains draw ahead of one frame's picture, one draw for each: the caller says when each runs. */
+  drawsAhead(renderer: THREE.WebGPURenderer): (() => void)[] {
+    const frame = {}
+    return this.drains.flatMap((drain) => (drain.drawAhead ? [() => drain.drawAhead?.(renderer, frame)] : []))
   }
 
   participants(): readonly YSortBatchParticipant[] {
@@ -60,8 +65,7 @@ class SceneDrains {
   }
 
   clear(): void {
-    for (const drain of this.drains) drain.dispose()
-    this.drains.length = 0
+    for (const drain of this.drains.splice(0)) drain.dispose()
     this.still.clear()
   }
 }
