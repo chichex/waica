@@ -11,7 +11,7 @@
         "auto": false,
         "setup": ["pnpm install --frozen-lockfile"],
         "lockfile": "pnpm install --lockfile-only --ignore-scripts",
-        "gates": ["pnpm typecheck", "pnpm lint", "bash .omi/test-changed.sh"],
+        "gates": ["pnpm typecheck", "bash .omi/lint-changed.sh", "bash .omi/test-changed.sh"],
         "max_attempts": 3 } },
     { "id": "pr",
       "settings": { "auto": true, "auto_review": true, "auto_fix": true, "max_rounds": 2 },
