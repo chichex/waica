@@ -1,5 +1,6 @@
 // A frame compiled and drawn aside from the canvas before it is shown (ADR 0089): its renders are recorded, then each is
-// given to three's compileAsync, and each shadow map is drawn alone, one piece per browser task.
+// given to three's compileAsync, and what only a draw draws, the passes of a node and the shadow maps, is drawn, one
+// piece per browser task.
 import * as THREE from 'three/webgpu'
 
 /** One render a frame asked for, with what three reads of the renderer as it was at the call. */
@@ -22,7 +23,7 @@ export interface AheadFrame {
   readonly isLive: () => boolean
   /** Resolves on dispose(): a disposed renderer may never settle a compile. */
   readonly closed: Promise<void>
-  /** Where a scene that goes straight to the canvas is drawn aside: a target drawn like it, at its size. */
+  /** Makes what a render that goes to the canvas is drawn aside into: a target like it, disposed once drawn into. */
   readonly offscreen: () => THREE.RenderTarget
 }
 
@@ -162,13 +163,28 @@ function drawAlone(map: THREE.LightShadow, maps: readonly THREE.LightShadow[], d
   }
 }
 
-/** The scene's render somewhere else than on the canvas, compiled for there first; null once the frame is not wanted. */
-async function asidePass(frame: AheadFrame, pass: FramePass): Promise<FramePass | null> {
-  if (pass.target) return pass
-  if (!(await nextTask(frame))) return null
-  const aside = { ...pass, target: frame.offscreen() }
-  await compilePass(frame, aside)
-  return aside
+/**
+ * compileAsync leaves out what a node draws of its own as it is drawn, as the bloom does its passes in the quad that
+ * reads them. So each quad that goes to the canvas is drawn once, into a target in its place.
+ */
+async function drawCanvasQuads(frame: AheadFrame): Promise<void> {
+  for (const step of frame.steps) {
+    if (typeof step === 'function' || step.target || step.scene === frame.scene) continue
+    if (!(await nextTask(frame))) return
+    const aside = { ...step, target: frame.offscreen() }
+    try {
+      drawPass(frame.renderer, aside)
+    } finally {
+      aside.target.dispose()
+    }
+  }
+}
+
+async function drawEachMap(frame: AheadFrame, pass: FramePass, maps: readonly THREE.LightShadow[]): Promise<void> {
+  for (const map of maps) {
+    if (!(await nextTask(frame))) return
+    drawAlone(map, maps, () => drawPass(frame.renderer, pass))
+  }
 }
 
 /** compileAsync draws no shadow map: each is drawn here, one per task, by a draw of the scene. */
@@ -178,11 +194,15 @@ async function drawShadowMaps(frame: AheadFrame): Promise<void> {
   if (!pass || !renderer.shadowMap.enabled) return
   const maps = dueShadowMaps(scene)
   if (maps.length === 0) return
-  const aside = await asidePass(frame, pass)
-  if (!aside) return
-  for (const map of maps) {
-    if (!(await nextTask(frame))) return
-    drawAlone(map, maps, () => drawPass(renderer, aside))
+  if (pass.target) return drawEachMap(frame, pass, maps)
+  if (!(await nextTask(frame))) return
+  // The canvas keeps its picture: the scene is drawn into a target of these draws alone, and compiled for it first.
+  const aside = { ...pass, target: frame.offscreen() }
+  try {
+    await compilePass(frame, aside)
+    await drawEachMap(frame, aside, maps)
+  } finally {
+    aside.target.dispose()
   }
 }
 
@@ -193,5 +213,6 @@ export async function drawAhead(frame: AheadFrame): Promise<void> {
     if (typeof step === 'function') unculled(frame.scene, step)
     else await compilePass(frame, step)
   }
+  await drawCanvasQuads(frame)
   await drawShadowMaps(frame)
 }

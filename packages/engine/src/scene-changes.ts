@@ -12,6 +12,8 @@ export interface SceneChangeHost {
   readonly isMidFrame: () => boolean
   /** Compiles and draws the live scene aside from the canvas, until `isLive` is false. */
   readonly compileAhead: (isLive: () => boolean) => Promise<void>
+  /** The wait for a scene is over, whatever ended it: drops what was clicked while the scene could not be seen. */
+  readonly waitEnded: () => void
 }
 
 /** Whoever waits for a change of scene: told once, of one of the three. */
@@ -111,8 +113,8 @@ export class SceneChanges {
         waiter.failed(error)
         return
       }
-      // Another change won while this one loaded: the name and the wait are that one's.
-      if (waiter && turn !== this.applied) {
+      // Another change, `unloadScene()` or `dispose()` came from an `onReady` while this one loaded, and won.
+      if (waiter && (turn !== this.applied || this.disposed || this.game.registry === null)) {
         waiter.dropped()
         return
       }
@@ -184,7 +186,9 @@ export class SceneChanges {
 
   private end(shown: boolean): void {
     const { release } = this
+    if (!release) return
     this.release = null
-    release?.(shown)
+    this.host.waitEnded()
+    release(shown)
   }
 }

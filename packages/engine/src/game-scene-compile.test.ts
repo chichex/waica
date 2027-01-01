@@ -109,6 +109,39 @@ it('keeps what the mouse and the keys did during the wait out of the first step 
   game.dispose()
 })
 
+/** A press of the primary button in the middle of the canvas, as the browser reports a click and a tap. */
+function pressCanvas(): void {
+  lastFakeRenderer().domElement.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 320, clientY: 180 }))
+}
+
+const BOXED = { yard: scene3d([{ name: 'Crate', components: [{ type: 'Model', props: { shape: 'box' } }] }]), cave: CAVE }
+
+it.each([
+  { when: 'with a step after it', steps: 1 },
+  { when: 'after the last step of the wait', steps: 0 },
+])('keeps a click made during the wait out of the first step of the scene, $when', async ({ steps }) => {
+  const { game } = await gameInCave(BOXED, registryOf({ Model, PointLight }))
+  const open = holdCompiles()
+  const shown = game.loadSceneCompiled('yard')
+  await compiling(game)
+  pressCanvas()
+  for (let step = 0; step < steps; step += 1) stepFrame(game)
+  open()
+  await shown
+  const picks: unknown[] = []
+  const off = game.onUpdate(() => picks.push(game.pointer.takePending()))
+
+  stepFrame(game)
+  expect(picks).toEqual([null])
+
+  // The same press, with the scene on screen, is picked.
+  pressCanvas()
+  stepFrame(game)
+  expect(picks[1]).not.toBeNull()
+  off()
+  game.dispose()
+})
+
 it('does not run onUpdate while it waits with simulate = false', async () => {
   const { game } = await gameInCave()
   game.simulate = false

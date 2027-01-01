@@ -17,6 +17,7 @@ import { registryOf, scene3d } from './test-game-3d.js'
 import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import { holdCompiles } from './test-scene-compile.js'
 import { meshes, renderFrame, useSpriteBatchTestEnvironment } from './test-sprite-batches.js'
+import { defined } from './test-support.js'
 
 useSpriteBatchTestEnvironment()
 
@@ -161,7 +162,7 @@ it.each([
   { how: 'through the Post Effects', render: { post: { vignette: { intensity: 0.5, radius: 0.5 } } }, passes: 2 },
   { how: 'in high dynamic range with bloom', render: { post: { hdr: true, bloom: {} } }, passes: 2 },
   { how: 'with depth of field', render: { post: { depthOfField: { focusDistance: 5 } } }, passes: 4 },
-])('compiles the passes draw() draws, with their targets and in their order, drawing none: $how', async ({ render, passes }) => {
+])('compiles the passes draw() draws, with their targets and in their order, drawing none on the canvas: $how', async ({ render, passes }) => {
   const game = await drawnScene(render)
   renderFrame(game)
   const drawn = fakeRendering.draws.map(({ scene, target }) => passOf(scene, target))
@@ -171,7 +172,31 @@ it.each([
 
   expect(drawn).toHaveLength(passes)
   expect(fakeRendering.compiles.map(({ object, target }) => passOf(object, target))).toEqual(drawn)
-  expect(fakeRendering.draws).toEqual([])
+  expect(fakeRendering.draws.filter(({ target }) => target === null)).toEqual([])
+  expect(lastFakeRenderer().renderTarget).toBeNull()
+  game.dispose()
+})
+
+// The bloom draws its passes from a node of the last quad, which compileAsync leaves out: only a draw of that quad does.
+// The two blurs of a depth of field are renders of the frame, compiled as the others.
+it.each([
+  { how: 'bloom', render: { post: { hdr: true, bloom: {} } }, compiled: 2 },
+  { how: 'depth of field', render: { post: { depthOfField: { focusDistance: 5 } } }, compiled: 4 },
+])('draws the last quad for real after it compiled every pass, in a task of its own and off the canvas, with $how', async ({ render, compiled }) => {
+  const game = await drawnScene(render)
+  renderFrame(game)
+  const last = defined(fakeRendering.draws.at(-1), 'the quad that goes to the canvas')
+  expect(last.target).toBeNull()
+  fakeRendering.draws.length = 0
+  const events = watchTasks()
+
+  await frameOf(game).compile(() => true)
+
+  expect(events).toEqual([
+    ...Array.from({ length: compiled }, () => ({ what: 'compile', sameTask: false })),
+    { what: 'target draw', sameTask: false },
+  ])
+  expect(fakeRendering.draws.map(({ scene }) => scene)).toEqual([last.scene])
   expect(lastFakeRenderer().renderTarget).toBeNull()
   game.dispose()
 })

@@ -153,6 +153,30 @@ it.each(['unloadScene', 'dispose'] as const)('draws no further shadow map after 
   if (method === 'unloadScene') game.dispose()
 })
 
+it.each([
+  { how: 'frees the target of a scene that goes straight to the canvas', render: {}, targets: 1 },
+  // The Post Effects' own, which stays, and the one the last quad is drawn into.
+  { how: 'keeps the Post Effects\' target of a scene that uses it', render: { post: { vignette: { intensity: 0.5, radius: 0.5 } } }, targets: 2 },
+])('$how once it has drawn ahead', async ({ render, targets }) => {
+  const { game, shown } = await compileYard(render)
+  const drawnInto = new Set<THREE.RenderTarget>()
+  let disposed = 0
+  fakeRendering.onRender = () => {
+    const target = lastFakeRenderer().renderTarget as THREE.RenderTarget | null
+    if (!target || drawnInto.has(target)) return
+    drawnInto.add(target)
+    target.addEventListener('dispose', () => {
+      disposed += 1
+    })
+  }
+
+  await shown
+
+  expect(drawnInto.size).toBe(targets)
+  expect(disposed).toBe(1)
+  game.dispose()
+})
+
 it('draws nothing aside for a scene with shadows off', async () => {
   const { game, shown } = await compileYard({ shadows: { quality: 'off' } })
 

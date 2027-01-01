@@ -8,7 +8,7 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 
 **The frame is recorded, not listed.** `draw()` runs once with the renderer's `render` and `clear` replaced, so each render is noted with its target and `contextNode` and none reaches the canvas. Whatever pass `draw()` has today or gains later is compiled without being named twice. Each pass then goes to three's `compileAsync`, one per browser task, in the queue of `assets.prepare()`, with the culling off so that what the camera does not see is compiled too.
 
-**What three cannot compile ahead is drawn aside.** `compileAsync` draws no shadow map and ignores the function the ambient occlusion draws its surfaces with. The occlusion is drawn into its own targets before the scene is compiled. Each shadow map is then drawn alone, with the others off for that draw, into the target of the Post Effects when the scene goes straight to the canvas, so the canvas keeps its last picture. The culling is off for these draws too.
+**What three cannot compile ahead is drawn aside.** `compileAsync` draws no shadow map, ignores the function the ambient occlusion draws its surfaces with, and leaves out what a node draws of its own. The occlusion is drawn into its own targets before the scene is compiled. The bloom draws its seven passes from a node of the quad that reads them, so each quad that goes to the canvas is drawn once into a target in its place. Each shadow map is then drawn alone, with the others off for that draw. What goes to the canvas is drawn for this into a target of its own, freed afterwards, so the canvas keeps its last picture. The culling is off for these draws too. They run outside an engine frame, so the still shadows of ADR 0090 draw each map whole and keep nothing of it: the first visible frame draws it whole again.
 
 **The wait always ends.** A failed `ready()`, a throw while the frame is prepared, a failed compile or a failed draw warns once and shows the scene as today. Another change of scene, `unloadScene()` and `dispose()` end it with false.
 
@@ -27,7 +27,8 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 - **There is no time limit.** A failed file does not hold the wait; one that never answers does.
 - **A pass under way when another scene wins is finished by three.** Its error is ignored, and the next compile waits for it.
 - **In a Run Session a `step` during the wait counts as a frame,** and how many pass depends on the machine. Only a game that calls the new method is affected.
+- **A restart still links three lit shaders of the scene again,** as it does after `loadSceneByName`: each is an earlier one with `cameraWorldMatrix` in another place of a uniform block.
 
 ## Consequences
 
-The bloom's own passes are drawn by a node while three compiles the pass that reads them; only a browser shows that they compile then. The `third-person-respawn` end-to-end group checks it on WebGL2 (`scripts/runtime-e2e-third-person-compile.mjs`): the first frames of a compiled scene create no program, those of the same scene loaded with `loadSceneByName` do, and it reports the longest block. The WebGPU end-to-end groups and the benchmark run when the stage closes.
+Only a browser shows that a program was compiled. The `third-person-respawn` end-to-end group checks it on WebGL2 (`scripts/runtime-e2e-third-person-compile.mjs`): the first frames of a compiled scene create no program, those of the same scene loaded with `loadSceneByName` do, a restart after the first creates no more than after the second, and it reports the longest block. The WebGPU end-to-end groups and the benchmark run when the stage closes.

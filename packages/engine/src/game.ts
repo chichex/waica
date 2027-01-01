@@ -181,6 +181,7 @@ export class Game {
   private readonly sceneChanges = new SceneChanges(this, {
     isMidFrame: () => this.insideFrame,
     compileAhead: (isLive) => this.compileAhead(isLive),
+    waitEnded: () => this.pointer.takePending(),
   })
   /**
    * How audio and `assets.preload()` resolve a URI: late, through the catalog

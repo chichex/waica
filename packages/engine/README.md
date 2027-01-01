@@ -41,9 +41,10 @@ class Door extends Component {
 
   private async goOutside(game: Game): Promise<void> {
     if (!(await game.cameraEffects.fade({ to: 'black', seconds: 0.4 }).done)) return
-    // False: another change of scene, unloadScene() or dispose() came first.
-    if (!(await game.loadSceneCompiled('street'))) return
-    game.cameraEffects.fade({ to: 'clear', seconds: 0.4 })
+    const from = game.sceneName
+    const shown = await game.loadSceneCompiled('street')
+    // Fade back in once it shows, and also when nothing changed: an unknown name leaves this scene live.
+    if (shown || game.sceneName === from) game.cameraEffects.fade({ to: 'clear', seconds: 0.4 })
   }
 }
 ```
@@ -57,8 +58,8 @@ game.start()
 ```
 
 - **The change is the one of today.** The old scene goes, the new one loads once and its components start once, at once or, when asked during a frame, at the next one. `'sceneLoaded'` is emitted then, before the scene shows; the promise is what says it can be drawn.
-- **While it waits** the scene is neither drawn nor simulated: no component update, physics, `game.time`, `onUpdate` or `onFrame` (the `onFrame` hooks run once, as the frame to compile is prepared). The canvas keeps its last picture, and the UI, Anchored Pieces, the Camera Effects and the audio go on. What the keys and the mouse did is not seen by the first step of the scene.
-- **What is compiled** is everything visible in `game.scene` once `game.assets.ready()` resolved, in view or not: what the components did as they started, such as putting a material or spawning a prefab, and what the game added by hand. The shadow maps are drawn one at a time, and the ambient occlusion once, aside from the canvas.
+- **While it waits** the scene is neither drawn nor simulated: no component update, physics, `game.time`, `onUpdate` or `onFrame` (the `onFrame` hooks run once, as the frame to compile is prepared). The canvas keeps its last picture, and the UI, Anchored Pieces, the Camera Effects and the audio go on. What the keys and the mouse did, clicks and taps included, is not seen by the first step of the scene.
+- **What is compiled** is everything visible in `game.scene` once `game.assets.ready()` resolved, in view or not: what the components did as they started, such as putting a material or spawning a prefab, and what the game added by hand. The shadow maps are drawn one at a time, and the ambient occlusion and the bloom once, aside from the canvas.
 - **It always ends.** True once the scene can be drawn, false when it was not loaded (an unknown name, another change queued first) or something else came first. A compile that fails warns once and shows the scene as `loadSceneByName` would. It rejects only with what the load itself throws.
 - **A 2D scene** is ready at once, so a game can use the same call for all its scenes.
 - **What is left.** Measured on an RTX 5070 Ti, Chrome, WebGL2, 1920×1080, in a night exterior with a Sun and PointLights that cast shadows, ambient occlusion, bloom and a reflection. With `loadSceneByName` the first frame blocks the page for 1.0 to 1.2 s, and blocks of up to 0.56 s follow. With `loadSceneCompiled` the wait is about 3 s and its longest block 0.34 to 0.39 s, and the first visible frame still blocks 0.37 to 0.39 s. A CPU profile of that frame shows no shader of the scene as it loaded being compiled: about 0.17 s are the physics building its trimesh colliders in the first Simulation Step, about 0.06 s are programs of meshes the game adds in that step, and the rest is drawing.
@@ -1813,7 +1814,7 @@ function heavyHit(): void {
 
 ## game.cameraEffects: shake, fade and flash
 
-Every `Game` owns a `cameraEffects: CameraEffects` service beside `game.camera`, which stays a plain three camera, `THREE.OrthographicCamera` in a 2D scene and `THREE.PerspectiveCamera` in a 3D one (ADR 0020). Effects advance only inside a Simulation Step, right after the scene camera, so nothing moves while the Game is not simulating, is stopped, or a Run Session is paused; `step { frames: N }` advances them by exactly N steps.
+Every `Game` owns a `cameraEffects: CameraEffects` service beside `game.camera`, which stays a plain three camera, `THREE.OrthographicCamera` in a 2D scene and `THREE.PerspectiveCamera` in a 3D one (ADR 0020). Effects advance only inside a Simulation Step, right after the scene camera, so nothing moves while the Game is not simulating, is stopped, or a Run Session is paused; `step { frames: N }` advances them by exactly N steps. The one exception is a scene of [`loadSceneCompiled`](#new-in-0390-compile-a-3d-scene-before-showing-it) waiting to be shown: its steps simulate nothing and still advance the effects, so the fade that covers the change goes on (ADR 0089).
 
 ```ts
 game.cameraEffects.shake({ intensity: 0.3, seconds: 0.25 })          // world units, decaying to 0

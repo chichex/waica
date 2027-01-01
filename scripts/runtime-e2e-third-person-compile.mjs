@@ -2,10 +2,11 @@
 // third-person leg's own Project and on WebGL2 alone. A Game leaves a small interior for an exterior it never drew, with
 // a Sun and a lamp that cast shadows, fog, a sky, an Environment Light and an ambient occlusion, once straight to the
 // canvas, once in high dynamic range with bloom and once with depth of field. With loadSceneCompiled the first frames
-// create no program but those written down here, and a restart after them creates none; with loadSceneByName, the
-// control, they do. Every load is a fresh page, opened without the Runtime Bridge, as a player does. It also reports the
-// longest block of the page and each one over 100 ms, during the wait apart from during the first frames: a block is a
-// long task, which the browser tells from 50 ms up.
+// create no program but those written down here; with loadSceneByName, the control, they do. A restart after either
+// still links three lit shaders again, each an earlier one with `cameraWorldMatrix` in another place of a uniform block:
+// the compiled run must link no more than the control, and nothing else. Every load is a fresh page, opened without the
+// Runtime Bridge, as a player does. It also reports the longest block of the page and each one over 100 ms, during the
+// wait apart from during the first frames: a block is a long task, which the browser tells from 50 ms up.
 import assert from 'node:assert/strict'
 import { inFreshPage, serveProject } from './runtime-e2e-asset-prepare.mjs'
 import { columnsPng } from './runtime-e2e-png.mjs'
@@ -140,37 +141,51 @@ async function enterExterior({ scenes, compiled, counts }) {
   blocks.take()
   const shown = compiled ? await game.loadSceneCompiled('exterior') : game.loadSceneByName('exterior')
   const shownAt = globalThis.performance.now()
-  programs.take()
+  const before = programs.take()
   await wait.frames(game, counts.frames)
   const first = programs.take()
   // The long task of the last frame is told once it is over.
   await new Promise((resolve) => setTimeout(resolve, 100))
   const long = blocks.take()
   await wait.steps(game, counts.settle)
-  programs.take()
+  before.push(...first, ...programs.take())
   game.loadSceneByName('exterior')
   await wait.frames(game, 2)
   return {
     backend: game.backend,
     shown,
     programs: first,
-    restarted: programs.take().length,
+    before,
+    restarted: programs.take(),
     waitBlocks: long.filter(({ startTime }) => startTime < shownAt).map(({ ms }) => ms),
     frameBlocks: long.filter(({ startTime }) => startTime >= shownAt).map(({ ms }) => ms),
   }
 }
 
+/**
+ * Whether a program is a new text with the lines of an earlier one in another order: what a restart links, with either
+ * method (three lit shaders of the scene, `cameraWorldMatrix` elsewhere in a uniform block, whose order depends on what
+ * was built before them). The same text linked again is not one: that program was freed.
+ */
+export function isReordered(source, before) {
+  const sorted = (text) => text.split('\n').sort().join('\n')
+  const own = sorted(source)
+  return !before.includes(source) && before.some((other) => sorted(other) === own)
+}
+
 /** The compiled scene creates no program but the written ones, which the control shows the count would have seen. */
 export function assertCompiled(result, written = WRITTEN_DOWN) {
   const { backend, compiled, control } = result
-  const short = (run) => ({ ...run, programs: run.programs.length })
+  const short = (run) => ({ shown: run.shown, programs: run.programs.length, restarted: run.restarted.length })
   const detail = JSON.stringify({ backend, compiled: short(compiled), control: short(control) })
   assert.equal(backend, 'webgl2', `the counts are of WebGL2 calls; ${detail}`)
   assert.equal(compiled.shown, true, `loadSceneCompiled must resolve true; ${detail}`)
   assert.ok(control.programs.length > 0, `loadSceneByName must create programs in its first frames, or the count proves nothing; ${detail}`)
   const other = compiled.programs.filter((source) => !written.some(({ part }) => source.includes(part)))
   assert.equal(other.length, 0, `the first frames of a compiled scene must create no program but those written down; ${detail}\n${other[0]?.slice(0, 6000)}`)
-  assert.equal(compiled.restarted, 0, `a restart with loadSceneByName after it must create no program; ${detail}`)
+  assert.ok(compiled.restarted.length <= control.restarted.length, `a restart after it must create no more programs than after the control; ${detail}`)
+  const unnamed = compiled.restarted.filter((source) => !isReordered(source, compiled.before))
+  assert.equal(unnamed.length, 0, `a restart may only link an earlier program with its lines in another order; ${detail}\n${unnamed[0]?.slice(0, 6000)}`)
 }
 
 /** The longest block, and each one over 100 ms. */
@@ -180,10 +195,16 @@ const blocksOf = (blocks) => ({ longestMs: Math.max(0, ...blocks), over100Ms: bl
 const reportOf = ({ compiled, control }) => ({
   compiled: {
     programs: compiled.programs.length,
+    restarted: compiled.restarted.length,
     wait: blocksOf(compiled.waitBlocks),
     firstFrames: blocksOf(compiled.frameBlocks),
   },
-  control: { programs: control.programs.length, load: blocksOf(control.waitBlocks), firstFrames: blocksOf(control.frameBlocks) },
+  control: {
+    programs: control.programs.length,
+    restarted: control.restarted.length,
+    load: blocksOf(control.waitBlocks),
+    firstFrames: blocksOf(control.frameBlocks),
+  },
 })
 
 /** Each variant with each method, in a fresh page. */

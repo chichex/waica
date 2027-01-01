@@ -21,8 +21,11 @@ function failure(message: string): { error: unknown } {
   return { error: expect.stringContaining(message) as unknown }
 }
 
-const COMPILED = { shown: true, programs: [] as string[], restarted: 0 }
-const GOOD = { backend: 'webgl2', compiled: COMPILED, control: { programs: ['scene'] } }
+const LIT = 'first\nsecond\nthird'
+/** The same lines in another order. */
+const MOVED = 'second\nfirst\nthird'
+const COMPILED = { shown: true, programs: [] as string[], before: [LIT], restarted: [MOVED] }
+const GOOD = { backend: 'webgl2', compiled: COMPILED, control: { shown: true, programs: ['scene'], before: [LIT], restarted: [MOVED] } }
 const judge = (change: object, written?: object[]): unknown =>
   evaluate(`compile.assertCompiled(${JSON.stringify({ ...GOOD, ...change })}, ${JSON.stringify(written)})`)
 
@@ -35,9 +38,18 @@ it('wants the first frames of a compiled scene to create no program but those wr
   expect(judge({ compiled: { ...COMPILED, programs: ['another'] } })).toMatchObject(failure('no program but those written down'))
 })
 
-it('wants a control that saw programs, a wait that ended with the scene and a restart with none', () => {
-  expect(judge({ control: { programs: [] } })).toMatchObject(failure('or the count proves nothing'))
+it('wants a control that saw programs, a wait that ended with the scene and no more on a restart than the control', () => {
+  expect(judge({ control: { ...GOOD.control, programs: [] } })).toMatchObject(failure('or the count proves nothing'))
   expect(judge({ compiled: { ...COMPILED, shown: false } })).toMatchObject(failure('must resolve true'))
-  expect(judge({ compiled: { ...COMPILED, restarted: 1 } })).toMatchObject(failure('a restart with loadSceneByName after it'))
+  expect(judge({ compiled: { ...COMPILED, restarted: [] } })).toEqual({})
+  expect(judge({ compiled: { ...COMPILED, restarted: [MOVED, MOVED] } })).toMatchObject(failure('no more programs than after the control'))
   expect(judge({ backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
+})
+
+it('wants a restart to link nothing but an earlier program with its lines in another order', () => {
+  const restarted = (source: string): unknown => judge({ compiled: { ...COMPILED, restarted: [source] } })
+  expect(restarted(MOVED)).toEqual({})
+  // A shader of another kind, and the same one linked again after it was freed.
+  expect(restarted('first\nanother\nthird')).toMatchObject(failure('in another order'))
+  expect(restarted(LIT)).toMatchObject(failure('in another order'))
 })

@@ -169,6 +169,20 @@ it.each(['loadSceneByName', 'loadSceneCompiled'] as const)('lets a %s from an on
   game.dispose()
 })
 
+it.each(['unloadScene', 'dispose'] as const)('resolves false when an onReady of the scene being loaded calls %s', async (method) => {
+  const scenes = { door: scene3d([{ name: 'Door', components: [{ type: 'Redirect' }] }]), cave: SCENES.cave }
+  const { game } = await gameWith(scenes, registryOf({ Redirect, PointLight }))
+  const loaded: unknown[] = []
+  game.events.on('sceneLoaded', (name) => loaded.push(name))
+  Redirect.to = (target) => target[method]()
+
+  await expect(game.loadSceneCompiled('door')).resolves.toBe(false)
+
+  expect(loaded).toEqual([])
+  expect(game.sceneName).toBeNull()
+  if (method === 'unloadScene') game.dispose()
+})
+
 it.each(['yard', 'flat'])('resolves true for %s though a sceneLoaded listener throws, and reports it', async (name) => {
   const { game } = await gameWith()
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})

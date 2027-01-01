@@ -11,6 +11,7 @@ import { buildOccluderGrid } from './occluder-grid.js'
 import { occluderSignature, occluderSources } from './occluder-sources.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
+import { drawLikeCanvas } from './render-output.js'
 import { SceneFog3d } from './scene-fog-3d.js'
 import { ambientIsFull, ambientMultiplier } from './scene-lighting.js'
 import type { SpriteBatchKey } from './sprite-batch.js'
@@ -91,7 +92,8 @@ export class FrameComposer {
 
   /**
    * Compiles, and draws aside, what draw() would draw now, touching the canvas not at all: its renders are recorded in
-   * this very call and then, after what is queued, compiled one at a time, and each shadow map drawn alone (ADR 0089).
+   * this very call and then, after what is queued, compiled one at a time, and what compileAsync leaves out drawn aside
+   * (ADR 0089).
    * It stops once `isLive` is false.
    */
   compile(isLive: () => boolean): Promise<void> {
@@ -159,12 +161,10 @@ export class FrameComposer {
     this.releaseFocusedPass()
   }
 
-  /** The Post Effects' target at the frame's size, which is drawn like the canvas: for a draw that must not reach it. */
+  /** A new target drawn like the canvas, at the frame's size, for a draw that must not reach it; whoever asks disposes it. */
   private offscreen(): THREE.RenderTarget {
-    const pass = this.passFor(false)
     const { width, height } = this.frameSize()
-    pass.resize(width, height)
-    return pass.target
+    return drawLikeCanvas(new THREE.RenderTarget(width, height, { samples: this.canvasSamples }))
   }
 
   private async prepareBatch({ mesh, texture }: PreparingSpriteBatch): Promise<void> {
