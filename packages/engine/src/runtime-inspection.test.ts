@@ -131,9 +131,9 @@ describe('RuntimeSnapshot Model state for heightmaps', () => {
     await game.assets.ready()
     game.start()
     const snapshot = defined(registered[0]).inspect({ component_types: ['Model'] })
-    expect(snapshot.entities[0]?.components[0]?.state).toEqual({ heightmap: 'src/art/hill.png', width: 8, length: 8, maxHeight: 2, material: { texture }, texturePeriod: 2, resolution: { width: 2, height: 2 } })
+    expect(snapshot.entities[0]?.components[0]?.state).toEqual({ heightmap: 'src/art/hill.png', width: 8, length: 8, maxHeight: 2, material: { texture }, texturePeriod: 2, matte: false, resolution: { width: 2, height: 2 } })
     const modelState = snapshot.entities[1]?.components[0]?.state
-    expect(modelState).toStrictEqual({ src: '', shape: 'sphere', size: 3, color: 123, castShadows: true, receiveShadows: true, copies: '', lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], handle: null, copyCount: null, drawnVersion: null, root: { $waica: 'unsupported', type: 'Group' } })
+    expect(modelState).toStrictEqual({ src: '', shape: 'sphere', size: 3, color: 123, castShadows: true, receiveShadows: true, matte: false, copies: '', lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], handle: null, copyCount: null, drawnVersion: null, root: { $waica: 'unsupported', type: 'Group' } })
     expect(JSON.stringify(snapshot)).not.toContain('private-')
     game.dispose()
   })

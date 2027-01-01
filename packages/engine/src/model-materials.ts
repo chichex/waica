@@ -5,6 +5,7 @@ import { assetName } from './assets/asset-names.js'
 import { isMesh, type SceneMesh } from './assets/model-geometry.js'
 import { MaterialVariants } from './material-variants.js'
 import { CopiesMesh } from './model-copies-mesh.js'
+import { createMatteView } from './model-matte.js'
 import { growBall, riseIn, setSway, SWAYED_POSITION, type LiveWind } from './model-wind.js'
 
 /** The Model whose meshes are dressed. */
@@ -15,6 +16,7 @@ export interface DressedModel {
   readonly bounds: () => THREE.Box3
   /** The material of its basic shape, which is its own and not shared; null while it draws a file. */
   readonly shape: THREE.NodeMaterial | null
+  readonly matte?: boolean
 }
 
 /** The material a mesh came with, and the one it was given in its place. */
@@ -80,6 +82,7 @@ export class ModelMaterials {
   /** What the game gave, by the name of the material it replaces; under null, the one for all the others. */
   private readonly given = new Map<string | null, THREE.Material>()
   private readonly replaced = new WeakMap<THREE.Object3D, Replaced>()
+  private readonly mattes = new Map<THREE.Object3D, { source: THREE.Material; sways: boolean; view: THREE.Material }>()
   /** The names in each file that arrived, by its url. */
   private readonly files = new Map<string, ReadonlySet<string>>()
 
@@ -98,13 +101,18 @@ export class ModelMaterials {
     this.files.clear()
   }
 
+  dispose(): void {
+    for (const { source, view } of this.mattes.values()) if (view !== source) view.dispose()
+    this.mattes.clear()
+  }
+
   /**
    * Gives every mesh the material it has to be drawn with. A mesh that asks
    * for none is not touched, so one that the game changed by hand stays; and
    * the one a mesh came with is put back only over one that was given here.
    */
   dress(model: DressedModel): void {
-    if (model.shape) setShapeWind(model.shape, this.lookOf(model.shape, model).sways)
+    if (model.shape) setShapeWind(model.shape, !model.matte && this.lookOf(model.shape, model).sways)
     model.root.traverse((object) => {
       if (isMesh(object)) this.dressMesh(object, model)
     })
@@ -135,7 +143,8 @@ export class ModelMaterials {
     if (Array.isArray(shown)) return
     const before = this.replaced.get(mesh)
     const own = before?.worn === shown ? before.own : shown
-    const { material: worn, sways } = this.lookOf(own, model)
+    const { material: base, sways } = this.lookOf(own, model)
+    const worn = model.matte ? this.matteFor(mesh, base, sways) : base
     if (worn !== shown) mesh.material = worn
     if (worn === own) this.replaced.delete(mesh)
     else this.replaced.set(mesh, { own, worn })
@@ -143,12 +152,21 @@ export class ModelMaterials {
   }
 
   /** What the game gave stays as the game made it: the wind moves only the others. */
-  private lookOf(own: THREE.Material, { shape }: DressedModel): Look {
+  private matteFor(mesh: THREE.Object3D, source: THREE.Material, sways: boolean): THREE.Material {
+    const kept = this.mattes.get(mesh)
+    if (kept && kept.source === source && kept.sways === sways) return kept.view
+    if (kept && kept.view !== kept.source) kept.view.dispose()
+    const view = createMatteView(source, sways)
+    this.mattes.set(mesh, { source, sways, view })
+    return view
+  }
+
+  private lookOf(own: THREE.Material, { shape, matte }: DressedModel): Look {
     const isShape = own === shape
     const given = (isShape ? null : this.given.get(own.name)) ?? this.given.get(null)
     if (given) return { material: given, sways: false }
     const { wind, windMaterials } = this.wind
     const sways = wind > 0 && (isShape || windMaterials.length === 0 || windMaterials.includes(own.name))
-    return { material: sways && !isShape ? swaying.of(own) : own, sways }
+    return { material: sways && !isShape && !matte ? swaying.of(own) : own, sways }
   }
 }

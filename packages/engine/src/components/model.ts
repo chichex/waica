@@ -54,6 +54,7 @@ export class Model extends ModelLook {
     windMaterials: { label: 'Wind materials', kind: 'string-list' },
     castShadows: { label: 'Cast shadows' },
     receiveShadows: { label: 'Receive shadows' },
+    matte: { label: 'Matte' },
   } satisfies Record<string, ParamSpec>
   static override transient = ['root', 'handle', 'copyCount', 'drawnVersion']
 
@@ -214,6 +215,7 @@ export class Model extends ModelLook {
     this.applyLook()
   }
 
+
   override onReady(): void {
     // Draws only in a 3D scene, like Sun and PointLight: 2.5D is a later block, and a lit-less mesh would come out black.
     if (this.game.space !== '3d') return
@@ -372,9 +374,11 @@ export class Model extends ModelLook {
     this.dress()
   }
 
+  protected override hasBuiltLook(): boolean { return this.root !== null }
+
   protected override dress(): void {
     if (!this.root || hasHeightmap(this)) return
-    this._materials.dress({ root: this.root, shape: this._primitive?.material ?? null, bounds: () => this.bounds() })
+    this._materials.dress({ root: this.root, shape: this._primitive?.material ?? null, matte: this._matte, bounds: () => this.bounds() })
     for (const missing of this._materials.missingNames()) this.warnOnce(missing, missing)
   }
 
@@ -386,6 +390,7 @@ export class Model extends ModelLook {
 
   /** Retire clone-local render state; shared glTF geometry/materials stay cache-owned. */
   private clear(): void {
+    this._materials.dispose()
     this._drawing?.dispose()
     this._drawing = null
     this._single = null

@@ -125,7 +125,7 @@ interface Piece {
 
 /** The copies of a piece, drawn by one entity that stands at the origin, so their places are the world's. */
 function copies(name: string, { src, lighter, wind, places, castShadows }: Piece): SceneEntityJson {
-  return { name, components: [model({ src, ...(lighter ? { lighter: [lighter] } : {}), ...wind, copies: writeModelCopies(places) }, castShadows)] }
+  return { name, components: [model({ src, ...(lighter ? { lighter: [lighter] } : {}), ...wind, matte: true, copies: writeModelCopies(places) }, castShadows)] }
 }
 
 function grassPatches(random: Random): Place[] {
@@ -155,7 +155,7 @@ function lantern({ x, z }: Spot, index: number): SceneEntityJson[] {
     },
     {
       name: `${name} Post`, folder: 'Lights', parent: name, position: [0, -0.75, -0.1], scale: [0.2, 2.5, 0.2],
-      components: [model({ shape: 'box', color: '#3a2a1c' })],
+      components: [model({ shape: 'box', color: '#3a2a1c', matte: true })],
     },
   ]
 }
@@ -169,7 +169,7 @@ function wood(): SceneEntityJson[] {
     // Few and heavy, so each is a Model of its own.
     ...OLD_TREES.map((spot, index) => ({
       folder: 'Old trees', name: `Old Tree ${index + 1}`, ...placeAt(spot, [0.85, 1.1], random),
-      components: [model({ src: 'src/art/old-tree.glb', lighter: [LIGHTER.oldTree], ...WIND.oldTree })],
+      components: [model({ src: 'src/art/old-tree.glb', lighter: [LIGHTER.oldTree], ...WIND.oldTree, matte: true })],
     })),
     copies('Pines', { src: 'src/art/tree.glb', lighter: LIGHTER.pine, wind: WIND.pine, places: pines.map((spot) => placeAt(spot, [0.8, 1.3], random)) }),
     copies('Rocks', { src: 'src/art/rock.glb', places: rocks.map((spot) => placeAt(spot, [0.3, 0.9], random)) }),
@@ -191,7 +191,7 @@ export function forestScene(): SceneJson {
     camera: { kind: 'perspective', position: CAMERA, target: [0, 1.2, 0], fov: 55 },
     folders: ['Lights', 'Old trees'],
     entities: [
-      { name: 'Ground', position: [0, -0.1, -20], scale: [140, 0.2, 140], components: [model({ shape: 'box', color: '#1c2616' }, false)] },
+      { name: 'Ground', position: [0, -0.1, -20], scale: [140, 0.2, 140], components: [model({ shape: 'box', color: '#1c2616', matte: true }, false)] },
       { name: 'Moon', folder: 'Lights', components: [{ type: 'Sun', props: { direction: [-0.6, -1, -0.45], color: '#9db4ff', intensity: 1.2, castShadows: true } }] },
       ...LANTERNS.flatMap(lantern),
       { name: 'Knight', position: KNIGHT, rotation: [0, 15, 0], components: [model({ src: 'waica:tp-knight' }), { type: 'Animator', props: { initialClip: 'Idle' } }] },

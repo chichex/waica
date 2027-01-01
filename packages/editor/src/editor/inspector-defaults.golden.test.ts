@@ -91,7 +91,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     offsetY: 0,
   },
   Model: {
-    src: '', shape: 'box', color: 0xffffff, size: 1, lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], castShadows: true, receiveShadows: true,
+    src: '', shape: 'box', color: 0xffffff, size: 1, lighter: [], drawDistance: 0, wind: 0, windSpeed: 0.5, windMaterials: [], castShadows: true, receiveShadows: true, matte: false,
     heightmap: 0, width: 0, length: 0, maxHeight: 0, texture: 0, texturePeriod: 0,
   },
   Sun: {

@@ -17,6 +17,7 @@ export type { ModelCopyCount } from '../model-copies-mesh.js'
 export { readDrawDistance, readLighterVersions } from '../model-versions.js'
 export type { DrawDistanceRead, DrawnCopies, DrawnVersion, LighterVersion, LighterVersionsRead } from '../model-versions.js'
 // The wind of a Model (ADR 0083), as a scene file holds it.
+export { readModelMatte } from '../model-matte.js'
 export { readModelWind } from '../model-wind.js'
 export type { ModelWind, ModelWindRead } from '../model-wind.js'
 export { EMISSIVE_LAYER, setEmissive } from '../render-layers.js'
