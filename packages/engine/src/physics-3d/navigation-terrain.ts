@@ -1,6 +1,7 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Entity } from '../entity.js'
 import type { BodyRecord } from './body-sync.js'
+import { FOOTING_REACH, GROUND_PROBE, REST_GAP } from './character-controller.js'
 import type { PhysicsWorld } from './physics-world.js'
 import type { RapierCollider, RapierColliderDesc, RapierModule } from './rapier-module.js'
 import { worldShapeCast, type CastVolume3d, type Point3d, type WorldRayHit } from './world-queries.js'
@@ -91,6 +92,7 @@ interface Column {
 interface SupportHit {
   y: number
   normal: Point3d
+  shape: number
   /** Two contacts on the same horizontal box face have support in between. */
   flatShape?: number
 }
@@ -104,9 +106,13 @@ export class NavigationTerrain {
 
   get exhausted(): boolean { return this.left <= 0 }
 
-  private spend(): boolean {
-    if (this.exhausted) return false
-    this.left -= 1
+  /** @internal Charge even for a candidate or trajectory sample that needs no broad-phase query. */
+  spend(units = 1): boolean {
+    if (this.left < units) {
+      this.left = 0
+      return false
+    }
+    this.left -= units
     return true
   }
 
@@ -127,6 +133,38 @@ export class NavigationTerrain {
       const shape = this.shapeOf(collider)
       return shape && this.spend() ? sweepDown(shape, { x, z, slab }) : []
     })
+  }
+
+  /** @internal Samples the mover's own physical shape at hypothetical body positions. */
+  maneuverProbe(entity: Entity) {
+    const record = this.world.recordOf(entity)
+    if (!record || record.kind !== 'kinematic' || record.platform || record.sensor) return undefined
+    return {
+      restGap: REST_GAP,
+      groundReach: GROUND_PROBE,
+      footingReach: FOOTING_REACH,
+      ground: (at: Point3d) => this.maneuverGround(record, at),
+      clear: (at: Point3d) => this.maneuverClear(record, at),
+    }
+  }
+
+  private maneuverGround(record: BodyRecord, at: Point3d) {
+    if (!physicalPoint(at) || !this.spend()) return undefined
+    const contact = this.world.navigationFooting(record, at)
+    return contact && { ...contact, fixed: this.world.fixedNavigationSupport(contact.shape) }
+  }
+
+  private maneuverClear({ body, shape }: BodyRecord, at: Point3d): boolean {
+    if (!physicalPoint(at) || !this.spend()) return false
+    const origin = body.translation()
+    const center = shape.translation()
+    const position = { x: at.x + (center.x - origin.x), y: at.y + (center.y - origin.y), z: at.z + (center.z - origin.z) }
+    if (!physicalPoint(position)) return false
+    const { raw, R } = this.world
+    let clear = true
+    raw.intersectionsWithShape(position, shape.rotation(), shape.shape, () => { clear = false; return false },
+      R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body, () => this.spend())
+    return clear && !this.exhausted
   }
 
   private shapeOf(collider: RapierCollider): LevelShape | undefined {
@@ -161,6 +199,7 @@ export class NavigationTerrain {
 }
 
 const finitePhysicsNumber = (value: number): boolean => Number.isFinite(Math.fround(value))
+const physicalPoint = ({ x, y, z }: Point3d): boolean => [x, y, z].every(finitePhysicsNumber)
 
 /** Bounds at the collider's live pose, not its entity's possibly different transform. */
 export function liveNavigationShape(collider: RapierCollider, local: Box3, R: RapierModule): LevelShape | undefined {
@@ -188,5 +227,5 @@ function sweepDown({ collider, bounds, flatBox }: LevelShape, { x, z, slab }: Sl
   if (!hit || hit.time_of_impact <= 0) return []
   const normal = new Vector3().copy(hit.normal1).applyQuaternion(collider.rotation())
   const flatShape = flatBox && normal.y >= 1 - 1e-6 ? collider.handle : undefined
-  return [{ y: y - PAD - hit.time_of_impact, normal, flatShape }]
+  return [{ y: y - PAD - hit.time_of_impact, normal, shape: collider.handle, flatShape }]
 }

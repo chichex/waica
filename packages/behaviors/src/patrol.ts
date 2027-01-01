@@ -10,8 +10,9 @@ import {
 } from '@waica/engine'
 import { facingForInput } from './facing.js'
 import { knockbackVelocity, type PlanarVelocity } from './knockback-3d.js'
-import { drive3d } from './mover-3d.js'
+import { drive3d, driveRoute3d } from './mover-3d.js'
 import { feetOf } from './navigation-grid-3d.js'
+import { MANEUVER_PARAMS } from './navigation-maneuvers-3d.js'
 import { Route3d, type RouteFollow } from './route-3d.js'
 
 export type PatrolAxis = 'horizontal' | 'vertical'
@@ -48,6 +49,7 @@ export class Patrol extends Component implements AnimationFacingProvider {
     distance: { label: 'Distance', min: 0.5, max: 20, step: 0.5 },
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     multiFloor: { label: 'Multi-floor navigation (3D)' },
+    ...MANEUVER_PARAMS,
   }
   static override transient = ['originX', 'originY', 'originZ', 'dir', 'asked', 'east', 'west']
 
@@ -55,6 +57,9 @@ export class Patrol extends Component implements AnimationFacingProvider {
   distance = 3
   speed = 2
   multiFloor = false
+  dropHeight?: number
+  jumpHeight?: number
+  jumpDistance?: number
 
   // Both origins are captured so a live axis switch keeps a valid rail.
   private originX = 0
@@ -111,22 +116,24 @@ export class Patrol extends Component implements AnimationFacingProvider {
   }
 
   private step3d(dt: number): void {
-    const { way, pending } = this.wayAlongRail(this.speed * dt)
-    // A blocked provisional direction says nothing about the route we are waiting for.
-    this.asked = !pending && way && !knockbackVelocity(this.entity) ? way : null
-    drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
+    const follow = this.wayAlongRail(this.speed * dt)
+    const { way, pending, maneuver } = follow
+    // A provisional walk or a short alignment step is not evidence of a blockage.
+    this.asked = !pending && !maneuver && way && !knockbackVelocity(this.entity) ? way : null
+    driveRoute3d(this.entity, follow, { speed: this.speed, dt })
   }
 
   private wayAlongRail(stride: number): RouteFollow {
     if (this.blocked()) this.turnAround()
     const { dir } = this
     const forward = this.followEnd(dir, stride)
-    if (forward.way || (forward.pending && !forward.arrived)) {
+    if (forward.waitingForGround) return forward
+    if (forward.way || forward.maneuver || (forward.pending && !forward.arrived)) {
       this.queue(forward, () => this.followEnd(-dir, stride))
       return forward
     }
     const back = this.followEnd(-dir, stride)
-    if (!back.way && !back.pending) {
+    if (!back.way && !back.pending && !back.maneuver) {
       this.queue(forward, () => back)
       return forward
     }
@@ -150,11 +157,12 @@ export class Patrol extends Component implements AnimationFacingProvider {
   }
 
   private followEnd(dir: number, stride: number): RouteFollow {
-    const move = this.multiFloor ? { stride, multiFloor: true } : stride
+    const { speed, multiFloor, dropHeight, jumpHeight, jumpDistance } = this
+    const move = multiFloor ? { stride, speed, multiFloor, dropHeight, jumpHeight, jumpDistance, railEnd: true } : stride
     return this.routeAt(dir).follow(this.entity, this.railEnd(dir), move)
   }
 
-  /** An end of the rail, at the height its feet started. */
+  /** A rail end's XZ and reference height. Maneuver plans resolve its floor at this point. */
   private railEnd(dir: number): { x: number; y: number; z: number } {
     const reach = dir * this.distance
     const vertical = this.axis === 'vertical'

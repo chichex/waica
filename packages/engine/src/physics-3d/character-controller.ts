@@ -41,9 +41,9 @@ export const REST_GAP = SKIN * 2
 /** The narrowest ledge an autostep may land on. */
 const MIN_STEP_WIDTH = 0.2
 /** How far above the ground a body still stands on it: past the skin, with room for a slope's slant. */
-const GROUND_PROBE = SKIN * 4
+export const GROUND_PROBE = SKIN * 4
 /** How far above a surface facing up a body still has footing on it, so its next step snaps it down: Rapier's own reach (its skin and 0.05). */
-const FOOTING_REACH = SKIN + 0.05
+export const FOOTING_REACH = SKIN + 0.05
 /**
  * How far above where a body moved the probe for its ground starts: ground it
  * is sunk into no deeper than this (a spawn or a teleport a little inside its
@@ -97,6 +97,11 @@ function restedOn(footing: Footing | null, moved: Translation, snapDistance: num
 /** The controller profile a RigidBody asks for, so the WASM calls that set it are skipped while it repeats. */
 type Profile = `${number}/${number}`
 
+function rememberGround(record: BodyRecord, footing: Footing | null, rising: boolean): void {
+  record.grounded = standsOn(footing, rising)
+  record.groundShape = record.grounded ? footing?.solid.handle : undefined
+}
+
 const profileOf = (rigid: RigidBody): Profile => `${rigid.stepHeight}/${rigid.maxSlope}`
 
 /**
@@ -145,6 +150,7 @@ export class CharacterMotion {
       record.vy = 0
       record.grounded = false
       record.footing = null
+      record.groundShape = undefined
     }
     if (teleported) this.world.propagateModifiedBodyPositionsToColliders()
   }
@@ -169,12 +175,20 @@ export class CharacterMotion {
     const at = body.translation()
     body.setNextKinematicTranslation({ x: at.x + moved.x, y: at.y + moved.y, z: at.z + moved.z })
     record.footing = footing !== null && footing.gap <= FOOTING_REACH
-    record.grounded = standsOn(footing, rising)
+    rememberGround(record, footing, rising)
     // The way out of a wall is a correction, not a walk: nothing that reads the velocity sees it.
     const walked = freed ? STILL : moved
     record.velocity = { x: walked.x / SIMULATION_STEP, y: moved.y / SIMULATION_STEP, z: walked.z / SIMULATION_STEP }
     if (freed) record.vy = 0
     else this.settleVertical(record, desired.y, moved.y)
+  }
+
+  /** Read the same support the controller would see at a hypothetical body position. */
+  navigationFooting(record: BodyRecord, at: Translation): { shape: number; gap: number; ground: boolean } | null {
+    if (!isCharacter(record)) return null
+    const pose = record.body.translation()
+    const footing = this.footingUnder(record.shape, { x: at.x - pose.x, y: at.y - pose.y, z: at.z - pose.z }, record.rigid)
+    return footing && { shape: footing.solid.handle, gap: footing.gap, ground: footing.ground }
   }
 
   /** Seats a newly restored walking shape on support below the ragdoll's root, not on a roof above it. */

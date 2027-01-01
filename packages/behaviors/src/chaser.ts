@@ -1,7 +1,8 @@
 import { Component, type Entity, type RoleDefinition, type RoleGraph } from '@waica/engine'
 import { resolveChaserAxis } from './chaser-2d-body.js'
-import { drive3d } from './mover-3d.js'
+import { driveRoute3d } from './mover-3d.js'
 import { feetOf } from './navigation-grid-3d.js'
+import { MANEUVER_PARAMS } from './navigation-maneuvers-3d.js'
 import { isPlayer } from './player-identity.js'
 import { Route3d } from './route-3d.js'
 
@@ -30,6 +31,7 @@ export class Chaser extends Component {
     speed: { label: 'Speed', min: 0.5, max: 15, step: 0.5 },
     gravity: { label: 'Gravity (walker)', min: 5, max: 120, step: 1 },
     multiFloor: { label: 'Multi-floor navigation (3D)' },
+    ...MANEUVER_PARAMS,
   }
   static override transient = ['vy', 'target', 'route']
 
@@ -38,6 +40,9 @@ export class Chaser extends Component {
   speed = 3
   gravity = 42
   multiFloor = false
+  dropHeight?: number
+  jumpHeight?: number
+  jumpDistance?: number
 
   private vy = 0
   private target: Entity | undefined
@@ -72,10 +77,9 @@ export class Chaser extends Component {
   private step3d(dt: number): void {
     const target = this.inSight()
     if (!target) this.route.reset()
-    const follow = target ? this.route.follow(this.entity, feetOf(target), this.multiFloor ? { multiFloor: true } : 0) : null
+    const follow = target ? this.route.follow(this.entity, feetOf(target), this.multiFloor ? this : 0) : null
     if (follow) this.game.physics.routes.request(this.entity, follow.prepare)
-    const way = follow?.way
-    drive3d(this.entity, { x: (way?.x ?? 0) * this.speed, z: (way?.z ?? 0) * this.speed }, dt)
+    driveRoute3d(this.entity, follow, { speed: this.speed, dt })
   }
 
   /** Ground pursuit: chase on X when in sight; gravity and Solids always rule. */

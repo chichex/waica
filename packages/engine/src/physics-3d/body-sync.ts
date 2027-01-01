@@ -53,6 +53,8 @@ export interface BodyRecord {
    * teleport, when the next step looks first. Written by the character controller.
    */
   footing: boolean | null
+  /** Handle of the actual supporting shape, only while grounded. */
+  groundShape?: number
   /** A kinematic body's vertical velocity (units per second), integrated by the character controller. */
   vy: number
   /** A kinematic body's movement over the last step, per second. */
