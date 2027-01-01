@@ -26,7 +26,7 @@ import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
 import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
-import { exerciseCameraCollision, exerciseHingedDoor, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
+import { exerciseCameraCollision, exerciseChain, exerciseHingedDoor, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
 import { exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
@@ -355,7 +355,8 @@ async function lookAround(context) {
     const compressed = await exerciseCompressed(looking)
     const lift = await exerciseLift(looking)
     const hinge = await exerciseHingedDoor(looking)
-    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation, compressed, lift, hinge }
+    const chain = await exerciseChain(looking)
+    return { animation: { ...play.animation, poseHashAt }, play, pixels, camera, layers, interpolation, compressed, lift, hinge, chain }
   } finally {
     await inspector.close()
   }

@@ -1,6 +1,6 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
-import { HINGE_ANGLE_RANGE, HINGE_DEFAULTS } from '../physics-3d/hinge-params.js'
-import { restoreSavedHinge, saveHingeState } from '../physics-3d/hinge-state.js'
+import { HINGE_ANGLE_RANGE, HINGE_DEFAULTS, type JointKind } from '../physics-3d/hinge-params.js'
+import { restoreSavedBall, restoreSavedHinge, saveBallState, saveHingeState } from '../physics-3d/hinge-state.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 
 export type RigidBodyType = 'dynamic' | 'kinematic'
@@ -50,6 +50,7 @@ export class RigidBody extends Component {
     maxSlope: { label: 'Max slope (degrees)', min: 0, max: 89, step: 1 },
     snapDistance: { label: 'Snap to ground', min: 0, step: 0.05 },
     hingeEnabled: { label: 'Hinge' },
+    hingeType: { label: 'Joint type', options: ['hinge', 'ball'] satisfies JointKind[] },
     hingePivot: { label: 'Hinge pivot (local)', kind: 'vector3' },
     hingeAxis: { label: 'Hinge axis (local)', kind: 'vector3' },
     hingeTarget: { label: 'Hinge target (blank for world)', kind: 'optional-text' },
@@ -80,6 +81,8 @@ export class RigidBody extends Component {
   snapDistance = 0.2
 
   hingeEnabled = HINGE_DEFAULTS.hingeEnabled
+  /** Choose one joint; axis, limits and return only apply to a hinge. */
+  hingeType: JointKind = HINGE_DEFAULTS.hingeType
   /** Pivot in unscaled physics units and axis in the body's local frame. */
   hingePivot: Vec3Json = [...HINGE_DEFAULTS.hingePivot]
   hingeAxis: Vec3Json = [...HINGE_DEFAULTS.hingeAxis]
@@ -137,8 +140,12 @@ export class RigidBody extends Component {
   override onReady(): void {
     this.cutChildMotion()
     this.game.physics.attach(this.entity)
-    // A body without a hinge must not claim its entity's path in a Save.
-    if (this.game.space === '3d' && this.hingeEnabled === true) {
+    // A body without a joint must not claim its entity's path in a Save.
+    if (this.game.space !== '3d' || this.hingeEnabled !== true) return
+    if (this.hingeType === 'ball') {
+      this.saveState = saveBallState
+      this.restoreState = (state) => restoreSavedBall(this, state)
+    } else if (this.hingeType === 'hinge') {
       this.saveState = saveHingeState
       this.restoreState = (state) => restoreSavedHinge(this, state)
     }

@@ -13,7 +13,7 @@ import { FLOOR, physicsFixture, worldOf, type PhysicsFixture } from '../test-phy
 import { defined } from '../test-support.js'
 import type { RapierBody } from './rapier-module.js'
 import { box, REST, walker } from './test-character-overlap.js'
-import { door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
+import { BALL_LINK, ballOf, CHAIN, door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
 import { boxFile, modelled, modelledFixture, ShapedModels } from './test-model-collider.js'
 
 use3dTestEnvironment()
@@ -211,6 +211,94 @@ it('a character pushes the door aside and walks through it', async () => {
   expect(character.entity.position.x).toBeGreaterThan(0.4)
   expect(character.entity.position.x).toBeLessThan(1.65)
   expect(live(fixture).state()[0]).toBeGreaterThan(20)
+})
+
+const AXES = ['x', 'y', 'z'] as const
+const SWIVELS = [null, 'Frame'].flatMap((target) => AXES.map((axis) => ({ target, axis })))
+
+it.each(SWIVELS)('swivels independently about $axis when attached to $target', async ({ target: hingeTarget, axis }) => {
+  const frame = { ...box('Frame', [0, 1.15, 0], { size: [0.1, 2, 0.1] }), rotation: [55, 35, 15] as [number, number, number] }
+  const leaf = door({ hingeType: 'ball', hingeTarget, hingeAxis: [0, 0, 0], hingeLimits: true, hingeMinAngle: 0, hingeMaxAngle: 0 })
+  const fixture = await physicsFixture(hingeTarget ? [leaf, frame] : [leaf], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const { body, world } = live(fixture)
+  const joint = ballOf(fixture, body)
+  expect(joint.contactsEnabled()).toBe(false)
+  expect(joint.body1().numColliders()).toBe(hingeTarget ? 1 : 0)
+  expect(world.raw.impulseJoints.len()).toBe(1)
+  body.setAngvel({ x: 0, y: 0, z: 0, [axis]: 1.5 }, true)
+  fixture.step(15)
+  const rotation = body.rotation()
+  expect(Math.abs(rotation[axis])).toBeGreaterThan(0.015)
+  for (const other of AXES.filter((candidate) => candidate !== axis)) expect(Math.abs(rotation[other])).toBeLessThan(0.005)
+  expect(gapOf(joint)).toBeLessThan(0.004)
+})
+
+it('does not mount a ball when the computed anchor is outside the joint range', async () => {
+  const frame = box('Frame', [0, -1.5e19, 0], {})
+  const leaf = door({ hingeType: 'ball', hingeTarget: 'Frame', hingePivot: [0, 1.5e19, 0] })
+  const fixture = await physicsFixture([leaf, frame])
+  fixture.step(1)
+  const { body, world } = live(fixture)
+  expect(world.raw.impulseJoints.len()).toBe(0)
+  expect(body.isEnabled()).toBe(false)
+})
+
+it('waits through an untied intermediate support, then swings and settles with overlapping neighbours', async () => {
+  const file = boxFile([0.6, 0.2, 0.6])
+  const models = new ShapedModels()
+  models.hold(file)
+  const anchor = modelled('Anchor', file, { shape: 'hull', position: [0, 4, 0] })
+  const fixture = await modelledFixture([...CHAIN, anchor], { models, settle: false })
+  await vi.waitFor(() => expect(fixture.game.physics.state).toBe('ready'))
+  const links = CHAIN.map(({ name }) => live(fixture, name))
+  fixture.step(40)
+  expect(worldOf(fixture.game).raw.impulseJoints.len()).toBe(0)
+  links.forEach(({ body }, i) => {
+    expect(body.isEnabled()).toBe(false)
+    expect(new Vector3().copy(body.translation()).toArray()).toEqual(CHAIN[i]?.position)
+  })
+
+  models.release(file)
+  await fixture.game.assets.ready()
+  fixture.step(1)
+  const joints = links.map(({ body }) => ballOf(fixture, body))
+  const tip = defined(links[0]).body
+  tip.applyImpulse({ x: 2, y: 0, z: 1 }, true)
+  fixture.step(20)
+  expect(tip.translation().x).toBeGreaterThan(0.2)
+  expect(live(fixture, 'Middle').body.translation().x).toBeGreaterThan(0.03)
+  for (const joint of joints) expect(gapOf(joint)).toBeLessThan(0.02)
+  fixture.step(600)
+  for (const joint of joints) expect(gapOf(joint)).toBeLessThan(0.003)
+  expect(tip.translation().y).toBeCloseTo(1.5, 2)
+  for (const { body } of links) {
+    expect(new Vector3().copy(body.linvel()).length()).toBeLessThan(0.03)
+    expect(new Vector3().copy(body.angvel()).length()).toBeLessThan(0.03)
+  }
+})
+
+it('unmounts a whole mixed branch when the anchor goes away and remounts it once', async () => {
+  const anchor = box('Frame', [0, 1.15, 0], { size: [0.1, 2, 0.1] })
+  const hinge = door({ hingeTarget: 'Frame' })
+  const swivel: SceneEntityJson = { name: 'Swivel', position: [1, -0.3, 0], components: [
+    { type: 'Collider', props: { size: [0.18, 1.1, 0.18] } },
+    { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Door' } },
+  ] }
+  const fixture = await physicsFixture([swivel, hinge, anchor], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const { body, world } = live(fixture, 'Swivel')
+  const ball = ballOf(fixture, body)
+  const frame = defined(fixture.game.find('Frame'))
+  world.detach(frame)
+  fixture.step(1)
+  expect(ball.isValid()).toBe(false)
+  expect(body.isEnabled()).toBe(false)
+  expect(world.raw.impulseJoints.len()).toBe(0)
+  world.attach(frame)
+  fixture.step(2)
+  expect(world.raw.impulseJoints.len()).toBe(2)
+  expect(gapOf(ballOf(fixture, body))).toBeLessThan(0.002)
 })
 
 it('uses solid contact when a return closes against a stationary character', async () => {

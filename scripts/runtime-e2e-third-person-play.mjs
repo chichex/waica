@@ -203,6 +203,59 @@ export async function exerciseHingedDoor(context) {
   })
 }
 
+/** A separate scene variant: these are three authored links, not spawned by the game. */
+function addChain(scene) {
+  const tip = solid('Chain tip', [0, 1.5, 0], [0.16, 1.1, 0.16])
+  const middle = solid('Chain middle', [0, 2.5, 0], [0.16, 1.1, 0.16])
+  const top = solid('Chain top', [0, 3.5, 0], [0.16, 1.1, 0.16])
+  const joint = { type: 'RigidBody', props: { hingeEnabled: true, hingeType: 'ball', hingePivot: [0, 0.5, 0], linearDamping: 2, angularDamping: 2 } }
+  tip.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain middle', velocity: [2, 0, 1] } })
+  middle.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain top' } })
+  top.components.push({ ...joint, props: { ...joint.props, hingeTarget: 'Chain anchor' } })
+  const player = scene.entities.find((entity) => entity.name === 'Player')
+  player.position = [3, 0.02, 2.5]
+  scene.entities = [player, ...scene.entities.filter(({ name }) => name === 'Sun'), tip, middle, top,
+    solid('Chain anchor', [0, 4, 0], [0.6, 0.2, 0.6]), solid('Floor', [0, -0.5, 0], [20, 1, 20]),
+  ]
+}
+
+/** World position of an unscaled point on a link's local Y axis (the snapshot's XYZ Euler order). */
+function chainPivot({ position, rotation: { x, y, z, order } }, offset) {
+  assert.equal(order, 'XYZ')
+  const turnZ = [-Math.sin(z), Math.cos(z)]
+  const turnY = [turnZ[0] * Math.cos(y), turnZ[1], -turnZ[0] * Math.sin(y)]
+  return [position.x + offset * turnY[0],
+    position.y + offset * (turnY[1] * Math.cos(x) - turnY[2] * Math.sin(x)),
+    position.z + offset * (turnY[1] * Math.sin(x) + turnY[2] * Math.cos(x))]
+}
+
+async function inspectChain(look) {
+  const anchor = await look('Chain anchor')
+  const top = await look('Chain top')
+  const middle = await look('Chain middle')
+  const tip = await look('Chain tip')
+  const pivots = [[chainPivot(anchor, 0), chainPivot(top, 0.5)],
+    [chainPivot(top, -0.5), chainPivot(middle, 0.5)], [chainPivot(middle, -0.5), chainPivot(tip, 0.5)]]
+  for (const [support, leaf] of pivots) {
+    assert.ok(Math.hypot(...support.map((coordinate, axis) => coordinate - leaf[axis])) < 0.03,
+      `adjacent chain pivots must coincide in world space: ${JSON.stringify({ support, leaf })}`)
+  }
+  return { tip: tip.position, middle: middle.position }
+}
+
+export async function exerciseChain(context) {
+  return withSession(context, addChain, async ({ control, look }) => {
+    await control('step', { frames: 20 })
+    const swing = await inspectChain(look)
+    assert.ok(swing.tip.x > 0.15, `the chain must swing: ${JSON.stringify(swing)}`)
+    assert.ok(swing.middle.x > 0.03, `the tip's initial velocity must also move its middle link: ${JSON.stringify(swing)}`)
+    await control('step', { frames: 180 })
+    const rest = await inspectChain(look)
+    assert.ok(Math.abs(rest.tip.y - 1.5) < 0.1, `the settled chain must still reach its last link: ${JSON.stringify(rest)}`)
+    return { swingX: swing.tip.x, tipY: rest.tip.y }
+  })
+}
+
 /** CA-36: with the Player against the south wall, the camera behind it sits in front of the wall, nearer than its chosen distance. */
 export async function exerciseCameraCollision(context) {
   const byTheWall = (scene) => {

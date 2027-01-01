@@ -33,6 +33,7 @@ describe('RigidBody (CA-14)', () => {
       maxSlope: 45,
       snapDistance: 0.2,
       hingeEnabled: false,
+      hingeType: 'hinge',
       hingePivot: [0, 0, 0],
       hingeAxis: [0, 1, 0],
       hingeLimits: false,

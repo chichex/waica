@@ -10,6 +10,7 @@ export type RapierModule = typeof Rapier
 export type {
   Collider as RapierCollider,
   ColliderDesc as RapierColliderDesc,
+  ImpulseJoint as RapierJoint,
   KinematicCharacterController as RapierCharacterController,
   RigidBody as RapierBody,
   RigidBodyDesc as RapierBodyDesc,

@@ -1198,6 +1198,60 @@ origin is at its center, this puts the hinge on its left edge:
   are read when the joint mounts; a hinge given another `hingeTarget` measures
   its pivot and its zero again on the new one.
 
+### Ball joints and chains in 3D
+
+Set `hingeEnabled: true` and `hingeType: "ball"` on a dynamic `RigidBody`
+with a solid `Collider` and unlocked rotations. The default `hingeType` is
+`"hinge"`. Each body can declare one joint. A ball joint holds two bodies at
+one point but lets them turn in every direction. It shares the hinge's local,
+unscaled `hingePivot` and exact-name `hingeTarget` (`null` or omitted means the
+world). Rapier 0.21 has no native angular stop for a ball joint; the hinge's
+axis, limits and return settings do not apply.
+
+For example, a hanging lamp can be two entities in a 3D scene, with the lower
+link targeting the one above it. Listing the lower link first is fine:
+
+```json
+[
+  {
+    "name": "Lamp", "position": [0, 2, 0],
+    "components": [
+      { "type": "Collider", "props": { "size": [0.4, 1, 0.4] } },
+      { "type": "RigidBody", "props": { "hingeEnabled": true, "hingeType": "ball", "hingePivot": [0, 0.5, 0], "hingeTarget": "Link", "angularDamping": 2 } }
+    ]
+  },
+  {
+    "name": "Link", "position": [0, 3, 0],
+    "components": [
+      { "type": "Collider", "props": { "size": [0.15, 1, 0.15] } },
+      { "type": "RigidBody", "props": { "hingeEnabled": true, "hingeType": "ball", "hingePivot": [0, 0.5, 0], "angularDamping": 2 } }
+    ]
+  }
+]
+```
+
+The joints mount from the support outward. A link waits at its scene pose
+without gravity or collisions until its support exists and, if that support
+also hangs, until its joint is mounted. If simulation has already moved its
+support, the late link is placed at the support's current pivot before physics
+can pull on it. Joined neighbours do not collide with each other; unrelated
+bodies still can. `validate_project` reports loops of targets in a branch with
+a ball joint: they cannot mount. Keep the enabled flag and joint type fixed
+once the body is ready.
+
+A Save keeps each ball link's world position, rotation and both velocities,
+including state still waiting for a joint after a load. It puts that state
+back before simulation without changing the joint's local attachment points.
+If a link arrives after its support has already simulated, it keeps its saved
+rotation and velocities but is translated to meet that support.
+A mixed chain saves each body by its own rule: a hinge stores only its relative
+swing, and a support without a joint keeps no physics state. If that support
+has moved, it may pull the restored links into place on the next step. So may
+a hinge that arrives late under a ball link that has already swung, or a hinge
+listed before the ball link that holds it. For a chain that has to load as it
+was saved, make every link a ball joint. The solver's cache is not part of the
+Save. Ball links do not report a `hingeAngle`.
+
 ### Turning clips
 
 Set `clips.<name>.rootTurn: true` (or check **root turn** in the editor) to transfer the root's twist about the entity's +Y axis. It uses the same `rootBone` as `rootMotion` but does not need a position track or `rootMotion: true`. Before blending, the Animator removes only the twist since the clip's first sample, leaving its initial facing offset and the root's tilt in the pose. A 90° turn clip leaves the entity facing 90° from where it started. The transferred turn does not reset at a loop boundary or when switching clips; a new clip still brings its own authored pose. If a clip also travels, its travel is adjusted by the twist already transferred, so a turn followed by forward travel does not turn the travel twice. Layers contribute no entity movement or turn, and previews move or turn no entity.
