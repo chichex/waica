@@ -14,6 +14,16 @@ interface ParamKindRowProps {
   onChange: (value: unknown) => void
 }
 
+/** Blank writes null so an explicit clear survives JSON and overrides a prefab's text. */
+export function OptionalTextParamRow({ name, value, onChange }: ParamKindRowProps) {
+  return (
+    <label className="ed-row">
+      {name}
+      <input type="text" value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || null)} />
+    </label>
+  )
+}
+
 const finiteOr0 = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
 /** A `[x, y]` or `[x, y, z]` param: one number field per axis, each named `<label> x|y|z`. */
@@ -22,8 +32,9 @@ export function VectorParamRow({
   name,
   value,
   axes,
+  min,
   onChange,
-}: ParamKindRowProps & { label: string; axes: readonly ('x' | 'y' | 'z')[] }) {
+}: ParamKindRowProps & { label: string; axes: readonly ('x' | 'y' | 'z')[]; min?: number }) {
   const parts = Array.isArray(value) ? value : []
   const numbers = axes.map((_axis, index) => finiteOr0(parts[index]))
   return (
@@ -35,7 +46,12 @@ export function VectorParamRow({
           aria-label={`${label} ${axis}`}
           step={0.1}
           value={numbers[index] ?? 0}
-          onChange={(text) => onChange(numbers.map((current, at) => (at === index ? Number(text) : current)))}
+          onChange={(text, badInput) => {
+            const next = Number(text)
+            if (min !== undefined && (badInput || !Number.isFinite(next))) return
+            // Apply the floor on write, not as the base of the native step grid.
+            onChange(numbers.map((current, at) => at !== index ? current : Math.max(min ?? -Infinity, next)))
+          }}
         />
       ))}
     </div>

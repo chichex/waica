@@ -45,6 +45,15 @@ const COLLIDER_SIZES: Readonly<Record<ColliderShape, readonly string[]>> = {
 }
 const COLLIDER_SIZE_KEYS = new Set(Object.values(COLLIDER_SIZES).flat())
 
+/** Only newly authored Collider sizes are bounded; numbers shown from a file stay as read. */
+export function boundedComponentChange(type: string, key: string, onChange: (value: unknown) => void): (value: unknown) => void {
+  if (type !== 'Collider' || (key !== 'radius' && key !== 'height')) return onChange
+  const floor = Collider.params[key].min
+  return (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) onChange(Math.max(floor, value))
+  }
+}
+
 const isColliderShape = (value: unknown): value is ColliderShape => typeof value === 'string' && Object.hasOwn(COLLIDER_SIZES, value)
 
 /**

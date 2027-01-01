@@ -15,6 +15,8 @@ export interface RuntimeSnapshotBody {
   type: BodyKind
   velocity: Vec3Json
   grounded: boolean
+  /** The mounted hinge's signed angle in degrees, relative to its initial pose. */
+  hingeAngle?: number
   /** The Collider's shape when it is a cylinder, a mesh or a hull (issue #466); the first three shapes are not named. */
   shape?: ColliderShape
   /** Its extra shapes, in the order of the Collider's `shapes` (ADR 0072); absent for a body of a single shape. */
@@ -43,7 +45,7 @@ const rounded = (value: number): number => Math.round(value * 1e6) / 1e6 || 0
 
 const roundedVector = (x: number, y: number, z: number): Vec3Json => [rounded(x), rounded(y), rounded(z)]
 
-function liveBody(record: BodyRecord, id: string): RuntimeSnapshotBody {
+function liveBody(record: BodyRecord, id: string, hingeAngle?: number): RuntimeSnapshotBody {
   const { x, y, z } = bodyVelocity(record)
   const [own, ...extras] = record.forms
   return {
@@ -52,6 +54,7 @@ function liveBody(record: BodyRecord, id: string): RuntimeSnapshotBody {
     type: record.kind,
     velocity: roundedVector(x, y, z),
     grounded: record.grounded,
+    ...(hingeAngle === undefined ? {} : { hingeAngle: rounded(hingeAngle) }),
     ...(UNNAMED_SHAPES.includes(own) ? {} : { shape: own }),
     ...(extras.length > 0 ? { shapes: extras } : {}),
   }
@@ -60,7 +63,7 @@ function liveBody(record: BodyRecord, id: string): RuntimeSnapshotBody {
 /** The entity's body, or the one its Collider is missing and why; none for an entity with neither. Reads the world and builds nothing. */
 function bodyOf(world: PhysicsWorld, entity: Entity, idFor: (entity: Entity) => string): RuntimeSnapshotBody[] {
   const record = world.recordOf(entity)
-  if (record) return [liveBody(record, idFor(entity))]
+  if (record) return [liveBody(record, idFor(entity), world.hingeStateOf(entity)?.[0])]
   const gap = world.gapOf(entity)
   if (!gap) return []
   const missing = { type: bodyKind(entity.get(RigidBody) ?? null), shape: entity.get(Collider)?.shape, noBody: gap.reason }

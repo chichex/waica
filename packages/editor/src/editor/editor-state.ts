@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import type { PrefabJson, SceneJson } from '@waica/engine'
 import type { ProjectFS } from '../fs/project-fs'
+import { useComponentEditMode } from './component-edit-mode'
 import type { AnimTarget } from './Inspector'
 import { DEFAULT_COPIES_BRUSH, type CopiesBrush } from './model-copies-brush'
 import type { StateTarget } from './StateMachinePanel'
@@ -49,6 +50,7 @@ export interface StageOptions {
   tilemapBrush: State<TilemapBrushSelection | null>
   /** Its options hold for the session, whichever Model it is armed on; `useCopiesBrushRelease` puts it away (issue #489). */
   copiesBrush: State<CopiesBrush>
+  componentEdit: ReturnType<typeof useComponentEditMode>
 }
 
 /** Every piece of state the editor owns, grouped by the domain that owns it. */
@@ -86,7 +88,8 @@ export function useEditorState(fs: ProjectFS): EditorState {
     rolePicking: useState(false),
     exporting: useState(false),
   }
-  const stage = useStageOptions()
+  const componentEdit = useComponentEditMode({ scenes, selection, view, library })
+  const stage = useStageOptions(componentEdit)
   const preview = useSoundPreview()
   const state: EditorState = {
     fs, persistence, history, code, art, settings, scenes,
@@ -118,8 +121,9 @@ export function stageEpoch(state: Pick<EditorState, 'stage' | 'art'>): number {
   return epoch + state.art.loads
 }
 
-function useStageOptions(): StageOptions {
+function useStageOptions(componentEdit: StageOptions['componentEdit']): StageOptions {
   return {
+    componentEdit,
     epoch: useState(0),
     sceneLibrary: useState<Record<string, SceneJson>>({}),
     visibility: useState<ViewportComponentVisibility>({ appearance: true, collision: true }),

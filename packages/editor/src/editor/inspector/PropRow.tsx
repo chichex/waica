@@ -4,7 +4,7 @@ import type { ParamDiagnostic } from '../collision-category-diagnostics'
 import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
-import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
+import { ModelListParamRow, ModelParamRow, OptionalTextParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
 import { usePlatformPathRow } from './platform-path-space'
 import { ParamListRow } from './ParamListRow'
 import { RefRow } from './RefRow'
@@ -100,7 +100,7 @@ function DiagnosedTextRow({
 function ParamValueRow(props: ValueRowProps<unknown> & {
   label: string; spec?: ParamSpec; referenceTargets?: RefTarget[]; diagnostics?: readonly ParamDiagnostic[]
 }) {
-  if (typeof props.value === 'boolean') return <BooleanParamRow {...props} value={props.value} />
+  if (typeof props.value === 'boolean' && props.spec?.kind !== 'optional-text') return <BooleanParamRow {...props} value={props.value} />
   return props.diagnostics !== undefined
     ? <DiagnosedTextRow {...props} param={props.label} diagnostics={props.diagnostics} />
     : <ValueRow {...props} />
@@ -124,14 +124,14 @@ function ColorRow({ name, value, onChange }: ValueRowProps<number>) {
 /** A number param: a color picker for `color`, a slider when ranged, else a plain field. */
 function NumberRow({
   label,
+  inputLabel,
   name,
   value,
   spec,
   onChange,
-}: ValueRowProps<number> & { label: string; spec?: ParamSpec }) {
-  if (spec?.kind === 'color' || label === 'color') {
-    return <ColorRow name={name} value={value} onChange={onChange} />
-  }
+}: ValueRowProps<number> & { label: string; inputLabel: string; spec?: ParamSpec }) {
+  const inputId = useId()
+  if (spec?.kind === 'color' || label === 'color') return <ColorRow name={name} value={value} onChange={onChange} />
   if (spec?.min !== undefined && spec?.max !== undefined) {
     return (
       <label className="ed-row ed-row-slider">
@@ -149,9 +149,9 @@ function NumberRow({
     )
   }
   return (
-    <label className="ed-row">
+    <label className="ed-row" htmlFor={inputId}>
       {name}
-      <NumberField step={0.1} value={value} onChange={(t) => onChange(Number(t))} />
+      <NumberField id={inputId} aria-label={inputLabel} step={0.1} value={value} onChange={(t) => onChange(Number(t))} />
     </label>
   )
 }
@@ -205,11 +205,12 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
     <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y']} onChange={onChange} />
   ),
   vector3: ({ label, name, value, onChange, spec }) => (
-    <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y', 'z']} onChange={onChange} />
+    <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y', 'z']} min={spec.min} onChange={onChange} />
   ),
   'vector2-list': ({ label, name, value, onChange, spec }) => (
     <VectorListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />
   ),
+  'optional-text': (props) => <OptionalTextParamRow {...props} />,
   texture: ({ name, value, onChange }) => <TextureParamRow name={name} value={value} onChange={onChange} />,
   model: ({ name, value, onChange }) => <ModelParamRow name={name} value={value} onChange={onChange} />,
   models: ({ label, name, value, onChange, spec }) => (
@@ -238,7 +239,7 @@ function ValueRow({
   const byKind = kindRow({ label, name, value, spec, onChange })
   if (byKind) return byKind
   if (typeof value === 'number') {
-    return <NumberRow label={label} name={name} value={value} spec={spec} onChange={onChange} />
+    return <NumberRow label={label} inputLabel={spec?.label ?? label} name={name} value={value} spec={spec} onChange={onChange} />
   }
   if (typeof value === 'string') {
     return (

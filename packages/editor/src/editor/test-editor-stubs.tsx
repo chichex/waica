@@ -3,6 +3,8 @@
 // the Editor, so vi.mock factories can load it without a module cycle.
 import { forwardRef, useImperativeHandle } from 'react'
 import type { SceneJson, SceneRegistry, TransformJson } from '@waica/engine'
+import type { ComponentEditPatch } from './component-edit-mode'
+import type { ViewportLive } from './viewport-live'
 
 /**
  * What the stub viewport's handle was asked for: the blend previews and their
@@ -27,6 +29,8 @@ interface ViewportStubProps {
   onMoved: (name: string, position: [number, number]) => void
   onDropPrefab?: (data: string, world: [number, number]) => void
   onTransformed?: (changes: Array<{ name: string; transform: TransformJson }>) => void
+  componentEdit?: ViewportLive['componentEdit']
+  onComponentEdited?: ViewportLive['onComponentEdited']
 }
 
 /** What the stub's gizmo drag leaves: the first two entities lifted, the first one also turned. */
@@ -57,7 +61,7 @@ function stubHandle() {
 /** Module factory for './Viewport'. */
 export function viewportStubModule() {
   return {
-    Viewport: forwardRef<unknown, ViewportStubProps>(function ViewportStub({ scene, registry, mode, onMoved, onDropPrefab, onTransformed }, ref) {
+    Viewport: forwardRef<unknown, ViewportStubProps>(function ViewportStub({ scene, registry, mode, onMoved, onDropPrefab, onTransformed, componentEdit, onComponentEdited }, ref) {
       useImperativeHandle(ref, stubHandle)
       return (
         <section aria-label="viewport">
@@ -81,10 +85,20 @@ export function viewportStubModule() {
             <button onClick={() => onDropPrefab('objects/crate', [1.234, 2.345])}>drop crate</button>
           )}
           {onTransformed && <button onClick={() => onTransformed(stubGizmoDrag(scene))}>gizmo drag</button>}
+          {componentEdit && onComponentEdited && <StubComponentDrag mode={componentEdit} onCommit={onComponentEdited} />}
         </section>
       )
     }),
   }
+}
+
+function StubComponentDrag({ mode, onCommit }: { mode: NonNullable<ViewportLive['componentEdit']>; onCommit: NonNullable<ViewportLive['onComponentEdited']> }) {
+  const patches: Record<string, ComponentEditPatch> = mode.type === 'Collider'
+    ? { box: { size: [2, 3, 4], offset: [0.5, 0, 0] }, radius: { radius: 0.7 }, height: { height: 2.5 }, offset: { offset: [0, 2, 0] } }
+    : { offset: { offsetY: 2 } }
+  return Object.entries(patches).map(([handle, props]) => (
+    <button key={handle} onClick={() => onCommit(mode, props)}>{`drag ${handle}`}</button>
+  ))
 }
 
 /** Module factory for '@monaco-editor/react'. */

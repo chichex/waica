@@ -6,7 +6,7 @@ import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow, AnimatorRootBoneRow } from './animator-clip-rows'
 import { AnimatorLayersRow } from './animator-layer-rows'
-import { componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
+import { boundedComponentChange, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
 import { OverridableName, PropRow } from './PropRow'
 import { ComponentUpdateSchedule } from './update-schedule'
@@ -78,7 +78,7 @@ function ComponentRow({
 }) {
   const reset = onReset && (() => onReset(propKey))
   const apply = onApply && (() => onApply(propKey))
-  const change = (next: unknown): void => onProp(propKey, next)
+  const change = boundedComponentChange(comp.type, propKey, (next) => onProp(propKey, next))
   if (comp.type === 'Animator' && ANIMATOR_ROWS.has(propKey)) {
     return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={change} onPatchProps={onPatchProps} onReset={reset} onApply={apply} />
   }
@@ -144,13 +144,14 @@ export function ComponentRows({
 
 interface ComponentCardProps extends ComponentPropHandlers {
   id: string
+  viewEdit?: { active: boolean; toggle: () => void }
   comp: SceneComponentJson
   overridden?: Set<string>
   /** Absent = locked (prefab-owned behaviours, the ui chassis widget). */
   onRemove?: () => void
 }
 
-export function ComponentCard({ onRemove, ...rowProps }: ComponentCardProps) {
+export function ComponentCard({ onRemove, viewEdit, ...rowProps }: ComponentCardProps) {
   const archetype = useArchetype()
   const { comp } = rowProps
   const keys = componentKeys(comp, archetype).filter((key) => !hasNoRow(comp, key))
@@ -163,6 +164,11 @@ export function ComponentCard({ onRemove, ...rowProps }: ComponentCardProps) {
       >
         <span>{componentLabel(comp.type, archetype)}</span>
         <ComponentUpdateSchedule type={comp.type} />
+        {viewEdit && (
+          <button type="button" className={viewEdit.active ? 'ed-mini is-active' : 'ed-mini'} aria-pressed={viewEdit.active} onClick={viewEdit.toggle}>
+            Edit in view
+          </button>
+        )}
         {onRemove && (
           <button className="ed-mini" title="Remove component" onClick={onRemove}>
             ✕

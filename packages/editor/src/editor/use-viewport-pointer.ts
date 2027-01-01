@@ -5,7 +5,7 @@ import type { ScreenRect } from './viewport-entity-gesture'
 import type { EditView3d } from './viewport-3d-view'
 import { isThreeDView } from './viewport-camera'
 import { zoomEditView } from './viewport-game'
-import { beginGesture, dragGesture, endGesture, type Gesture, type GestureCallbacks, type PointerStep } from './viewport-gestures'
+import { beginGesture, dragGesture, endGesture, type Gesture, type GestureCallbacks, type GestureHost, type PointerStep } from './viewport-gestures'
 import type { EditCamera, ViewportLive } from './viewport-live'
 import { hoverCursor, toWorld } from './viewport-pointer-targets'
 
@@ -44,7 +44,7 @@ const isPlainPress = (e: PointerEvent<HTMLElement>): boolean => e.button === 0 &
 
 /** The stroke that a plain press starts in an edited 3D scene while the copies brush is armed (issue #489); null for any other press. */
 function paint3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>): Gesture | null {
-  const stroke = view3d?.isActive() && isPlainPress(e) ? view3d.copies.begin(e.clientX, e.clientY) : null
+  const stroke = view3d?.isActive() && !view3d.editingComponent() && isPlainPress(e) ? view3d.copies.begin(e.clientX, e.clientY) : null
   return stroke && { kind: 'copies', stroke }
 }
 
@@ -59,6 +59,10 @@ function press3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>, callba
 /** The pointer moves over an edited 3D scene: the circle of the copies brush goes with it, and so does the stroke that runs. True when it was one. */
 function move3d(view3d: EditView3d | null, e: PointerEvent<HTMLElement>, gesture: Gesture | null): boolean {
   if (!view3d?.isActive()) return false
+  if (view3d.editingComponent()) {
+    if (!e.altKey && e.pointerType !== 'touch') view3d.hoverComponent(e)
+    return true
+  }
   const surface = view3d.copies.hover(e.clientX, e.clientY)
   if (gesture?.kind === 'copies') gesture.stroke.follow(surface)
   return true
@@ -73,68 +77,105 @@ function capturePointer(e: PointerEvent<HTMLElement>): void {
   }
 }
 
+type GestureRef = RefObject<Gesture | null>
+
+/** Reserve an actual component handle before the canvas's native camera listeners see the press. */
+function captureComponentPress(view: EditView3d | null, e: PointerEvent<HTMLElement>, running: GestureRef): void {
+  if (running.current || !isPlainPress(e)) return
+  const drag = view?.beginComponentDrag(e)
+  if (!drag) return
+  running.current = { kind: 'component', drag, pointerId: e.pointerId }
+  capturePointer(e)
+}
+
+/** A component gesture keeps its initiating pointer until release, even if its target goes away. */
+function cancelComponentPointer({ session, running }: PointerContext, e: PointerEvent<HTMLElement>): void {
+  const gesture = running.current
+  if (gesture?.kind !== 'component' || gesture.pointerId !== e.pointerId) return
+  gesture.drag.finish(session.liveRef.current, false)
+  running.current = null
+}
+
 /** Shows `cursor` on the live Game's canvas inside the viewport surface, where the cursor always was. */
 function showHoverCursor(surface: HTMLElement, cursor: string): void {
   const target = surface.querySelector('canvas') ?? surface
   target.style.cursor = cursor
 }
 
-/**
- * The edit viewport's pointer interaction: one gesture at a time (paint,
- * box edit, camera drag, entity drag, marquee, pan or, in a 3D scene, a stroke
- * of the copies brush) from pointer-down to pointer-up, hover cursors in
- * between, and wheel zoom.
- */
+interface PointerContext {
+  session: ViewportPointerSession
+  host: GestureHost
+  running: GestureRef
+}
+
+/** The pointer over the live 2D world, or null outside edit mode. */
+function editStep({ session, host }: PointerContext, e: PointerEvent<HTMLElement>): PointerStep | null {
+  const game = session.gameRef.current
+  const live = session.liveRef.current
+  if (!game || live.mode !== 'edit' || isThreeDView(game)) return null
+  const point = toWorld(session.canvasRef.current, game, e)
+  return { world: { game, live }, host, at: { point, shiftKey: e.shiftKey, clientX: e.clientX, clientY: e.clientY } }
+}
+
+function pressViewport(context: PointerContext, e: PointerEvent<HTMLElement>): void {
+  const { session, host, running } = context
+  if (running.current?.kind === 'component') return
+  const view = session.view3dRef.current
+  const stroke = paint3d(view, e)
+  if (stroke) running.current = stroke
+  const step = stroke || press3d(view, e, host.callbacks) ? null : editStep(context, e)
+  if (!step) return
+  capturePointer(e)
+  running.current = beginGesture(step)
+}
+
+function moveViewport(context: PointerContext, e: PointerEvent<HTMLElement>): void {
+  const { session, running } = context
+  const gesture = running.current
+  if (gesture?.kind === 'component') {
+    if (gesture.pointerId === e.pointerId) gesture.drag.follow(session.liveRef.current, e)
+    return
+  }
+  const step = move3d(session.view3dRef.current, e, gesture) ? null : editStep(context, e)
+  if (!step) return
+  if (gesture && gesture.kind !== 'copies') running.current = dragGesture(step, gesture)
+  else showHoverCursor(e.currentTarget, hoverCursor(step.world.game, step.world.live, step.at.point))
+}
+
+function releaseViewport({ session, host, running }: PointerContext, e: PointerEvent<HTMLElement>): void {
+  const { gameRef, liveRef, camLiveRef } = session
+  const gesture = running.current
+  if (gesture?.kind === 'component') {
+    if (gesture.pointerId !== e.pointerId) return
+    // The release writes the last preview shown, not its own position: what was seen is what is saved.
+    gesture.drag.finish(liveRef.current, true)
+  } else if (gesture) endGesture({ game: gameRef.current, live: liveRef.current }, host, gesture)
+  running.current = null
+  camLiveRef.current = null
+}
+
+/** One pointer gesture at a time on the edit viewport, and its marquee and hover feedback. */
 export function useViewportPointer(session: ViewportPointerSession, callbacks: GestureCallbacks) {
-  const { canvasRef, gameRef, liveRef, camRef, camLiveRef, view3dRef, showCamera } = session
-  const gestureRef = useRef<Gesture | null>(null)
-  /** Marquee selection rectangle on screen, while one is dragged. */
+  const { canvasRef, camLiveRef, view3dRef, showCamera } = session
+  const running = useRef<Gesture | null>(null)
   const [marqueeRect, setMarqueeRect] = useState<ScreenRect | null>(null)
   const host = { callbacks, showCamera, canvas: canvasRef, cameraDrag: camLiveRef, showMarquee: setMarqueeRect }
-
-  /** The pointer over the live world, or null outside edit mode. */
-  const editStep = (e: PointerEvent<HTMLElement>): PointerStep | null => {
-    const game = gameRef.current
-    const live = liveRef.current
-    // The 2D gestures do not apply to a 3D scene: it picks through the Editor Camera instead.
-    if (!game || live.mode !== 'edit' || isThreeDView(game)) return null
-    const point = toWorld(canvasRef.current, game, e)
-    return { world: { game, live }, host, at: { point, shiftKey: e.shiftKey, clientX: e.clientX, clientY: e.clientY } }
+  const context = { session, host, running }
+  return {
+    marqueeRect,
+    handlers: {
+      onPointerDownCapture: (e: PointerEvent<HTMLElement>) => captureComponentPress(view3dRef.current, e, running),
+      onPointerDown: (e: PointerEvent<HTMLElement>) => pressViewport(context, e),
+      onPointerMove: (e: PointerEvent<HTMLElement>) => moveViewport(context, e),
+      onPointerUp: (e: PointerEvent<HTMLElement>) => releaseViewport(context, e),
+      onPointerCancel: (e: PointerEvent<HTMLElement>) => {
+        // A cut-short copies stroke commits what it painted; component previews roll back.
+        if (running.current?.kind === 'copies') releaseViewport(context, e)
+        else cancelComponentPointer(context, e)
+      },
+      onLostPointerCapture: (e: PointerEvent<HTMLElement>) => cancelComponentPointer(context, e),
+      onPointerLeave: () => view3dRef.current?.copies.leave(),
+      onWheel: (e: WheelEvent<HTMLElement>) => zoomEditView(session, e.deltaY > 0 ? 1.1 : 1 / 1.1),
+    },
   }
-
-  const onPointerDown = (e: PointerEvent<HTMLElement>): void => {
-    // A press over an edited 3D scene paints, picks or navigates; anywhere else it may start a 2D gesture.
-    const stroke = paint3d(view3dRef.current, e)
-    // The Editor Camera's controls capture the pointer of any press, so the stroke ends wherever it is let go.
-    if (stroke) gestureRef.current = stroke
-    const step = stroke || press3d(view3dRef.current, e, callbacks) ? null : editStep(e)
-    if (!step) return
-    capturePointer(e)
-    gestureRef.current = beginGesture(step)
-  }
-
-  const onPointerMove = (e: PointerEvent<HTMLElement>): void => {
-    const gesture = gestureRef.current
-    const step = move3d(view3dRef.current, e, gesture) ? null : editStep(e)
-    if (!step) return
-    if (gesture && gesture.kind !== 'copies') gestureRef.current = dragGesture(step, gesture)
-    else showHoverCursor(e.currentTarget, hoverCursor(step.world.game, step.world.live, step.at.point))
-  }
-
-  const onPointerUp = (): void => {
-    const gesture = gestureRef.current
-    if (gesture) endGesture({ game: gameRef.current, live: liveRef.current }, host, gesture)
-    gestureRef.current = null
-    camLiveRef.current = null
-  }
-
-  /** A stroke that the browser cuts short ends as one let go: its copies are on the stage already. */
-  const onPointerCancel = (): void => (gestureRef.current?.kind === 'copies' ? onPointerUp() : undefined)
-  const onPointerLeave = (): void => view3dRef.current?.copies.leave()
-
-  const onWheel = (e: WheelEvent<HTMLElement>): void => {
-    zoomEditView({ gameRef, liveRef, camRef }, e.deltaY > 0 ? 1.1 : 1 / 1.1)
-  }
-
-  return { marqueeRect, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave, onWheel } }
 }

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SceneCameraJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import type { PrefabJson, SceneCameraJson, SceneEntityJson, SceneJson } from '@waica/engine'
+import { MemFS } from '../fs/project-fs'
+import { clearComponentOverride, setComponentProp } from '../scene/ops'
+import { GlbClipCache } from './glb-clips'
 import { SceneInspector } from './inspector/SceneInspector'
-import { renderInspector, row, section } from './inspector-test-support'
+import { renderInspector, renderInspectorWithClips, row, section } from './inspector-test-support'
 import { defined } from '../../../engine/src/test-support'
 
 afterEach(cleanup)
@@ -56,10 +59,10 @@ describe('entity transform rows in a 3D scene (CA-21)', () => {
   })
 })
 
-describe('the size rows of a Collider (issue #466)', () => {
-  const solid = (name: string, shape?: string): SceneEntityJson => ({ name, components: [{ type: 'Collider', props: { ...(shape && { shape }), size: [1, 2, 3] } }] })
-  const shownSizes = (): string[] => ['Size', 'Radius', 'Height'].filter((label) => screen.queryByText(label, { selector: 'span' }) !== null || screen.queryByText(`${label} (mixed)`, { selector: 'span' }) !== null)
+const solid = (name: string, shape?: string): SceneEntityJson => ({ name, components: [{ type: 'Collider', props: { ...(shape && { shape }), size: [1, 2, 3] } }] })
+const shownSizes = (): string[] => ['Size', 'Radius', 'Height'].filter((label) => screen.queryByText(label, { selector: 'span' }) !== null || screen.queryByText(`${label} (mixed)`, { selector: 'span' }) !== null)
 
+describe('the size rows of a Collider (issue #466)', () => {
   it.each<[string | undefined, string[]]>([
     [undefined, ['Size']],
     ['box', ['Size']],
@@ -75,10 +78,46 @@ describe('the size rows of a Collider (issue #466)', () => {
     expect(shownSizes()).toEqual(sizes)
     expect(row('Offset')).toBeDefined()
   })
+})
+
+describe('Collider authoring in the Inspector (issue #520)', () => {
+  it('clamps a new box dimension, not the other axes or offset, without editing on open', () => {
+    const entity: SceneEntityJson = { name: 'Box', components: [{ type: 'Collider', props: { size: [0.005, 2, 0.006], offset: [-1, 0, 0] } }] }
+    const props = renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '3d' })
+    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Size x' }).value).toBe('0.005')
+    expect(props.onProp).not.toHaveBeenCalled()
+    const sizeY = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Size y' })
+    expect(sizeY.step).toBe('0.1')
+    expect(sizeY.hasAttribute('min')).toBe(false)
+    fireEvent.change(sizeY, { target: { value: '-1' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Box', 'Collider', 'size', [0.005, 0.01, 0.006])
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Offset x' }), { target: { value: '-3' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Box', 'Collider', 'offset', [-3, 0, 0])
+  })
+
+  it.each([['Radius', 'radius'], ['Height', 'height']])('clamps new %s edits at the same floor', (label, key) => {
+    const props = renderInspector({ kind: 'entity', entity: solid('Capsule', 'capsule'), sceneName: 'main', space: '3d' })
+    fireEvent.change(screen.getByRole('spinbutton', { name: label }), { target: { value: '-2' } })
+    expect(props.onProp).toHaveBeenCalledWith('Capsule', 'Collider', key, 0.01)
+  })
+
+  it('offers no view editing for a 2D entity or for the prefab itself', () => {
+    const entity = solid('Solid')
+    const overrides = { viewEdit: { toggle: vi.fn() } }
+    renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '2d' }, overrides)
+    expect(screen.queryByRole('button', { name: 'Edit in view' })).toBeNull()
+    cleanup()
+
+    const prefab = { waicaPrefab: 1, type: 'object', components: entity.components ?? [] } as const
+    renderInspector({ kind: 'prefab', ref: 'objects/solid', prefab }, overrides, 'third-person')
+    expect(screen.queryByRole('button', { name: 'Edit in view' })).toBeNull()
+  })
 
   it('of several entities are the ones that every shape reads', () => {
-    renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Ball', 'sphere'), solid('Drum', 'cylinder')] })
+    const props = renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Ball', 'sphere'), solid('Drum', 'cylinder')] })
     expect(shownSizes()).toEqual(['Radius'])
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Radius' }), { target: { value: '-1' } })
+    expect(props.onMultiProp).toHaveBeenCalledWith(['Ball', 'Drum'], 'Collider', 'radius', 0.01)
     cleanup()
 
     renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Rock', 'hull'), solid('Drum', 'cylinder')] })
@@ -195,13 +234,55 @@ describe('the component picker offers only what runs in the scene’s space (mai
     renderInspector({ kind: 'entity', entity: { name: 'Bare' }, sceneName: 'main' })
     const in2d = offered()
 
-    expect(in3d).toEqual(expect.arrayContaining(['CharacterMotor', 'Collider', 'Health']))
+    expect(in3d).toEqual(expect.arrayContaining(['CharacterMotor', 'Collider', 'RigidBody', 'Health']))
     expect(in3d).not.toContain('PlatformerMotor')
     expect(in3d).not.toContain('Tilemap')
     expect(in2d).toEqual(expect.arrayContaining(['PlatformerMotor', 'Health']))
     expect(in2d).not.toContain('CharacterMotor')
     expect(in2d).not.toContain('Collider')
+    expect(in2d).not.toContain('RigidBody')
   })
+})
+
+it('authors a 3D hinge and reads an unset target as blank', () => {
+  const entity = { name: 'Door', components: [{ type: 'RigidBody' }, { type: 'Collider' }] }
+  const props = renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '3d' })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Hinge' }))
+  expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeEnabled', true)
+  expect(fields('Hinge pivot (local)').map(({ value }) => value)).toEqual(['0', '0', '0'])
+  expect(fields('Hinge axis (local)').map(({ value }) => value)).toEqual(['0', '1', '0'])
+  const target = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hinge target (blank for world)' })
+  expect(target.value).toBe('')
+  fireEvent.change(target, { target: { value: 'Frame' } })
+  expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeTarget', 'Frame')
+  expect(screen.getByRole('checkbox', { name: 'Hinge limits' })).toBeDefined()
+  expect(screen.getByRole('checkbox', { name: 'Hinge return' })).toBeDefined()
+})
+
+it('keeps a prefab hinge target explicitly blank after reloading, until reset to inherit', () => {
+  const prefab: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'RigidBody', props: { hingeEnabled: true, hingeTarget: 'Frame' } }, { type: 'Collider' }] }
+  let scene: SceneJson = { waicaScene: 3, entities: [{ name: 'Gate', prefab: 'objects/gate' }] }
+  const selection = () => ({ kind: 'entity' as const, entity: defined(scene.entities[0]), sceneName: 'main', space: '3d' as const })
+  const prefabs = { 'objects/gate': prefab }
+  const view = renderInspectorWithClips(selection(), new GlbClipCache(new MemFS('hinge', {})), { prefabs })
+  view.props.onProp.mockImplementation((...args) => {
+    const written = setComponentProp(scene, ...args, prefabs)
+    scene = JSON.parse(JSON.stringify(written)) as SceneJson
+    view.rerender(selection())
+  })
+  view.props.onResetProp.mockImplementation((...args) => {
+    scene = clearComponentOverride(scene, ...args)
+    view.rerender(selection())
+  })
+  const label = 'Hinge target (blank for world)'
+  const target = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Hinge target/ })
+  expect(target().value).toBe('Frame')
+  fireEvent.change(target(), { target: { value: '' } })
+  expect(scene.entities[0]?.overrides).toEqual({ RigidBody: { hingeTarget: null } })
+  expect(target().value).toBe('')
+  fireEvent.click(within(row(label)).getByTitle("Reset to the prefab's value"))
+  expect(scene.entities[0]?.overrides).toBeUndefined()
+  expect(target().value).toBe('Frame')
 })
 
 describe('what an entity hangs from (issue #299, ADR 0050)', () => {

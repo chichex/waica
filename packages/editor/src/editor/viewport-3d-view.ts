@@ -2,9 +2,11 @@
 // the Editor Camera the Game draws through while the live scene is 3D, its
 // first pose (remembered for the scene, else the scene camera's), the pose it
 // remembers per scene, and the moves the viewport's keys and buttons make.
-import { raycastPick, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
+import { Collider, raycastPick, type Game, type PickedTarget, type PickTarget, type RaycastPick } from '@waica/engine'
 import type { RefObject } from 'react'
 import { EditorCamera } from './editor-camera'
+import { createColliderHandles } from './viewport-3d-collider-handles'
+import { componentTarget, createComponentDrag, type ComponentDrag, type EditableComponent, type HandlePointer } from './viewport-3d-component-drag'
 import { createGizmo3d, type Gizmo3d } from './viewport-3d-gizmo'
 import { createOverlays3d, selectionBounds, type Overlays3d } from './viewport-3d-overlays'
 import { createStageAids3d, type StageAids3d } from './viewport-3d-stage'
@@ -77,6 +79,42 @@ function cameraSession(game: Game, editor: EditorCamera, host: EditView3dHost) {
   }
 }
 
+function componentHandles(game: Game, editor: EditorCamera, live: RefObject<ViewportLive>) {
+  const sizes = createColliderHandles(game, editor)
+  let drag: ComponentDrag | null = null
+  const target = () => componentTarget(game, live.current)
+  const dragging = (): boolean => drag?.active() ?? false
+  return {
+    target,
+    dragging,
+    sync(component: EditableComponent | null): void {
+      drag?.validate(live.current)
+      if (dragging()) editor.controls.enabled = false
+      else drag = null
+      sizes.sync(component instanceof Collider ? component : null)
+    },
+    begin(gizmo: Gizmo3d | null, pointer: HandlePointer): ComponentDrag | null {
+      const chosen = target()
+      if (!chosen || dragging()) return null
+      const motion = (chosen.component instanceof Collider ? sizes.begin(pointer) : null) ?? gizmo?.offset.begin(chosen.component, pointer)
+      if (!motion) return null
+      drag = createComponentDrag({ game, live: live.current }, chosen, {
+        ...motion,
+        end() {
+          motion.end?.()
+          editor.controls.enabled = game.space === '3d' && live.current.mode === 'edit'
+        },
+      })
+      editor.controls.enabled = false
+      return drag
+    },
+    dispose(): void {
+      drag?.finish(live.current, false)
+      sizes.dispose()
+    },
+  }
+}
+
 export type EditView3d = ReturnType<typeof createEditView3d>
 
 /**
@@ -92,25 +130,54 @@ function editAids3d(game: Game, editor: EditorCamera, host: EditView3dHost) {
   let gizmo: Gizmo3d | null = null
   let stage: StageAids3d | null = null
   const copies = createCopiesPainter({ game, editor }, live)
+  const handles = componentHandles(game, editor, live)
+  const ensureAids = (): void => {
+    overlays ??= createOverlays3d(game)
+    if (live.current.prefabStage) stage ??= createStageAids3d(game, editor, host)
+    else gizmo ??= createGizmo3d(game, editor, live)
+  }
   return {
     copies,
+    editingComponent: (): boolean => handles.target() !== null,
+    draggingComponent: handles.dragging,
+    beginComponentDrag: (pointer: HandlePointer) => handles.begin(gizmo, pointer),
+    hoverComponent: (pointer: HandlePointer): void => {
+      if (handles.target() && !handles.dragging()) gizmo?.offset.hover(pointer)
+    },
     sync(active: boolean): void {
-      if (active) {
-        overlays ??= createOverlays3d(game)
-        if (live.current.prefabStage) stage ??= createStageAids3d(game, editor, host)
-        else gizmo ??= createGizmo3d(game, editor, live)
-      }
-      overlays?.update(live.current, active)
-      const painting = copies.sync(active)
-      gizmo?.sync(active && !painting)
+      if (active) ensureAids()
+      const component = handles.target()?.component ?? null
+      handles.sync(component)
+      overlays?.update(live.current, active, component)
+      const painting = copies.sync(active && component === null)
+      gizmo?.sync(active && !painting, component !== null, component)
       stage?.sync(active)
     },
     targets: (): PickTarget[] => overlays?.targets() ?? [],
     grabbing: (): boolean => gizmo?.grabbing() ?? false,
     dispose(): void {
+      handles.dispose()
       stage?.dispose()
       gizmo?.dispose()
       overlays?.dispose()
+    },
+  }
+}
+
+function viewNavigation(game: Game, editor: EditorCamera, { live, allowed }: { live: RefObject<ViewportLive>; allowed: () => boolean }) {
+  return {
+    /** Zooms the Editor Camera by `factor` (the toolbar's ＋ and −). */
+    zoom: (factor: number): void => {
+      if (allowed()) editor.zoom(factor)
+    },
+    /** Back to the scene camera's lens and pose (🎥). */
+    resetToScene: (): void => {
+      if (allowed()) editor.adoptSceneCamera(live.current.scene.camera)
+    },
+    /** Frames the selection (F); a no-op with none. */
+    frameSelection: (): void => {
+      const bounds = allowed() ? selectionBounds(game, live.current) : null
+      if (bounds) editor.frame(bounds)
     },
   }
 }
@@ -134,6 +201,10 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
     isActive,
     /** True while the gizmo holds or hovers a handle: a press there drags it. */
     grabbing: aids.grabbing,
+    editingComponent: aids.editingComponent,
+    draggingComponent: aids.draggingComponent,
+    beginComponentDrag: aids.beginComponentDrag,
+    hoverComponent: aids.hoverComponent,
     /** The brush that paints and erases the copies of the selected Model (issue #489). */
     copies: aids.copies,
     /** What a click at a client point hits through the editor camera: a Model, an icon (unless `withIcons` is false), the ground, or nothing (CA-13, CA-14). */
@@ -141,19 +212,7 @@ export function createEditView3d(game: Game, canvas: HTMLCanvasElement, host: Ed
       const at = isActive() ? editor.fractionAt(clientX, clientY) : null
       return at && raycastPick(editor.camera, at, game.entities, withIcons ? aids.targets() : [])
     },
-    /** Zooms the Editor Camera by `factor` (the toolbar's ＋ and −). */
-    zoom: (factor: number): void => {
-      if (isActive()) editor.zoom(factor)
-    },
-    /** Back to the scene camera's lens and pose (🎥). */
-    resetToScene: (): void => {
-      if (isActive()) editor.adoptSceneCamera(host.live.current.scene.camera)
-    },
-    /** Frames the selection (F); a no-op with none. */
-    frameSelection: (): void => {
-      const bounds = isActive() ? selectionBounds(game, host.live.current) : null
-      if (bounds) editor.frame(bounds)
-    },
+    ...viewNavigation(game, editor, { live: host.live, allowed: () => isActive() && !aids.draggingComponent() }),
     dispose: (): void => {
       if (game.camera === editor.camera) game.cameraRig.setViewCamera(null)
       aids.dispose()
