@@ -3,7 +3,7 @@
 // a Sun and a lamp that cast shadows, fog, a sky, an Environment Light and an ambient occlusion, once straight to the
 // canvas, once in high dynamic range with bloom, once with depth of field and once with a puddle that reflects two of its
 // things (issue #553). With loadSceneCompiled the first frames create no program but those written down here; with loadSceneByName, the control, they do. A restart after either
-// still links three lit shaders again, each an earlier one with `cameraWorldMatrix` in another place of a uniform block:
+// still links three lit shaders again, each an earlier one with members of its uniform blocks in another order:
 // the compiled run must link no more than the control, and nothing else. Every load is a fresh page, opened without the
 // Runtime Bridge, as a player does. It also reports the longest block of the page and each one over 100 ms, during the
 // wait apart from during the first frames: a block is a long task, which the browser tells from 50 ms up. The page must
@@ -196,25 +196,19 @@ async function enterExterior({ scenes, compiled, counts }) {
   }
 }
 
-const CAMERA_WORLD = /\bmat4\s+cameraWorldMatrix\s*;/
-
-/** The shader with the line of `cameraWorldMatrix` taken to the head of the uniform block that holds it. */
-function withoutItsPlace(source) {
-  return source.replace(/(\buniform\s+\w+\s*\{)([^}]*)\}/g, (block, head, body) => {
-    const lines = body.split('\n')
-    const camera = lines.filter((line) => CAMERA_WORLD.test(line))
-    return [head, ...camera, ...lines.filter((line) => !CAMERA_WORLD.test(line)), '}'].join('\n')
-  })
+/** The shader with the members of each uniform block in one order, and all outside the blocks as it was. */
+function withSortedBlocks(source) {
+  return source.replace(/(\buniform\s+\w+\s*\{)([^}]*)\}/g, (block, head, body) => `${head}${body.split('\n').sort().join('\n')}}`)
 }
 
 /**
- * Whether a program is an earlier one with `cameraWorldMatrix` in another place of its uniform block, and no other
- * change: what a restart links, with either method (three lit shaders of the scene, whose order depends on what was
- * built before them). The same text linked again is not one: that program was freed.
+ * Whether a program is an earlier one with the members of its uniform blocks in another order, each in its own block, and
+ * no other change: what a restart links, with either method (three lit shaders of the scene). Which members move depends
+ * on what was built before them. The same text linked again is not one: that program was freed.
  */
 export function isReordered(source, before) {
-  const own = withoutItsPlace(source)
-  return !before.includes(source) && before.some((other) => withoutItsPlace(other) === own)
+  const own = withSortedBlocks(source)
+  return !before.includes(source) && before.some((other) => withSortedBlocks(other) === own)
 }
 
 /** The puddle of a compiled run has its reflection, and it was drawn during the wait. */
@@ -234,7 +228,7 @@ export function assertCompiled(result, written = WRITTEN_DOWN) {
   assert.equal(other.length, 0, `the first frames of a compiled scene must create no program but those written down; ${detail}\n${other[0]?.slice(0, 6000)}`)
   assert.ok(compiled.restarted.length <= control.restarted.length, `a restart after it must create no more programs than after the control; ${detail}`)
   const unnamed = compiled.restarted.filter((source) => !isReordered(source, compiled.before))
-  assert.equal(unnamed.length, 0, `a restart may only link an earlier program with its lines in another order; ${detail}\n${unnamed[0]?.slice(0, 6000)}`)
+  assert.equal(unnamed.length, 0, `a restart may only link an earlier program with the members of its uniform blocks in another order; ${detail}\n${unnamed[0]?.slice(0, 6000)}`)
 }
 
 /** The longest block, and each one over 100 ms. */

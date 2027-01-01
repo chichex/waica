@@ -34,7 +34,7 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 - **There is no time limit.** A failed file does not hold the wait; one that never answers does.
 - **A pass under way when another scene wins is finished by three.** Its error is ignored, and the next compile waits for it.
 - **In a Run Session a `step` during the wait counts as a frame,** and how many pass depends on the machine. Only a game that calls the new method is affected.
-- **A restart still links three lit shaders of the scene again,** as it does after `loadSceneByName`: each is an earlier one with `cameraWorldMatrix` in another place of a uniform block.
+- **A restart still links three lit shaders of the scene again,** as it does after `loadSceneByName`: each is an earlier one with members of its uniform blocks, `cameraWorldMatrix` among them, in another order.
 
 ## Consequences
 
