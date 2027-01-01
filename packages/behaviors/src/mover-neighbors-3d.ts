@@ -13,6 +13,8 @@ export interface MoverSample {
   entity: Entity
   at: Point3d
   ask: PlanarVelocity
+  /** The ask, or nothing while something holds the body where it is. */
+  pace: PlanarVelocity
   radius: number
   feet: number
   top: number
@@ -38,7 +40,17 @@ const stepOf = (game: Game): number => Math.round(game.time.now / SIMULATION_STE
 const cellOf = (coordinate: number): number => Math.floor(coordinate / MOVER_LOOK_AHEAD)
 const cellKey = (x: number, z: number): string => `${x}:${z}`
 
-function sample(entity: Entity, order: number): MoverSample | undefined {
+/** A body that makes less than this share of its ask is held by something. */
+const MIN_PROGRESS = 0.1
+
+function paceOf(ask: PlanarVelocity, at: Point3d, before: Point3d | undefined): PlanarVelocity {
+  if (!before) return { x: ask.x, z: ask.z }
+  const progress = (at.x - before.x) * ask.x + (at.z - before.z) * ask.z
+  const held = progress < (ask.x * ask.x + ask.z * ask.z) * SIMULATION_STEP * MIN_PROGRESS
+  return held ? { x: 0, z: 0 } : { x: ask.x, z: ask.z }
+}
+
+function sample(entity: Entity, order: number, before: Point3d | undefined): MoverSample | undefined {
   const body = entity.get(RigidBody)
   if (!body) return undefined
   const player = isPlayer(entity)
@@ -51,7 +63,7 @@ function sample(entity: Entity, order: number): MoverSample | undefined {
   const feet = y + agent.feet
   const top = feet + agent.height
   if (![x, y, z, ask.x, ask.z, agent.radius, feet, top].every(physical) || ![cellOf(x), cellOf(z)].every(Number.isSafeInteger)) return undefined
-  return { entity, at: { x, y, z }, ask: { ...ask }, radius: agent.radius, feet, top, order, player }
+  return { entity, at: { x, y, z }, ask: { ...ask }, pace: paceOf(ask, { x, y, z }, before), radius: agent.radius, feet, top, order, player }
 }
 
 function enabled(entity: Entity): boolean {
@@ -62,10 +74,12 @@ const physical = (value: number): boolean => Number.isFinite(Math.fround(value))
 
 type StepObserver = (mover: MoverSample) => void
 
-function capture(game: Game, observers: ReadonlyMap<Entity, StepObserver>): Snapshot {
-  const snapshot: Snapshot = { step: stepOf(game), samples: new Map(), cells: new Map() }
+function capture(game: Game, observers: ReadonlyMap<Entity, StepObserver>, last: Snapshot | undefined): Snapshot {
+  const step = stepOf(game)
+  const before = last?.step === step - 1 ? last.samples : undefined
+  const snapshot: Snapshot = { step, samples: new Map(), cells: new Map() }
   game.entities.forEach((entity, order) => {
-    const mover = sample(entity, order)
+    const mover = sample(entity, order, before?.get(entity)?.at)
     if (!mover) return
     observers.get(entity)?.(mover)
     snapshot.samples.set(entity, mover)
@@ -99,7 +113,7 @@ function previousStep(game: Game): Snapshot | undefined {
     const observers = new Map<Entity, StepObserver>()
     game.onUpdate(() => {
       const step = stepOf(game)
-      snapshot = game.space === '3d' && step - requested <= 1 ? capture(game, observers) : undefined
+      snapshot = game.space === '3d' && step - requested <= 1 ? capture(game, observers, snapshot) : undefined
       observers.clear()
     })
     history = { observers, read: () => {

@@ -7,6 +7,8 @@ const LOOK_SECONDS = 0.65
 const LEAN_SECONDS = 0.4
 const SKIN = 0.04
 const BAND_ROUNDING = 0.001
+/** Passing at exactly the clearance would count as interfering by a rounding error, and stop beside the blocker. */
+const PASSING_ROOM = 0.01
 const MIN_LEAN_PROGRESS = 0.1
 const WAIT_SECONDS = 1
 const STATIONARY_DISTANCE = 0.01
@@ -149,7 +151,7 @@ function interferes({ self, velocity: ask }: Motion, other: MoverSample, horizon
   // Inside the buffered contact distance, also check against the current pose: the other
   // body's ask might be stopped by a wall or by another character in the same step.
   const span = { clearance, horizon }
-  return closesWithin(away, offset(ask, other.ask), span) ||
+  return closesWithin(away, offset(ask, other.pace), span) ||
     (dot(away, away) <= clearance * clearance && closesWithin(away, ask, span))
 }
 
@@ -167,7 +169,7 @@ function encounterFor({ self, velocity }: Walk, blocker: MoverSample): Encounter
   const side = rightOf(velocity)
   const opposing = dot(velocity, blocker.ask) < -0.5 * speed * Math.hypot(blocker.ask.x, blocker.ask.z)
   const line = corridors.get(self.entity) ?? { origin: self.at, right: { x: side.x / speed, z: side.z / speed } }
-  const corridor = { ...line, limit: clearanceOf(self, blocker) }
+  const corridor = { ...line, limit: clearanceOf(self, blocker) + PASSING_ROOM }
   return { corridor, blocker: blocker.entity, yielding: opposing && self.order > blocker.order }
 }
 

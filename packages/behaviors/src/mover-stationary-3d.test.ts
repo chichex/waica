@@ -37,6 +37,8 @@ it.each(['player', 'Patrol'])('passes a stationary %s at the centre of a wide co
   for (let step = 0; step < 180 && mover.position.x < 2.4; step += 1) {
     fixture.step(1)
     expect(patrol.getAnimationFacing()).toBe('e')
+    // It walks by without stopping beside what it passes.
+    expect(defined(mover.get(RigidBody)).desiredVelocity).not.toEqual({ x: 0, z: 0 })
     const { x, z } = mover.position
     crossed ||= Math.abs(x) < 0.1 && Math.abs(z) > 0.8
   }
@@ -75,4 +77,22 @@ it('a Chaser keeps asking to walk when its wait for the stationary player expire
   expect(body.desiredVelocity.x).toBeCloseTo(x * scale)
   expect(body.desiredVelocity.z).toBeCloseTo(z * scale)
   expect(mover.position.x).toBeLessThan(-0.75)
+})
+
+it('passes a mover that asks to walk the same way at the same speed but that something holds', async () => {
+  const { fixture, mover, other } = await corridor(1.9, 'Patrol')
+  // The Sentry keeps asking to walk on, and every step leaves it where it was.
+  const held = defined(other.get(RigidBody))
+  const holding = other.position.x
+  let waited = 0
+  for (let step = 0; step < 180 && mover.position.x < 2.4; step += 1) {
+    held.desiredVelocity = { x: 3, z: 0 }
+    fixture.step(1)
+    other.position.x = holding
+    const { x, z } = defined(mover.get(RigidBody)).desiredVelocity
+    if (x === 0 && z === 0) waited += 1
+    expect(defined(mover.get(Patrol)).getAnimationFacing()).toBe('e')
+  }
+  expect(mover.position.x).toBeGreaterThanOrEqual(2.4)
+  expect(waited).toBe(0)
 })

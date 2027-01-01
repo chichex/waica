@@ -252,7 +252,7 @@ async function practice() {
 
 const EAST = { x: 3, z: 0 }
 const sample = (entity: Entity, at: neighbors.MoverSample['at'], motion: { order: number; ask?: neighbors.MoverSample['ask'] }): neighbors.MoverSample =>
-  ({ entity, at, order: motion.order, ask: motion.ask ?? { x: 0, z: 0 }, radius: 0.4, feet: 0.02, top: 1.82, player: false })
+  ({ entity, at, order: motion.order, ask: motion.ask ?? { x: 0, z: 0 }, pace: motion.ask ?? { x: 0, z: 0 }, radius: 0.4, feet: 0.02, top: 1.82, player: false })
 
 it('does not move the corridor sideways when a new blocker takes over mid-detour', async () => {
   const { fixture, walker, first, second } = await practice()
@@ -274,8 +274,8 @@ it('does not move the corridor sideways when a new blocker takes over mid-detour
   blocker = second
   const secondPass = Array.from({ length: 25 }, nudge)
   expect(read).toHaveBeenCalledTimes(43)
-  // Both radii (0.4 + 0.4) and the 0.04 clearance, measured from the original corridor.
-  expect(Math.max(...secondPass)).toBeLessThanOrEqual(0.841)
+  // Both radii (0.4 + 0.4), the 0.04 clearance and the 0.01 of passing room, measured from the original corridor.
+  expect(Math.max(...secondPass)).toBeLessThanOrEqual(0.851)
 })
 
 it('tries the other side when new traffic occupies the preferred side of a yielding mover', async () => {
