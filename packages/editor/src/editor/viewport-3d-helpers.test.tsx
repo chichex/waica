@@ -14,6 +14,7 @@ import { Collider, Model, PointLight, Sun, THREE, type Game, type SceneJson, typ
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import { GRID, installViewportHost, liveGame, mountViewport, removeViewportHost } from './test-viewport'
+import { GridMaterial, GRID_STYLE, groundPlaneInView } from './viewport-3d-grid'
 
 const REGISTRY_3D: SceneRegistry = { components: { Model, Sun, PointLight, Collider } }
 
@@ -88,99 +89,64 @@ function overlaysOf(game: Game, name: string): THREE.Object3D[] {
 
 const round = (values: readonly number[]): number[] => values.map((value) => Math.round(value * 1000) / 1000 + 0)
 
-/** The grid object, with its vertex positions and colors as flat xyz / rgb lists. */
-function gridOf(game: Game): { grid: THREE.Object3D; positions: number[]; colors: number[] } {
+function gridOf(game: Game) {
   const [grid] = shown(game, 'waica:editor-grid-3d')
-  if (!(grid instanceof THREE.LineSegments)) throw new Error('expected the grid lines')
+  if (!(grid instanceof THREE.Mesh) || !(grid.material instanceof GridMaterial)) throw new Error('expected the grid triangle')
   const geometry: unknown = grid.geometry
-  if (!(geometry instanceof THREE.BufferGeometry)) throw new Error('expected a BufferGeometry')
-  const values = (name: 'position' | 'color'): number[] => {
-    const attribute: unknown = geometry.getAttribute(name)
-    if (!(attribute instanceof THREE.BufferAttribute)) throw new Error(`expected the ${name} attribute`)
-    return Array.from(attribute.array, Number)
-  }
-  return { grid, positions: values('position'), colors: values('color') }
+  if (!(geometry instanceof THREE.BufferGeometry)) throw new Error('expected grid geometry')
+  return { material: grid.material, geometry }
 }
 
-/** The color of the grid line along X at z = `at` (alongX), or along Z at x = `at`. */
-function lineColor(game: Game, at: number, alongX: boolean): [number, number, number] {
-  const { positions, colors } = gridOf(game)
-  for (let vertex = 0; vertex < positions.length / 3; vertex += 2) {
-    const [x0, , z0, x1, , z1] = positions.slice(vertex * 3, vertex * 3 + 6)
-    // The coordinate the line holds and the one it runs along.
-    const [held0, held1, run0, run1] = alongX ? [z0, z1, x0, x1] : [x0, x1, z0, z1]
-    if (held0 !== at || held1 !== at || run0 === run1) continue
-    const [r = 0, g = 0, b = 0] = colors.slice(vertex * 3, vertex * 3 + 3)
-    return [r, g, b]
-  }
-  throw new Error('no such line')
-}
+describe('the 3D grid', () => {
+  it('keeps one triangle and blends lines against the scene depth without writing it', async () => {
+    const { game, mounted } = await mount()
+    const { geometry, material } = gridOf(game)
+    const positions: unknown = geometry.getAttribute('position')
+    expect(positions).toMatchObject({ count: 3 })
+    expect(material).toMatchObject({ transparent: true, depthTest: true, depthWrite: false })
+    expect(material.depthNode).not.toBeNull()
+    expect(material.cell.value).toBe(0.5)
+    expect(GRID_STYLE).toMatchObject({ majorEvery: 10, xAxis: 0xd8484f, zAxis: 0x4a74e0 })
 
-describe('the 3D grid drawn cell by cell (issue #297)', () => {
-  it('draws each line cell by cell, so a line running behind the camera still draws in front of it (issue #297)', async () => {
-    const { game } = await mount()
-    const { positions } = gridOf(game)
-    const lengths = new Set<number>()
-    for (let vertex = 0; vertex < positions.length / 3; vertex += 2) {
-      const [x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0] = positions.slice(vertex * 3, vertex * 3 + 6)
-      lengths.add(Math.hypot(x1 - x0, y1 - y0, z1 - z0))
-    }
-    expect([...lengths]).toEqual([1])
+    game.camera.position.set(0, 0.01, 1000)
+    game.camera.lookAt(1, 0, -1000)
+    mounted.rerender({ grid: { ...GRID, size: 0.01 } })
+    await tick()
+    const next = gridOf(game)
+    expect(next.geometry).toBe(geometry)
+    expect(next.material).toBe(material)
+    expect(material.cell.value).toBe(0.01)
   })
 
-  it('builds its vertices once: every Game draws its grid from the same arrays (review of PR #333)', async () => {
-    const arrays = (game: Game): unknown[] => {
-      const geometry = defined(overlaysOf(game, 'waica:editor-grid-3d')[0] as THREE.LineSegments | undefined, 'grid').geometry
-      return [geometry.getAttribute('position').array, geometry.getAttribute('color').array]
-    }
-    const first = await mount()
-    const second = await mount()
-
-    expect(second.game).not.toBe(first.game)
-    const [positions, colors] = arrays(first.game)
-    const [samePositions, sameColors] = arrays(second.game)
-    // Identity, not equality: the same typed arrays, never a copy (and a short failure message).
-    expect(samePositions === positions && sameColors === colors).toBe(true)
+  it.each([4, -4])('finds the ground at the same depth with the camera at y=%i', (height) => {
+    const camera = new THREE.PerspectiveCamera()
+    camera.position.set(0, height, 3)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+    const plane = groundPlaneInView(camera)
+    const ray = new THREE.Vector3(0, 0, -1)
+    expect(1 / plane.dot(ray)).toBeCloseTo(5)
+    expect(plane.dot(ray.negate())).toBeLessThan(0)
   })
 })
 
-describe('the 3D grid (issue #173 CA-16)', () => {
-  it('draws an XZ grid at y=0 of 100 × 100 cells of the grid size', async () => {
-    const { game } = await mount()
-    const { grid, positions } = gridOf(game)
-    // 101 lines along X and 101 along Z, each drawn as 100 one-cell segments of two vertices.
-    expect(positions.length / 3).toBe(40_400)
-    expect(grid.position.y).toBe(0)
-    expect(grid.scale.toArray()).toEqual([0.5, 1, 0.5])
-    const box = new THREE.Box3().setFromArray(positions)
-    expect([box.min.x, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z]).toEqual([-50, 50, 0, 0, -50, 50])
-  })
+it('follows the grid toggle and size, and is not drawn in Play', async () => {
+  const { mounted, game } = await mount()
+  mounted.rerender({ grid: { ...GRID, show: false, size: 0.5 } })
+  await tick()
+  expect(shown(game, 'waica:editor-grid-3d')).toHaveLength(0)
+  mounted.rerender({ grid: { ...GRID, show: true, size: 2 } })
+  await tick()
+  expect(gridOf(game).material.cell.value).toBe(2)
+  expect(shown(game, 'waica:editor-icon').length).toBeGreaterThan(0)
 
-  it('draws the X axis red, the Z axis blue and a major line every 10 cells', async () => {
-    const { game } = await mount()
-    const [xr, xg, xb] = lineColor(game, 0, true)
-    const [zr, zg, zb] = lineColor(game, 0, false)
-    expect(xr).toBeGreaterThan(xg + xb)
-    expect(zb).toBeGreaterThan(zr + zg)
-    const sum = (color: readonly number[]): number => color.reduce((a, b) => a + b)
-    expect(sum(lineColor(game, 10, true))).toBeGreaterThan(sum(lineColor(game, 7, true)))
-    expect(sum(lineColor(game, -20, false))).toBeGreaterThan(sum(lineColor(game, 13, false)))
-  })
+  const play = await mount({ mode: 'play' })
+  expect(shown(play.game, 'waica:editor-grid-3d')).toHaveLength(0)
+})
 
-  it('follows the grid toggle and size, and is not drawn in Play', async () => {
-    const { mounted, game } = await mount()
-    mounted.rerender({ grid: { ...GRID, show: false, size: 0.5 } })
-    await tick()
-    expect(shown(game, 'waica:editor-grid-3d')).toHaveLength(0)
-    mounted.rerender({ grid: { ...GRID, show: true, size: 2 } })
-    await tick()
-    expect(defined(shown(game, 'waica:editor-grid-3d')[0]).scale.toArray()).toEqual([2, 1, 2])
-    // The icons are how a light or the camera is picked: 👁 leaves them (PR #176 finding 4).
-    expect(shown(game, 'waica:editor-icon').length).toBeGreaterThan(0)
-
-    const play = await mount({ mode: 'play' })
-    expect(shown(play.game, 'waica:editor-grid-3d')).toHaveLength(0)
-  })
+it('does not build a 3D grid in a 2D view', async () => {
+  const { game } = await mount({ scene: { waicaScene: 3, entities: [] } })
+  expect(overlaysOf(game, 'waica:editor-grid-3d')).toHaveLength(0)
 })
 
 describe('the helpers (issue #173 CA-17)', () => {
@@ -225,9 +191,8 @@ describe('freeing what the helpers drew (PR #176 finding 5)', () => {
     await tick()
     expect(disposed.filter((listener) => listener.mock.calls.length > 0)).toHaveLength(1)
 
-    const kept = overlaysOf(game, 'waica:editor-grid-3d').map((grid) => (grid as THREE.LineSegments).geometry)
-    const gone = kept.map(() => vi.fn())
-    kept.forEach((geometry, index) => geometry.addEventListener('dispose', defined(gone[index], 'listener')))
+    const { geometry, material } = gridOf(game)
+    const gone = [vi.spyOn(geometry, 'dispose'), vi.spyOn(material, 'dispose')]
     mounted.rerender({ mode: 'play' })
     await tick()
     expect(gone.every((listener) => listener.mock.calls.length === 1)).toBe(true)

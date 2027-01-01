@@ -22,6 +22,7 @@ import { runCompressedModelFlow } from './runtime-e2e-editor-compressed.mjs'
 import { runPaintCopiesFlow } from './runtime-e2e-editor-copies.mjs'
 import { runNewGroundFlow } from './runtime-e2e-editor-ground.mjs'
 import { aimAtKnight, knightClickReport } from './runtime-e2e-editor-knight-click.mjs'
+import { checkEditor3dOverlays } from './runtime-e2e-editor-overlays.mjs'
 import { runPrefabStageFlow } from './runtime-e2e-editor-prefab-stage.mjs'
 import { runEditorShadowsFlow } from './runtime-e2e-editor-shadows.mjs'
 
@@ -333,11 +334,12 @@ async function inOwnPage(browser, url, runFlow) {
 }
 
 /** Run isolated scenarios without changing the courtyard or its screenshots. */
-async function separateScenarios(browser, url) {
+async function separateScenarios(browser, url, inspector) {
   const compressed = await inOwnPage(browser, url, runCompressedModelFlow)
   const copies = await inOwnPage(browser, url, runPaintCopiesFlow)
   const ground = await inOwnPage(browser, url, runNewGroundFlow)
   await inOwnPage(browser, url, marqueeKnight)
+  await inOwnPage(browser, url, (context) => checkEditor3dOverlays({ ...context, inspector, canvasShot, savedScene, saveSettleMs: SAVE_SETTLE_MS }))
   return { compressed, copies, ground }
 }
 
@@ -374,7 +376,7 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
     const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label, includeShadows })
-    const scenarios = await separateScenarios(browser, editor.url)
+    const scenarios = await separateScenarios(browser, editor.url, inspector)
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.
     const shadowFlow = () => editorShadowResult({ root, page, inspector, chrome, label, helpers, renderLeg, includeShadows })
     const { differing } = await inspector.compare(beforeOrbit, afterOrbit)
