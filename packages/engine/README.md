@@ -48,10 +48,13 @@ Play in the editor and web exports use the same controls. An Action left out of 
 ## New in 0.38.0: 3D navigation on stacked floors
 
 Set `multiFloor: true` on a 3D `Chaser` or `Patrol` to walk between floors joined
-by stairs or a ramp. The mover samples up to four walkable floors per cell, lowest
-first, from separate fixed collider shapes. The option is off by default and existing
+by stairs or a ramp. With `multiFloor` on, `dropHeight` allows stepping off a
+ledge, and `jumpHeight` plus `jumpDistance` allow jumping a gap or up a step.
+The mover samples up to four walkable floors per cell, lowest first, from separate
+fixed collider shapes. Both ends of a drop or jump must be fixed, and a walking
+route wins when it is equally short. All options are off by default and existing
 scenes need no changes. See [3D navigation](../behaviors/README.md#3d-navigation)
-for project-owned movers and the feet-height convention.
+for limits, project-owned movers and the feet-height convention.
 
 ## New in 0.38.0: depth of field in 3D scenes
 

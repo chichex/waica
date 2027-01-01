@@ -12,7 +12,7 @@ const NEIGHBORS: readonly [number, number][] = [
   [-1, -1],
 ]
 
-function key(cell: GridCell): string {
+export function key(cell: GridCell): string {
   return cell.layer ? `${cell.column},${cell.row},${cell.layer}` : `${cell.column},${cell.row}`
 }
 
@@ -38,7 +38,7 @@ function entersColumn(grid: NavigationGrid, from: GridCell, column: GridCell): b
 }
 
 /** The neighbors of a cell a mover may walk onto, in NEIGHBORS order. */
-function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
+export function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
   const columns = NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr }))
   const candidates = grid.levelsAt ? columns.flatMap((column) => grid.levelsAt?.(column) ?? []) : columns
   return candidates.filter((next) => walksOnto(grid, cell, next))
@@ -83,7 +83,7 @@ export function reachableCells(grid: NavigationGrid, start: GridCell): GridCell[
 }
 
 /** A cell waiting in A*'s open list, with its f score and when it first entered the list. */
-interface OpenEntry {
+export interface OpenEntry {
   cell: GridCell
   key: string
   f: number
@@ -98,10 +98,10 @@ const before = (a: OpenEntry, b: OpenEntry): boolean => a.f < b.f || (a.f === b.
  * in insertion order picks them (issue #208: a scan costs as much as the list
  * at every pick, and a search that fails picks every reachable cell).
  */
-class OpenList {
-  private readonly heap: OpenEntry[] = []
+export class OpenList<Entry extends OpenEntry = OpenEntry> {
+  private readonly heap: Entry[] = []
 
-  push(entry: OpenEntry): void {
+  push(entry: Entry): void {
     const heap = this.heap
     heap.push(entry)
     let index = heap.length - 1
@@ -115,9 +115,9 @@ class OpenList {
     heap[index] = entry
   }
 
-  pending(): readonly OpenEntry[] { return this.heap }
+  pending(): readonly Entry[] { return this.heap }
 
-  pop(): OpenEntry | undefined {
+  pop(): Entry | undefined {
     const heap = this.heap
     const top = heap[0]
     const last = heap.pop()
@@ -234,14 +234,14 @@ export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal
   return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 
-function squaredDistance(a: GridPoint, b: GridPoint): number {
+export function squaredDistance(a: GridPoint, b: GridPoint): number {
   const dx = a.x - b.x
   const dy = a.y - b.y
   return dx * dx + dy * dy
 }
 
 /** Of `cells`, the one whose center is nearest the logical point `to`; ties keep the lowest row then column, for determinism. */
-function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, { point, verticalCost }: Omit<WalkGoal, 'cell'>): GridCell | null {
+export function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, { point, verticalCost }: Omit<WalkGoal, 'cell'>): GridCell | null {
   let best: GridCell | null = null
   let bestDistance = Infinity
   for (const cell of cells) {

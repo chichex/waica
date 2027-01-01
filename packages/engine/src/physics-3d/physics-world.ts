@@ -2,7 +2,6 @@ import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
 import type { Ragdoll } from '../components/ragdoll.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
-import { parentOf } from '../entity-hierarchy.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
@@ -11,6 +10,7 @@ import { SceneHinges } from './hinge.js'
 import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
 import { NavigationLevel, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
+import { fixedSupport, FollowingBodies, standingShape } from './navigation-support.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { ArticulatedBody } from './ragdoll-physics.js'
 import { SceneRagdolls } from './scene-ragdolls.js'
@@ -43,7 +43,7 @@ export class PhysicsWorld {
   private sensors = 0
   private readonly platforms = new Set<BodyRecord>()
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
-  private readonly carried = new WeakMap<BodyRecord, number[]>()
+  private readonly following = new FollowingBodies()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
   private readonly characters: CharacterMotion
@@ -291,7 +291,7 @@ export class PhysicsWorld {
       if (!platformMotionOf(entity)) this.attach(entity)
     }
     this.warnOrphans()
-    this.followParents()
+    if (this.following.follow(this.records.values())) this.queriesStale = true
     if (this.hinges.prepare(entities)) this.queriesStale = true
     this.characters.follow(this.records.values())
   }
@@ -325,6 +325,21 @@ export class PhysicsWorld {
     return new NavigationTerrain(this)
   }
 
+  /** @internal A fixed support, including level geometry grouped under static nodes. */
+  fixedNavigationSupport(handle: number): boolean {
+    return fixedSupport(this.byCollider.get(handle), this.records, this.following.moved)
+  }
+
+  /** @internal The support the last character move actually stood on, not a nearby floor node. */
+  navigationSupportOf(entity: Entity): number | undefined {
+    return standingShape(this.records.get(entity), entity)
+  }
+
+  /** @internal Read support at a planned position without moving the character. */
+  navigationFooting(record: BodyRecord, at: { x: number; y: number; z: number }) {
+    return this.characters.navigationFooting(record, at)
+  }
+
   /** @internal Bounds of a solid fixed shape found by the terrain broad phase. */
   navigationShape(collider: RapierCollider): LevelShape | undefined {
     const entry = this.byCollider.get(collider.handle)
@@ -336,26 +351,6 @@ export class PhysicsWorld {
     // The next cast must see changes such as a Rapier shape being disabled.
     if (this.level.update(this.records.values())) this.queriesStale = true
     return this.level.revision
-  }
-
-  /**
-   * Moves each fixed child body to where its entity hangs now (ADR 0050).
-   * Heightmaps, including roots, follow only translation. These bodies are
-   * put there, not swept: they carry and push nothing.
-   */
-  private followParents(): void {
-    for (const record of this.records.values()) {
-      if (record.kind !== 'fixed' || (!record.translationOnly && !parentOf(record.entity))) continue
-      const { position: t, node } = record.entity
-      const q = node.quaternion
-      const pose = record.translationOnly ? [t.x, t.y, t.z] : [t.x, t.y, t.z, q.x, q.y, q.z, q.w]
-      const last = this.carried.get(record)
-      if (last && last.every((value, index) => value === pose[index])) continue
-      this.carried.set(record, pose)
-      record.body.setTranslation({ x: t.x, y: t.y, z: t.z }, true)
-      if (!record.translationOnly) record.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true)
-      this.queriesStale = true
-    }
   }
 
   /**

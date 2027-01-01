@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findPath, nearestReachableCell, planPath, reachableCells, walkToward } from './pathfinding'
+import { walkWithManeuvers } from './pathfinding-maneuvers.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid'
 import { defined } from '../../engine/src/test-support'
 
@@ -167,6 +168,50 @@ describe('walkToward — one search to the goal or as near as it gets (issue #20
   it('heads for the nearest reachable cell without a goal cell, and walks nowhere from a blocked start', () => {
     expect(walkToward(grid, start, { cell: null, point: { x: 4.9, y: 2.5 } }).cells.at(-1)).toEqual({ column: 4, row: 2 })
     expect(walkToward(grid, { column: 1, row: 1 }, { cell: { column: 4, row: 4 }, point: { x: 4.5, y: 4.5 } })).toEqual({ cells: [], reaches: false })
+  })
+})
+
+describe('A* with maneuvers', () => {
+  const start = { column: 0, row: 0 }
+  const join = { column: 4, row: 0 }
+  const goal = { cell: { column: 5, row: 0 }, point: { x: 5.5, y: 0.5 } }
+  const shortcut = (cell: GridCell) => cell.column === 0 && cell.row === 0 ? {
+    maxRing: 1, atRing: () => [{ cell: join, action: 'jump' }],
+  } : undefined
+
+  it('keeps the walk on a tie even when the jump discovers the shared node first', () => {
+    const result = walkWithManeuvers(gridFromRows(['......']), { start, goal }, shortcut)
+    expect(result.reaches).toBe(true)
+    expect(result.steps.map(({ cell }) => cell.column)).toEqual([1, 2, 3, 4, 5])
+    expect(result.steps.every(({ action }) => action === undefined)).toBe(true)
+  })
+
+  it('takes the jump only when the complete route is shorter than the walking detour', () => {
+    const result = walkWithManeuvers(gridFromRows(['..#...', '......']), { start, goal }, shortcut)
+    expect(result).toEqual({ reaches: true, steps: [{ cell: join, action: 'jump' }, { cell: goal.cell, action: undefined }] })
+  })
+
+  it.each([goal.cell, null])('can use a verified maneuver as the closest fallback (goal cell %j)', (cell) => {
+    const grid = gridFromRows(['..#.#.'])
+    const across = { column: 3, row: 0 }
+    const result = walkWithManeuvers(grid, { start, goal: { ...goal, cell } }, (from) => from.column === 1 ? {
+      maxRing: 2, atRing: (ring) => ring === 2 ? [{ cell: across, action: 'jump' }] : [],
+    } : undefined)
+    expect(result).toEqual({ reaches: false, steps: [{ cell: { column: 1, row: 0 }, action: undefined }, { cell: across, action: 'jump' }] })
+  })
+
+  it('keeps the best verified walk when the budget ends during transition enumeration', () => {
+    let exhausted = false
+    const grid = { ...gridFromRows(['..#...']), outOfWork: () => exhausted }
+    const result = walkWithManeuvers(grid, { start, goal }, (cell) => cell.column === 0 ? {
+      maxRing: 1,
+      *atRing() {
+        yield { cell: join, action: 'verified jump' }
+        exhausted = true
+        yield { cell: goal.cell, action: 'unfinished jump' }
+      },
+    } : undefined)
+    expect(result).toEqual({ reaches: false, steps: [{ cell: { column: 1, row: 0 }, action: undefined }] })
   })
 })
 
