@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { resolveSceneSpace, type SceneRenderJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { countOverrides } from '../scene/ops'
+import { sceneGroundOverrides } from './ground-prop-edits'
 import { CameraInspector } from './inspector/CameraInspector'
 import { ContextHeader, contextOf } from './inspector/ContextHeader'
 import { EntityInspector } from './inspector/EntityInspector'
@@ -28,7 +29,9 @@ function InstanceOverrideActions({
   entityName,
   onResetAllProps,
   onApplyAllProps,
-}: Pick<InspectorProps, 'onResetAllProps' | 'onApplyAllProps'> & { entityName: string }) {
+  sceneOnly,
+  canApply,
+}: Pick<InspectorProps, 'onResetAllProps' | 'onApplyAllProps'> & { entityName: string; sceneOnly: boolean; canApply: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const run = (action: () => void): void => {
     try { action(); setError(null) }
@@ -42,13 +45,15 @@ function InstanceOverrideActions({
       >
         ↺ Reset all
       </button>
-      <button
-        className="is-apply"
-        title="Write every override into the prefab — all instances get these values"
-        onClick={() => run(() => onApplyAllProps(entityName))}
-      >
-        ⤒ Apply all
-      </button>
+      {canApply && (
+        <button
+          className="is-apply"
+          title={sceneOnly ? 'Apply other overrides; ground materials stay in the scene' : 'Write every override into the prefab — all instances get these values'}
+          onClick={() => run(() => onApplyAllProps(entityName))}
+        >
+          {sceneOnly ? '⤒ Apply other overrides' : '⤒ Apply all'}
+        </button>
+      )}
       {error && <div className="ed-hint" role="alert">{error}</div>}
     </>
   )
@@ -105,6 +110,7 @@ function SelectionBody({
         <MultiInspector
           entities={selection.entities}
           prefabs={props.prefabs}
+          space={resolveSceneSpace(props.sceneRender)}
           onMultiProp={props.onMultiProp}
         />
       )
@@ -154,6 +160,15 @@ function pathSpace(selection: InspectorSelection, render: SceneRenderJson | unde
   return (selection?.kind === 'entity' ? selection.space : undefined) ?? resolveSceneSpace(render)
 }
 
+function overrideActions(selection: NonNullable<InspectorSelection>, props: InspectorProps) {
+  if (selection.kind !== 'entity') return null
+  const { entity } = selection
+  const total = countOverrides(entity)
+  if (!total) return null
+  const sceneOnly = countOverrides(sceneGroundOverrides(entity, props.prefabs, selection.space))
+  return <InstanceOverrideActions key={entity.name} {...props} entityName={entity.name} sceneOnly={sceneOnly > 0} canApply={sceneOnly < total} />
+}
+
 export function Inspector(props: InspectorProps) {
   const archetype = useArchetype()
   const { selection } = props
@@ -170,12 +185,7 @@ export function Inspector(props: InspectorProps) {
           <>
             <ContextHeader
               ctx={contextOf(selection, props.prefabs, archetype)}
-              actions={
-                selection.kind === 'entity' &&
-                countOverrides(selection.entity) > 0 && (
-                  <InstanceOverrideActions key={selection.entity.name} {...props} entityName={selection.entity.name} />
-                )
-              }
+              actions={overrideActions(selection, props)}
             />
             <LightShadowContext.Provider value={lightShadowContext(render, selection.kind === 'prefab', space)}>
               <PlatformPathSpace.Provider value={pathSpace(selection, render)}>

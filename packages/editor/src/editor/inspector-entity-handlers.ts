@@ -3,6 +3,7 @@ import type { PrefabJson, SceneEntityJson, SceneJson } from '@waica/engine'
 import { setEntityBone, setEntityParent } from '../scene/nesting'
 import * as ops from '../scene/ops'
 import type { EditorCore } from './editor-commits'
+import { isStructuralGroundEdit, sceneGroundOverrideKeys, sceneGroundOverrides, setGroundProp } from './ground-prop-edits'
 import type { ViewportAccess } from './use-viewport-handle'
 import type { Inspector } from './Inspector'
 import type { ComponentPropPatch } from './inspector/inspector-props'
@@ -37,6 +38,11 @@ export function entityPropHandlers(core: EditorCore, viewport: ViewportAccess) {
     },
     onProp: (...[entity, componentType, key, value]) => {
       if (!scene) return
+      const patch = { entity, componentType, key, value }
+      if (isStructuralGroundEdit(scene, patch, prefabLib)) {
+        core.commit(setGroundProp(scene, patch, prefabLib), true)
+        return
+      }
       viewport()?.applyProp(entity, componentType, key, value)
       core.commit(
         ops.setComponentProp(scene, entity, componentType, key, value, prefabLib),
@@ -153,6 +159,7 @@ function applyOneOverride(core: EditorCore, target: { entity: string; componentT
   const instance = scene ? overriddenInstance(core, scene, target.entity) : null
   if (!scene || !instance) return
   const { entity, componentType, key } = target
+  if (componentType === 'Model' && sceneGroundOverrideKeys(instance.target, core.library.prefabLib[0], scene.render?.space).includes(key)) return
   const value = instance.overrides[componentType]?.[key]
   if (value === undefined) return
   const nextPrefab = setPrefabProp(instance.prefab, componentType, key, value)
@@ -183,21 +190,45 @@ function withOverridesApplied(prefab: PrefabJson, target: SceneEntityJson): Pref
   return next
 }
 
-/** Every override of the instance moves into its prefab, as one undo step. */
+/** Apply the transferable overrides as one undo step, leaving materials in the scene. */
 function applyAllOverrides(core: EditorCore, entity: string, viewport: ViewportAccess): void {
   const { scene } = core.scenes
   const instance = scene ? overriddenInstance(core, scene, entity) : null
   if (!scene || !instance) return
-  const { ref, prefab, target, count } = instance
-  const next = withOverridesApplied(prefab, target)
-  const nextScene = ops.clearAllOverrides(scene, entity)
-  validateShadowEdit(viewport, nextScene, { prefabs: { ...core.library.prefabLib[0], [ref]: next }, types: overriddenTypes(target), prefab: ref })
+  const { ref, prefab, target } = instance
+  const [prefabs] = core.library.prefabLib
+  const { source, nextScene } = splitSceneOverrides(scene, target, prefabs)
+  const count = ops.countOverrides(source)
+  if (count === 0) return
+  const next = withOverridesApplied(prefab, source)
+  validateShadowEdit(viewport, nextScene, { prefabs: { ...prefabs, [ref]: next }, types: overriddenTypes(source), prefab: ref })
   const s = count === 1 ? '' : 's'
   if (!window.confirm(`Apply ${count} override${s} to ${ref}? Every instance gets these values.`)) return
   core.history.recordBatch(() => {
     core.commitPrefab(ref, next)
     core.commit(nextScene, true)
   })
+}
+
+/** Separate the overrides that can move to the prefab from the ones that stay. */
+function splitSceneOverrides(scene: SceneJson, target: SceneEntityJson, prefabs: Record<string, PrefabJson>) {
+  const kept = sceneGroundOverrides(target, prefabs, scene.render?.space)
+  const { overrides, childOverrides, ...base } = target
+  const source = {
+    ...base,
+    overrides: transferableProps(overrides, kept.overrides),
+    childOverrides: Object.fromEntries(Object.entries(childOverrides ?? {}).map(([child, byType]) => [child, transferableProps(byType, kept.childOverrides?.[child])])),
+  }
+  const nextScene = { ...scene, entities: scene.entities.map((entity) => entity === target ? { ...base, ...kept } : entity) }
+  return { source, nextScene }
+}
+
+function transferableProps(overrides: SceneEntityJson['overrides'], kept: SceneEntityJson['overrides']): NonNullable<SceneEntityJson['overrides']> {
+  // A hand-written `"Model": null` overrides nothing: there is nothing of it to move.
+  return Object.fromEntries(Object.entries(overrides ?? {}).map(([type, props]) => {
+    const keptProps = kept?.[type] ?? {}
+    return [type, Object.fromEntries(Object.entries(props ?? {}).filter(([key]) => !Object.hasOwn(keptProps, key)))]
+  }))
 }
 
 /** The prefab instance `entity`, when it has overrides to apply; null otherwise. */
@@ -208,7 +239,7 @@ function overriddenInstance(core: EditorCore, scene: SceneJson, entity: string) 
   const prefab = ref ? prefabLib[ref] : undefined
   const count = target ? ops.countOverrides(target) : 0
   if (!target || !ref || !prefab || !count) return null
-  return { ref, prefab, target, overrides: target.overrides ?? {}, count }
+  return { ref, prefab, target, overrides: target.overrides ?? {} }
 }
 
 function applyEntityPatches(
@@ -220,11 +251,13 @@ function applyEntityPatches(
   const [prefabLib] = core.library.prefabLib
   const { entity, patches } = target
   if (!scene || patches.length === 0) return
-  const structural = patches.some((patch) => patch.componentType === 'StateMachine' || patch.key === 'texture')
+  const isGround = (patch: ComponentPropPatch): boolean => isStructuralGroundEdit(scene, { ...patch, entity }, prefabLib)
+  const structural = patches.some((patch) => patch.componentType === 'StateMachine' || patch.key === 'texture' || isGround(patch))
   let next = scene
-  for (const { componentType, key, value } of patches) {
+  for (const patch of patches) {
+    const { componentType, key, value } = patch
     if (!structural) viewport()?.applyProp(entity, componentType, key, value)
-    next = ops.setComponentProp(next, entity, componentType, key, value, prefabLib)
+    next = isGround(patch) ? setGroundProp(next, { ...patch, entity }, prefabLib) : ops.setComponentProp(next, entity, componentType, key, value, prefabLib)
   }
   core.commit(next, structural)
 }

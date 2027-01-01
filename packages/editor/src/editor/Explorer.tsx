@@ -30,7 +30,7 @@ export function Explorer(props: ExplorerProps) {
 
   return (
     <>
-      <ScenesPanel {...props} openMenu={openMenu} renaming={renaming} />
+      <ScenesPanel key={props.openScenePath} {...props} openMenu={openMenu} renaming={renaming} />
       <PrefabPanels {...props} openMenu={openMenu} renaming={renaming} />
       <UiPiecesPanel {...props} openMenu={openMenu} />
       <ComponentsPanel {...props} openMenu={openMenu} />

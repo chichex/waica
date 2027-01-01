@@ -55,6 +55,17 @@ export function TexturePicker({
   )
 }
 
+/** A picker that never imports files or accepts an external drop. */
+export function ProjectImagePicker({ art, onPick, onCancel }: Pick<TexturePickerProps, 'art' | 'onPick'> & { onCancel?: () => void }) {
+  return (
+    <div className="ed-anim-picker">
+      {art.length === 0 && <div className="ed-hint">No matching images in the project.</div>}
+      <ArtSearchGrid art={art} onPick={onPick} />
+      {onCancel && <button className="ed-mini" onClick={onCancel}>Cancel</button>}
+    </div>
+  )
+}
+
 /** The current texture as a button that reopens the picker — and a drop target. */
 export function TexturePreview({
   texture,

@@ -1,4 +1,4 @@
-import { useRef, useState, type InputHTMLAttributes } from 'react'
+import { useRef, useState, type FocusEvent, type InputHTMLAttributes, type MouseEvent } from 'react'
 
 type NumberFieldProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -13,6 +13,21 @@ type NumberFieldProps = Omit<
   onChange(text: string, badInput: boolean): void
 }
 
+/** Select the value on the first click without interfering with the native spinner. */
+export function useSelectNumberOnFocus() {
+  const focusedAt = useRef(0)
+  return {
+    onFocus: (event: FocusEvent<HTMLInputElement>): void => {
+      focusedAt.current = performance.now()
+      event.currentTarget.select()
+    },
+    onClick: (event: MouseEvent<HTMLInputElement>): void => {
+      // A focusing click collapses the selection with its mouseup; re-select without cancelling it.
+      if (performance.now() - focusedAt.current < 300) event.currentTarget.select()
+    },
+  }
+}
+
 /**
  * A number input that doesn't fight the keyboard. Controlled number inputs
  * re-render mid-edit, and React skips the DOM write when old and new text
@@ -22,23 +37,13 @@ type NumberFieldProps = Omit<
  */
 export function NumberField({ value, onChange, onBlur, ...rest }: NumberFieldProps) {
   const [text, setText] = useState<string | null>(null)
-  const focusedAt = useRef(0)
+  const selectOnFocus = useSelectNumberOnFocus()
   return (
     <input
       {...rest}
+      {...selectOnFocus}
       type="number"
       value={text ?? value}
-      onFocus={(e) => {
-        focusedAt.current = performance.now()
-        e.currentTarget.select()
-      }}
-      onClick={(e) => {
-        // A focusing click collapses the selection with its mouseup, so
-        // re-select on the click itself — never by preventing the mouseup,
-        // which leaves the native spinner repeating forever. Later clicks
-        // place the caret normally.
-        if (performance.now() - focusedAt.current < 300) e.currentTarget.select()
-      }}
       onChange={(e) => {
         setText(e.target.value)
         onChange(e.target.value, e.target.validity.badInput)

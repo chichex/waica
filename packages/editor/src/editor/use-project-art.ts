@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { globsArtSubfolders, isBundledArtPath, type SceneRegistry } from '@waica/engine'
+import { PROJECT_TEXTURE_FILE_RE, globsArtSubfolders, isBundledArtPath, isSixteenBitPngHeader, unbundledArtHint, withArtSubfolders, type SceneRegistry } from '@waica/engine'
 import type { ProjectFS, TreeNode } from '../fs/project-fs'
 import { isJsonObject, readJsonObject } from '../json-object'
 import { GAME_PATH } from '../project/game'
@@ -20,6 +20,8 @@ export interface ArtItem {
   kind: 'image' | 'sound' | 'model'
   /** Under src/art/ but out of reach of the Project's glob (ADR 0049): listed, never offered. */
   unbuilt?: boolean
+  /** PNG header reports 16 bits per channel, which WebGPU cannot copy as a regular texture. */
+  sixteenBit?: boolean
 }
 
 /** A folder of art, grouped by the path the source files were dropped under. */
@@ -51,6 +53,8 @@ export type ProjectBoneMaps = NonNullable<SceneRegistry['boneMaps']>
 
 export interface ProjectArt {
   art: ArtItem[]
+  /** Texture paths including formats not offered by pickers; a nonempty hint means outside the build glob. */
+  textureFiles: ReadonlyMap<string, string>
   /** The bone maps of src/game.json, for the animation files among the art: the stage's registry and the Inspector read these. */
   boneMaps: ProjectBoneMaps
   /** Reads them from disk again, never rejecting: a person or an agent writes them while the editor is open. */
@@ -160,8 +164,12 @@ export async function importForPick(files: DroppedFile[], chosen: DroppedFile, i
 
 /** Whether the Project's own src/main.ts bundles subfolders of src/art/. */
 async function bundlesSubfolders(fs: ProjectFS): Promise<boolean> {
+  return globsArtSubfolders(await readMain(fs))
+}
+
+async function readMain(fs: ProjectFS): Promise<string> {
   const main = await fs.readFile('src/main.ts')
-  return main !== null && globsArtSubfolders(new TextDecoder().decode(main))
+  return main ? new TextDecoder().decode(main) : ''
 }
 
 function findDir(nodes: TreeNode[] | undefined, name: string): TreeNode | undefined {
@@ -211,21 +219,22 @@ function mimeOf(kind: ArtItem['kind'], name: string): string {
 }
 
 /** Every image, sound and model under src/art and public, each behind a fresh object URL. */
-async function scanProjectArt(fs: ProjectFS): Promise<{ items: ArtItem[]; created: string[] }> {
+async function scanProjectArt(fs: ProjectFS) {
   const created: string[] = []
   const tree = await fs.tree()
   const roots = [findDir(findDir(tree, 'src')?.children, 'art'), findDir(tree, 'public')]
   const files: Array<{ node: TreeNode; kind: ArtItem['kind'] }> = []
+  const texturePaths: string[] = []
   const walk = (nodes?: TreeNode[]): void => {
     for (const node of nodes ?? []) {
       if (node.kind === 'dir') walk(node.children)
-      else if (IMAGE_RE.test(node.name)) files.push({ node, kind: 'image' })
-      else if (AUDIO_RE.test(node.name)) files.push({ node, kind: 'sound' })
-      else if (MODEL_RE.test(node.name)) files.push({ node, kind: 'model' })
+      else collectArtFile(node, { files, texturePaths })
     }
   }
   for (const root of roots) walk(root?.children)
-  const subfolders = await bundlesSubfolders(fs)
+  const main = await readMain(fs)
+  const subfolders = globsArtSubfolders(main)
+  const unbuiltHint = unbundledArtHint(withArtSubfolders(main) !== null)
   const items: ArtItem[] = []
   for (const { node: file, kind } of files) {
     const bytes = await fs.readFile(file.path)
@@ -234,9 +243,20 @@ async function scanProjectArt(fs: ProjectFS): Promise<{ items: ArtItem[]; create
     const url = URL.createObjectURL(new Blob([bytes], { type }))
     created.push(url)
     const unbuilt = file.path.startsWith('src/art/') && !isBundledArtPath(file.path, subfolders)
-    items.push({ label: file.name, url, uri: file.path, path: file.path, kind, ...(unbuilt && { unbuilt }) })
+    const sixteenBit = /\.png$/i.test(file.name) && isSixteenBitPngHeader(bytes)
+    items.push({ label: file.name, url, uri: file.path, path: file.path, kind, ...(unbuilt && { unbuilt }), ...(sixteenBit && { sixteenBit }) })
   }
-  return { items, created }
+  const textureFiles = new Map(texturePaths.map((path) => [path, path.startsWith('src/art/') && !isBundledArtPath(path, subfolders) ? unbuiltHint : '']))
+  return { items, created, textureFiles }
+}
+
+function collectArtFile(node: TreeNode, { files, texturePaths }: {
+  files: Array<{ node: TreeNode; kind: ArtItem['kind'] }>; texturePaths: string[]
+}): void {
+  if (PROJECT_TEXTURE_FILE_RE.test(node.name)) texturePaths.push(node.path)
+  if (IMAGE_RE.test(node.name)) files.push({ node, kind: 'image' })
+  else if (AUDIO_RE.test(node.name)) files.push({ node, kind: 'sound' })
+  else if (MODEL_RE.test(node.name)) files.push({ node, kind: 'model' })
 }
 
 /** The bone maps src/game.json holds; none while the file is missing, unreadable or half written, or holds no object of them. */
@@ -250,6 +270,7 @@ async function readBoneMaps(fs: ProjectFS): Promise<ProjectBoneMaps> {
 
 interface ArtLibrary {
   art: ArtItem[]
+  textureFiles: ProjectArt['textureFiles']
   loads: number
   boneMaps: ProjectBoneMaps
   /** Which read of src/game.json they come from: reads are numbered as they start. */
@@ -280,7 +301,7 @@ export function useProjectArt(
   fs: ProjectFS,
   resolveArchetypeAsset: (uri: string) => string = (uri) => uri,
 ): ProjectArt {
-  const [library, setLibrary] = useState<ArtLibrary>({ art: [], loads: 0, boneMaps: {}, boneMapsRead: 0 })
+  const [library, setLibrary] = useState<ArtLibrary>({ art: [], textureFiles: new Map(), loads: 0, boneMaps: {}, boneMapsRead: 0 })
   const art = library.art
   const [artEpoch, setArtEpoch] = useState(0)
   // Object URLs backing the current `art`: revoked only AFTER a fresh batch
@@ -292,14 +313,14 @@ export function useProjectArt(
   useEffect(() => {
     let cancelled = false
     const read = (readsRef.current += 1)
-    reportRejection(Promise.all([scanProjectArt(fs), readBoneMaps(fs)]).then(([{ items, created }, boneMaps]) => {
+    reportRejection(Promise.all([scanProjectArt(fs), readBoneMaps(fs)]).then(([{ items, created, textureFiles }, boneMaps]) => {
       if (cancelled) {
         for (const url of created) URL.revokeObjectURL(url)
         return
       }
       for (const url of owned.current) URL.revokeObjectURL(url)
       owned.current = created
-      setLibrary((previous) => ({ ...withBoneMaps(previous, boneMaps, read), art: items, loads: previous.loads + 1 }))
+      setLibrary((previous) => ({ ...withBoneMaps(previous, boneMaps, read), art: items, textureFiles, loads: previous.loads + 1 }))
     }), 'load project art')
     return () => {
       cancelled = true
@@ -322,7 +343,7 @@ export function useProjectArt(
     [art, resolveArchetypeAsset],
   )
 
-  return { art, loads: library.loads, refresh, importArt, urlFor, importProgress, boneMaps: library.boneMaps, refreshBoneMaps }
+  return { art, textureFiles: library.textureFiles, loads: library.loads, refresh, importArt, urlFor, importProgress, boneMaps: library.boneMaps, refreshBoneMaps }
 }
 
 /** Writes dropped images, sounds and models to src/art, reporting progress, then re-scans. */

@@ -259,9 +259,26 @@ export function resolveEntityComponents(
   }
   const fromPrefab = prefab.components.map((comp) => ({
     type: comp.type,
-    props: { ...comp.props, ...entity.overrides?.[comp.type] },
+    props: mergePrefabComponentProps(comp, registryEntry(entity.overrides, comp.type)),
   }))
   return [...fromPrefab, ...inline]
+}
+
+/** An instance's alternative material replaces the inherited one, not another authored override. */
+export function mergePrefabComponentProps(component: SceneComponentJson, authored?: Record<string, unknown> | null): Record<string, unknown> {
+  const overrides = authored ?? {}
+  const props = { ...component.props, ...overrides }
+  if (component.type !== 'Model' || !Object.hasOwn(props, 'heightmap')) return props
+  if (typeof overrides.texture === 'string' && overrides.texture !== '' && !Object.hasOwn(overrides, 'color')) delete props.color
+  if (Object.hasOwn(overrides, 'color') && !Object.hasOwn(overrides, 'texture')) delete props.texture
+  if (isEmptyGroundOverride(overrides.groundMaterials)) delete props.groundMaterials
+  return props
+}
+
+/** Only an instance override can explicitly suppress inherited layers. */
+function isEmptyGroundOverride(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('layers' in value)) return false
+  return Object.hasOwn(value, 'layers') && Object.keys(value).length === 1 && Array.isArray(value.layers) && value.layers.length === 0
 }
 
 /**

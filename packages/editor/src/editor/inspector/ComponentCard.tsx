@@ -1,11 +1,15 @@
 import type { ParamSpec, SceneComponentJson } from '@waica/engine'
+import { Fragment } from 'react'
 import { useArchetype } from '../../project/archetype'
 import { collisionParamDiagnostics } from '../collision-category-diagnostics'
+import { isGroundMaterialKey, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
 import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
 import { AnimatorClipOverridesRow, AnimatorInitialClipRow, AnimatorRootBoneRow } from './animator-clip-rows'
 import { AnimatorLayersRow } from './animator-layer-rows'
+import { CommittedColor, colorInputValue } from './CommittedColor'
+import { CommittedNumber } from './CommittedNumber'
 import { boundedComponentChange, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow, LightShadowOverrides } from './light-shadow-overrides'
 import { OverridableName, PropRow } from './PropRow'
@@ -58,29 +62,55 @@ function AnimatorRow({
   )
 }
 
-/** One prop's row: the Animator's own rows, a light's shadow flag, else the generic PropRow. */
-function ComponentRow({
-  comp,
-  propKey,
-  value,
-  spec,
-  overridden,
-  onProp,
-  onPatchProps,
-  onReset,
-  onApply,
-}: ComponentPropHandlers & {
+export interface PropProblem { key: string; message: string }
+
+interface ComponentRowProps extends ComponentPropHandlers {
   comp: SceneComponentJson
   propKey: string
   value: unknown
   spec: ParamSpec | undefined
   overridden: boolean
-}) {
+  sceneGround?: boolean
+}
+
+function ComponentRow({ comp, propKey, value, spec, overridden, sceneGround, onProp, onReset, onApply, ...props }: ComponentRowProps) {
   const reset = onReset && (() => onReset(propKey))
-  const apply = onApply && (() => onApply(propKey))
   const change = boundedComponentChange(comp.type, propKey, (next) => onProp(propKey, next))
+  const row = { ...props, comp, propKey, value, spec, overridden, onChange: change, onReset: reset }
+  const sceneMaterial = sceneGround && isGroundMaterialKey(comp, propKey)
+  const apply = !sceneMaterial && onApply ? () => onApply(propKey) : undefined
+  if (sceneGround && (isGroundNumber(propKey) || propKey === 'color')) return <SceneGroundValueRow {...row} onApply={apply} />
+  return <ParamRow {...row} onApply={apply} />
+}
+
+type ParamRowProps = Omit<ComponentRowProps, 'onProp' | 'onReset' | 'onApply' | 'sceneGround'> & {
+  onChange: (value: unknown) => void
+  onReset?: () => void
+  onApply?: () => void
+}
+
+function SceneGroundValueRow({ comp, propKey, spec, overridden, onReset, onApply, value, onChange }: ParamRowProps) {
+  const name = <OverridableName label={spec?.label ?? propKey} overridden={overridden} onReset={onReset} onApply={onApply} />
+  if (propKey === 'color') return <GroundBaseColor name={name} props={comp.props} value={value} onChange={onChange} />
+  return <CommittedNumber name={name} value={value} step={0.1} onChange={onChange}
+    validate={propKey === 'texturePeriod' ? texturePeriodProblem : undefined} />
+}
+
+function GroundBaseColor({ name, props, value, onChange }: { name: React.ReactNode; props: SceneComponentJson['props']; value: unknown; onChange: (value: number) => void }) {
+  const color = colorInputValue(value, '#ffffff')
+  const commit = (hex: string): void => onChange(Number.parseInt(hex.slice(1), 16))
+  return (
+    <>
+      <CommittedColor name={name} value={color} onCommit={commit} />
+      {typeof props?.texture === 'string' && props.texture !== '' && <button className="ed-mini" onClick={() => commit(color)}>Use color</button>}
+    </>
+  )
+}
+
+/** The Animator's own rows, a light's shadow flag, or a generic prop. */
+function ParamRow({ comp, propKey, value, spec, overridden, onChange, onPatchProps, onReset, onApply }: ParamRowProps) {
   if (comp.type === 'Animator' && ANIMATOR_ROWS.has(propKey)) {
-    return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={change} onPatchProps={onPatchProps} onReset={reset} onApply={apply} />
+    return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={onChange} onPatchProps={onPatchProps} onReset={onReset} onApply={onApply} />
   }
   const Row = isLightShadowFlag(comp.type, propKey) ? LightShadowFlagRow : PropRow
   return (
@@ -91,9 +121,9 @@ function ComponentRow({
       value={value}
       diagnostics={collisionParamDiagnostics(comp.type, propKey, value)}
       overridden={overridden}
-      onChange={change}
-      onReset={reset}
-      onApply={apply}
+      onChange={onChange}
+      onReset={onReset}
+      onApply={onApply}
     />
   )
 }
@@ -105,18 +135,25 @@ function componentRowValue(comp: SceneComponentJson, defaults: Record<string, un
   return defaults[key] === undefined ? 0 : defaults[key]
 }
 
+function PropProblemHint({ problem }: { problem: PropProblem }) {
+  return <div className="ed-hint" role="alert" data-prop-problem={problem.key}>{problem.message}</div>
+}
+
 export function ComponentRows({
   id,
   comp,
   keys,
   overridden,
+  problem,
   ...handlers
 }: ComponentPropHandlers & {
   /** Key prefix so React inputs reset when the owner changes. */
   id: string
   comp: SceneComponentJson
   keys: string[]
+  sceneGround?: boolean
   overridden?: Set<string>
+  problem?: PropProblem
 }) {
   const archetype = useArchetype()
   const defaults = componentDefaults(comp, archetype)
@@ -125,16 +162,13 @@ export function ComponentRows({
   return (
     <>
       {keys.filter((key) => !isLightShadowOverride(comp.type, key)).map((key) => (
-        <ComponentRow
-          key={`${id}.${comp.type}.${key}`}
-          comp={comp}
-          propKey={key}
-          value={componentRowValue(comp, defaults, key)}
-          spec={specs[key]}
-          overridden={overridden?.has(key) ?? false}
-          {...handlers}
-        />
+        <Fragment key={`${id}.${comp.type}.${key}`}>
+          <ComponentRow comp={comp} propKey={key} value={componentRowValue(comp, defaults, key)} spec={specs[key]}
+            overridden={overridden?.has(key) ?? false} {...handlers} />
+          {problem?.key === key && <PropProblemHint problem={problem} />}
+        </Fragment>
       ))}
+      {problem && !keys.includes(problem.key) && <PropProblemHint problem={problem} />}
       {shadowKeys.length > 0 && (
         <LightShadowOverrides key={`${id}.${comp.type}.shadows`} comp={comp} names={shadowKeys} overridden={overridden} {...handlers} />
       )}
@@ -146,7 +180,10 @@ interface ComponentCardProps extends ComponentPropHandlers {
   id: string
   viewEdit?: { active: boolean; toggle: () => void }
   comp: SceneComponentJson
+  sceneGround?: boolean
   overridden?: Set<string>
+  /** What the game refuses in one prop as it is written, shown under that prop's row. */
+  problem?: PropProblem
   /** Absent = locked (prefab-owned behaviours, the ui chassis widget). */
   onRemove?: () => void
 }

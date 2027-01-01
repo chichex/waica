@@ -1,4 +1,4 @@
-import { globsArtSubfolders, isBundledArtPath, withArtSubfolders } from '@waica/engine'
+import { globsArtSubfolders, isBundledArtPath, unbundledArtHint, withArtSubfolders } from '@waica/engine'
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -71,8 +71,5 @@ export async function projectArtFiles(projectPath: string): Promise<ProjectArtFi
 
 /** What a missing-reference message adds when the file is there but the Project's glob skips it. */
 export function artGlobHint(value: string, files: ProjectArtFiles | undefined): string {
-  if (!files?.unbundled.has(value)) return ''
-  return files.templateGlob
-    ? " The file exists, but src/main.ts globs './art/*', which skips subfolders: change that glob to './art/**/*'."
-    : " The file exists, but src/main.ts does not bundle it: glob './art/**/*' there."
+  return files?.unbundled.has(value) ? unbundledArtHint(files.templateGlob) : ''
 }
