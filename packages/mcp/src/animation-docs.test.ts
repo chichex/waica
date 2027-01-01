@@ -132,6 +132,32 @@ describe('the docs of clips made for another skeleton (issue #449)', () => {
   })
 })
 
+describe('the docs of the name an entry gives a clip (issue #558)', () => {
+  const file = '0092-an-animation-file-entry-can-name-its-clip.md'
+
+  it('records the decision in ADR 0092, and ADR 0029 cites it', async () => {
+    const adr = await text(`docs/adr/${file}`)
+
+    expect(adr).toMatch(/^# An animation file entry can name its clip/)
+    for (const topic of [/`\{ file, as \}`/, /exactly one clip/, /shared clip is never changed/, /`animation-clip-name-ignored`/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0029-models-animate-through-an-animator-the-simulation-steps.md')).toContain(`[ADR 0092](./${file})`)
+  })
+
+  it('documents `as` in the README’s 0.40.0 note and Animator bullet, and the finding in the MCP’s', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## New in 0.40.0')
+    expect(start, 'the 0.40.0 heading').toBeGreaterThan(0)
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/"as": "trot"/, /exactly one clip/, /`animationClipNames\(names, as\)`/, /`boneMap` is now optional/]) {
+      expect(note, String(topic)).toMatch(topic)
+    }
+    expect(await bulletOf('Animator')).toMatch(/`\{ file, as \}`/)
+    expect(await text('packages/mcp/README.md')).toMatch(/`animation-clip-name-ignored`/)
+  })
+})
+
 describe('the docs of the Animator’s layers (issue #460)', () => {
   it('records the decision in ADR 0068, with the overlap, the root motion and the room for additive layers, and ADR 0033 cites it', async () => {
     const file = '0068-an-animator-plays-clips-on-layers-over-the-base.md'

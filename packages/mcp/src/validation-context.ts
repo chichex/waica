@@ -17,6 +17,7 @@ export type FindingCode =
   | 'missing-direction'
   | 'clip-end-on-looping-clip'
   | 'animator-without-model'
+  | 'animation-clip-name-ignored'
   | 'animation-clip-shadowed'
   | 'animation-file-missing-bones'
   | 'animation-file-skeleton-mismatch'

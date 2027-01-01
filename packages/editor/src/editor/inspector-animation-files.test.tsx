@@ -122,6 +122,39 @@ describe('the bone map of each animation file (issue #449)', () => {
   })
 })
 
+describe('the as of an animation file through the edits of the list (issue #558)', () => {
+  const BONE_MAPS = { mixamo: { hips: 'root', bones: {} } }
+  const named = (animationFiles: unknown) =>
+    renderInspector({ kind: 'entity', sceneName: 'main', entity: animated(animationFiles) }, { art: ART, boneMaps: BONE_MAPS })
+  const boneMapOfFirst = (): HTMLElement => within(files()).getByRole('combobox', { name: 'Bone map of Animation files 1' })
+  const TROT = { file: MOVES, as: 'trot' }
+
+  it('stays with its entry as files move, are added and removed, and as its file changes', () => {
+    const props = named([TROT, FIGHT])
+    const written = (): unknown => props.onProp.mock.lastCall?.[3]
+
+    press('Move Animation files 1 down')
+    expect(written()).toStrictEqual([FIGHT, TROT])
+    addFile(DANCE)
+    expect(written()).toStrictEqual([TROT, FIGHT, DANCE])
+    press('Remove Animation files 2')
+    expect(written()).toStrictEqual([TROT])
+    fireEvent.change(file(1), { target: { value: DANCE } })
+    expect(written()).toStrictEqual([{ file: DANCE, as: 'trot' }, FIGHT])
+  })
+
+  it('stays as a bone map is chosen and taken off', () => {
+    const chosen = named([TROT])
+    fireEvent.change(boneMapOfFirst(), { target: { value: 'mixamo' } })
+    expect(chosen.onProp.mock.lastCall?.[3]).toStrictEqual([{ file: MOVES, boneMap: 'mixamo', as: 'trot' }])
+    cleanup()
+
+    const taken = named([{ file: MOVES, boneMap: 'mixamo', as: 'trot' }])
+    fireEvent.change(boneMapOfFirst(), { target: { value: '' } })
+    expect(taken.onProp.mock.lastCall?.[3]).toStrictEqual([TROT])
+  })
+})
+
 describe('the animation files of several entities at once (issue #441)', () => {
   it('writes the whole list to every selected entity, saying when they differ', () => {
     const props = renderInspector({ kind: 'multi', sceneName: 'main', entities: [animated([MOVES], 'A'), animated([MOVES], 'B')] }, { art: ART })
@@ -139,11 +172,12 @@ describe('the animation files of several entities at once (issue #441)', () => {
 const RIG = 'src/art/rig.glb'
 const MACHINE: SceneComponentJson = { type: 'StateMachine', props: { role: 'player', initial: 'idle', states: { idle: { clip: 'wave' }, run: { clip: 'Run' } } } }
 
-/** The Inspector on a rig character once its files are read: the rig (idle, walk, jump) and MOVES, with a walk of its own and a wave. */
+/** The Inspector on a rig character once its files are read: the rig (idle, walk, jump), MOVES, with a walk of its own and a wave, and FIGHT and DANCE, with one clip of the same name each. */
 async function inspectRig(animator: Record<string, unknown>) {
   const fs = new MemFS('animation-files', {})
   await fs.writeFile(RIG, Uint8Array.from(atob(rig.slice(rig.indexOf(',') + 1)), (char) => char.charCodeAt(0)))
   await fs.writeFile(MOVES, new Uint8Array(clipsGlb([turning('walk', ['leg.L']), turning('wave', ['leg.L'])])))
+  for (const path of [FIGHT, DANCE]) await fs.writeFile(path, new Uint8Array(clipsGlb([turning('mixamo.com', ['leg.L'])])))
   const entity: SceneEntityJson = { name: 'Hero', components: [{ type: 'Model', props: { src: RIG } }, { type: 'Animator', props: animator }, MACHINE] }
   const { props } = renderInspectorWithClips({ kind: 'entity', entity, sceneName: 'main', space: '3d' }, new GlbClipCache(fs))
   await act(async () => {
@@ -195,6 +229,19 @@ describe('the clips of the animation files in the Inspector (issue #441)', () =>
     await inspectRig({ animationFiles: MOVES })
 
     expect(optionsOf(screen.getByRole('combobox', { name: 'Initial clip' }))).toEqual(['(none)', 'idle', 'walk', 'jump'])
+  })
+})
+
+describe('the names of as in the Inspector (issue #558)', () => {
+  it('are offered in place of the ones inside the files, and a file with several keeps its own', async () => {
+    const animationFiles = [{ file: MOVES, as: 'stroll' }, { file: FIGHT, as: 'punch' }, { file: DANCE, as: 'spin' }]
+    await inspectRig({ animationFiles, blends: { Move: { param: 'speed', points: [{ clip: 'punch', at: 0 }] } } })
+    const named = ['idle', 'walk', 'jump', 'wave', 'punch', 'spin']
+    const point = within(screen.getByRole('group', { name: 'Move points' })).getByLabelText('clip')
+
+    expect(optionsOf(screen.getByRole('combobox', { name: 'Initial clip' }))).toEqual(['(none)', ...named, 'Move'])
+    expect(optionsOf(screen.getByRole('combobox', { name: 'Add override' }))).toEqual(['add override…', ...named, 'Move'])
+    expect(optionsOf(point)).toEqual(named)
   })
 })
 

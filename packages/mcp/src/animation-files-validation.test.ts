@@ -1,50 +1,9 @@
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, makeProject } from './test-helpers.js'
-import { validateProject, type ProjectValidationReport } from './validation.js'
+import { describe, expect, it } from 'vitest'
+import { animationFile, FIELD, found, gameOf, heroOf, holding, messages, MORE, MOVES, namedProject, PREFAB, problems, rigProject, SCENE } from './test-animation-files.js'
+import type { ProjectValidationReport } from './validation.js'
 
 // Issue #441: the glbs an Animator's `animationFiles` lists, checked against
 // its Model's skeleton, and their clips accepted wherever a clip is named.
-
-const here = path.dirname(fileURLToPath(import.meta.url))
-// The engine's rig: bones root, leg.L and leg.R; clips idle, walk and jump.
-const RIG = path.resolve(here, '../../engine/fixtures/rig.glb')
-
-const roots: string[] = []
-afterEach(async () => cleanup(...roots.splice(0)))
-
-/** What each clip of an animation file moves: glTF paths by node name. */
-type Clips = Record<string, Record<string, 'translation' | 'rotation'>>
-
-/** An animation file with no mesh and no skin: a glTF document of `clips` over the nodes they name. */
-function animationFile(clips: Clips): string {
-  const nodes = [...new Set(Object.values(clips).flatMap((tracks) => Object.keys(tracks)))]
-  return JSON.stringify({
-    asset: { version: '2.0' },
-    scenes: [{ nodes: nodes.map((_, index) => index) }],
-    nodes: nodes.map((name) => ({ name })),
-    animations: Object.entries(clips).map(([name, tracks]) => ({
-      name,
-      channels: Object.entries(tracks).map(([node, target]) => ({ sampler: 0, target: { node: nodes.indexOf(node), path: target } })),
-      samplers: [{ input: 0, output: 1 }],
-    })),
-  })
-}
-
-const MOVES = 'src/art/moves.gltf'
-const MORE = 'src/art/more.gltf'
-const PREFAB = 'src/characters/hero.character.json'
-const SCENE = 'src/scenes/main.scene.json'
-const FIELD = 'characters/hero:Animator.animationFiles'
-
-/** A character on the rig with an Animator of the given props and, optionally, a machine of the given states. */
-function heroOf(animator: Record<string, unknown>, states?: Record<string, unknown>): string {
-  const machine = states ? [{ type: 'StateMachine', props: { initial: Object.keys(states)[0], states } }] : []
-  const components = [{ type: 'Model', props: { src: 'src/art/rig.glb' } }, { type: 'Animator', props: animator }, ...machine]
-  return JSON.stringify({ waicaPrefab: 1, type: 'character', components })
-}
 
 /** A 3D scene of instances of the hero, each with the given overrides. */
 function sceneOf(instances: Record<string, Record<string, unknown>>): string {
@@ -52,23 +11,8 @@ function sceneOf(instances: Record<string, Record<string, unknown>>): string {
   return JSON.stringify({ waicaScene: 3, render: { space: '3d' }, camera: { kind: 'perspective' }, entities })
 }
 
-/** A project with the rig under src/art and the given files, validated. */
-async function rigProject(files: Record<string, string>): Promise<ProjectValidationReport> {
-  const project = await makeProject({ 'src/art/rig.glb': new Uint8Array(await readFile(RIG)), ...files })
-  roots.push(project)
-  return validateProject(project)
-}
-
 const FILE_CODES = ['animation-clip-shadowed', 'animation-file-missing-bones', 'animation-file-skeleton-mismatch']
 const NAME_CODES = ['missing-clip', 'missing-model']
-/** The findings of the given codes, without their messages. */
-const found = (result: ProjectValidationReport, codes: readonly string[]) =>
-  result.findings.filter(({ code }) => codes.includes(code)).map(({ severity, code, file, ref }) => ({ severity, code, file, ref }))
-const messages = (result: ProjectValidationReport, code: string) => result.findings.filter((finding) => finding.code === code).map(({ message }) => message)
-
-/** A message holding `text`, typed as data (expect's matchers are `any`). */
-const holding = (text: string): unknown => expect.stringContaining(text)
-
 describe('validate_project checks each animation file against the Model (issue #441)', () => {
   it('warns once per file about the clips an earlier file already names, the Model’s own first', async () => {
     const result = await rigProject({
@@ -175,9 +119,6 @@ describe('the clips of animation files wherever a clip is named (issue #441)', (
 const FOREIGN = animationFile({ wave: { Base: 'rotation', Bone_L: 'rotation' } })
 const PAIRS = { Base: 'root', Bone_L: 'leg.L' }
 const MAP_CODES = ['bone-map-unknown-bone', 'bone-map-duplicate-bone', 'missing-bone-map', 'invalid-animation-file', ...FILE_CODES, ...NAME_CODES]
-
-/** src/game.json with the given bone maps. */
-const gameOf = (boneMaps: unknown): string => JSON.stringify({ waicaGame: 1, archetype: 'platformer', boneMaps })
 
 /** The rig playing `file` (FOREIGN by default) through the bone map `library`, validated. */
 const mapped = (library: unknown, file = FOREIGN): Promise<ProjectValidationReport> =>
@@ -344,6 +285,22 @@ describe('validate_project and a bone map on a Model of rigid pieces (issue #449
     })
 
     expect(messages(result, 'animation-file-skeleton-mismatch')).toEqual([holding(`"${MOVES}"`)])
+  })
+})
+
+describe('validate_project and the name an entry gives a clip (issue #558)', () => {
+  it.each([
+    ['by the Model’s bone names', false],
+    ['through a bone map', true],
+  ])('has nothing to say about the new names wherever a clip is named, %s', async (_case, mappedNames) => {
+    const animator = {
+      initialClip: 'trot',
+      clips: { trot: { rootMotion: true }, gallop: { rootTurn: true } },
+      blends: { Mix: { param: 'speed', points: [{ clip: 'trot', at: 0 }, { clip: 'gallop', at: 1 }] } },
+      layers: { leg: { bones: ['leg.L'], clip: 'gallop' } },
+    }
+
+    expect(problems(await namedProject(mappedNames, animator, { run: { clip: 'trot' } }))).toEqual([])
   })
 })
 

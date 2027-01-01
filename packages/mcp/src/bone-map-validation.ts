@@ -7,17 +7,18 @@ import { nodeNames } from './glb-document.js'
 import { listOf } from './root-motion-validation.js'
 import { add, type FindingCode, type FindingSeverity, type ValidationContext } from './validation-context.js'
 
-/** One file of an Animator's `animationFiles` and the bone map its entry names, undefined for none. */
+/** One file of an Animator's `animationFiles`, with the bone map its entry names and the name it gives the file's clip (issue #558), each undefined for none. */
 export interface AnimationFileEntry {
   readonly file: string
   readonly boneMap: unknown
+  readonly as: unknown
 }
 
 /** The files an Animator's `animationFiles` lists, in order, as the runtime reads them: what names no file is left out. */
 export function animationFilesOf(props: Record<string, unknown>): AnimationFileEntry[] {
   return listOf(props.animationFiles).flatMap((entry) => {
-    const { file, boneMap } = typeof entry === 'string' ? { file: entry, boneMap: undefined } : objectRecord(entry)
-    return typeof file === 'string' && file !== '' ? [{ file, boneMap }] : []
+    const { file, boneMap, as } = typeof entry === 'string' ? { file: entry, boneMap: undefined, as: undefined } : objectRecord(entry)
+    return typeof file === 'string' && file !== '' ? [{ file, boneMap, as }] : []
   })
 }
 
@@ -45,23 +46,25 @@ export function pairableNodes(src: string, { modelBones, modelNodes }: Pick<Vali
 /** What is wrong with the shape of an entry, or undefined; an empty text is an entry not chosen yet, which the runtime skips. */
 function malformed(entry: unknown): string | undefined {
   if (typeof entry === 'string') return undefined
-  const { file, boneMap } = objectRecord(entry)
+  const { file, boneMap, as } = objectRecord(entry)
   if (typeof file !== 'string' || file === '') return 'it names no file'
-  return boneMap === undefined || typeof boneMap === 'string' ? undefined : 'its boneMap is not the name of one'
+  if (boneMap !== undefined && typeof boneMap !== 'string') return 'its boneMap is not the name of one'
+  return as === undefined || (typeof as === 'string' && as !== '') ? undefined : 'its as is not a name'
 }
 
 /**
  * The entries of `animationFiles` on their own, errors both, whatever the
- * Model: `invalid-animation-file`, one that is neither a path nor a file with
- * the name of a bone map, and `missing-bone-map`, a name `boneMaps` does not
- * have (or has something else than a map under).
+ * Model: `invalid-animation-file`, one that is neither a path nor a file with,
+ * at will, the name of a bone map and a name for its clip, and
+ * `missing-bone-map`, a name `boneMaps` does not have (or has something else
+ * than a map under).
  */
 export function validateAnimationFileEntries(props: Record<string, unknown>, { file: carrier, ref, context }: AnimationFilesScope): void {
   const field = `${ref}:Animator.animationFiles`
   for (const entry of listOf(props.animationFiles)) {
     const why = malformed(entry)
     if (why === undefined) continue
-    add(context, 'error', 'invalid-animation-file', `Animator on "${ref}": the entry ${JSON.stringify(entry)} of animationFiles is not valid: ${why}. Write a file's path, or { "file": <path>, "boneMap": <name in boneMaps of src/game.json> }.`, carrier, field)
+    add(context, 'error', 'invalid-animation-file', `Animator on "${ref}": the entry ${JSON.stringify(entry)} of animationFiles is not valid: ${why}. Write a file's path, or { "file": <path>, "boneMap": <name in boneMaps of src/game.json>, "as": <name for its one clip> }, where "boneMap" and "as" are optional.`, carrier, field)
   }
   for (const name of new Set(animationFilesOf(props).map(({ boneMap }) => boneMap))) {
     if (typeof name !== 'string' || boneMapOf(name, context.boneMaps)) continue

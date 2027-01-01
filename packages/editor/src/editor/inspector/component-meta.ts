@@ -158,30 +158,26 @@ export function modelSrcOf(components: readonly SceneComponentJson[]): unknown {
   return components.find((c) => c.type === 'Model')?.props?.src
 }
 
-/** One entry of a `kind: 'models'` value: its file and the bone map it names (issue #449), undefined for none. */
+/** One entry of a `kind: 'models'` value: its file, the bone map it names (issue #449) and the name it gives the file's clip (issue #558), each as written and undefined for none. */
 export interface ModelListEntry {
   readonly file: string
   readonly boneMap: unknown
+  readonly as: unknown
 }
 
 /** The entries a `kind: 'models'` value lists, as the engine reads them: a value that is not a list has none, and what names no file is left out. */
 export function modelEntriesOf(value: unknown): ModelListEntry[] {
   const entries: unknown[] = Array.isArray(value) ? value : []
   return entries.flatMap((entry) => {
-    const { file, boneMap } = isJsonObject(entry) ? entry : { file: entry, boneMap: undefined }
-    return typeof file === 'string' && file !== '' ? [{ file, boneMap }] : []
+    const { file, boneMap, as } = isJsonObject(entry) ? entry : { file: entry, boneMap: undefined, as: undefined }
+    return typeof file === 'string' && file !== '' ? [{ file, boneMap, as }] : []
   })
 }
 
-/** The files a `kind: 'models'` value lists. */
-export function modelFilesOf(value: unknown): string[] {
-  return modelEntriesOf(value).map(({ file }) => file)
-}
-
-/** The files whose clips the entity's Animator plays (issue #441): its Model's `src`, then its animation files, in order. */
-export function clipFilesOf(components: readonly SceneComponentJson[]): unknown[] {
+/** The files whose clips the entity's Animator plays (issue #441): its Model's `src`, then its animation files, in order, each with the `as` of its entry. */
+export function clipFilesOf(components: readonly SceneComponentJson[]): { readonly file: unknown; readonly as: unknown }[] {
   const animator = components.find((c) => c.type === 'Animator')
-  return [modelSrcOf(components), ...modelFilesOf(animator?.props?.animationFiles)]
+  return [{ file: modelSrcOf(components), as: undefined }, ...modelEntriesOf(animator?.props?.animationFiles)]
 }
 
 /** The names of the entity's Animator blends (issue 205), the ones the Blends section shows: clips its states and its initial clip may name. */
