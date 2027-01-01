@@ -114,6 +114,30 @@ it.each([false, true])('accepts one RGB map shared by two- and four-material gro
   expect(findings.filter(({ code }) => /heightmap|weight-map|missing-texture|unknown-param/.test(code))).toEqual([])
 })
 
+it('validates scene-only substitutions of inherited terrain materials', async () => {
+  const colored = { ...GROUND_FIELDS, color: 0x123456, groundMaterials: { layers: [{ color: 7, rule: { heightAbove: 0 } }] } }
+  const textured = { ...GROUND_FIELDS, texture: '/rock.png' }
+  const instance = (name: string, prefab: string, props: object) => ({ name, prefab: `objects/${prefab}`, overrides: { Model: props } })
+  const project = await projectWith({
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/rock.png': await weightPng(),
+    'src/objects/colored.object.json': prefab([model(colored)]),
+    'src/objects/textured.object.json': prefab([model(textured)]),
+    [SCENE]: scene([
+      instance('New texture', 'colored', { texture: '/rock.png', groundMaterials: { layers: [] } }),
+      instance('New color', 'textured', { color: 0x654321 }),
+      instance('Empty texture', 'colored', { texture: '' }),
+      instance('Both alternatives', 'colored', { color: 5, texture: '/rock.png' }),
+      groundEntity('Written empty group', { groundMaterials: { layers: [] } }),
+    ]),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => /heightmap|weight-map|missing-texture/.test(code)).map(({ ref, message }) => [ref, message])).toEqual([
+    ['Both alternatives', 'Ground on "Both alternatives": use either color or texture, not both.'],
+    ['Written empty group', 'Ground on "Written empty group": groundMaterials.layers must contain one to three additional layers.'],
+  ])
+})
+
 it('reports misplaced groups, mixed sources, invalid image paths and missing layer textures', async () => {
   const painted = (weightMap: string) => ({ groundMaterials: { weightMap, layers: [{ color: 0 }] } })
   const project = await projectWith({
@@ -137,6 +161,21 @@ it('reports misplaced groups, mixed sources, invalid image paths and missing lay
   expect(findings.find(({ ref }) => ref === 'Primitive')?.message).toContain('requires a Model with a heightmap')
   expect(findings.find(({ ref }) => ref === 'Mixed')?.message).toContain('use only one source')
   expect(JSON.stringify(findings)).not.toContain('secret')
+})
+
+it('reports the encoded layer texture warning before a rejected weight map', async () => {
+  const groundMaterials = { weightMap: '/wrong.png', layers: [{ texture: '/hill%231.png' }] }
+  const project = await projectWith({
+    [SCENE]: scene([groundEntity('Ground', { groundMaterials })]),
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/hill#1.png': await gray16([[0, 65535], [0, 65535]]),
+    'public/wrong.png': new Uint8Array(32),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => /texture|weight-map/.test(code)).map(({ message }) => message)).toEqual([
+    'Ground on "Ground" param "Model.groundMaterials.layers[0].texture" is "/hill%231.png", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.',
+    'Ground on "Ground": "/wrong.png": expected a PNG image',
+  ])
 })
 
 it.each([2, 8])('tells authors to re-export indexed %i-bit weight maps', async (depth) => {

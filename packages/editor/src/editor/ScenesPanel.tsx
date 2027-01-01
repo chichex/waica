@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import type { SceneJson } from '@waica/engine'
 import { useArchetype } from '../project/archetype'
 import { CAMERA_NODE, sceneTree } from '../scene/ops'
@@ -6,6 +6,7 @@ import { sceneBranches, type NestedRow } from '../scene/nesting'
 import type { MenuEntry } from './ContextMenu'
 import type { ExplorerProps, OpenMenu, Renaming } from './explorer-props'
 import { sceneLabel } from './icons'
+import { NewGroundModal } from './NewGroundModal'
 import { useSceneTreeDrag } from './scene-tree-drag'
 import { EntityRow, FolderRow, type SceneTree, type SceneTreeProps } from './SceneTreeRows'
 
@@ -21,6 +22,8 @@ export type ScenesPanelProps = SceneTreeProps &
     | 'onDuplicateScene'
     | 'onDeleteScene'
     | 'onAddEntity'
+    | 'onAddGround'
+    | 'art'
     | 'onCreateFolder'
     | 'onClearSelection'
     | 'onSelectCamera'
@@ -31,14 +34,19 @@ export type ScenesPanelProps = SceneTreeProps &
 
 /** The Scenes panel: the project's scenes, the open one expanded into its tree. */
 export function ScenesPanel(props: ScenesPanelProps) {
-  const { scene, openMenu } = props
+  const { scene, openMenu, openScenePath, onAddGround } = props
+  const [groundScene, setGroundScene] = useState<string | null>(null)
+  const canAddGround = scene?.render?.space === '3d' && openScenePath && onAddGround
+  const groundAction = canAddGround ? () => setGroundScene(openScenePath) : undefined
+  const closeGround = (): void => setGroundScene(null)
   return (
     <section
       className="ed-panel"
+      aria-label="Scenes"
       onContextMenu={(e) =>
         openMenu(e, [
           { label: 'New scene', icon: '＋', onClick: props.onCreateScene },
-          { label: 'New entity', icon: '＋', disabled: !scene, onClick: props.onAddEntity },
+          ...entityCreationMenu(props, groundAction),
           { label: 'New folder', icon: '📁', disabled: !scene, onClick: props.onCreateFolder },
         ])
       }
@@ -51,19 +59,31 @@ export function ScenesPanel(props: ScenesPanelProps) {
       </header>
       <div className="ed-x-list">
         {props.scenePaths.map((path) => (
-          <SceneListItem key={path} path={path} panel={props} />
+          <SceneListItem key={path} path={path} panel={props} groundAction={groundAction} />
         ))}
       </div>
+      {groundScene && groundScene === openScenePath && canAddGround && (
+        <NewGroundModal art={props.art} onCancel={closeGround} onAdd={(ref) => { closeGround(); onAddGround(ref) }} />
+      )}
     </section>
   )
 }
 
+function entityCreationMenu(panel: ScenesPanelProps, newGround?: () => void): MenuEntry[] {
+  return [
+    { label: 'New entity', icon: '＋', disabled: !panel.scene, onClick: panel.onAddEntity },
+    ...(newGround ? [{ label: 'New ground…', icon: '＋', onClick: newGround }] : []),
+  ]
+}
+
 /** Menu of one scene: open, duplicate, a new folder in the open one, delete (never the last). */
-function sceneMenu(path: string, open: boolean, panel: ScenesPanelProps): MenuEntry[] {
+function sceneMenu(path: string, panel: ScenesPanelProps, newGround?: () => void): MenuEntry[] {
+  const open = path === panel.openScenePath
   return [
     { label: 'Open', icon: '🎬', onClick: () => panel.onOpenScene(path) },
     { label: 'Duplicate', icon: '⧉', onClick: () => panel.onDuplicateScene(path) },
-    ...(open ? ([{ label: 'New folder', icon: '📁', onClick: panel.onCreateFolder }] satisfies MenuEntry[]) : []),
+    ...(open && newGround ? [{ label: 'New ground…', icon: '＋', onClick: newGround }] : []),
+    ...(open ? [{ label: 'New folder', icon: '📁', onClick: panel.onCreateFolder }] : []),
     'sep',
     {
       label: 'Delete',
@@ -76,7 +96,7 @@ function sceneMenu(path: string, open: boolean, panel: ScenesPanelProps): MenuEn
 }
 
 /** One scene of the list; the open one adds an entity button and shows its tree. */
-function SceneListItem({ path, panel }: { path: string; panel: ScenesPanelProps }) {
+function SceneListItem({ path, panel, groundAction }: { path: string; panel: ScenesPanelProps; groundAction?: () => void }) {
   const open = path === panel.openScenePath
   return (
     <div>
@@ -84,7 +104,7 @@ function SceneListItem({ path, panel }: { path: string; panel: ScenesPanelProps 
         <button
           className="ed-x-item"
           onClick={() => panel.onOpenScene(path)}
-          onContextMenu={(e) => panel.openMenu(e, sceneMenu(path, open, panel))}
+          onContextMenu={(e) => panel.openMenu(e, sceneMenu(path, panel, groundAction))}
         >
           <span className="ed-x-caret">{open ? '▾' : '▸'}</span>
           <span className="ed-x-ico">🎬</span>

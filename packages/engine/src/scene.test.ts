@@ -86,6 +86,17 @@ describe('resolveEntityComponents', () => {
     expect(hitbox).toEqual({ type: 'Hitbox', props: { w: 14, h: 10 } })
   })
 
+  it('replaces only inherited ground alternatives and can suppress the whole inherited group', () => {
+    const groundMaterials = { layers: [{ color: 7, rule: { heightAbove: 0 } }] }
+    const props = { heightmap: 'src/art/hill.png', color: 0x123456, groundMaterials }
+    const prefab: PrefabJson = { waicaPrefab: 1, type: 'object', components: [{ type: 'Model', props }] }
+    const resolve = (Model: Record<string, unknown>) => resolveEntityComponents({ name: 'Hill', prefab: 'objects/hill', overrides: { Model } }, { 'objects/hill': prefab })[0]?.props
+    expect(resolve({ texture: '/grass.png', groundMaterials: { layers: [] } })).toEqual({ heightmap: props.heightmap, texture: '/grass.png' })
+    expect(resolve({ texture: '' })).toEqual({ ...props, texture: '' })
+    expect(resolve({ texture: '/grass.png', color: 5 })).toEqual({ ...props, texture: '/grass.png', color: 5 })
+    expect(resolve({})).toEqual(props)
+  })
+
   it('ignores overrides for a component type the prefab lacks', () => {
     const entity: SceneEntityJson = {
       name: 'slime-1',

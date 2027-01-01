@@ -1,4 +1,4 @@
-import { groundTextureLabel, type ArchetypeArt, type ParamSpec, type SceneComponentJson } from '@waica/engine'
+import { PNG_BIT_DEPTH_BYTES, PROJECT_TEXTURE_FILE_RE, groundTextureLabel, isSixteenBitPngHeader, projectTextureHint, resolvesProjectTexture, sixteenBitTextureWarning, type ArchetypeArt, type ParamSpec, type ProjectTexturePaths, type SceneComponentJson } from '@waica/engine'
 import { constants } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
@@ -6,25 +6,10 @@ import { artGlobHint, filesUnder, projectArtFiles, type ProjectArtFiles } from '
 import { objectRecord } from './component-metadata.js'
 import { add, type ValidationContext } from './validation-context.js'
 
-/** What a browser decodes in an `<img>`, which is how the engine loads a texture. */
-const IMAGE_FILE_RE = /\.(png|jpe?g|webp|gif|avif|svg)$/i
-
-/** A url that leaves the Project; whether it answers is not something a file check can know. */
-const OUTSIDE_URL_RE = /^(https?:|data:|\/\/)/i
-
-/** Every texture value that resolves, plus the images under public/ by the path they are served at. */
-export interface TextureRefs {
-  /** The archetype's image art uris and the "src/art/<file>" project paths. */
-  art: ReadonlySet<string>
-  /** Images under public/, without the "public/" prefix. */
-  served: ReadonlySet<string>
+export interface TextureRefs extends ProjectTexturePaths {
   /** The ones of both, but for the archetype's, that are a PNG of 16 bits per channel. */
   sixteenBit: ReadonlySet<string>
 }
-
-/** Where a PNG says its bits per channel: in its first chunk, after the signature. */
-const PNG_DEPTH_OFFSET = 24
-const PNG_SIGNATURE = '89504e470d0a1a0a'
 
 /** Open only regular files whose resolved path stays inside the Project. */
 export async function withProjectImage<T>(project: string, file: string, read: (handle: FileHandle) => Promise<T>): Promise<T | null> {
@@ -44,8 +29,8 @@ export async function withProjectImage<T>(project: string, file: string, read: (
 }
 
 async function isSixteenBitPng(handle: FileHandle): Promise<boolean> {
-  const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_DEPTH_OFFSET + 1), 0, PNG_DEPTH_OFFSET + 1, 0)
-  return bytesRead > PNG_DEPTH_OFFSET && buffer.toString('hex', 0, 8) === PNG_SIGNATURE && buffer[PNG_DEPTH_OFFSET] === 16
+  const { buffer, bytesRead } = await handle.read(Buffer.alloc(PNG_BIT_DEPTH_BYTES), 0, PNG_BIT_DEPTH_BYTES, 0)
+  return isSixteenBitPngHeader(buffer.subarray(0, bytesRead))
 }
 
 /** The names of `files`, each with its path relative to the Project, that are such a PNG. */
@@ -68,40 +53,14 @@ export async function projectTextureRefs(
   files?: ProjectArtFiles,
 ): Promise<TextureRefs> {
   const refs = new Set(art.filter((entry) => entry.kind === 'image').map((entry) => entry.uri))
-  const images = (files ?? (await projectArtFiles(projectPath))).bundled.filter((file) => IMAGE_FILE_RE.test(file)).map((file) => `src/art/${file}`)
+  const images = (files ?? (await projectArtFiles(projectPath))).bundled.filter((file) => PROJECT_TEXTURE_FILE_RE.test(file)).map((file) => `src/art/${file}`)
   for (const image of images) refs.add(image)
-  const served = (await filesUnder(path.join(projectPath, 'public'))).filter((file) => IMAGE_FILE_RE.test(file))
+  const served = (await filesUnder(path.join(projectPath, 'public'))).filter((file) => PROJECT_TEXTURE_FILE_RE.test(file))
   const onDisk = new Map([
     ...images.map((image): [string, string] => [image, image]),
     ...served.map((file): [string, string] => [file, path.join('public', file)]),
   ])
   return { art: refs, served: new Set(served), sixteenBit: await sixteenBitOf(projectPath, onDisk) }
-}
-
-/** The file a served url asks for: without "./" or "/", query or fragment, and percent-decoded. */
-function servedPath(value: string): string {
-  const bare = (value.split(/[?#]/, 1)[0] ?? '').replace(/^(\.?\/)/, '')
-  try {
-    return decodeURIComponent(bare)
-  } catch {
-    // A lone "%" is not an escape: the browser asks for it as written.
-    return bare
-  }
-}
-
-function resolvesTexture(value: string, refs: TextureRefs): boolean {
-  // Art is looked up by its exact key in the build; only a served path is a url.
-  return OUTSIDE_URL_RE.test(value) || refs.art.has(value) || refs.served.has(servedPath(value))
-}
-
-/** What most likely went wrong: another letter case, or the "public/" prefix a served path never has. */
-function textureHint(value: string, refs: TextureRefs): string {
-  if (value.startsWith('public/') && refs.served.has(value.slice('public/'.length))) {
-    return ' The game does not resolve "public/" paths (files under public/ are served from the site root): move it to src/art/.'
-  }
-  const wanted = value.replace(/^\//, '').toLowerCase()
-  const match = [...refs.art, ...refs.served].find((ref) => ref.toLowerCase() === wanted)
-  return match ? ` Paths are case-sensitive: did you mean "${match}"?` : ''
 }
 
 /**
@@ -186,16 +145,14 @@ interface AuthoredTexture {
 
 /** Chrome cannot copy such an image to the GPU with WebGPU, and shows it black or white; with WebGL2 it does. */
 function reportSixteenBits({ where, ref, value, file, safeLabel }:  AuthoredTexture & { value: string }, context: ValidationContext): void {
-  const { art, sixteenBit } = context.textureRefs
-  if (OUTSIDE_URL_RE.test(value) || !sixteenBit.has(art.has(value) ? value : servedPath(value))) return
-  const message = `${where} is "${safeLabel ?? value}", a PNG of 16 bits per channel, which a browser may draw black or white on WebGPU: save it with 8.`
-  add(context, 'warning', 'texture-16-bit', message, file, ref)
+  const message = sixteenBitTextureWarning({ where, value, label: safeLabel }, context.textureRefs)
+  if (message) add(context, 'warning', 'texture-16-bit', message, file, ref)
 }
 
 function reportTexture(texture: AuthoredTexture, context: ValidationContext): void {
   const { where, ref, value, file, safeLabel } = texture
   if (typeof value !== 'string' || value === '') return
-  if (resolvesTexture(value, context.textureRefs)) {
+  if (resolvesProjectTexture(value, context.textureRefs)) {
     reportSixteenBits({ ...texture, value }, context)
     return
   }
@@ -203,7 +160,7 @@ function reportTexture(texture: AuthoredTexture, context: ValidationContext): vo
     context,
     'error',
     'missing-texture',
-    `${where} references missing texture "${safeLabel ?? value}".${safeLabel && safeLabel !== value ? '' : artGlobHint(value, context.artFiles) || textureHint(value, context.textureRefs)}`,
+    `${where} references missing texture "${safeLabel ?? value}".${safeLabel && safeLabel !== value ? '' : artGlobHint(value, context.artFiles) || projectTextureHint(value, context.textureRefs)}`,
     file,
     ref,
   )

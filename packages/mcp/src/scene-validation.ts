@@ -1,4 +1,4 @@
-import { resolveSceneSpace, sceneRenderIssues, sceneShadowIssues } from '@waica/engine'
+import { mergePrefabComponentProps, resolveSceneSpace, sceneRenderIssues, sceneShadowIssues } from '@waica/engine'
 import type {
   ParamSpec,
   PrefabJson,
@@ -72,10 +72,7 @@ function resolvedEntityComponents(
   const overrides = objectRecord(entity.overrides)
   const inherited = componentList(prefab?.components).map((component) => ({
     type: component.type,
-    props: {
-      ...objectRecord(component.props),
-      ...objectRecord(overrides[component.type]),
-    },
+    props: mergePrefabComponentProps({ ...component, props: objectRecord(component.props) }, objectRecord(overrides[component.type])),
   }))
   return [...inherited, ...componentList(entity.components)]
 }

@@ -23,6 +23,17 @@ export function addEntity(core: EditorCore): void {
   core.selection.selectEntity(name)
 }
 
+/** Place a new ground using an image already checked by the picker. */
+export function addGround(core: EditorCore, heightmap: string): void {
+  const { scene, loadedScenePath, sceneSwitching } = core.scenes
+  if (scene?.render?.space !== '3d' || !loadedScenePath || sceneSwitching) return
+  const name = ops.uniqueName(scene, 'Ground')
+  const props = { heightmap, width: 16, length: 16, maxHeight: 2 }
+  core.commit(ops.addEntity(scene, { name, position: [0, 0, 0], components: [{ type: 'Model', props }] }), true)
+  core.view.setView({ kind: 'scene', path: loadedScenePath })
+  core.selection.selectEntity(name)
+}
+
 export function addPrefabToScene(core: EditorCore, ref: string): void {
   const { scene, openScenePath } = core.scenes
   if (!scene || !openScenePath) return

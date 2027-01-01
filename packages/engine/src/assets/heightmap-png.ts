@@ -22,6 +22,14 @@ export class HeightmapPngError extends Error {}
 
 const invalid = (): HeightmapPngError => new HeightmapPngError('invalid or truncated PNG')
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10]
+
+/** Bytes through the bit depth in the PNG's IHDR. For texture advice, not PNG validation. */
+export const PNG_BIT_DEPTH_BYTES = 25
+
+export function isSixteenBitPngHeader(bytes: Uint8Array): boolean {
+  return bytes[PNG_BIT_DEPTH_BYTES - 1] === 16 && SIGNATURE.every((byte, index) => bytes[index] === byte)
+}
+
 const CHANNELS = new Map([[0, 1], [2, 3], [3, 1], [6, 4]])
 const word = (bytes: Uint8Array, at = 0): number => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at)
 const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {

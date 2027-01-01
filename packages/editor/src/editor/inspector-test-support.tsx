@@ -94,6 +94,7 @@ function inspectorProps(
     stats: { points: 0 },
     actions: {},
     art: [HERO_ART, JUMP_SOUND],
+    textureFiles: new Map([[HERO_ART.path, '']]),
     uiPieces: [],
     urlFor: vi.fn((uri: string) => `url:${uri}`),
     onImportArt: vi.fn(() => Promise.resolve()),
