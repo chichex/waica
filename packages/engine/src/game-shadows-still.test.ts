@@ -7,17 +7,22 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('./test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { GltfModelBackend } from './assets/model-backend.js'
+import { Animator } from './components/animator.js'
 import { Model } from './components/model.js'
 import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Game } from './game.js'
+import type { GameOptions } from './game-options.js'
 import { createReflection3d } from './reflection-3d.js'
 import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
+import { StateMachine } from './state/state-machine.js'
 import { STILL_AFTER } from './still-casters.js'
 import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
 import { giveCoordinateSystem } from './test-reflection-3d.js'
+import { rigEntity, serveRig } from './test-rig.js'
 import { renderFrame, stepFrame } from './test-sprite-batches.js'
 import { drawnMeshes, drawShadowMap, opsByName, watchShadows, type ShadowOp } from './test-still-shadows.js'
 import { defined } from './test-support.js'
@@ -26,7 +31,7 @@ use3dTestEnvironment()
 
 type Kind = 'Sun' | 'PointLight' | 'SpotLight'
 
-const REGISTRY = registryOf({ Model, Sun, PointLight, SpotLight })
+const REGISTRY = registryOf({ Model, Sun, PointLight, SpotLight, Animator, StateMachine })
 const KINDS: Kind[] = ['Sun', 'PointLight', 'SpotLight']
 const LIT = KINDS.flatMap((kind) => [{ kind, maxLights: undefined }, { kind, maxLights: 2 }])
 
@@ -61,8 +66,8 @@ interface Stage {
   settle(): void
 }
 
-async function stage(entities: SceneEntityJson[], shadows: SceneShadowsJson = {}): Promise<Stage> {
-  const { game } = await ready3dGame()
+async function stage(entities: SceneEntityJson[], shadows: SceneShadowsJson = {}, options: Partial<GameOptions> = {}): Promise<Stage> {
+  const { game } = await ready3dGame(undefined, undefined, options)
   loadScene(game, scene3d(entities, { shadows }), REGISTRY)
   const renderer = lastFakeRenderer()
   const ops = watchShadows(renderer, (scene, camera) => {
@@ -115,6 +120,22 @@ describe.each(LIT)('a still scene under a $kind, with maxLights $maxLights', ({ 
 
     expect(place.drawn()).toEqual(drawn)
   })
+})
+
+it('draws the map again once the turn of a bone moves a rigid piece that hangs from it (issue #566)', async () => {
+  serveRig()
+  const charm = { ...box('Charm', 0), parent: 'Hero', bone: 'leg.L' }
+  const place = await stage([lightEntity('SpotLight'), rigEntity('Hero'), charm], {}, { models: new GltfModelBackend() })
+  await place.game.assets.ready()
+  place.frame(stepFrame)
+  place.settle()
+  // The first step lays what stands still under the skinned rig, which never does.
+  place.frame(stepFrame)
+  expect(place.drawn(stepFrame)).not.toContain('Charm')
+
+  defined(entityOf(place.game, 'Hero').get(Animator)).setBoneTurn('leg.L', [0, 0, 0.5])
+
+  expect(place.drawn(stepFrame)).toContain('Charm')
 })
 
 describe.each(LIT.filter(({ kind }) => kind !== 'Sun'))('a still $kind, with maxLights $maxLights', ({ kind, maxLights }) => {

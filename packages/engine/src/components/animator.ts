@@ -5,7 +5,8 @@ import { poseHash } from '../animation/pose-hash.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import { SkeletonMotion } from '../skeleton-motion.js'
 import { assembleAnimator } from './animator-assembly.js'
-import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord } from './animator-blends.js'
+import { type AnimatorBlend, blendReaders, paramsRead, readBlends, smoothingFor } from './animator-blends.js'
+import { type BoneTurn, BoneTurns } from './animator-bone-turns.js'
 export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
 import { type AnimationFile, animationFileSources, type AnimationFileSource, AnimatorFiles, type MappedAnimationFile, onceSettled } from './animator-files.js'
@@ -16,7 +17,7 @@ import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
 import { AnimatorRequests } from './animator-requests.js'
 import { AnimatorTravel } from './animator-root-motion.js'
-import type { AnimatorClipOverride } from './animator-sources.js'
+import { type AnimatorClipOverride, fadeOf } from './animator-sources.js'
 export type { AnimatorClipOverride } from './animator-sources.js'
 import type { AnimatorState } from './animator-state.js'
 export type { AnimatorLayerState, AnimatorState } from './animator-state.js'
@@ -45,7 +46,8 @@ import { Model } from './model.js'
  * the pose below (issue #465, ADR 0073), at the game's request: the
  * StateMachine drives the rest of the body and never a layer. The game can also
  * choose the second that the clip of the base shows (`setClipTime`, issue #562,
- * ADR 0094). In a 2D scene it creates nothing.
+ * ADR 0094), and turn a bone over what the clips do (`setBoneTurn`, issue #566,
+ * ADR 0095). In a 2D scene it creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -58,7 +60,7 @@ export class Animator extends Component implements ClipTarget {
     rootBone: { label: 'Root motion bone' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requests', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton', 'physicsPose',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requests', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton', 'physicsPose', 'turns',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -135,6 +137,8 @@ export class Animator extends Component implements ClipTarget {
   /** True while a build is expected (the glb, or a changed list's files, are loading): a mixer there already holds its pose. False once built, or once no Model can provide the clips. */
   private pending = false
   private physicsPose = false
+  /** The turns of `setBoneTurn`, over what the clips leave. */
+  private readonly turns = new BoneTurns((key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   private readonly rootTravel = new AnimatorTravel((key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   /** The clips on part of the body, over the mix. */
   private readonly layerMix = new AnimatorLayers({
@@ -185,7 +189,7 @@ export class Animator extends Component implements ClipTarget {
     this.followFiles()
     const second = at === undefined ? undefined : this.requests.finite(at, 'play')
     if (!this.mixer || this.pending) this.requests.queuePlay(name, second)
-    else if (this.requests.play(name, second)) this.current = name
+    else this.turns.beneath(() => { if (this.requests.play(name, second)) this.current = name })
   }
 
   /**
@@ -220,12 +224,12 @@ export class Animator extends Component implements ClipTarget {
    * what plays is how far the clip goes from its reference pose.
    */
   playLayer(layer: string, clip: string): void {
-    if (!this.physicsPose && this.game.space === '3d') this.layerMix.request(layer, clip, this.clipsPending)
+    if (!this.physicsPose && this.game.space === '3d') this.turns.beneath(() => this.layerMix.request(layer, clip, this.clipsPending))
   }
 
   /** Gives the layer's bones back to the body over `fade` seconds, from the weight its clip has. */
   stopLayer(layer: string): void {
-    if (!this.physicsPose && this.game.space === '3d') this.layerMix.request(layer, null, this.clipsPending)
+    if (!this.physicsPose && this.game.space === '3d') this.turns.beneath(() => this.layerMix.request(layer, null, this.clipsPending))
   }
 
   /**
@@ -250,6 +254,22 @@ export class Animator extends Component implements ClipTarget {
    */
   layerFinished(layer: string): boolean {
     return !this.clipsPending && this.layerMix.finished(layer)
+  }
+
+  /**
+   * Turns a bone of the Model over the pose of the clips (issue #566, ADR 0095):
+   * `[x, y, z]` radians around the axes of the character, this entity, in XYZ
+   * order as its `rotation` takes them. `bone` is its original glTF name, as in
+   * `rootBone`. The turn is applied once in each step of the Animator over what
+   * the clips left, whether or not they moved the bone, and never adds up; of
+   * several bones of one chain, from the parent to the child. It holds until the
+   * next call for that bone, and `null` takes it out. A change shows in the next
+   * update of the Animator. A body that physics took over is left alone, and the
+   * last turn given holds once it is back. A bone the Model does not have, or a
+   * value that is not three finite numbers, warns once and changes nothing.
+   */
+  setBoneTurn(bone: string, turn: BoneTurn | null): void {
+    if (this.game.space === '3d') this.turns.set(bone, turn)
   }
 
   /**
@@ -323,6 +343,7 @@ export class Animator extends Component implements ClipTarget {
   previewReset(): void {
     if (this.physicsPose || this.game.simulate || this.game.space !== '3d' || !this.mixer) return
     this.params.clear()
+    this.turns.restore()
     this.mix.clear()
     this.current = undefined
     this.requests.forget()
@@ -347,32 +368,31 @@ export class Animator extends Component implements ClipTarget {
       playing: !this.physicsPose && !pending && (target?.playing ?? false),
       poseHash: this.skeleton.root ? poseHash(this.skeleton.root) : '',
       weights: this.mix.weights(),
-      params: this.params.snapshot(this.blendParams()),
+      params: this.params.snapshot(paramsRead(this.blendReaders())),
       ...this.rootTravel.inspect(),
       ...this.layerMix.inspect(),
     }
   }
 
-  /** One step of the parameters, then of the fades, then of the mixer. */
+  /** One step of the parameters, then of the fades, then of the mixer, with the turns of the bones over it. */
   private advance(dt: number): void {
     this.params.step(dt, (name) => this.smoothingOf(name))
-    if (!this.mixer || this.pending) return
-    this.mix.step(dt)
-    this.layerMix.step(dt)
-    this.mixer.update(dt)
-    if (this.mix.hasCut || this.layerMix.hasCut) this.skeleton.cut()
-    this.layerMix.settle()
+    // Before the fades: one that ends stops its actions, which writes their bones.
+    this.turns.restore()
+    if (this.mixer && !this.pending) {
+      this.mix.step(dt)
+      this.layerMix.step(dt)
+      this.mixer.update(dt)
+      if (this.mix.hasCut || this.layerMix.hasCut) this.skeleton.cut()
+      this.layerMix.settle()
+    }
+    // While clips are pending too, over the pose there is.
+    if (this.handle) this.turns.apply(this.handle.root, this.entity.node, this.mixer !== null)
   }
 
   /** The smoothing of the first blend that reads `param`; none without one. */
   private smoothingOf(param: string): number {
-    const reader = this.blendReaders().find(([, reads]) => reads === param)
-    return reader === undefined ? 0 : blendSmoothing(this.authoredBlends()[reader[0]])
-  }
-
-  /** The parameters the blends read, in declaration order. */
-  private blendParams(): string[] {
-    return [...new Set(this.blendReaders().map(([, param]) => param))]
+    return smoothingFor(param, this.blendReaders(), () => this.authoredBlends())
   }
 
   /**
@@ -384,12 +404,9 @@ export class Animator extends Component implements ClipTarget {
     return this.built ? [...this.built] : blendReaders(this.authoredBlends())
   }
 
-  /** The authored blends by name; a `blends` that is not an object (JSON props arrive unchecked) warns once and counts as none. */
+  /** The authored blends by name, as far as they can be read. */
   private authoredBlends(): Readonly<Record<string, unknown>> {
-    const blends = blendsRecord(this.blends)
-    if (blends) return blends
-    this.warnOnce('blends', `[waica] "${this.entity.name}": blends must be an object of blends by name; none plays`)
-    return {}
+    return readBlends(this.blends, (message) => this.warnOnce('blends', `[waica] "${this.entity.name}": ${message}`))
   }
 
   /** The files of `animationFiles` and their bone maps; anything in it that is not one (JSON props arrive unchecked) warns once and counts as none. */
@@ -402,13 +419,9 @@ export class Animator extends Component implements ClipTarget {
     return this.attached && this.files.changed(this.fileSources())
   }
 
-  /** The fade into `name`: its own `clips[name].fade` when that is a finite number ≥ 0, else `fade`. */
+  /** The fade into `name`: its own `clips[name].fade` or `fade`. */
   private fadeInto(name: string): number {
-    const own = this.clips[name]?.fade
-    if (own === undefined) return this.fade
-    if (typeof own === 'number' && Number.isFinite(own) && own >= 0) return own
-    this.warnOnce(`fade:${name}`, `[waica] "${this.entity.name}": clips.${name}.fade must be a number of seconds ≥ 0; fading over ${this.fade}`)
-    return this.fade
+    return fadeOf(name, this, (message) => this.warnOnce(`fade:${name}`, `[waica] "${this.entity.name}": ${message}`))
   }
 
   /**
@@ -482,6 +495,7 @@ export class Animator extends Component implements ClipTarget {
 
   /** Stops and drops the mixer and its actions; three puts the clone they ran over back in the pose its file was built in. */
   private dropMixer(): void {
+    this.turns.restore()
     this.mix.clear()
     this.layerMix.clear()
     this.mixer?.stopAllAction()
@@ -512,7 +526,9 @@ export class Animator extends Component implements ClipTarget {
     this.current = this.requests.answer(this.initialClip)
     // The pose goes from the held one to the new clip's, with no frame of the rest in between. In edit mode a stage
     // shows the rest until a preview steps it, as a freshly built one does.
-    if (held && this.game.simulate) this.advance(0)
+    if (!this.game.simulate) return
+    if (held) this.advance(0)
+    else this.turns.apply(handle.root, this.entity.node, true)
   }
 
   private warnOnce(key: string, message: string, level: 'warn' | 'error' = 'warn'): void {

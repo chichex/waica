@@ -307,7 +307,7 @@ What sways a **Model** in a 3D scene, from its base, which stands still, to its 
 _Avoid_: sway animation (a clip of the **Animator** is one), breeze, weather
 
 **Animator**:
-The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The game can choose the second that a clip of the base shows, which holds it there until the game gives it back. The **Clip Target** of a 3D scene.
+The component that plays a Model's glTF clips, and those of other files made for its skeleton or for another one through a **Bone Map**: one mixer over the entity's own copy of the file, advanced once per **Simulation Step**, fading between clips from the weight each one has, with per-clip loop and speed overrides, a per-clip fade into each clip, **Root Motion** for the clips that opt in, **Blend**s, virtual clips that mix several by a named parameter, and **Animator Layer**s, which play a clip on part of the body over the rest or add one to the pose below. The game can choose the second that a clip of the base shows, which holds it there until the game gives it back, and turn a bone over what the clips do, around the character's axes. The **Clip Target** of a 3D scene.
 _Avoid_: animation controller, animation player, mixer (three's, which it owns)
 
 **Blend**:

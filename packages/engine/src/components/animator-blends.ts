@@ -48,9 +48,11 @@ export interface BlendBuild {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** An authored `blends` prop as a record by name, or undefined when it is not an object (JSON props arrive unchecked). */
-export function blendsRecord(blends: unknown): Readonly<Record<string, unknown>> | undefined {
-  return isRecord(blends) ? blends : undefined
+/** The authored `blends` prop by name; one that is not an object (JSON props arrive unchecked) warns and counts as none. */
+export function readBlends(blends: unknown, warn: (message: string) => void): Readonly<Record<string, unknown>> {
+  if (isRecord(blends)) return blends
+  warn('blends must be an object of blends by name; none plays')
+  return {}
 }
 
 /** The parameter a blend reads, or undefined when it names none. */
@@ -71,6 +73,17 @@ export function blendReaders(blends: Readonly<Record<string, unknown>>): (readon
 export function blendSmoothing(blend: unknown): number {
   const smoothing = isRecord(blend) ? blend.smoothing : undefined
   return typeof smoothing === 'number' && Number.isFinite(smoothing) && smoothing >= 0 ? smoothing : DEFAULT_BLEND_SMOOTHING
+}
+
+/** The parameters the blends read, in declaration order. */
+export function paramsRead(readers: readonly (readonly [string, string])[]): string[] {
+  return [...new Set(readers.map(([, param]) => param))]
+}
+
+/** The smoothing of the first blend that reads `param`; none without one. The blends are asked for only when one does. */
+export function smoothingFor(param: string, readers: readonly (readonly [string, string])[], blends: () => Readonly<Record<string, unknown>>): number {
+  const reader = readers.find(([, reads]) => reads === param)
+  return reader === undefined ? 0 : blendSmoothing(blends()[reader[0]])
 }
 
 /**

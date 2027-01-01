@@ -303,6 +303,25 @@ it('goes on between the two poses of a clip that the game moves to another secon
   expect(Math.max(...legs)).toBeGreaterThan(0.4)
 })
 
+it('draws a bone that the game turns over a held clip between its two turns (issue #566)', async () => {
+  const { game, animator, frames } = await open([STANDING])
+  animator.setClipTime(0.2)
+  let angle = 0
+  game.onUpdate(() => {
+    angle += 0.2
+    animator.setBoneTurn('leg.L', [0, 0, angle])
+  })
+  frames(6)
+
+  const shown = frames(24)
+
+  expect(stepsDrawn(shown).exact).toEqual([])
+  const { drawn, before, last } = defined(shown.find(({ entities }) => Math.abs(entities.fraction - 0.5) < EXACT), 'a frame halfway')
+  const [from, half, to] = [before, drawn, last].map((poses) => defined(poses[1]))
+  expect(gap(defined(from), defined(half))).toBeCloseTo(0.1, 4)
+  expect(gap(defined(half), defined(to))).toBeCloseTo(0.1, 4)
+})
+
 it('interpolates a ragdoll only for drawing and cuts back to animation on recovery', async () => {
   const character = { ...STANDING, position: [0, 2, 0] as [number, number, number], components: [...defined(STANDING.components), ...WALK_BODY] }
   const { game, hero, animator, frames } = await open([character])
