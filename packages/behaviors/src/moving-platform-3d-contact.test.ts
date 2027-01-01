@@ -13,7 +13,7 @@ import type { PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { MovingPlatform } from './moving-platform.js'
-import { block, course, platform, position, state, walker } from './test-moving-platform-3d.js'
+import { block, box, course, platform, position, state, walker } from './test-moving-platform-3d.js'
 
 use3dTestEnvironment()
 
@@ -214,5 +214,48 @@ describe('the path a platform was created with', () => {
     fixture.step(10)
     expect(position(fixture, 'Lift').toArray().map(round)).toEqual([0, 1, 0])
     expect(state(fixture)).toMatchObject({ path: [[0, 4, 0]] })
+  })
+
+  it('follows a point a script changed in place', async () => {
+    const fixture = await course([platform({ speed: 6 })])
+    const motion = defined(defined(fixture.game.find('Lift')).get(MovingPlatform)) as unknown as { path: number[][] }
+    defined(motion.path[0])[0] = 6
+    fixture.step(55)
+    // Past the 4 units of the path it was created with.
+    expect(position(fixture, 'Lift').x).toBeCloseTo(5.5, 3)
+  })
+})
+
+/** Whether the lift moved along +x in every one of the last `steps` steps. */
+function stillAdvancing(fixture: PhysicsFixture, steps: number): boolean {
+  let last = position(fixture, 'Lift').x
+  for (let step = 0; step < steps; step++) {
+    fixture.step(1)
+    if (position(fixture, 'Lift').x - last < 1e-6) return false
+    last = position(fixture, 'Lift').x
+  }
+  return true
+}
+
+describe('a lift that something beside it could hold', () => {
+  it('slides on under a rider that a wall holds sideways, on a path that rises a little', async () => {
+    const jammed: string[] = []
+    for (const speed of [0.25, 1]) {
+      for (const wallX of [0.85, 0.9185, 0.987]) {
+        const fixture = await course([platform({ path: [[4, 0.04, 0]], speed }), walker([0, 0.82, 0]), block('Wall', [wallX, 0.95, 0], [0.5, 1, 4])])
+        fixture.step(Math.round(1.8 / (speed / 60)) - 30)
+        if (!stillAdvancing(fixture, 30)) jammed.push(`speed ${speed}, wall at ${wallX}`)
+      }
+    }
+    expect(jammed).toEqual([])
+  })
+
+  it('pushes a dynamic box that rests on the floor instead of stopping a hair short of it', async () => {
+    const fixture = await course([
+      platform({ path: [[40, 0, 0]], speed: 0.5 }, [-1.1791, 0.3, 0]), box('Box', [0.37, 0.3, 0]), block('Floor', [0, -0.5, 0], [80, 1, 8]),
+    ])
+    fixture.step(150)
+    expect(stillAdvancing(fixture, 30)).toBe(true)
+    expect(position(fixture, 'Box').x).toBeGreaterThan(0.9)
   })
 })

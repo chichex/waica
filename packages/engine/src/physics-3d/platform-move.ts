@@ -100,13 +100,15 @@ class PlatformSweep {
   }
 
   private push(other: BodyRecord, delta: PlatformPosition): PlatformPosition | null {
-    const hit = this.touching(other, delta) ?? this.sweep(this.platform, other, { delta, gap: APPROACH_GAP })
+    // A dynamic body is pushed by Rapier on contact: stopping short of it would leave it where it is.
+    const gap = other.kind === 'kinematic' ? APPROACH_GAP : 0
+    const hit = this.touching(other, delta) ?? this.sweep(this.platform, other, { delta, gap })
     if (!hit) return STILL
     // Push out of the approaching face, not along the platform's tangential travel.
     const distance = Math.max(0, dot(hit.normal, delta)) * (1 - hit.fraction)
     const wanted = times(hit.normal, distance)
-    const gap = other.kind === 'kinematic' && wanted.y < -TOUCH * length(wanted) ? REST_GAP : 0
-    const stop = this.clearance(other, wanted, { gap })
+    const rest = other.kind === 'kinematic' && wanted.y < -TOUCH * length(wanted) ? REST_GAP : 0
+    const stop = this.clearance(other, wanted, { gap: rest })
     if (!stop) return wanted
     if (other.kind !== 'kinematic') return null
     return this.pushCharacterAroundStop(other, { delta, hit, distance, wanted, stop })
@@ -163,7 +165,8 @@ class PlatformSweep {
     const delta = minus(wanted, allowed)
     // Count the gap the controller would restore by snapping up. When only
     // sideways carry is lost, the deck may still slide under the rider.
-    const gap = other.kind === 'kinematic' && delta.y > TOUCH * length(delta) ? REST_GAP : 0
+    // Only what stops the rider from above keeps it from rising: under a wall that holds it sideways the deck slides on.
+    const gap = other.kind === 'kinematic' && delta.y > TOUCH * length(delta) && stop.normal.y > 0.5 ? REST_GAP : 0
     const squeeze = this.sweep(this.platform, other, { delta, gap })
     return squeeze && squeeze.fraction < 1 - TOUCH ? null : allowed
   }
