@@ -14,7 +14,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { Model, PointLight, THREE, type Game, type SceneJson, type SceneRegistry } from '@waica/engine'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
-import { installViewportHost, liveGame, mountViewport, removeViewportHost, type MountedViewport } from './test-viewport'
+import { gizmoArrowAt, installViewportHost, liveGame, mountViewport, mouseAt, removeViewportHost, type MountedViewport } from './test-viewport'
 
 const REGISTRY_3D: SceneRegistry = { components: { Model, PointLight } }
 
@@ -138,6 +138,21 @@ describe('the gizmo against the selection and the orbit controls (issue #173 CA-
     mounted.rerender({ selected: null })
     await tick()
     expect(gizmoOf(game).object).toBeUndefined()
+  })
+
+  it('gives a primary drag to the handle it started on, not to the marquee', async () => {
+    const onRangeSelect = vi.fn()
+    const { mounted, game, onTransformed } = await mount({ onRangeSelect })
+    const tip = gizmoArrowAt(game, 'X')
+    const start = mouseAt(game, tip.toArray())
+    const end = mouseAt(game, tip.add(new THREE.Vector3(1, 0, 0)).toArray())
+    fireEvent.pointerDown(mounted.canvas, start)
+    expect(gizmoOf(game).dragging).toBe(true)
+    fireEvent.pointerMove(mounted.canvas, { ...end, button: -1, buttons: 1 })
+    expect(document.querySelector('.ed-marquee')).toBeNull()
+    fireEvent.pointerUp(mounted.canvas, end)
+    expect(onTransformed).toHaveBeenCalledTimes(1)
+    expect(onRangeSelect).not.toHaveBeenCalled()
   })
 
   it('turns the orbit controls off while dragging', async () => {

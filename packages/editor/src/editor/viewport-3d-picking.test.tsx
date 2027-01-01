@@ -53,7 +53,7 @@ async function tick(): Promise<void> {
   act(() => loop(16))
 }
 
-const callbacks = () => ({ onSelect: vi.fn(), onToggleSelect: vi.fn(), onSelectCamera: vi.fn() })
+const callbacks = () => ({ onSelect: vi.fn(), onToggleSelect: vi.fn(), onSelectCamera: vi.fn(), onRangeSelect: vi.fn() })
 
 async function mount(overrides: Parameters<typeof mountViewport>[0] = {}) {
   const spies = callbacks()
@@ -118,6 +118,13 @@ describe('picking in 3D edit mode (issue #173 CA-13)', () => {
     expect(onSelect).not.toHaveBeenCalled()
     expect(onToggleSelect).not.toHaveBeenCalled()
   })
+})
+
+it('keeps the selection on a Shift click on empty space without starting a marquee', async () => {
+  const { mounted, onSelect, onRangeSelect } = await mount({ selected: 'Crate' })
+  clickWorld(mounted, { x: 0, y: 0, z: 4 }, { shiftKey: true })
+  expect(onSelect).not.toHaveBeenCalled()
+  expect(onRangeSelect).not.toHaveBeenCalled()
 })
 
 it('never selects an entity by one of the copies of its Model (issue #482)', async () => {

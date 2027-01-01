@@ -9,6 +9,7 @@ import type { TilemapBrushSelection } from './tilemap-brush'
 import { usePrefabDrop } from './use-prefab-drop'
 import { useViewportGame, useViewportHandle } from './use-viewport-game'
 import { useViewportPointer } from './use-viewport-pointer'
+import { alignmentSelection } from './viewport-3d-align'
 import { navigate3d, useViewport3dShortcuts } from './viewport-3d-keys'
 import { isThreeDScene } from './viewport-camera'
 import { frameEditView, zoomEditView } from './viewport-game'
@@ -77,7 +78,7 @@ interface Props {
   onSelect(name: string | null): void
   /** Shift-click on an entity: toggles it in the multi-selection. */
   onToggleSelect?(name: string): void
-  /** Marquee (Shift-drag on empty space): replaces the selection wholesale. */
+  /** Marquee: reports the full selection after an empty-space drag (Shift-drag in 2D). */
   onRangeSelect?(names: string[]): void
   onSelectCamera?(): void
   onMoved(name: string, position: [number, number]): void
@@ -102,7 +103,7 @@ interface Props {
   onPolygonChanged?(name: string, componentType: string, points: CollisionPoint[]): void
   /** Accepts 'waica/prefab' drops (refs) at a 2D point, or a 3D one in a 3D scene; omit to reject drops (prefab stage). */
   onDropPrefab?(ref: string, world: [number, number] | [number, number, number]): void
-  /** Commits the transforms a released 3D gizmo drag left, all at once (issue #173 CA-19, CA-21). */
+  /** Commits 3D transform edits together, in one undo step. */
   onTransformed?: (changes: TransformChange[]) => void
   componentEdit?: ViewportLive['componentEdit']
   onComponentEdited?: ViewportLive['onComponentEdited']
@@ -123,10 +124,12 @@ interface ChromeProps {
   grid: GridSettings
   onGridChange?: (next: GridSettings) => void
   settings3d: Viewport3dSettings
+  canAlign: boolean
+  canMoveEntity: boolean
 }
 
 /** The floating tools over the edit viewport: the grid's (and, in 3D, the helpers toggle and the gizmo's), and navigation. */
-function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, onGridChange, settings3d }: ChromeProps) {
+function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, onGridChange, settings3d, canAlign, canMoveEntity }: ChromeProps) {
   if (mode !== 'edit') return null
   const { view3dRef } = session
   const helpers = { helpers: settings3d.helpers, onHelpersChange: settings3d.setHelpers }
@@ -140,6 +143,7 @@ function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, 
           onFrameCamera={prefabStage ? undefined : () => view3dRef.current?.resetToScene()}
           onFrameSelection={() => view3dRef.current?.frameSelection()}
           ground={prefabStage ? { shown: settings3d.ground, onChange: settings3d.setGround } : undefined}
+          align={{ canMoveView: canAlign, canMoveEntity, onAlign: (direction) => view3dRef.current?.align(direction) }}
         />
       ) : (
         <ViewportNavTools onZoom={(factor) => zoomEditView(session, factor)} onFrameCamera={showCamera ? () => frameEditView(session) : undefined} />
@@ -159,13 +163,15 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   useViewportHandle(ref, session)
   useDevViewportPick(view3dRef)
   useViewport3dShortcuts(view3dRef, (gizmoMode) => settings3d.setGizmo({ ...settings3d.gizmo, mode: gizmoMode }))
+  // A 3D scene is seen through the Editor Camera (ADR 0030): a focusable surface the keyboard navigates.
+  const threeD = isThreeDScene(scene)
+  const canAlign = alignmentSelection(live) !== null
   const pointer = useViewportPointer(
     { ...session, showCamera },
     { onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onTilemapStroke, onCopiesStroke },
+    { mode, threeD, scenePath, epoch },
   )
   const drop = usePrefabDrop({ ...session, onDropPrefab })
-  // A 3D scene is seen through the Editor Camera (ADR 0030): a focusable surface the keyboard navigates.
-  const threeD = isThreeDScene(scene)
   const surface = { ref: surfaceRef, className: `ed-viewport ${mode === 'edit' ? 'is-edit' : 'is-play'} ${drop.dropHover ? 'is-dropping' : ''}`, ...pointer.handlers, ...drop.handlers }
 
   return (
@@ -182,7 +188,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
           <div ref={uiScaleRef} />
         </div>
       )}
-      <ViewportChrome session={session} mode={mode} threeD={threeD} prefabStage={prefabStage} showCamera={showCamera} grid={grid} onGridChange={onGridChange} settings3d={settings3d} />
+      <ViewportChrome session={session} mode={mode} threeD={threeD} prefabStage={prefabStage} showCamera={showCamera} grid={grid} onGridChange={onGridChange} settings3d={settings3d} canAlign={canAlign} canMoveEntity={canAlign && !prefabStage && onTransformed !== undefined} />
     </>
   )
 })
