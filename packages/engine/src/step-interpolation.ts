@@ -79,7 +79,8 @@ export class StepInterpolation {
   /** Puts back everything `takeBack` moved, exactly, however far it got. */
   putBack(): void {
     if (this.restores.length === 0) return
-    for (const restore of this.restores) restore()
+    // Last moved, first back: what two of them moved, as a node that two skeletons measure, ends where the first found it.
+    for (const restore of this.restores.reverse()) restore()
     this.restores.length = 0
     resolveTransforms(this.game)
     if (this.game.space === '3d') this.refreshMatrices()
