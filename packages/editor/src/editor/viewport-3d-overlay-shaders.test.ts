@@ -19,6 +19,7 @@ describe.each([false, true])('editor shader build (forceWebGL=%s)', (forceWebGL)
     expect(fragmentShader).toMatch(/frag_depth|gl_FragDepth/)
     expect(fragmentShader).toContain('fwidth(')
     expect(fragmentShader).toContain('editorGridCell')
+    expect(fragmentShader).toMatch(/mix\([^,]*editorGridMinor,\s*[^,]*editorGridMajor,/)
     expect(fragmentShader).toContain('discard')
   })
 

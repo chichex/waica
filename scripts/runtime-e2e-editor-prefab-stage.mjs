@@ -266,9 +266,30 @@ function skeletonGroupInPage() {
   return {
     hangs: [sword?.parent === root, blade?.parent === sword, guard?.parent === sword],
     reach: sword.position.distanceTo(root.position),
-    outlined: Boolean(game.drawEditOverlay) && !boxed,
-    framed: inView(blade) && inView(root),
+    boxed,
+    framed: inView(blade) && inView(guard) && inView(root),
   }
+}
+
+/** Records which entities submit polygons to the selection mask, not just whether the overlay runs. */
+async function outlinedStageEntities() {
+  const game = globalThis.__waicaEditor.viewportGame()
+  const { renderer } = game
+  const owners = new Map()
+  for (const entity of game.entities) entity.node.traverse((node) => owners.set(node, entity.name))
+  const outlined = new Set()
+  const draw = renderer.renderObject
+  renderer.renderObject = function (...args) {
+    const [object, scene] = args
+    if (scene === game.scene && renderer.getRenderTarget()?.depthBuffer === false) outlined.add(owners.get(object) ?? '(helper)')
+    return draw.apply(this, args)
+  }
+  try {
+    await new Promise((resolve) => globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve)))
+  } finally {
+    renderer.renderObject = draw
+  }
+  return [...outlined]
 }
 
 /** The skeleton's stage: the prefab and its sword are drawn and framed together; only the selected Model is outlined. */
@@ -282,7 +303,8 @@ async function skeletonStage({ page, inspector, helpers, label }) {
   const group = await page.evaluate(skeletonGroupInPage)
   assert.deepEqual(group.hangs, [true, true, true], 'the Sword must hang from the skeleton, and the Blade and the Guard from the Sword')
   assert.ok(group.reach > 0.2 && group.reach < 2, `the sword must sit in the skeleton's hand, off its feet; ${JSON.stringify(group)}`)
-  assert.ok(group.outlined && group.framed, `the Model is outlined instead of boxed, but the framing must still take in the sword; ${JSON.stringify(group)}`)
+  assert.ok(!group.boxed && group.framed, `there is no fallback box, but framing still takes in the sword; ${JSON.stringify(group)}`)
+  assert.deepEqual(await page.evaluate(outlinedStageEntities), ['skeleton'], 'the selection mask includes the skeleton but none of its unselected sword meshes')
   const base = await canvasShot(page)
   await helpers.keepScreenshot(`${label}-prefab-stage-skeleton.png`, base)
   const hidden = await shotWith(page, {

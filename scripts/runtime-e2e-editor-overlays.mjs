@@ -14,20 +14,28 @@ function showEntities(page, visible) {
 }
 
 /** Compare the amber edge on the wall with the actual, unoccluded outline of the Knight in the same pose. */
-async function outlinePixels({ empty, knight, covered, selected }) {
-  const [bg, visible, wall, outline] = await Promise.all([empty, knight, covered, selected].map(globalThis.decodePng))
+async function outlinePixels({ empty, knight, covered, selected, uncovered }) {
+  const [bg, visible, wall, outline, reference] = await Promise.all([empty, knight, covered, selected, uncovered].map(globalThis.decodePng))
   const rgbDiff = (a, b, at) => Math.max(...[0, 1, 2].map((c) => Math.abs(a.data[at + c] - b.data[at + c])))
-  let changed = 0
+  const isAmberChange = (before, after, at) => {
+    const [r, g, b] = after.data.subarray(at, at + 3)
+    return r >= 230 && g >= 145 && g <= 210 && b <= 40 && rgbDiff(before, after, at) >= 20
+  }
+  let throughWall = 0
+  let unobstructed = 0
+  let shared = 0
   let atEdge = 0
   for (let i = 0; i < outline.data.length; i += 4) {
-    const [r, g, b] = outline.data.subarray(i, i + 3)
-    if (r < 230 || g < 145 || g > 210 || b > 40 || rgbDiff(wall, outline, i) < 20) continue
-    changed += 1
+    const through = isAmberChange(wall, outline, i)
+    if (through) throughWall += 1
+    if (!isAmberChange(visible, reference, i)) continue
+    unobstructed += 1
+    if (through) shared += 1
     const neighbors = [-3, 0, 3].flatMap((y) => [-3, 0, 3].map((x) => i + 4 * (x + y * outline.width)))
     const onKnight = neighbors.map((at) => rgbDiff(bg, visible, at) > 8)
     if (onKnight.includes(true) && onKnight.includes(false)) atEdge += 1
   }
-  return { changed, atEdge }
+  return { throughWall, unobstructed, shared, atEdge }
 }
 
 async function checkOutline({ page, inspector, canvasShot }) {
@@ -41,8 +49,13 @@ async function checkOutline({ page, inspector, canvasShot }) {
   await showEntities(page, { Player: true })
   await page.locator('button.ed-x-item').filter({ hasText: /Player$/ }).first().click()
   const selected = await canvasShot(page)
-  const { changed, atEdge } = await inspector.evaluate(outlinePixels, { empty, knight, covered, selected })
-  assert.ok(changed > 100 && atEdge > 0.9 * changed, `the amber pixels must trace the hidden Knight: ${atEdge}/${changed}`)
+  await showEntities(page, { Wall: false })
+  const uncovered = await canvasShot(page)
+  await showEntities(page, { Wall: true })
+  const pixels = await inspector.evaluate(outlinePixels, { empty, knight, covered, selected, uncovered })
+  const { throughWall, unobstructed, shared, atEdge } = pixels
+  assert.ok(unobstructed > 100 && atEdge > 0.9 * unobstructed, `the amber edge must trace the Knight: ${JSON.stringify(pixels)}`)
+  assert.ok(shared > 0.95 * Math.max(throughWall, unobstructed), `nearly the same full outline must show with and without the wall: ${JSON.stringify(pixels)}`)
 }
 
 /** A low, level camera sees ground past the old boundary at z=-25 (view depth 31). */
@@ -56,9 +69,14 @@ function gridSamplePoints() {
   game.camera.updateMatrixWorld()
   const screen = (x, y, z) => game.worldToScreen({ x, y, z })
   return {
-    bands: [[22, 29], [34, 42], [55, 65], [78, 89], [101, 108]].map(([near, far]) => [screen(0, 0, 6 - far), screen(0, 0, 6 - near)]),
+    bands: [[22, 29], [34, 42], [55, 65], [78, 89], [101, 108]].map(([near, far]) => ({
+      axis: screen(0, 0, 6 - far).x,
+      major: [screen(-5, 0, 6 - far), screen(-5, 0, 6 - near)],
+    })),
     wall: [screen(2.3, 0.8, -14.85), screen(3.7, 0.35, -14.85)],
     gap: screen(-2.25, 0, -7.25),
+    // The default cell is 0.5: compare the ninth and tenth lines at the same depth, away from the axes.
+    strength: [screen(-4.5, 0, -16.25), screen(-5, 0, -16.25)],
   }
 }
 
@@ -68,19 +86,33 @@ async function gridPixels({ off, on, samples }) {
     const i = 4 * (y * a.width + x)
     return Math.max(...[0, 1, 2].map((c) => Math.abs(a.data[i + c] - b.data[i + c])))
   }
-  const bands = samples.bands.map(([top, bottom]) => {
-    const center = Math.round(top.x)
+  const peak = (x, y) => Math.max(...[-2, -1, 0, 1, 2].map((offset) => diff(Math.round(x) + offset, Math.round(y))))
+  const mean = (scores) => scores.reduce((sum, score) => sum + score, 0) / scores.length
+  const bands = samples.bands.map(({ axis, major: [top, bottom] }) => {
     const rows = Array.from({ length: Math.floor(bottom.y) - Math.ceil(top.y) + 1 }, (_, i) => Math.ceil(top.y) + i)
-    const axis = rows.map((y) => Math.max(...[-2, -1, 0, 1, 2].map((x) => diff(center + x, y))))
-    const offAxis = rows.filter((y) => Array.from({ length: 80 }, (_, i) => diff(center - 12 - i, y)).some((delta) => delta > 4)).length
-    return { min: Math.min(...axis), mean: axis.reduce((sum, score) => sum + score, 0) / rows.length, offAxis }
+    const onAxis = rows.map((y) => peak(axis, y))
+    // Follow the same off-axis grid line through each band rather than counting an axis as a cell.
+    const offAxis = rows.map((y) => peak(top.x + (bottom.x - top.x) * (y - top.y) / (bottom.y - top.y), y))
+    return { min: Math.min(...onAxis), mean: mean(onAxis), offAxis: mean(offAxis) }
   })
   const [top, bottom] = samples.wall
   let wall = 0
   for (let y = Math.ceil(top.y); y < bottom.y; y += 1) {
     for (let x = Math.ceil(top.x); x < bottom.x; x += 1) wall += diff(x, y)
   }
-  return { bands, wall, gap: diff(Math.round(samples.gap.x), Math.round(samples.gap.y)) }
+  return { bands, wall, gap: diff(Math.round(samples.gap.x), Math.round(samples.gap.y)), strength: samples.strength.map(({ x, y }) => peak(x, y)) }
+}
+
+function drawWallWithoutDepth() {
+  const game = globalThis.__waicaEditor.viewportGame()
+  game.find('Wall').node.traverse((object) => {
+    if (!object.isMesh) return
+    // Route the wall through the transparent pass but keep its full opacity for an exact pixel check.
+    object.renderOrder = -1
+    object.material.transparent = true
+    object.material.depthWrite = false
+    object.material.needsUpdate = true
+  })
 }
 
 async function checkGrid({ page, inspector, canvasShot }) {
@@ -91,13 +123,23 @@ async function checkGrid({ page, inspector, canvasShot }) {
   const off = await canvasShot(page)
   await toggleTo(page, 'Show grid', true)
   const on = await canvasShot(page)
-  const { bands, wall, gap } = await inspector.evaluate(gridPixels, { on, off, samples })
+  const { bands, wall, gap, strength } = await inspector.evaluate(gridPixels, { on, off, samples })
   const [near, beyondOldEdge, middle, distant, faded] = bands
-  assert.ok(beyondOldEdge.min > 0 && beyondOldEdge.offAxis > 0, `lines must continue past the old edge: ${JSON.stringify(bands)}`)
   assert.ok(bands.slice(0, -1).every(({ min }) => min > 0) && near.mean * 0.6 < beyondOldEdge.mean && beyondOldEdge.mean > middle.mean && middle.mean > distant.mean && faded.mean === 0,
-    `the grid should fade to nothing before far clipping, without an edge: ${JSON.stringify(bands)}`)
+    `the axis must fade to nothing before far clipping: ${JSON.stringify(bands)}`)
+  assert.ok(beyondOldEdge.offAxis > middle.offAxis && middle.offAxis > distant.offAxis && distant.offAxis > 0 && faded.offAxis === 0,
+    `cell lines must continue and fade beyond the old edge, not just the axis: ${JSON.stringify(bands)}`)
+  const [minor, major] = strength
+  assert.ok(minor > 0 && major > 1.2 * minor, `the tenth line must be stronger than its neighbor: ${strength}`)
   assert.equal(wall, 0, 'grid lines behind the wall must not draw on it')
   assert.equal(gap, 0, 'the background between grid lines must not change')
+
+  await page.evaluate(drawWallWithoutDepth)
+  const blendedOn = await canvasShot(page)
+  await toggleTo(page, 'Show grid', false)
+  const blendedOff = await canvasShot(page)
+  const blended = await inspector.evaluate(gridPixels, { on: blendedOn, off: blendedOff, samples })
+  assert.equal(blended.wall, 0, 'a wall in the transparent pass must still blend over the grid')
 }
 
 export async function checkEditor3dOverlays({ page, url, files, scenePath, openProject, inspector, canvasShot, savedScene, saveSettleMs }) {

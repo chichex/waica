@@ -879,9 +879,8 @@ export class Game {
       prepareForCamera(this)
       this.shadows.sync(this.renderer)
       this.frame.draw()
-      if (this.editing && this.sceneSpace === '3d') this.drawEditOverlay?.(this.renderer)
-      // Never pin outline shaders across scenes: they belong to the selection that drew them.
-      if (this.sceneSpace === '3d' && !this.drawEditOverlay) this.programs.frameDrawn()
+      const drawOverlay = this.editing ? this.drawEditOverlay : null
+      if (this.sceneSpace === '3d') this.programs.frameDrawn(drawOverlay ? () => drawOverlay(this.renderer) : undefined)
       this.spriteBatches.frameDrawn()
     } finally {
       restoreBase()

@@ -90,20 +90,23 @@ function overlaysOf(game: Game, name: string): THREE.Object3D[] {
 const round = (values: readonly number[]): number[] => values.map((value) => Math.round(value * 1000) / 1000 + 0)
 
 function gridOf(game: Game) {
-  const [grid] = shown(game, 'waica:editor-grid-3d')
+  const [overlay] = shown(game, 'waica:editor-grid-3d')
+  const grid = overlay?.children[0]
   if (!(grid instanceof THREE.Mesh) || !(grid.material instanceof GridMaterial)) throw new Error('expected the grid triangle')
   const geometry: unknown = grid.geometry
   if (!(geometry instanceof THREE.BufferGeometry)) throw new Error('expected grid geometry')
-  return { material: grid.material, geometry }
+  return { overlay, material: grid.material, geometry }
 }
 
 describe('the 3D grid', () => {
   it('keeps one triangle and blends lines against the scene depth without writing it', async () => {
     const { game, mounted } = await mount()
-    const { geometry, material } = gridOf(game)
+    const { overlay, geometry, material } = gridOf(game)
     const positions: unknown = geometry.getAttribute('position')
     expect(positions).toMatchObject({ count: 3 })
-    expect(material).toMatchObject({ transparent: true, depthTest: true, depthWrite: false })
+    expect(overlay).toBeInstanceOf(THREE.Group)
+    expect(overlay?.renderOrder).toBe(Number.POSITIVE_INFINITY)
+    expect(material).toMatchObject({ transparent: false, blending: THREE.CustomBlending, depthTest: true, depthWrite: false })
     expect(material.depthNode).not.toBeNull()
     expect(material.cell.value).toBe(0.5)
     expect(GRID_STYLE).toMatchObject({ majorEvery: 10, xAxis: 0xd8484f, zAxis: 0x4a74e0 })

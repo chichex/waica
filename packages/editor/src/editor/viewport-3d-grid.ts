@@ -1,4 +1,4 @@
-import { THREE, type Game } from '@waica/engine'
+import { THREE, setEmissive, type Game } from '@waica/engine'
 import {
   cameraFar, cameraNear, cameraPosition, cameraProjectionMatrixInverse, cameraWorldMatrix, float, Fn, mix, smoothstep,
   uniform, uv, vec2, vec3, vec4, viewZToPerspectiveDepth,
@@ -34,7 +34,12 @@ const gridColor = (hex: number) => uniform(new THREE.Color(hex))
 function setGridNodes(material: THREE.NodeMaterial, cell: THREE.Node<'float'>): void {
   const ndc = uv().mul(vec2(2, -2)).add(vec2(-1, 1))
   material.vertexNode = vec4(ndc, 0.5, 1)
-  material.transparent = true
+  // Blend after opaque depth is ready, but before transparent surfaces (including refraction).
+  material.blending = THREE.CustomBlending
+  material.blendSrc = THREE.SrcAlphaFactor
+  material.blendDst = THREE.OneMinusSrcAlphaFactor
+  material.blendSrcAlpha = THREE.OneFactor
+  material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
   material.depthTest = true
   material.depthWrite = false
   material.fog = false
@@ -54,7 +59,11 @@ function setGridNodes(material: THREE.NodeMaterial, cell: THREE.Node<'float'>): 
     const axes = lineCoverage(at.abs(), at.fwidth()).toVar()
     const alpha = minor.max(major).max(axes.x).max(axes.y).toVar()
     const weight = alpha.max(1e-8)
-    const plain = mix(gridColor(GRID_STYLE.minor), gridColor(GRID_STYLE.major), major.div(weight))
+    const plain = mix(
+      gridColor(GRID_STYLE.minor).setName('editorGridMinor'),
+      gridColor(GRID_STYLE.major).setName('editorGridMajor'),
+      major.div(weight),
+    )
     const color = mix(mix(plain, gridColor(GRID_STYLE.xAxis), axes.y.div(weight)), gridColor(GRID_STYLE.zAxis), axes.x.div(weight))
     const fade = smoothstep(0.25, 0.9, depth.div(cameraFar)).oneMinus()
     inverseDepth.lessThanEqual(float(1).div(cameraFar)).or(depth.lessThan(cameraNear)).or(alpha.equal(0)).discard()
@@ -75,11 +84,15 @@ export class GridMaterial extends THREE.NodeMaterial {
 export function createGrid3d(game: Game) {
   const material = new GridMaterial()
   const surface = screenTriangle(material)
-  surface.name = 'waica:editor-grid-3d'
-  surface.visible = false
-  addOverlay(game, surface)
+  const overlay = new THREE.Group().add(surface)
+  overlay.name = 'waica:editor-grid-3d'
+  // Group order sorts before mesh renderOrder. Be last even after opaque Models inside ordered groups.
+  overlay.renderOrder = Number.POSITIVE_INFINITY
+  overlay.visible = false
+  setEmissive(surface, true)
+  addOverlay(game, overlay)
   return (grid: GridSettings, visible: boolean): void => {
-    surface.visible = visible
+    overlay.visible = visible
     material.cell.value = grid.size
   }
 }
