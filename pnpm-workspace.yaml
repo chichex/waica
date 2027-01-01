@@ -2,9 +2,8 @@ packages:
   - packages/*
   - examples/*
 
-# monaco-editor 0.57.0 pins dompurify 3.4.15, which has a critical and a high
-# advisory (GHSA-mrv2-3pqr-j5jr among them), and every dompurify below 3.5.0 has
-# a high one (GHSA-hrxw-jjj6-2g2j). Drop this once
-# monaco-editor depends on a patched dompurify.
+# monaco-editor 0.58.0 pins dompurify 3.4.17, and every dompurify below 3.5.0
+# has a high advisory (GHSA-hrxw-jjj6-2g2j). Drop this once monaco-editor
+# depends on a patched dompurify.
 overrides:
   dompurify: '>=3.5.0'

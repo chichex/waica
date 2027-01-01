@@ -1,6 +1,6 @@
 {
   "scenario": "night-forest-1",
-  "commit": "a40a8635",
+  "commit": "f92fb5e8",
   "backend": "webgpu",
   "host": {
     "platform": "linux",
@@ -13,23 +13,23 @@
     "meshes": 71,
     "visibleMeshes": 57,
     "geometries": 34,
-    "materials": 25,
+    "materials": 52,
     "textures": 2,
     "textureSources": 2,
     "entitiesSpawned": 34,
     "entitiesDestroyed": 0,
-    "materialsCreated": 25,
+    "materialsCreated": 52,
     "geometriesCreated": 34
   },
   "triangles": 1494702,
   "timings": {
     "frames": 8,
-    "medianMs": 4.649999976158142,
-    "p95Ms": 73.20000004768372,
+    "medianMs": 4.799999952316284,
+    "p95Ms": 26.700000047683716,
     "overBudget": true,
     "gcPauses": {
-      "count": 0,
-      "totalMs": 0
+      "count": 1,
+      "totalMs": 1.47
     }
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@waica/editor",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "description": "Waica Editor — create projects, drag entities, edit scenes and code, play in place",
   "license": "MIT",
   "private": true,
@@ -19,7 +19,7 @@
     "@waica/archetype-topdown": "workspace:^",
     "@waica/behaviors": "workspace:^",
     "@waica/engine": "workspace:^",
-    "monaco-editor": "^0.57.0",
+    "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0"
@@ -28,7 +28,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",

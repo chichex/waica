@@ -88,7 +88,8 @@ short horizontal streak, and the halo of a large blurred object has a small notc
 its convex corners. It does not redraw
 the scene, and uses three frame-sized targets when the scene would otherwise draw straight
 to the canvas. See the [integrated GPU benchmark procedure](../bench/README.md#depth-of-field-issue-507);
-the measured cost is pending the close of this stage of #432.
+on an integrated AMD GPU at 1920×1080 it took 4 to 9 ms more per frame, a quarter to a half
+of a 60 fps frame: on such a GPU, keep it for a cut-scene or a smaller canvas.
 
 ## Migrating to 0.38.0: root motion
 
@@ -101,6 +102,33 @@ Choose the joint that carries the planar travel. If the selected joint is the hi
 Planar travel is now read in the entity's axes. Upright rigs that do not opt into turning clips keep their existing travel. A tilted armature (for example, one exported with a 90° turn above its root) now travels along the Model's ground plane and keeps its vertical motion in the pose. Remove any asset or script correction that compensated for the old direction.
 
 `inspect_runtime` adds `rootTurnRadians`, a signed number that is `0` when the last step asked for no turn. Update tests that compare a whole Animator state. No clip turns its entity unless it opts into [`rootTurn`](#turning-clips).
+
+## Migrating to 0.38.0: everything else in 3D
+
+Everything below is off until a scene asks for it, and a scene that asks for none of it needs no change, except where this list says so.
+
+**Check these in an existing game:**
+
+- **Movers and moving platforms.** A 3D `Chaser` or `Patrol` no longer plans its Route over a `MovingPlatform`: one that used a platform as a bridge needs fixed ground there. See [3D navigation](../behaviors/README.md#3d-navigation).
+- **Many movers.** With more than two route followers, the engine resolves one Route search per Simulation Step, oldest first, so a mover in a crowd can start its new Route some steps later. Raise it with `navigation3d: { searches: 4 }` in the Game options (1 to 4).
+- **Queries after a refresh.** World queries made between two steps see the bodies as they are, and a body destroyed after such a query no longer aborts the next step.
+- **Tests that pin defaults.** `Model` gains `matte: false`; `Animator`, `rootBone: ''`; `Chaser` and `Patrol`, `multiFloor: false` and the optional `dropHeight`, `jumpHeight` and `jumpDistance`, plus `avoidMovers: false`; and `RigidBody`, its `hinge…` fields, which the ball joint uses too.
+
+**New, by section:**
+
+| What | Where |
+| --- | --- |
+| Lifts and shuttles that carry and push a character | [3D lifts and shuttles](../behaviors/README.md#3d-lifts-and-shuttles) |
+| Hinged doors | [Hinged doors in 3D](#hinged-doors-in-3d) |
+| Ropes and chains | [Ball joints and chains in 3D](#ball-joints-and-chains-in-3d) |
+| A character that goes limp and gets up | [Ragdolls in 3D](#ragdolls-in-3d) |
+| Clips that turn the character | [Turning clips](#turning-clips) |
+| A ground with heights, and with several materials | [3D scenes](#3d-scenes) |
+| A cheaper way to read shadows, `render.shadows.filter: 'fast'` | [3D shadows](#3d-shadows-and-migration) |
+| Cheaper, matte surfaces | [Matte 3D Models](#matte-3d-models) |
+| Movers that steer around each other, `avoidMovers` | [3D navigation](../behaviors/README.md#3d-navigation) |
+
+**Saves.** A Save now keeps the angle of a hinge, and the pose and velocities of each ball link. A Save written by 0.37.0 still loads: a load only touches what the Save mentions, so doors and chains stay as the scene has them. Nothing of a ragdoll is saved.
 
 ## Migrating to 0.37.0: many local lights in a 3D scene
 
