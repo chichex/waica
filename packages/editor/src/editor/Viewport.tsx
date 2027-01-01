@@ -139,6 +139,7 @@ function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, 
           onZoom={(factor) => view3dRef.current?.zoom(factor)}
           onFrameCamera={prefabStage ? undefined : () => view3dRef.current?.resetToScene()}
           onFrameSelection={() => view3dRef.current?.frameSelection()}
+          ground={prefabStage ? { shown: settings3d.ground, onChange: settings3d.setGround } : undefined}
         />
       ) : (
         <ViewportNavTools onZoom={(factor) => zoomEditView(session, factor)} onFrameCamera={showCamera ? () => frameEditView(session) : undefined} />
@@ -152,7 +153,7 @@ export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
   ref,
 ) {
   const settings3d = useViewport3dSettings()
-  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, copiesBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, componentEdit, onComponentEdited, prefabStage }
+  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, copiesBrush, project, helpers3d: settings3d.helpers, stageGround: settings3d.ground, gizmo: settings3d.gizmo, onTransformed, componentEdit, onComponentEdited, prefabStage }
   const session = useViewportGame(live, { epoch, mode, background, showCamera, viewHeight, onSelect })
   const { surfaceRef, uiFrameRef, uiScaleRef, view3dRef } = session
   useViewportHandle(ref, session)
