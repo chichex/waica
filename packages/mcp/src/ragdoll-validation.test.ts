@@ -86,6 +86,30 @@ it('checks an omitted prefab list only after applying instance overrides', async
   expect(invalid[0]?.message).toContain('2 to 64')
 })
 
+it('leaves a prefab that writes an empty list to the instance that completes it', async () => {
+  const prefab = 'characters/hero'
+  const findings = await report([
+    { name: 'Listed', prefab, overrides: { Ragdoll: { bones: bones('Root', 'leg.L') } } },
+    { name: 'Preset', prefab, overrides: { Ragdoll: { preset: 'waica:tp-knight' }, Model: { src: 'waica:tp-knight' } } },
+  ], { components: [MODEL, ...WALKING, { type: 'Ragdoll', props: { bones: [] } }] })
+
+  expect(findings.filter(({ code }) => code === 'invalid-ragdoll')).toEqual([])
+})
+
+it('resolves the same bones once whatever order each instance lists them in', async () => {
+  const resolve = vi.spyOn(engine, 'resolveRagdoll')
+  try {
+    const prefab = 'characters/hero'
+    const orders = [['Root', 'leg.L'], ['leg.L', 'Root']]
+    const instances = Array.from({ length: 16 }, (_, index) => ({ name: `Doll ${index}`, prefab, overrides: { Ragdoll: { bones: bones(...(orders[index % 2] ?? [])) } } }))
+    const findings = await report(instances, { components: carrier('Doll', 'Root', 'leg.L').components })
+    expect(findings.filter(({ code }) => code === 'invalid-ragdoll')).toEqual([])
+    expect(resolve).toHaveBeenCalledOnce()
+  } finally {
+    resolve.mockRestore()
+  }
+})
+
 it('resolves the same model and list once for many prefab instances', async () => {
   const resolve = vi.spyOn(engine, 'resolveRagdoll')
   try {

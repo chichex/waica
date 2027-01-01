@@ -43,7 +43,8 @@ function configProblem(components: readonly SceneComponentJson[], scale: number,
 const rigProblems = new WeakMap<readonly RagdollJoint<number>[], Map<string, string | null>>()
 
 function rigProblem(bones: readonly RagdollBone[], joints: readonly RagdollJoint<number>[]): string | null {
-  const key = JSON.stringify(bones.map(({ bone }) => bone))
+  // The same bones in another order are the same ragdoll on the rig.
+  const key = JSON.stringify(bones.map(({ bone }) => bone).sort())
   const problems = rigProblems.get(joints) ?? new Map<string, string | null>()
   const cached = problems.get(key)
   if (cached !== undefined) return cached
@@ -66,7 +67,9 @@ function reportProblem(problem: string, { file, ref }: RagdollSite, context: Val
 export function validateRagdollTemplate(components: readonly SceneComponentJson[], site: RagdollSite, context: ValidationContext): void {
   if (!hasRagdoll(components)) return
   const { bones, preset } = propsOf(components, 'Ragdoll')
-  if (bones === undefined && (preset === undefined || preset === '')) return
+  // An absent or empty list is the component's default: the instance may still bring the list or the preset.
+  const unset = bones === undefined || (Array.isArray(bones) && bones.length === 0)
+  if (unset && (preset === undefined || preset === '')) return
   const read = ragdollBones({ bones, preset })
   if ('problem' in read) reportProblem(read.problem, site, context)
 }
