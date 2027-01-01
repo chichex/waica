@@ -84,6 +84,9 @@ export class PhysicsWorld {
   ) {
     this.raw = new R.World({ x: gravity[0], y: gravity[1], z: gravity[2] })
     this.raw.timestep = SIMULATION_STEP
+    // Rapier 0.21 aborts in the step after a body is removed when no step of real time came
+    // before the first step of zero seconds (`refreshQueries`). The world is still empty here.
+    this.raw.step()
     this.characters = new CharacterMotion(R, this.raw, (handle) => this.recordOfCollider(handle))
     this.hinges = new SceneHinges(R, this.raw, this.records)
   }

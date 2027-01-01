@@ -6,7 +6,7 @@ vi.mock('three/webgpu', async (importOriginal) => (await import('../test-rendere
 import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { FLOOR, physicsFixture } from '../test-physics-3d.js'
+import { crate, FLOOR, physicsFixture } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
 
 use3dTestEnvironment()
@@ -51,4 +51,19 @@ it.each([0, 24])('keeps the world visible to queries after a body is moved, spaw
 
   expect(seen.filter((name, index) => index % 4 !== 2).every((name) => name === 'Floor')).toBe(true)
   expect(seen.filter((name, index) => index % 4 === 2).every((name) => name?.startsWith('Spawned'))).toBe(true)
+})
+
+it.each([
+  ['dynamic', [crate('A', 2), crate('B', 4), crate('C', 6)]],
+  ['kinematic', ['A', 'B', 'C'].map((name, index) => ({ ...WALKER, name, position: [index * 3, 0.02, 0] as [number, number, number] }))],
+])('steps after a query made before the first step and the removal of a %s body', async (_kind, bodies) => {
+  const { game, step } = await physicsFixture([FLOOR, ...bodies])
+  const floorBelow = (): string | undefined => game.query.ray({ x: 12, y: 30, z: -12 }, DOWN, 100)?.entity.name
+
+  expect(floorBelow()).toBe('Floor')
+  defined(game.find('A')).destroy()
+  step(3)
+
+  expect(floorBelow()).toBe('Floor')
+  expect(game.find('B')?.alive).toBe(true)
 })
