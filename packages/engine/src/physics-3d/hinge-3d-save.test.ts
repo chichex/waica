@@ -11,9 +11,11 @@ import { MemorySaveBackend } from '../saves/save-backend.js'
 import { scene3d, use3dTestEnvironment } from '../test-game-3d.js'
 import { physicsFixture, worldOf, type PhysicsFixture } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
-import { door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
+import { ballOf, CHAIN, door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
+import { anchorFile, beforeChainStep, chainSaveFixture, linkStates, topFile } from './test-ball-saves.js'
 import { box } from './test-character-overlap.js'
 import type { HingeState } from './hinge-state.js'
+import type { SaveValue } from '../saves/save-file.js'
 import { boxFile, modelled, modelledFixture, ShapedModels } from './test-model-collider.js'
 
 use3dTestEnvironment()
@@ -168,6 +170,75 @@ it('restores relative to a moving target without pulling it out of position', as
   const v1 = anchor.velocityAtPoint(point)
   const v2 = leaf.body.velocityAtPoint(point)
   expect(Math.hypot(v1.x - v2.x, v1.y - v2.y, v1.z - v2.z)).toBeLessThan(1e-5)
+})
+
+const validBallState = [[0, 1.5, 0], [0, 0, 0, 1], [1, 2, 3], [0.1, 0.2, 0.3]]
+const invalidBallStates: SaveValue[] = [
+  [30, 20],
+  [[0, 1.5, 0], [0, 0, 0, 0], ...validBallState.slice(2)],
+  [[0, 1.5, 0], [0, 0, 1, 1], ...validBallState.slice(2)],
+  [[1e40, 1, 0], ...validBallState.slice(1)],
+  [...validBallState.slice(0, 2), [1.4e19, 1.4e19, 1], [0, 0, 0]],
+  [...validBallState.slice(0, 3), [0, 0, 1e24]],
+  [...validBallState.slice(0, 3), [0, 'fast', 0]],
+]
+
+async function resaveWaitingChain(fixture: Awaited<ReturnType<typeof chainSaveFixture>>): Promise<void> {
+  const { game, models } = fixture
+  const expected = (await game.saves.read())?.entities
+  expect(expected).toHaveLength(3)
+  expect(game.physics.recordOf(defined(game.find('Top')))).toBeUndefined()
+  for (const value of invalidBallStates) {
+    defined(game.find('Top')?.get(RigidBody)).restoreState?.(value)
+    live(fixture, 'Tip').rigid.restoreState?.(value)
+  }
+  expect(await game.saves.save()).toBe(true)
+  expect((await game.saves.read())?.entities).toEqual(expected)
+  models.release(topFile)
+  models.release(anchorFile)
+  await game.assets.ready()
+  expect(worldOf(game).shuffled).toBe(true)
+}
+
+it.each([false, true])('restores each moving ball link before integration (late bodies: %s)', async (late) => {
+  const backend = new MemorySaveBackend()
+  const playing = await chainSaveFixture(backend, false)
+  playing.game.loadSceneByName('chain')
+  await playing.game.assets.ready()
+  playing.step(1)
+  live(playing, 'Tip').body.applyImpulse({ x: 2, y: 0, z: -1 }, true)
+  playing.step(12)
+  const expected = linkStates(playing)
+  expect(defined(expected[0])[0]).toBeGreaterThan(0.15)
+  expect(await playing.game.saves.save()).toBe(true)
+
+  const loading = late ? await chainSaveFixture(backend, true) : playing
+  expect(await loading.game.saves.load()).toBe(true)
+  if (late) await resaveWaitingChain(loading)
+  const before = beforeChainStep(loading, () => linkStates(loading))
+  loading.step(1)
+  before().forEach((state, index) => state.forEach((value, part) => expect(value).toBeCloseTo(defined(defined(expected[index])[part]), 5)))
+  for (const { name } of CHAIN) {
+    const { body, entity } = live(loading, name)
+    expect(gapOf(ballOf(loading, body))).toBeLessThan(0.02)
+    expect(entity.stepMotion.isStill).toBe(true)
+  }
+})
+
+it('ignores invalid world-space state atomically on a mounted ball', async () => {
+  const fixture = await physicsFixture([door({ hingeType: 'ball' })], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const { rigid, body } = live(fixture)
+  const save = fixture.game.saves.capture()
+  launch(fixture)
+  const swung = body.translation()
+  expect(fixture.game.saves.apply(save)).toBe(true)
+  expect(body.translation()).not.toEqual(swung)
+  const expected = fixture.game.saves.capture().entities
+  for (const value of invalidBallStates) {
+    rigid.restoreState?.(value)
+    expect(fixture.game.saves.capture().entities).toEqual(expected)
+  }
 })
 
 class Progress extends Component {

@@ -1,11 +1,12 @@
 import { Quaternion, Vector3 } from 'three/webgpu'
 import type { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
-import { prefabInstanceRoot } from '../prefab-children.js'
+import { applyBallState, ballPivots, ballStateAtMount, WORLD_POSE, type BallPivots, type JointPose } from './ball-joint.js'
 import { syncBodyPose, type BodyRecord } from './body-sync.js'
 import { hingeConfig, rapierNumber, resolveHingeTarget } from './hinge-params.js'
-import { clearPendingHinge, pendingHinge, type HingeState } from './hinge-state.js'
-import type { RapierBody, RapierModule, RapierRevolute, RapierWorld } from './rapier-module.js'
+import { clearPendingBall, clearPendingHinge, pendingBall, pendingHinge, type BallState, type HingeState } from './hinge-state.js'
+import { branchesWithBalls, jointEntry, type JointEntry } from './joint-branches.js'
+import type { RapierBody, RapierJoint, RapierModule, RapierRevolute, RapierWorld } from './rapier-module.js'
 
 const RAD = Math.PI / 180
 /** A spring whose sleeping leaf is farther from rest than this still has work to do. */
@@ -15,16 +16,18 @@ const vec = ({ x, y, z }: { x: number; y: number; z: number }): Vector3 => new V
 const quat = ({ x, y, z, w }: { x: number; y: number; z: number; w: number }): Quaternion => new Quaternion(x, y, z, w)
 const fits = ({ x, y, z }: Vector3): boolean => [x, y, z].every(rapierNumber)
 
-type Params = Extract<ReturnType<typeof hingeConfig>, { kind: 'hinge' }>['params']
-type Pose = { rotation: ReturnType<RapierBody['rotation']>; translation: ReturnType<RapierBody['translation']> }
-const WORLD_POSE: Pose = { translation: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } }
-const scopedEntity = (entity: Entity) => ({ entity, name: entity.name, scope: prefabInstanceRoot(entity) ?? entity })
+type JointConfig = Extract<ReturnType<typeof hingeConfig>, { kind: 'hinge' | 'ball' }>
+type Params = Extract<JointConfig, { kind: 'hinge' }>['params']
+type Pivot = JointConfig['params']['pivot']
 const canSwing = (leaf: BodyRecord): boolean => leaf.kind === 'dynamic' && leaf.sensor === false && leaf.rigid?.lockRotations === false
 
-const poseOf = (body: RapierBody): Pose => ({ translation: body.translation(), rotation: body.rotation() })
+function referencePose(record: BodyRecord | null, chain: boolean): JointPose {
+  if (!record) return WORLD_POSE
+  return chain ? record.descs.body : { translation: record.body.translation(), rotation: record.body.rotation() }
+}
 
 /** Define the hinge's shared origin and zero angle from a pair of reference poses. */
-function jointFrames({ translation, rotation }: Pose, target: Pose, params: Params) {
+function jointFrames({ translation, rotation }: JointPose, target: JointPose, params: Params) {
   const pivot = new Vector3(...params.pivot)
   const frame = new Quaternion().setFromUnitVectors(X, new Vector3(...params.axis))
   const inverse = quat(target.rotation).invert()
@@ -35,6 +38,9 @@ function jointFrames({ translation, rotation }: Pose, target: Pose, params: Para
 }
 
 type Frames = ReturnType<typeof jointFrames>
+
+type Mount = { leaf: BodyRecord; rigid: RigidBody; target: BodyRecord | null; config: JointConfig }
+type Mounted = { joint: RapierJoint; leaf: BodyRecord; support?: Entity; chain: boolean; hinge?: LiveHinge }
 
 /** The body with the leaf goes second: its right-handed turn relative to the anchor is positive. */
 class LiveHinge {
@@ -89,41 +95,54 @@ class LiveHinge {
   }
 }
 
-/** Owns only impulse joints, and one lazy collider-less anchor for all of this world's unnamed hinges. */
+/** Owns scene joints and one lazy collider-less anchor for all joints tied to the world. */
 export class SceneHinges {
   private readonly leaves = new Set<Entity>()
-  private readonly joints = new Map<Entity, LiveHinge>()
-  /** The first mount on a target defines zero for this leaf, even if a Rapier body is replaced. */
+  private readonly joints = new Map<Entity, Mounted>()
+  /** The first mount on a target defines the frames, even if a Rapier body is replaced. */
   private readonly frames = new WeakMap<RigidBody, { frames: Frames; target: string | undefined }>()
+  private readonly pivots = new WeakMap<RigidBody, { pivots: BallPivots; support: Entity | undefined }>()
   private ground?: RapierBody
   private dirty = false
+  /** True after the first pre-step pass; bodies in this world may now have moved. */
+  private prepared = false
 
   constructor(private readonly R: RapierModule, private readonly raw: RapierWorld, private readonly records: ReadonlyMap<Entity, BodyRecord>) {}
 
   bodyAdded(record: BodyRecord): void {
     const { entity, rigid, body } = record
-    if (rigid?.hingeEnabled === true && canSwing(record) && hingeConfig(rigid).kind === 'hinge') {
-      this.leaves.add(entity)
-      body.setEnabled(false)
+    if (rigid?.hingeEnabled === true && canSwing(record)) {
+      const { kind } = hingeConfig(rigid)
+      if (kind === 'hinge' || kind === 'ball') {
+        this.leaves.add(entity)
+        body.setEnabled(false)
+      }
     }
     if (this.leaves.size > 0) this.dirty = true
   }
 
   bodyRemoved(entity: Entity): void {
     this.leaves.delete(entity)
-    const body = this.records.get(entity)?.body
-    for (const [leaf, hinge] of this.joints) {
-      if (leaf !== entity && hinge.joint.body1().handle !== body?.handle) continue
-      this.raw.removeImpulseJoint(hinge.joint, true)
-      this.joints.delete(leaf)
-      if (leaf !== entity) hinge.leaf.body.setEnabled(false)
-    }
+    const lost = new Set([entity])
+    for (const support of lost) this.unmountFrom(support, lost)
     if (this.leaves.size > 0) this.dirty = true
+  }
+
+  private unmountFrom(support: Entity, lost: Set<Entity>): void {
+    for (const [entity, mounted] of this.joints) {
+      if (entity !== support && mounted.support !== support) continue
+      this.raw.removeImpulseJoint(mounted.joint, true)
+      this.joints.delete(entity)
+      if (entity === support) continue
+      mounted.leaf.body.setEnabled(false)
+      if (mounted.chain) lost.add(entity)
+    }
   }
 
   prepare(entities: readonly Entity[]): boolean {
     const mounted = this.mount(entities)
-    for (const hinge of this.joints.values()) hinge.wakeForReturn()
+    this.prepared = true
+    for (const { hinge } of this.joints.values()) hinge?.wakeForReturn()
     return mounted
   }
 
@@ -132,31 +151,59 @@ export class SceneHinges {
     if (!this.dirty) return false
     this.dirty = false
     let mounted = false
-    const entries = entities.filter(({ alive }) => alive).map(scopedEntity)
+    const entries = entities.filter(({ alive }) => alive).map(jointEntry)
+    const branches = branchesWithBalls(entries)
+    const waiting: Mount[] = []
     for (const entry of entries) {
-      const { entity } = entry
-      if (!this.leaves.has(entity) || this.joints.has(entity)) continue
-      const leaf = this.records.get(entity)
-      if (leaf && this.mountLeaf(leaf, entry, entries)) mounted = true
+      const mount = this.mountInput(entry, entries)
+      if (!mount) continue
+      if (branches.has(entry.entity)) waiting.push(mount)
+      else if (this.mountLeaf(mount, false)) mounted = true
     }
-    return mounted
+    return this.mountBranches(waiting) || mounted
   }
 
-  private mountLeaf(leaf: BodyRecord, entry: ReturnType<typeof scopedEntity>, entries: ReturnType<typeof scopedEntity>[]): boolean {
-    const { rigid } = leaf
-    if (!rigid) return false
-    const config = hingeConfig(rigid)
-    if (config.kind !== 'hinge') return false
-    const { params } = config
-    const target = this.targetOf(entry, entries, params.target)
-    if (target === undefined) return false
-    const targetPose = target ? poseOf(target.body) : WORLD_POSE
-    const frames = this.framesOf(leaf, targetPose, params)
+  private mountInput(entry: JointEntry, entries: readonly JointEntry[]): Mount | undefined {
+    if (!this.leaves.has(entry.entity) || this.joints.has(entry.entity)) return undefined
+    const leaf = this.records.get(entry.entity)
+    if (!leaf?.rigid) return undefined
+    const config = hingeConfig(leaf.rigid)
+    if (config.kind !== 'hinge' && config.kind !== 'ball') return undefined
+    const target = this.targetOf(entry, entries, config.params.target)
+    return target === undefined ? undefined : { leaf, rigid: leaf.rigid, target, config }
+  }
+
+  /** Pick the first ready leaf in scene order; an absent support or a cycle leaves its branch waiting. */
+  private mountBranches(waiting: Mount[]): boolean {
+    let mounted = false
+    for (;;) {
+      const next = waiting.findIndex((mount) => this.supportReady(mount.target) && this.mountLeaf(mount, true))
+      if (next === -1) return mounted
+      waiting.splice(next, 1)
+      mounted = true
+    }
+  }
+
+  private supportReady(target: BodyRecord | null): boolean {
+    if (!target) return true
+    return target.body.isEnabled() && (target.rigid?.hingeEnabled !== true || this.joints.has(target.entity))
+  }
+
+  private mountLeaf(mount: Mount, chain: boolean): boolean {
+    return mount.config.kind === 'ball'
+      ? this.mountBall(mount, mount.config.params.pivot)
+      : this.mountHinge(mount, mount.config.params, chain)
+  }
+
+  private mountHinge({ leaf, rigid, target }: Mount, params: Params, chain: boolean): boolean {
+    const kept = this.frames.get(rigid)
+    const frames = kept && kept.target === params.target
+      ? kept.frames : jointFrames(referencePose(leaf, chain), referencePose(target, chain), params)
     if (!fits(frames.anchor)) return false
     leaf.body.setEnabled(true)
-    const hinge = this.createJoint(target?.body ?? this.worldAnchor(), { leaf, frames, params })
+    const hinge = this.createHinge(target?.body ?? this.worldAnchor(), { leaf, frames, params })
     this.frames.set(rigid, { frames, target: params.target })
-    this.joints.set(leaf.entity, hinge)
+    this.joints.set(leaf.entity, { joint: hinge.joint, hinge, leaf, chain, support: target?.entity })
     const pending = pendingHinge(rigid)
     if (pending) {
       hinge.restore(pending)
@@ -165,10 +212,24 @@ export class SceneHinges {
     return true
   }
 
-  /** Frames are local to the anchor: the ones measured on another target mean nothing on this one. */
-  private framesOf(leaf: BodyRecord, targetPose: Pose, params: Params): Frames {
-    const kept = leaf.rigid && this.frames.get(leaf.rigid)
-    return kept && kept.target === params.target ? kept.frames : jointFrames(poseOf(leaf.body), targetPose, params)
+  private mountBall({ leaf, rigid, target }: Mount, pivot: Pivot): boolean {
+    const support = target?.entity
+    const targetBody = target?.body
+    const kept = this.pivots.get(rigid)
+    // Neither a restored support nor a support that already moved changes the local attachment points.
+    const pivots = kept && kept.support === support ? kept.pivots : ballPivots(leaf.descs.body, referencePose(target, true), pivot)
+    if (!pivots) return false
+    const state = ballStateAtMount({ leaf: leaf.body, target: targetBody, pivots }, pendingBall(rigid), this.prepared)
+    if (state === null) return false
+    leaf.body.setEnabled(true)
+    const desc = this.R.JointData.spherical(pivots.anchor, pivots.pivot)
+    const joint = this.raw.createImpulseJoint(desc, targetBody ?? this.worldAnchor(), leaf.body, true)
+    joint.setContactsEnabled(false)
+    this.pivots.set(rigid, { pivots, support })
+    this.joints.set(leaf.entity, { joint, leaf, chain: true, support })
+    if (state) applyBallState(leaf, state)
+    clearPendingBall(rigid)
+    return true
   }
 
   private worldAnchor(): RapierBody {
@@ -176,13 +237,13 @@ export class SceneHinges {
   }
 
   /** Null is the world; undefined is a named target we cannot mount. */
-  private targetOf(entry: ReturnType<typeof scopedEntity>, entries: ReturnType<typeof scopedEntity>[], target: string | undefined): BodyRecord | null | undefined {
+  private targetOf(entry: JointEntry, entries: readonly JointEntry[], target: string | undefined): BodyRecord | null | undefined {
     if (target === undefined) return null
     const match = resolveHingeTarget(entry, target, entries)
     return match.kind === 'target' ? this.records.get(match.entry.entity) : undefined
   }
 
-  private createJoint(target: RapierBody, { leaf, frames, params }: { leaf: BodyRecord; frames: Frames; params: Params }): LiveHinge {
+  private createHinge(target: RapierBody, { leaf, frames, params }: { leaf: BodyRecord; frames: Frames; params: Params }): LiveHinge {
     const { anchor, basis, pivot, frame } = frames
     const desc = this.R.JointData.revoluteWithAxes(anchor, pivot, X.clone().applyQuaternion(basis), X.clone().applyQuaternion(frame))
     const joint = this.raw.createImpulseJoint(desc, target, leaf.body, true)
@@ -199,13 +260,20 @@ export class SceneHinges {
   }
 
   stateOf(entity: Entity): HingeState | undefined {
-    return this.joints.get(entity)?.state()
+    return this.joints.get(entity)?.hinge?.state()
   }
 
   restore(entity: Entity, state: HingeState): boolean {
-    const hinge = this.joints.get(entity)
+    const hinge = this.joints.get(entity)?.hinge
     if (!hinge) return false
     hinge.restore(state)
+    return true
+  }
+
+  restoreBall(entity: Entity, state: BallState): boolean {
+    const mounted = this.joints.get(entity)
+    if (!mounted || mounted.hinge) return false
+    applyBallState(mounted.leaf, state)
     return true
   }
 }

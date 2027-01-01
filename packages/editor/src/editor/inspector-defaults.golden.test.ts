@@ -151,6 +151,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     maxSlope: 45,
     snapDistance: 0.2,
     hingeEnabled: false,
+    hingeType: 'hinge',
     hingePivot: [0, 0, 0],
     hingeAxis: [0, 1, 0],
     hingeTarget: 0, // No default: the optional-text row shows this as blank.

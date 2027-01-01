@@ -3,7 +3,7 @@ import type { SceneEntityJson } from '../scene.js'
 import type { SceneSimulationJson } from '../scene-simulation.js'
 import { worldOf, type PhysicsFixture } from '../test-physics-3d.js'
 import { defined } from '../test-support.js'
-import type { RapierBody, RapierRevolute } from './rapier-module.js'
+import type { RapierBody, RapierJoint, RapierRevolute } from './rapier-module.js'
 import type { Props } from './test-character-overlap.js'
 
 export const ZERO_GRAVITY: SceneSimulationJson = { gravity: [0, 0, 0] }
@@ -33,7 +33,26 @@ export function revoluteOf(fixture: PhysicsFixture, body: RapierBody): RapierRev
   return defined(found)
 }
 
-export function gapOf(joint: RapierRevolute): number {
+export const BALL_LINK = {
+  type: 'RigidBody', props: { hingeEnabled: true, hingeType: 'ball', hingePivot: [0, 0.5, 0], linearDamping: 2, angularDamping: 2 },
+}
+
+export const CHAIN: SceneEntityJson[] = [
+  { name: 'Tip', position: [0, 1.5, 0], components: [{ type: 'Collider', props: { size: [0.18, 1.1, 0.18] } }, { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Middle' } }] },
+  { name: 'Middle', position: [0, 2.5, 0], components: [{ type: 'Collider', props: { size: [0.18, 1.1, 0.18] } }, { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Top' } }] },
+  { name: 'Top', position: [0, 3.5, 0], components: [{ type: 'Collider', props: { size: [0.18, 1.1, 0.18] } }, { ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Anchor' } }] },
+]
+
+export function ballOf(fixture: PhysicsFixture, body: RapierBody): RapierJoint {
+  const { raw } = worldOf(fixture.game)
+  let found: RapierJoint | undefined
+  raw.impulseJoints.forEach((joint) => {
+    if (joint.body2().handle === body.handle) found = joint
+  })
+  return defined(found)
+}
+
+export function gapOf(joint: RapierJoint): number {
   const at = (body: RapierBody, { x, y, z }: { x: number; y: number; z: number }): Vector3 =>
     new Vector3(x, y, z).applyQuaternion(body.rotation()).add(body.translation())
   return at(joint.body1(), joint.anchor1()).distanceTo(at(joint.body2(), joint.anchor2()))
