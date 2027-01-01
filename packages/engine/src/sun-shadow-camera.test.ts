@@ -224,6 +224,11 @@ it('keeps tiny valid intervals finite and rejects unusable perspective near plan
     expect(fitSunShadow(options)).toBe(false)
     expect(light.shadow.matrix.toArray()).toEqual(matrix)
   }
+  camera.near = 0.005
+  camera.position.x = Infinity
+  camera.updateWorldMatrix(true, false)
+  expect(fitSunShadow(options)).toBe(false)
+  expect(light.shadow.matrix.toArray()).toEqual(matrix)
 })
 
 it('contains a camera frustum sheared by a rotated camera under a nonuniformly scaled parent', () => {
