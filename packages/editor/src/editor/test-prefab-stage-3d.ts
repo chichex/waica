@@ -2,13 +2,14 @@
 // graph, model loading, picking and the Editor Camera, but don't draw pixels.
 import { act } from '@testing-library/react'
 import { vi } from 'vitest'
-import { Animator, Collider, Model, PointLight, SpotLight, Sun, type Game, type PrefabJson, type SceneRegistry } from '@waica/engine'
+import { Animator, Collider, Model, PointLight, SpotLight, Sun, THREE, type Game, type PrefabJson, type SceneRegistry } from '@waica/engine'
 import { boxFile } from '../../../engine/src/physics-3d/test-model-collider'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { RIG_URL } from '../../../engine/src/test-rig'
 import { defined } from '../../../engine/src/test-support'
 import { prefabStageScene } from './prefab-stage'
 import { GRID, liveGame, mountViewport, type MountedViewport } from './test-viewport'
+import { STAGE_GROUND_NAME, STAGE_KEY_LIGHT_NAME } from './viewport-3d-stage'
 
 export const BOX_URL = boxFile([2, 2, 2])
 const MOVE = { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'walk', at: 1 }], smoothing: 0 }
@@ -71,4 +72,27 @@ export async function mountStage(ref: string, ready: (game: Game) => boolean = (
     return game !== null && ready(game)
   })
   return { mounted, game: liveGame(mounted), name }
+}
+
+/** The visible objects of the scene with `name`. */
+export function shown(game: Game, name: string): THREE.Object3D[] {
+  const found: THREE.Object3D[] = []
+  game.scene.traverseVisible((object) => {
+    if (object.name === name) found.push(object)
+  })
+  return found
+}
+
+export function groundOf(game: Game): THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowNodeMaterial> {
+  const ground = game.scene.getObjectByName(STAGE_GROUND_NAME)
+  if (!(ground instanceof THREE.Mesh) || !(ground.geometry instanceof THREE.PlaneGeometry) || !(ground.material instanceof THREE.ShadowNodeMaterial)) {
+    throw new Error('expected a shadow-only ground plane')
+  }
+  return ground as THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowNodeMaterial>
+}
+
+export function keyOf(game: Game): THREE.DirectionalLight {
+  const light = game.scene.getObjectByName(STAGE_KEY_LIGHT_NAME)
+  if (!(light instanceof THREE.DirectionalLight)) throw new Error('expected a stage key light')
+  return light
 }

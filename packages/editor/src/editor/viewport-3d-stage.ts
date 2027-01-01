@@ -24,12 +24,6 @@ function prefabLights(game: Game): StageLight[] {
   )
 }
 
-function groundShadowDirections(game: Game, lights: readonly StageLight[]): LightDirection[] {
-  const suns = lights.flatMap((light) => light instanceof Sun && game.shadows.isCasting(light) ? [light.direction] : [])
-  // Keep the usual stage margin for the key light and for prefabs with only local lights.
-  return suns.length > 0 ? suns : [STAGE_KEY_LIGHT.direction]
-}
-
 /** True while a Model of `entity` has no mesh yet: its file is loading (or failed), so its size is unknown. */
 const modelPending = (entity: Entity): boolean =>
   entity.components.some((component) => component instanceof Model) && new THREE.Box3().setFromObject(entity.node).isEmpty()
@@ -68,24 +62,43 @@ function createStageGround(game: Game) {
   return ground
 }
 
+function groundDisk(center: THREE.Vector3, radius: number): THREE.Sphere | null {
+  return [center.x, center.z, radius].every(Number.isFinite) ? new THREE.Sphere(center, radius) : null
+}
+
 function projectOntoGround(view: THREE.Sphere, [x, y, z]: LightDirection): THREE.Sphere | null {
   if (y === 0) return null // Parallel rays do not project a raised subject onto y = 0.
   const center = new THREE.Vector3(view.center.x - view.center.y * (x / y), 0, view.center.z - view.center.y * (z / y))
   const radius = view.radius * Math.hypot(1, x / y, z / y)
-  return [center.x, center.z, radius].every(Number.isFinite) ? new THREE.Sphere(center, radius) : null
+  return groundDisk(center, radius)
 }
 
-/** Cover the view and its projections along the casting Sun directions, without changing their shadow maps. */
-function stageReceiver(editor: EditorCamera, directions: readonly LightDirection[]): THREE.Sphere | null {
+/** Intersect a bound on the light's shadow reach with y = 0. A SpotLight's range is axial, not radial. */
+function localShadowGround(light: PointLight | SpotLight, maxDistance: number): THREE.Sphere | null {
+  const center = light.light?.getWorldPosition(new THREE.Vector3())
+  if (!center) return null
+  const reach = light instanceof SpotLight ? maxDistance / Math.cos(THREE.MathUtils.degToRad(light.angle)) : maxDistance
+  const height = Math.abs(center.y)
+  if (height >= reach) return null
+  const radius = Math.sqrt((reach - height) * (reach + height))
+  return groundDisk(center.setY(0), radius)
+}
+
+/** Cover the view and where the stage's lights can reach the ground, without changing authored shadow maps. */
+function stageReceiver(editor: EditorCamera, game: Game, lights: readonly StageLight[]): THREE.Sphere | null {
   const { camera, controls } = editor
   camera.updateWorldMatrix(true, false)
   const distance = camera.position.distanceTo(controls.target)
   const view = sunShadowReceiver(camera, distance * STAGE_VIEW_MARGIN)
   if (!view) return null
   const receiver = view.clone()
-  for (const direction of directions) {
-    const projected = projectOntoGround(view, direction)
-    if (projected) receiver.union(projected)
+  const keyProjection = lights.length === 0 ? projectOntoGround(view, STAGE_KEY_LIGHT.direction) : null
+  if (keyProjection) receiver.union(keyProjection)
+  for (const light of lights) {
+    const settings = game.shadows.resolve(light)
+    if (!settings.enabled) continue
+    const footprint = light instanceof Sun ? projectOntoGround(view, light.direction) : localShadowGround(light, settings.maxDistance)
+    if (footprint) receiver.union(footprint)
   }
   return [receiver.center.x, receiver.center.y, receiver.center.z, 2 * receiver.radius].every(Number.isFinite) ? receiver : null
 }
@@ -138,7 +151,7 @@ export function createStageAids3d(game: Game, editor: EditorCamera, host: EditVi
       frame()
       const lights = prefabLights(game)
       light.visible = lights.length === 0
-      const receiver = host.live.current.stageGround !== false ? stageReceiver(editor, groundShadowDirections(game, lights)) : null
+      const receiver = host.live.current.stageGround !== false ? stageReceiver(editor, game, lights) : null
       ground.visible = receiver !== null
       if (receiver) {
         const diameter = 2 * receiver.radius

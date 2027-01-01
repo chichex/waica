@@ -16,9 +16,9 @@ import { serveRig } from '../../../engine/src/test-rig'
 import { defined } from '../../../engine/src/test-support'
 import { installEditorDevHook } from '../dev-hook'
 import { STAGE_CAMERA } from './prefab-stage'
-import { BOX_URL, liveLoop, mountStage, tick } from './test-prefab-stage-3d'
+import { BOX_URL, groundOf, keyOf, liveLoop, mountStage, shown, tick } from './test-prefab-stage-3d'
 import { installViewportHost, liveGame, mountViewport, mouseAt, removeViewportHost } from './test-viewport'
-import { STAGE_GROUND_NAME, STAGE_KEY_LIGHT, STAGE_KEY_LIGHT_NAME } from './viewport-3d-stage'
+import { STAGE_GROUND_NAME, STAGE_KEY_LIGHT } from './viewport-3d-stage'
 
 const VIEW_KEY = 'waica:editor:view'
 
@@ -28,29 +28,6 @@ beforeEach(() => {
   serveRig()
 })
 afterEach(removeViewportHost)
-
-/** The visible objects of the scene with `name`. */
-function shown(game: Game, name: string): THREE.Object3D[] {
-  const found: THREE.Object3D[] = []
-  game.scene.traverseVisible((object) => {
-    if (object.name === name) found.push(object)
-  })
-  return found
-}
-
-function groundOf(game: Game): THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowNodeMaterial> {
-  const ground = game.scene.getObjectByName(STAGE_GROUND_NAME)
-  if (!(ground instanceof THREE.Mesh) || !(ground.geometry instanceof THREE.PlaneGeometry) || !(ground.material instanceof THREE.ShadowNodeMaterial)) {
-    throw new Error('expected a shadow-only ground plane')
-  }
-  return ground as THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowNodeMaterial>
-}
-
-function keyOf(game: Game): THREE.DirectionalLight {
-  const light = game.scene.getObjectByName(STAGE_KEY_LIGHT_NAME)
-  if (!(light instanceof THREE.DirectionalLight)) throw new Error('expected a stage key light')
-  return light
-}
 
 const groundToggle = (pressed?: boolean): HTMLElement => screen.getByRole('button', { name: 'Show ground', pressed })
 
@@ -113,15 +90,30 @@ describe('the 3D Prefab Stage’s lighting (issue #297)', () => {
     await tick()
     expect(own.castShadow).toBe(true)
   })
+})
 
-  it('keeps an authored SpotLight casting instead of the key', async () => {
+describe('stage local shadow coverage (issue #528)', () => {
+  it.each([PointLight, SpotLight])('covers a low authored $componentName’s distant shadow in the initial framing', async (Light) => {
     const { game } = await mountStage('objects/crate')
-    const own = defined(game.find('crate')).add(SpotLight, { offsetY: 2 })
+    const pose = game.camera.position.toArray()
+    const own = defined(game.find('crate')).add<PointLight | SpotLight>(Light, { offsetY: 1.1, offsetZ: 1.5, shadowMaxDistance: 20 })
+    if (own instanceof SpotLight) {
+      // This shadow is within 15 units of axial depth but more than 15 units from the light.
+      own.direction = [0.5, 0, -1]
+      own.angle = 35
+      own.shadowMaxDistance = 15
+    }
     await tick()
 
     expect(keyOf(game)).toMatchObject({ visible: false, castShadow: false })
     expect(own.light?.castShadow).toBe(true)
-    expect(groundOf(game).visible).toBe(true)
+    expect(game.camera.position.toArray()).toEqual(pose)
+    // The ray from (0, 1.1, 1.5) passes through the top of the crate at (0, 1, 0).
+    const shadow = new THREE.Vector3(0, 0, -15)
+    expectInView(shadow, game.camera)
+    if (own instanceof SpotLight) expectInView(shadow, defined(game.shadows.prepareSpotCamera(own)))
+    else expect(shadow.distanceTo(new THREE.Vector3(0, 1.1, 1.5))).toBeLessThan(game.shadows.resolve(own).maxDistance)
+    expectGroundCovers(game, shadow)
   })
 })
 
@@ -276,9 +268,15 @@ function expectInView(point: THREE.Vector3, camera: THREE.Camera): void {
   expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z))).toBeLessThan(1)
 }
 
-function expectGroundAndMapCover(game: Game, point: THREE.Vector3, light = keyOf(game)): void {
-  const local = groundOf(game).worldToLocal(point.clone())
+function expectGroundCovers(game: Game, point: THREE.Vector3): void {
+  const ground = groundOf(game)
+  expect(ground.visible).toBe(true)
+  const local = ground.worldToLocal(point.clone())
   expect(Math.max(Math.abs(local.x), Math.abs(local.y))).toBeLessThan(0.5)
+}
+
+function expectGroundAndMapCover(game: Game, point: THREE.Vector3, light = keyOf(game)): void {
+  expectGroundCovers(game, point)
   expectInView(point, light.shadow.camera)
 }
 
