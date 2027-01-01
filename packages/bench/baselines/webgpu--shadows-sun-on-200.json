@@ -1,6 +1,6 @@
 {
   "scenario": "shadows-sun-on-200",
-  "commit": "4b4eb2d8",
+  "commit": "ad7f7afd",
   "backend": "webgpu",
   "host": {
     "platform": "linux",
@@ -9,7 +9,7 @@
     "renderer": "WebGPU: nvidia blackwell"
   },
   "counters": {
-    "drawCalls": 401,
+    "drawCalls": 202,
     "meshes": 201,
     "visibleMeshes": 201,
     "geometries": 201,
@@ -21,14 +21,15 @@
     "materialsCreated": 201,
     "geometriesCreated": 201
   },
+  "triangles": 2462,
   "timings": {
     "frames": 60,
-    "medianMs": 1.7999999523162842,
-    "p95Ms": 2.200000047683716,
+    "medianMs": 2.299999952316284,
+    "p95Ms": 4.5,
     "overBudget": false,
     "gcPauses": {
-      "count": 4,
-      "totalMs": 2.489
+      "count": 7,
+      "totalMs": 1.915
     }
   },
   "shadow": {

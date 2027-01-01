@@ -1,6 +1,6 @@
 {
   "scenario": "shadows-point-on-200",
-  "commit": "4b4eb2d8",
+  "commit": "ad7f7afd",
   "backend": "webgpu",
   "host": {
     "platform": "linux",
@@ -9,7 +9,7 @@
     "renderer": "WebGPU: nvidia blackwell"
   },
   "counters": {
-    "drawCalls": 513,
+    "drawCalls": 202,
     "meshes": 201,
     "visibleMeshes": 201,
     "geometries": 201,
@@ -21,14 +21,15 @@
     "materialsCreated": 201,
     "geometriesCreated": 201
   },
+  "triangles": 2462,
   "timings": {
     "frames": 60,
-    "medianMs": 2,
-    "p95Ms": 2.799999952316284,
+    "medianMs": 2.450000047683716,
+    "p95Ms": 4.5,
     "overBudget": false,
     "gcPauses": {
-      "count": 5,
-      "totalMs": 1.261
+      "count": 8,
+      "totalMs": 1.785
     }
   },
   "shadow": {

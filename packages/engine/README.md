@@ -25,6 +25,19 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## Migrating to 0.39.0: 3D scenes
+
+Still shadow maps come with the upgrade, and most games change nothing for them. `loadSceneCompiled` and `createReflection3d` do nothing until the game calls them.
+
+**Check these in an existing 3D game:**
+
+- **Code that sets `shadow.needsUpdate`** to have a whole map drawn again: it no longer does that. See [what to do instead](#new-in-0390-shadow-maps-draw-again-only-what-moved).
+- **Code that reads or sets `shadow.shadowNode`** of the light of a `Sun`, `PointLight` or `SpotLight`: the engine sets it on those that cast.
+- **Node materials of the game's own that move no vertex.** They keep working as before, and are drawn in the maps in every frame. Mark them with `material.userData.waicaStillShadow = true` to save that.
+- **Tests or budgets that count draw calls or triangles:** a scene with shadows over things that stand still makes far fewer. The indoor room of the benchmarks goes from 658 to 160 draw calls a frame.
+- **A scene change that freezes** behind a fade: call `loadSceneCompiled` in the place of `loadSceneByName`, and fade in when it resolves.
+- **A reflection made with three's `reflector()`:** `createReflection3d` shows only what the game chooses, which costs less, and `loadSceneCompiled` compiles it.
+
 ## New in 0.39.0: a flat surface that reflects what the game chooses
 
 `createReflection3d(game, surface, entities?)` gives a material of the game's the reflection of a flat surface, a mirror or a puddle, and shows in it only the entities that the game chooses, so that it costs little (issue #553, ADR 0091); see **Reflections** in [3D scenes](#3d-scenes). `loadSceneCompiled` compiles it too. A game that does not call it draws as before. **New exports**: `createReflection3d` and the type `Reflection3d`.

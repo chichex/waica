@@ -71,10 +71,16 @@ it.each([
   const { game, canvas } = await inCave()
   const early = running ? started(game) : null
   // Queued by a draw of the wait, so that the browser delivers it once that block is over.
+  let delivered = 0
+  const deliverLate = (): void => {
+    deliver(canvas)
+    delivered++
+  }
   fakeRendering.onRender = () => {
-    if (lastFakeRenderer().renderTarget !== null) setTimeout(() => deliver(canvas), 0)
+    if (lastFakeRenderer().renderTarget !== null) setTimeout(deliverLate, 0)
   }
   await expect(game.loadSceneCompiled('yard')).resolves.toBe(true)
+  expect(delivered).toBeGreaterThan(0)
   fakeRendering.onRender = null
   const seen: unknown[][] = []
   game.onUpdate(() => seen.push([game.input.justPressed('jump'), game.input.wheelDelta(), game.pointer.takePending() !== null]))

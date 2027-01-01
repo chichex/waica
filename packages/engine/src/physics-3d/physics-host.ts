@@ -95,7 +95,7 @@ export class PhysicsHost {
   }
 
   /**
-   * A scene whose bodies came as their files arrived is built once more before
+   * @internal A scene whose bodies came as their files arrived is built once more before
    * its first step, in the order of its entities, so whatever order the files
    * came in it simulates the same (ADR 0070). `step` does it; the wait of
    * `loadSceneCompiled` does it ahead (ADR 0089).
