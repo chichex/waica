@@ -11,7 +11,7 @@ export type RefKind = NonNullable<ParamSpec['ref']>
 export interface RefProjectState {
   prefabs: Readonly<Record<string, PrefabJson>>
   stats: Readonly<ProjectStats>
-  /** Already merged over the active archetype's defaults by parseControls. */
+  /** The actions installed for the project in Play. */
   actions: Readonly<InputBindings>
   /**
    * The project's sound art (src/art/*.ogg), already filtered to kind

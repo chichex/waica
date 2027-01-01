@@ -8,9 +8,9 @@ import { Collider } from './components/collider.js'
 import type { Model } from './components/model.js'
 import { RigidBody } from './components/rigid-body.js'
 import { groundTextureLabel, heightmapConflicts, heightmapLabel, readHeightmapFields, resolveGroundAsset, type HeightmapFields } from './heightmap-fields.js'
+import { blendGround, type HeightmapMaterial } from './model-heightmap-material.js'
 import { reportRejection } from './report-rejection.js'
 
-type GroundMaterial = THREE.MeshStandardNodeMaterial
 const grounds = new WeakMap<Component, ModelHeightmap | null>()
 
 export const hasHeightmap = (component: Component): boolean => grounds.has(component)
@@ -56,7 +56,8 @@ function hasOtherDrawing(model: Model): boolean {
 export function buildHeightmap(model: Model, root: THREE.Group, wroteColor: boolean): boolean {
   if (!Object.hasOwn(model, 'heightmap')) return false
   const { heightmap, width, length, maxHeight, texture, texturePeriod } = model
-  const read = readHeightmapFields({ heightmap, width, length, maxHeight, texture, texturePeriod, ...(wroteColor ? { color: model.color } : {}) })
+  const materials = Object.hasOwn(model, 'groundMaterials') ? { groundMaterials: model.groundMaterials } : {}
+  const read = readHeightmapFields({ heightmap, width, length, maxHeight, texture, texturePeriod, ...materials, ...(wroteColor ? { color: model.color } : {}) })
   if (!read.fields) {
     grounds.set(model, null)
     console.warn(`[waica] "${model.entity.name}": its Model has no ground: ${read.problem}`)
@@ -71,10 +72,39 @@ export function buildHeightmap(model: Model, root: THREE.Group, wroteColor: bool
   return true
 }
 
+function loadGroundTexture(model: Model, texture: string): THREE.Texture | null {
+  if (!texture) return null
+  const { game } = model
+  const label = groundTextureLabel(texture)
+  try {
+    const resolve = game.registry?.resolveAsset
+    const url = resolve ? resolveGroundAsset(texture, resolve) : texture
+    const map = game.assets.texture(url, label).texture
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    return map
+  } catch {
+    console.warn(`[waica] assets: could not resolve ground texture "${label}"`)
+    return null
+  }
+}
+
+function inspectLayers(group: HeightmapFields['groundMaterials']) {
+  if (!group) return {}
+  const layers = group.layers.map(({ texture, color, texturePeriod }, index) => ({
+    ...(texture ? { texture: groundTextureLabel(texture) } : { color }),
+    texturePeriod,
+    ...(group.source === 'rules' ? { rule: group.layers[index]?.rule } : {}),
+  }))
+  return { groundMaterials: { layers, ...(group.source === 'map' ? { weightMap: heightmapLabel(group.weightMap) } : {}) } }
+}
+
 /** The fitted mesh and material belong to the Model instance, not the decoded source in the cache. */
 class ModelHeightmap {
-  private mesh: THREE.Mesh<THREE.BufferGeometry, GroundMaterial | THREE.MeshLambertNodeMaterial> | null = null
+  private mesh: THREE.Mesh<THREE.BufferGeometry, HeightmapMaterial> | null = null
   private texture: THREE.Texture | null = null
+  private extraTextures: (THREE.Texture | null)[] = []
+  private weightTexture: THREE.Texture | null = null
+  private weightsReady = false
   private resolution: { width: number; height: number } | null = null
   private retired = false
   surface: ModelGeometry | null = null
@@ -88,7 +118,7 @@ class ModelHeightmap {
 
   load(): void {
     const { game, entity } = this.model
-    this.loadTexture()
+    this.loadMaterials()
     reportRejection(game.assets.heightmap(this.fields.heightmap, game.registry?.resolveAsset).then((image) => {
       if (this.retired) return
       if (image) {
@@ -96,29 +126,47 @@ class ModelHeightmap {
         // Register the Collider while loading so physics handles this like a late glTF mesh.
         if (!entity.has(Collider) && !entity.has(RigidBody)) entity.add(Collider, { shape: 'mesh' })
         this.install(image)
-      } else this.discardTexture()
+      } else this.discardTextures()
       this.loading = false
       placeHeightmap(this.model)
       game.physics.modelChanged(entity)
     }), 'heightmap insertion')
   }
 
-  private loadTexture(): void {
+  private loadMaterials(): void {
+    const { texture, groundMaterials } = this.fields
+    this.texture = loadGroundTexture(this.model, texture)
+    if (!groundMaterials) return
+    this.extraTextures = groundMaterials.layers.map((layer) => loadGroundTexture(this.model, layer.texture))
+    if (groundMaterials.source !== 'map') return
     const { game } = this.model
-    const { texture } = this.fields
-    if (!texture) return
-    const label = groundTextureLabel(texture)
-    try {
-      const resolve = game.registry?.resolveAsset
-      const url = resolve ? resolveGroundAsset(texture, resolve) : texture
-      this.texture = game.assets.texture(url, label).texture
-      this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping
-    } catch {
-      console.warn(`[waica] assets: could not resolve ground texture "${label}"`)
+    const weights = game.assets.weightMap(groundMaterials.weightMap, game.registry?.resolveAsset)
+    this.weightTexture = weights.texture
+    reportRejection(weights.settled.then((outcome) => {
+      if (!this.weightTexture) return
+      if (outcome === 'failed') this.discardBlendTextures()
+      else {
+        this.weightsReady = true
+        this.blend()
+      }
+    }), 'ground weight map insertion')
+  }
+
+  private blend(): void {
+    if (this.mesh && this.fields.groundMaterials) {
+      blendGround(this.mesh.material, this.fields, { extra: this.extraTextures, painted: this.weightsReady ? this.weightTexture : null })
     }
   }
 
-  private discardTexture(): void {
+  private discardBlendTextures(): void {
+    for (const texture of this.extraTextures) texture?.dispose()
+    this.extraTextures = []
+    this.weightTexture?.dispose()
+    this.weightTexture = null
+  }
+
+  private discardTextures(): void {
+    this.discardBlendTextures()
     this.texture?.dispose()
     this.texture = null
   }
@@ -130,6 +178,7 @@ class ModelHeightmap {
     this.mesh = new THREE.Mesh(geometry, material)
     this.mesh.castShadow = castShadows
     this.mesh.receiveShadow = receiveShadows
+    this.blend()
     this.surface = surface
     this.resolution = { width: image.width, height: image.height }
     this.root.add(this.mesh)
@@ -137,7 +186,7 @@ class ModelHeightmap {
 
   inspect() {
     const { heightmap, width, length, maxHeight, color, texture, texturePeriod } = this.fields
-    return { heightmap: heightmapLabel(heightmap), width, length, maxHeight, material: texture ? { texture: groundTextureLabel(texture) } : { color }, texturePeriod, matte: this.model.matte, resolution: this.resolution }
+    return { heightmap: heightmapLabel(heightmap), width, length, maxHeight, material: texture ? { texture: groundTextureLabel(texture) } : { color }, texturePeriod, matte: this.model.matte, resolution: this.resolution, ...inspectLayers(this.fields.groundMaterials) }
   }
 
   dispose(): void {
@@ -145,7 +194,7 @@ class ModelHeightmap {
     this.mesh?.removeFromParent()
     this.mesh?.geometry.dispose()
     this.mesh?.material.dispose()
-    this.discardTexture()
+    this.discardTextures()
     this.mesh = null
     this.surface = null
   }

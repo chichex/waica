@@ -3,7 +3,7 @@ import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import { capturePair, captureShadow } from './runtime-e2e-shadows-capture.mjs'
 import { COPIES_POINTS, copiesScene, FRAME, LIGHT_TYPES, LIGHTER_FILE, LIMITED_POINTS, limitedScene, localRangeRoom, model, POINTS, POSTS, propsOf, shadowScene, SPOT, SPOT_POINTS, SUN_POINTS, TWO_MATERIALS, UNSEEN_COPIES, VERSION_POINTS, versionsScene, WIND_FRAMES, WIND_POINTS, windScene } from './runtime-e2e-shadows-fixtures.mjs'
-import { heightmapScene, HILL_POINTS, writeHeightmapFixture } from './runtime-e2e-heightmap-fixture.mjs'
+import { heightmapScene, HILL_POINTS, PAINT_POINTS, texturedHeightmapScene, writeHeightmapFixture, writePaintedHeightmapFixture } from './runtime-e2e-heightmap-fixture.mjs'
 import { assertHillPixels, assertReceiverPair, assertUnshadowed, pixelsApart } from './runtime-e2e-shadows-pixels.mjs'
 
 /** Two pixels are the same up to this difference per channel, and two images while at most this many pixels are not: the edges, which the GPU places by other sums for a copy. A crate or its shadow alone covers over 1,000. */
@@ -314,6 +314,33 @@ export async function heightmapShadows(context) {
   scene.render.lighting.fog = { color: '#3050e0', near: 1, far: 8 }
   const [fog] = await captureShadow(context, { scene, points, variant: 'heightmap-fog' })
   return assertHillPixels({ on, off, flat, dim, fog })
+}
+
+export async function paintedHeightmapShadows(context) {
+  await writePaintedHeightmapFixture(context.project)
+  const scene = texturedHeightmapScene()
+  const points = PAINT_POINTS
+  const { on: [on], off: [off] } = await capturePair(context, { scene, points, variant: 'heightmap-painted' })
+  assertPaintPixels(off.samples)
+  scene.render.shadows.quality = 'off'
+  const flatScene = structuredClone(scene)
+  propsOf(flatScene, 'Hill').maxHeight = 0
+  const [flat] = await captureShadow(context, { scene: flatScene, points, variant: 'heightmap-painted-flat' })
+  const dimScene = structuredClone(scene)
+  propsOf(dimScene, 'Light', 'Sun').intensity = 0
+  const [dim] = await captureShadow(context, { scene: dimScene, points, variant: 'heightmap-painted-dim', minSpread: 20 })
+  scene.render.lighting.fog = { color: '#3050e0', near: 1, far: 8 }
+  const [fog] = await captureShadow(context, { scene, points, variant: 'heightmap-painted-fog' })
+  return { ...assertHillPixels({ on, off, flat, dim, fog }), painted: off.samples.painted, base: off.samples.base, mixed: off.samples.mixed }
+}
+
+function assertPaintPixels({ painted, base, mixed }) {
+  const [paintR, paintG] = painted.rgb
+  const [baseR, baseG] = base.rgb
+  const [mixR, mixG] = mixed.rgb
+  const sample = JSON.stringify({ painted, base, mixed })
+  assert.ok(paintR - paintG > 20 && baseG - baseR > 20, `the painted row must be red at -Z and the base green at +Z: ${sample}`)
+  assert.ok(baseR + 6 < mixR && mixR < paintR - 6 && paintG + 6 < mixG && mixG < baseG - 6, `the centre must blend both textures: ${sample}`)
 }
 
 export async function staticGltf(context) {

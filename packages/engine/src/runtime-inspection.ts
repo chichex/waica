@@ -390,6 +390,7 @@ function componentState(
   const state: Record<string, ProjectedValue> = {}
   for (const key of inspectableKeys(component)) {
     if (key === 'entity' || key === 'game' || key.startsWith('_')) continue
+    if (key === 'groundMaterials' && component instanceof Model) continue
     const valuePath = `${path}.${key}`
     try {
       const value: unknown = Reflect.get(component, key)

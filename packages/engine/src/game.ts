@@ -24,7 +24,7 @@ import { PhysicsHost } from './physics-3d/physics-host.js'
 import { defaultPlatformBackend } from './platform/desktop-platform-backend.js'
 import type { PlatformAchievements, PlatformBackend } from './platform/platform-backend.js'
 import { PixelFrame } from './pixel-frame.js'
-import { Pointer } from './pointer.js'
+import { createGamePointer, type Pointer } from './pointer.js'
 import { Saves } from './saves/saves.js'
 import { GamePost } from './post-effects.js'
 import { activeRuntimeBridgeHook, EngineRuntimeBridge } from './runtime-bridge.js'
@@ -197,6 +197,7 @@ export class Game {
   private insideFrame = false
   /** Set by dispose(): a disposed Game never starts again nor reports its renderer (review #3). */
   private disposed = false
+  private playing = false
   /** A loadSceneByName() enqueued while insideFrame; applied at the next runFrame's start. */
   private pendingSceneLoad: (() => void) | null = null
 
@@ -216,7 +217,9 @@ export class Game {
     })
     this.query = createSpatialQuery(this)
     this.stats = new Stats(options.stats)
-    this.ui = new GameUi(this.stats, () => canvas.parentElement ?? document.body, { input: this.input, touchControls: options.touchControls })
+    this.ui = new GameUi(this.stats, () => canvas.parentElement ?? document.body, {
+      input: this.input, touchControls: options.touchControls, cancelTouchLook: () => this.pointer.cancelTouchLook(),
+    })
     anchoredPiecesOf(this.ui).connect(() => ({
       camera: this.camera,
       viewport: this.pixelFrame.viewport(canvas.clientWidth, canvas.clientHeight),
@@ -244,12 +247,7 @@ export class Game {
     })
     this.scene.background = canvasBackground(background)
     this.frame = new FrameComposer({ game: this, renderer: this.renderer, spriteBatches: this.spriteBatches, resolution: this.resolution, antialias })
-    this.pointer = new Pointer(canvas, {
-      camera: () => this.camera,
-      viewport: (w, h) => this.pixelFrame.viewport(w, h),
-      projection: () => this.sceneProjection,
-      entities: this.entities,
-    })
+    this.pointer = createGamePointer(canvas, this, () => this.playing && this.orbitPlays)
     this.resize()
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(canvas)
@@ -335,6 +333,7 @@ export class Game {
    * the glb files, which `assets` keeps until dispose().
    */
   unloadScene(): void {
+    this.pointer.cancelTouchLook()
     this.ui.unloadScene()
     this.audio.unloadScene()
     // Scene-scoped timers/tweens die here too (ADR 0017): before entities are
@@ -562,6 +561,7 @@ export class Game {
   }
 
   stop(): void {
+    this.pointer.cancelTouchLook()
     this.setAnimationLoop(null)
   }
 
@@ -680,6 +680,7 @@ export class Game {
    * reported by ready(), not by every loop change made before it.
    */
   private setAnimationLoop(loop: ((time: number) => void) | null): void {
+    this.playing = loop !== null
     this.renderer.setAnimationLoop(loop).catch(() => {})
   }
 
@@ -788,6 +789,7 @@ export class Game {
   private simulateStep(): void {
     this.interpolation?.stepBegins()
     this.input.pollGamepad()
+    this.pointer.applyTouchLook(this.input)
     this.input.pollMouse()
     advanceGameTime(this.time)
     // Existing drains advance before entity updates, so one detached during

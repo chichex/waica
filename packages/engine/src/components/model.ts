@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { assetName } from '../assets/asset-names.js'
 import { followModel as follow, type ModelHandle } from '../assets/model-cache.js'
 import type { ComponentSpace, ParamSpec } from '../component.js'
+import type { GroundMaterials } from '../ground-material-fields.js'
 import { HEIGHTMAP_PARAMS } from '../heightmap-fields.js'
 import { buildHeightmap, dropHeightmap, hasHeightmap, placeHeightmap } from '../model-heightmap.js'
 import { CopiesDrawing, type ModelCopyCount } from '../model-copies-mesh.js'
@@ -79,6 +80,7 @@ export class Model extends ModelLook {
   declare maxHeight?: number
   declare texture?: string
   declare texturePeriod?: number
+  declare groundMaterials?: GroundMaterials
 
   private _wroteColor = false
   private _src = ''

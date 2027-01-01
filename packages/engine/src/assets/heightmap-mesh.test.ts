@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { readHeightmapFields } from '../heightmap-fields.js'
 import { defined } from '../test-support.js'
 import { fitHeightmap } from './heightmap-mesh.js'
-import { readHeightmapPng } from './heightmap-png.js'
-import { GROUND_FIELDS, gray16, heightmapPng, pngChunk, pngResponse } from './test-heightmap.js'
+import { readHeightmapPng, readWeightMapPng } from './heightmap-png.js'
+import { GROUND_FIELDS, gray16, heightmapPng, pngChunk, pngResponse, weightPng } from './test-heightmap.js'
 
 const read = async (bytes: Promise<Uint8Array<ArrayBuffer>> | Uint8Array<ArrayBuffer>) => readHeightmapPng(defined(pngResponse(await bytes).body))
 const size = { width: 4, length: 2, maxHeight: 12, texturePeriod: 1 }
@@ -62,6 +62,45 @@ describe('heightmap PNGs', () => {
     const image = await readHeightmapPng(stream)
     expect([...image.samples]).toEqual([0, 0, 0, 0])
     expect(cancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+const readWeights = (bytes: Uint8Array<ArrayBuffer>) => readWeightMapPng(defined(pngResponse(bytes).body))
+
+describe('weight map PNGs', () => {
+  it.each([false, true])('takes linear 16-bit RGB samples without reading alpha (RGBA: %s)', async (alpha) => {
+    const image = await readWeights(await weightPng({ depth: 16, alpha, pixel: [1, 32769, 65535, 0] }))
+    expect([...image.rgb]).toEqual(Array.from({ length: 4 }, () => [1, 32769, 65535]).flat().map((sample) => Math.fround(sample / 65535)))
+  })
+
+  it('verifies IEND including its CRC but does not wait for the transport to close', async () => {
+    const png = await weightPng()
+    const cancel = vi.fn()
+    const open = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(png) }, cancel })
+    await expect(readWeightMapPng(open)).resolves.toMatchObject({ width: 2, height: 2 })
+    expect(cancel).toHaveBeenCalledTimes(1)
+    await expect(readWeights(png.slice(0, -12))).rejects.toThrow('invalid or truncated PNG')
+    png[png.length - 1] = defined(png.at(-1)) ^ 1
+    await expect(readWeights(png)).rejects.toThrow('invalid or truncated PNG')
+  })
+
+  it('requires exactly the declared scanline size and a valid zlib terminator', async () => {
+    const header = { width: 2, height: 2, color: 2 }
+    await expect(readWeights(await heightmapPng({ ...header, scanlines: new Uint8Array(15) }))).rejects.toThrow('past its declared scanline size')
+    const png = await weightPng()
+    const compressed = png.slice(41, -16)
+    compressed[compressed.length - 1] = defined(compressed.at(-1)) ^ 1
+    const corrupt = Uint8Array.of(...png.slice(0, 33), ...pngChunk('IDAT', compressed), ...png.slice(-12))
+    await expect(readWeights(corrupt)).rejects.toThrow('invalid or truncated PNG')
+  })
+
+  it('accepts a 1024-sample axis and bounds dimensions and total PNG bytes independently', async () => {
+    const header = { width: 1024, height: 2, color: 2 }
+    const png = await heightmapPng({ ...header, scanlines: new Uint8Array(2 * (1 + 1024 * 3)) })
+    await expect(readWeights(png)).resolves.toMatchObject({ width: 1024 })
+    await expect(readWeights(await heightmapPng({ ...header, width: 1025 }))).rejects.toThrow('2 to 1024 samples')
+    const oversizedChunk = Uint8Array.of(...png.subarray(0, 33), 1, 0, 0, 0, 116, 69, 88, 116)
+    await expect(readWeights(oversizedChunk)).rejects.toThrow('16 MiB limit')
   })
 })
 
@@ -129,6 +168,28 @@ describe('heightmap authoring fields', () => {
   it.each([0.001, 1_000_000])('accepts width and length of %s and the highest elevation', (side) => {
     const props = { ...GROUND_FIELDS, width: side, length: side, maxHeight: 1_000_000 }
     expect(readHeightmapFields(props).fields).toMatchObject(props)
+  })
+
+  it.each([
+    { layers: null }, { layers: [null] }, { layers: [{}] }, { layers: Array.from({ length: 4 }, () => ({ color: 0 })) },
+    { weightMap: 'paint.png', layers: [] }, { layers: [{ color: 0 }] },
+    { weightMap: 'paint.png', layers: [{ color: 0, rule: { heightAbove: 1 } }] },
+    { weightMap: '../paint.png', layers: [{ color: 0 }] }, { weightMap: 'paint.png?secret', layers: [{ color: 0 }] },
+    { weightMap: 'paint.png', layers: [{ color: 0, texture: 'rock.png' }] },
+    { weightMap: 'paint.png', layers: [{ texture: 'rock.png', texturePeriod: 0 }] },
+    { layers: [{ texture: 'rock.png', rule: { heightAbove: Infinity } }] },
+    { layers: [{ color: '#red', rule: { slopeAbove: 0 } }] },
+    { layers: [{ color: 0, rule: { slopeAbove: 91 } }] },
+    { layers: [{ color: 0, rule: { slopeAbove: 50, heightAbove: 1 } }] },
+  ])('rejects malformed groundMaterials %j', (groundMaterials) => {
+    expect(readHeightmapFields({ ...GROUND_FIELDS, groundMaterials }).problem).toContain('groundMaterials')
+  })
+
+  it('resolves authored rules and keeps the base and layer periods independent', () => {
+    const groundMaterials = { layers: [{ color: '#123456', rule: { heightAbove: 1 } }, { texture: 'rock.png', texturePeriod: 3, rule: { slopeAbove: 45 } }] }
+    expect(readHeightmapFields({ ...GROUND_FIELDS, texturePeriod: 2, groundMaterials }).fields).toMatchObject({
+      texturePeriod: 2, groundMaterials: { source: 'rules', layers: [{ color: 0x123456, texturePeriod: 1, rule: { heightAbove: 1 } }, { texture: 'rock.png', texturePeriod: 3, rule: { slopeAbove: 45 } }] },
+    })
   })
 
   it('allows zero elevation and defaults to white with a period of one', () => {

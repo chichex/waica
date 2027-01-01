@@ -28,4 +28,9 @@ describe('the rows of a Model (issue #498)', () => {
     expect(hasNoRow({ type: 'Model' }, 'copies')).toBe(true)
     expect(hasNoRow({ type: 'Sprite', props: {} }, 'width')).toBe(false)
   })
+
+  it('never shows the group of materials, which is written in the scene file (issue #515)', () => {
+    expect(hasNoRow({ type: 'Model', props: { heightmap: 'src/art/hills.png', groundMaterials: { layers: [{ color: '#907448' }] } } }, 'groundMaterials')).toBe(true)
+    expect(hasNoRow({ type: 'Model' }, 'groundMaterials')).toBe(true)
+  })
 })

@@ -1,8 +1,8 @@
-import { HeightmapPngError, heightmapConflicts, heightmapLabel, heightmapProjectPath, readHeightmapFields, readHeightmapPng, type SceneComponentJson } from '@waica/engine'
+import { HeightmapPngError, heightmapConflicts, heightmapLabel, heightmapProjectPath, readHeightmapFields, readHeightmapPng, readWeightMapPng, type SceneComponentJson } from '@waica/engine'
 import type { FileHandle } from 'node:fs/promises'
 import { artGlobHint } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
-import { withProjectImage } from './texture-reference-validation.js'
+import { checkGroundLayerTextures, withProjectImage } from './texture-reference-validation.js'
 import { add, type ComponentSite, type ValidationContext } from './validation-context.js'
 
 type HeightmapSite = Pick<ComponentSite, 'file' | 'ref'> & {
@@ -14,18 +14,18 @@ type HeightmapSite = Pick<ComponentSite, 'file' | 'ref'> & {
 /** Check a complete Model, never a standalone partial override. Queue only the heightmaps actually named. */
 export function checkHeightmaps(components: readonly SceneComponentJson[], site: HeightmapSite, context: ValidationContext): void {
   const models = components.filter(({ type }) => type === 'Model')
-  const grounds = models.map(({ props }) => objectRecord(props)).filter((props) => Object.hasOwn(props, 'heightmap'))
-  if (grounds.length === 0) return
   const { file, ref } = site
   const report = (why: string): void => add(context, 'error', 'invalid-heightmap-param', `Ground on "${ref}": ${why}.`, file, ref)
+  const grounds = models.map(({ props }) => objectRecord(props)).filter((props) => {
+    if (Object.hasOwn(props, 'heightmap')) return true
+    if (Object.hasOwn(props, 'groundMaterials')) report('groundMaterials requires a Model with a heightmap')
+    return false
+  })
+  if (grounds.length === 0) return
   checkPlacement(site, report)
   if (models.length > 1) report('only one Model can declare the ground on an entity')
   if (components.some(({ type }) => type === 'Collider' || type === 'RigidBody')) report('a heightmap has its own fixed mesh Collider; remove explicit Collider and RigidBody components')
-  const images = (context.heightmaps ??= [])
-  for (const props of grounds) {
-    const reference = checkFields(props, report)
-    if (reference !== null) images.push({ reference, file, ref })
-  }
+  for (const props of grounds) checkFields(props, { site, report, context })
 }
 
 function checkPlacement({ space, transform }: HeightmapSite, report: (why: string) => void): void {
@@ -35,13 +35,21 @@ function checkPlacement({ space, transform }: HeightmapSite, report: (why: strin
   }
 }
 
-function checkFields(props: Record<string, unknown>, report: (why: string) => void): string | null {
+function checkFields(props: Record<string, unknown>, { site, report, context }: {
+  site: HeightmapSite; report: (why: string) => void; context: ValidationContext
+}): void {
   const conflicts = heightmapConflicts(props)
   if (conflicts.length) report(`heightmap excludes ${conflicts.join(', ')}`)
-  const { problem } = readHeightmapFields(props)
+  const { fields, problem } = readHeightmapFields(props)
   if (problem) report(problem)
+  const { file, ref } = site
+  const images = (context.heightmaps ??= [])
   const { heightmap } = props
-  return typeof heightmap === 'string' && heightmapProjectPath(heightmap) ? heightmap : null
+  if (typeof heightmap === 'string' && heightmapProjectPath(heightmap)) images.push({ reference: heightmap, file, ref, kind: 'heightmap' })
+  const group = fields?.groundMaterials
+  if (!group) return
+  checkGroundLayerTextures(group.layers, site, context)
+  if (group.source === 'map') images.push({ reference: group.weightMap, file, ref, kind: 'weight map' })
 }
 
 function pngStream(handle: FileHandle): ReadableStream<Uint8Array> {
@@ -55,14 +63,21 @@ function pngStream(handle: FileHandle): ReadableStream<Uint8Array> {
   })
 }
 
-async function imageProblem(projectPath: string, reference: string, context: ValidationContext): Promise<string | null> {
+type GroundImage = NonNullable<ValidationContext['heightmaps']>[number]
+
+async function imageProblem(projectPath: string, { reference, kind }: GroundImage, context: ValidationContext): Promise<string | null> {
   const path = heightmapProjectPath(reference)
   if (!path) return 'must reference a project PNG'
   if (path.startsWith('src/art/') && !context.textureRefs.art.has(reference)) {
     return `not bundled by the project.${artGlobHint(reference, context.artFiles)}`
   }
   try {
-    const read = await withProjectImage(projectPath, path, (handle) => readHeightmapPng(pngStream(handle)))
+    const read = await withProjectImage(projectPath, path, async (handle) => {
+      const stream = pngStream(handle)
+      if (kind === 'weight map') await readWeightMapPng(stream)
+      else await readHeightmapPng(stream)
+      return true
+    })
     return read ? null : 'missing or not a regular file inside the project'
   } catch (error: unknown) {
     return error instanceof HeightmapPngError ? error.message : 'could not read project PNG'
@@ -71,9 +86,12 @@ async function imageProblem(projectPath: string, reference: string, context: Val
 
 export async function checkHeightmapImages(projectPath: string, context: ValidationContext): Promise<void> {
   const checked = new Map<string, string | null>()
-  for (const { reference, file, ref } of context.heightmaps ?? []) {
-    if (!checked.has(reference)) checked.set(reference, await imageProblem(projectPath, reference, context))
-    const why = checked.get(reference)
-    if (why) add(context, 'error', 'invalid-heightmap-image', `Ground on "${ref}": "${heightmapLabel(reference)}": ${why}`, file, ref)
+  for (const image of context.heightmaps ?? []) {
+    const { reference, file, ref, kind } = image
+    const key = `${kind}:${heightmapProjectPath(reference) ?? reference}`
+    if (!checked.has(key)) checked.set(key, await imageProblem(projectPath, image, context))
+    const why = checked.get(key)
+    const code = kind === 'heightmap' ? 'invalid-heightmap-image' : 'invalid-weight-map-image'
+    if (why) add(context, 'error', code, `Ground on "${ref}": "${heightmapLabel(reference)}": ${why}`, file, ref)
   }
 }

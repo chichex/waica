@@ -70,7 +70,7 @@ const GROUND_KEYS: ReadonlySet<string> = new Set(['heightmap', 'width', 'length'
  * not one; and, on a ground, the source and drawing options it excludes.
  */
 function modelHasNoRow(props: SceneComponentJson['props'], key: string): boolean {
-  if (key === 'copies') return true
+  if (key === 'copies' || key === 'groundMaterials') return true
   const isGround = props !== undefined && Object.hasOwn(props, 'heightmap')
   return isGround ? heightmapConflicts({ [key]: null }).length > 0 : GROUND_KEYS.has(key)
 }
