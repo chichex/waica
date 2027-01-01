@@ -25,7 +25,7 @@ import { namesModels } from './model-reference-validation.js'
 import { checkChangedVersions } from './model-versions-validation.js'
 import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
-import { validateRagdoll } from './ragdoll-validation.js'
+import { validateSceneRagdolls } from './ragdoll-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
 import { validateSceneNesting } from './scene-nesting-validation.js'
@@ -110,7 +110,10 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
     }
   }
   for (const entry of entities) validateSceneEntity(entry, scope, space)
-  if (space === '3d') scope.context.findings.push(...sceneHingeFindings(entities, { ...scope, componentsOf }))
+  if (space === '3d') {
+    validateSceneRagdolls(entities, { ...scope, componentsOf }, scope.context)
+    scope.context.findings.push(...sceneHingeFindings(entities, { ...scope, componentsOf }))
+  }
 }
 
 function validateSceneCamera(
@@ -154,10 +157,7 @@ function validateSceneEntity(
   const composition = entityComposition(entity, entityRef, prefab)
   checkHeightmaps(effectiveComponents(composition), { file, ref: entityRef, space, transform: entity }, context)
   // In a 2D scene the physics components are already space mismatches; a second finding would ask for a Collider that could not run there either.
-  if (space === '3d') {
-    validateEntity3dComposition(composition, scope)
-    validateRagdoll(effectiveComponents(composition), { file, ref: entityRef, scale: entity.scale }, context)
-  }
+  if (space === '3d') validateEntity3dComposition(composition, scope)
   validateEntityParamReferences(composition, scope)
   context.findings.push(...entityWiringFindings(composition, { file, ref: entityRef, space }, context))
 

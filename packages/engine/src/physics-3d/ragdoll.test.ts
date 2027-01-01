@@ -83,6 +83,24 @@ it('falls over a ledge onto a walkable slope and recovers on the terrain, not on
   expect(walking.grounded).toBe(true)
 })
 
+it('recovers above a step under the edge of the upright capsule even when the centre ray misses it', async () => {
+  const { game, hero, ragdoll, walking, step } = await knightFixture()
+  expect(ragdoll.goLimp()).toBe(true)
+  step(180)
+  const root = pointOf(assemblyOf(game).root)
+  const top = Math.min(0.25, root.y - 0.05)
+  expect(top).toBeGreaterThan(0.08)
+  const x = hero.position.x
+  const edge = game.spawn('Step')
+  edge.position.set(x + 0.56, top / 2, hero.position.z)
+  edge.add(Collider, { size: [1, top, 4] })
+  expect(ragdoll.recover()).toBe(true)
+  expect(hero.position.x).toBeCloseTo(x, 4)
+  expect(hero.position.y).toBeGreaterThan(top - 0.01)
+  expect(hero.position.y).toBeLessThan(top + 0.04)
+  expect(walking.grounded).toBe(true)
+})
+
 const LEG_FIRST = ['lowerleg.l', 'hips', 'head'].map((bone) => ({ bone, ...CAPSULE }))
 
 function withBones(bones: unknown): SceneEntityJson {
@@ -108,6 +126,7 @@ const BAD_LISTS = [
   ['missing', ['hips', 'absent']],
   ['duplicate alias', ['hips', 'lowerleg.l', 'lowerlegl']],
   ['unrelated roots', ['lowerleg.l', 'head']],
+  ['single bone', ['hips']],
 ] as const
 
 it.each(BAD_LISTS)('refuses a %s list without changing the body or pausing the mixer', async (_, names) => {
@@ -172,6 +191,24 @@ it.each(['entity', 'Animator', 'Ragdoll', 'Animator splice', 'Ragdoll splice'] a
   expectCounts(game, removed === 'entity' ? 1 : 2, 0)
 })
 
+const BODY_REMOVALS = [[Collider, 'hook'], [RigidBody, 'hook'], [Collider, 'splice'], [RigidBody, 'splice']] as const
+
+it.each(BODY_REMOVALS)('releases all limbs and resumes animation when %s is removed via %s', async (part, method) => {
+  const { game, hero, animator, ragdoll, step } = await knightFixture()
+  step(1)
+  const component = defined(hero.components.find((entry) => entry instanceof part))
+  expect(ragdoll.goLimp()).toBe(true)
+  if (method === 'hook') component.onDestroy?.()
+  hero.components.splice(hero.components.indexOf(component), 1)
+  if (method === 'hook') expect(ragdoll.limp).toBe(false)
+  step(1)
+  expect(ragdoll.limp).toBe(false)
+  expectCounts(game, 1, 0)
+  const time = animator.inspectState().time
+  step(1)
+  expect(animator.inspectState().time).toBeGreaterThan(time)
+})
+
 async function rigWithLoadingClips() {
   const extra = '/late.glb'
   const held = heldFiles({ [extra]: rigBytes() })
@@ -226,7 +263,10 @@ it('reports one contact to another character even when multiple capsules touch i
   const body = defined(world.recordOf(hired))
   let limbs = 0
   world.raw.contactPairsWith(body.shape, (shape) => {
-    if (world.recordOfCollider(shape.handle)?.entity === hero) limbs += 1
+    if (world.recordOfCollider(shape.handle)?.entity !== hero) return
+    let touching = false
+    world.raw.contactPair(body.shape, shape, (manifold) => { if (manifold.numSolverContacts() > 0) touching = true })
+    if (touching) limbs += 1
   })
   expect(limbs).toBeGreaterThan(1)
   expect(contacts.map(({ other }) => other.name)).toEqual(['Knight'])

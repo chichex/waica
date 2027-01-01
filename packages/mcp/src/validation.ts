@@ -36,7 +36,7 @@ import { validatePrefabSceneTransition } from './scene-transition-validation.js'
 import { validateScene } from './scene-validation.js'
 import { prefabChildSceneTransitionFindings, validatePrefabChildren } from './prefab-children-validation.js'
 import { prefabHingeFindings } from './hinge-validation.js'
-import { validateRagdoll } from './ragdoll-validation.js'
+import { validateRagdollTemplate } from './ragdoll-validation.js'
 import { shadowParamFindings } from './shadow-param-validation.js'
 import { spawnerLoopFindings } from './spawner-loop-validation.js'
 import { validateAnimatorClips } from './animator-validation.js'
@@ -120,7 +120,7 @@ function validatePrefab(
   validateStateMachines(components, file, ref, context)
   validateComponentUpdateSchedule(components, file, ref, context)
   context.findings.push(...prefabWiringFindings(components, { file, ref, space: context.manifest.space }, context))
-  if (context.manifest.space === '3d') validateRagdoll(components, { file, ref, template: true }, context)
+  if (context.manifest.space === '3d') validateRagdollTemplate(components, { file, ref }, context)
   validatePrefabChildren({ prefab, file, ref }, context)
   context.findings.push(...prefabHingeFindings({ prefab, file, ref }))
 }

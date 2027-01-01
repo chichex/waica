@@ -9,6 +9,8 @@ import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
+import { mountBall } from './ball-joint.js'
+import { registerPlatformMotion } from './platform-move.js'
 import type { RapierBody } from './rapier-module.js'
 import type { SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
@@ -25,24 +27,33 @@ async function collisionWithCapsule(ordinary: boolean) {
   const { components = [] } = KNIGHT
   const knight: SceneEntityJson = { ...KNIGHT, position: [0, 0, 0], components: [
     ...components.filter(({ type }) => type !== 'Ragdoll'),
-    { type: 'Ragdoll', props: { bones: [{ bone: 'hips', ...CAPSULE }] } },
+    { type: 'Ragdoll', props: { bones: ['hips', 'chest'].map((bone) => ({ bone, ...CAPSULE })) } },
   ] }
   const { game, hero, ragdoll, step } = await knightFixture([OTHER, knight], { simulation: { gravity: [0, 0, 0] } })
   step(1)
   expect(ragdoll.goLimp()).toBe(true)
-  const limb = assemblyOf(game).root.record.body
-  const obstacle = ordinary ? equivalentCapsule(game, hero, limb) : limb
+  const assembly = assemblyOf(game)
+  const obstacle = ordinary ? equivalentAssembly(game, hero) : assembly.root.record.body
   const walker = defined(game.find('Walker'))
   defined(walker.get(RigidBody)).desiredVelocity = { x: 3, z: 0 }
   step(40)
   return { walker: walker.position.x, capsule: obstacle.translation().x }
 }
 
-function equivalentCapsule(game: Game, hero: Entity, body: RapierBody): RapierBody {
+function equivalentAssembly(game: Game, hero: Entity): RapierBody {
+  const assembly = assemblyOf(game)
+  const bodies = assembly.limbs.map(({ record }) => equivalentCapsule(game, record.body))
+  hero.destroy()
+  for (const { parent, child, pivots } of assembly.ties) {
+    mountBall(worldOf(game), { target: defined(bodies[parent]), leaf: defined(bodies[child]) }, pivots)
+  }
+  return defined(bodies[assembly.limbs.indexOf(assembly.root)])
+}
+
+function equivalentCapsule(game: Game, body: RapierBody): RapierBody {
   const at = body.translation()
   const q = body.rotation()
   const mass = body.mass()
-  hero.destroy()
   const entity = game.spawn('Capsule')
   entity.position.set(at.x, at.y, at.z)
   entity.node.quaternion.set(q.x, q.y, q.z, q.w)
@@ -53,11 +64,55 @@ function equivalentCapsule(game: Game, hero: Entity, body: RapierBody): RapierBo
   return ordinary
 }
 
-it('responds to a walking character like an ordinary dynamic capsule of the same mass', async () => {
+it('responds to a walking character like ordinary jointed dynamic capsules of the same mass', async () => {
   const limp = await collisionWithCapsule(false)
   const dynamic = await collisionWithCapsule(true)
   expect(limp.capsule).toBeGreaterThan(0.05)
   expect(limp.walker).toBeLessThan(0.19)
   expect(limp.capsule).toBeCloseTo(dynamic.capsule, 3)
   expect(limp.walker).toBeCloseTo(dynamic.walker, 3)
+})
+
+const box = (name: string, y: number): SceneEntityJson => ({ name, position: [0, y, 0], components: [{ type: 'Collider', props: { size: [4, 0.2, 4] } }] })
+
+it('rejects a platform step that would squeeze limp limbs against a ceiling', async () => {
+  const { game, ragdoll, step } = await knightFixture([box('Lift', 2.5), box('Ceiling', 5.6), KNIGHT], { simulation: { gravity: [0, 0, 0] } })
+  const lift = defined(game.find('Lift'))
+  const committed = vi.fn()
+  registerPlatformMotion(defined(lift.get(Collider)), {
+    prepare: () => ({ destinations: [{ x: 0, y: 5.4, z: 0 }], commit: committed }), inspect: () => null,
+  })
+  expect(ragdoll.goLimp()).toBe(true)
+  step(1)
+  expect(committed).not.toHaveBeenCalled()
+  expect(lift.position.y).toBe(2.5)
+  defined(game.find('Ceiling')).destroy()
+  step(1)
+  expect(committed).toHaveBeenCalledOnce()
+  expect(lift.position.y).toBeCloseTo(5.4)
+})
+
+it('tests where once per limp entity, even when a volume overlaps several limbs', async () => {
+  const { game, hero, ragdoll, step } = await knightFixture([KNIGHT])
+  expect(ragdoll.goLimp()).toBe(true)
+  step(1)
+  const where = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  expect(game.query.area({ shape: 'sphere', center: hero.position, radius: 4, colliders: 'all' }, { where })).toEqual([])
+  expect(where).toHaveBeenCalledExactlyOnceWith(hero)
+})
+
+it.each(['ray', 'cast'] as const)('a %s skips every limb once where declines the entity', async (kind) => {
+  const { game, hero, ragdoll, step } = await knightFixture([KNIGHT])
+  expect(ragdoll.goLimp()).toBe(true)
+  step(1)
+  const { root, limbs } = assemblyOf(game)
+  const from = root.record.shape.translation()
+  const to = defined(limbs.find(({ bone }) => bone.name === 'head')).record.shape.translation()
+  const aim = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
+  const where = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  const hit = kind === 'ray'
+    ? game.query.ray(from, aim, 3, { where })
+    : game.query.cast({ shape: 'sphere', center: from, radius: 0.05 }, aim, 3, { where })
+  expect(hit).toBeNull()
+  expect(where).toHaveBeenCalledExactlyOnceWith(hero)
 })

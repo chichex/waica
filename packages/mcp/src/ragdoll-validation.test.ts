@@ -20,7 +20,7 @@ const RIG = {
   skins: [{ joints: [1, 2] }, { joints: [4, 5] }],
 }
 
-async function report(entities: unknown[], prefab: object = { components: [ragdoll('Root')] }) {
+async function report(entities: unknown[], prefab: object = { components: [ragdoll('Root', 'leg.L')] }) {
   const root = await makeProject({
     'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person' }),
     'src/art/rig.gltf': JSON.stringify(RIG),
@@ -47,17 +47,50 @@ const childWith = (name: string, patch: object) => ({ name, prefab: 'characters/
 it('reports the effective scene or child override and why a ragdoll cannot mount', async () => {
   const findings = await report([
     carrier('Other scene', 'Root', 'OtherScene'), carrier('Unused skin', 'Root', 'OtherSkin'), carrier('Alias', 'Root', 'leg.L', 'legL'),
-    childWith('Changed list', { Ragdoll: { bones: bones('not-there') } }),
+    childWith('Changed list', { Ragdoll: { bones: bones('Root', 'not-there') } }),
     childWith('Changed model', { Model: { src: 'src/art/ambiguous.gltf' } }),
     childWith('Changed mass', { RigidBody: { mass: 0.001 } }),
-    childWith('Bad size', { Ragdoll: { bones: [{ bone: 'Root', radius: 1, height: 0.5 }] } }),
-    { name: 'No animator', components: [MODEL, ragdoll('Root')] },
+    childWith('Bad size', { Ragdoll: { bones: [...bones('leg.L'), { bone: 'Root', radius: 1, height: 0.5 }] } }),
+    { name: 'No animator', components: [MODEL, ragdoll('Root', 'leg.L')] }, carrier('Not articulated', 'Root'),
   ], { components: [], children: [{ name: 'Doll', components: [MODEL, ...WALKING, ragdoll('Root', 'leg.L')] }] })
   const invalid = findings.filter(({ code }) => code === 'invalid-ragdoll')
   expect(invalid.map(({ ref, file }) => [ref, file])).toEqual([
     ['Other scene', FILE], ['Unused skin', FILE], ['Alias', FILE], ['Changed list › Doll', FILE], ['Changed model › Doll', FILE],
-    ['Changed mass › Doll', FILE], ['Bad size › Doll', FILE], ['No animator', FILE],
+    ['Changed mass › Doll', FILE], ['Bad size › Doll', FILE], ['No animator', FILE], ['Not articulated', FILE],
   ])
-  const causes = ['OtherScene', 'OtherSkin', 'repeated joint', 'not-there', 'ambiguous', 'mass', 'radius', 'needs an Animator']
+  const causes = ['OtherScene', 'OtherSkin', 'repeated joint', 'not-there', 'ambiguous', 'mass', 'radius', 'needs an Animator', '2 to 64']
   for (const [index, cause] of causes.entries()) expect(invalid[index]?.message).toContain(cause)
+})
+
+it('does not check a prefab rig against a bone list that its instance overrides', async () => {
+  const base = [MODEL, ...WALKING, ragdoll('Root', 'OtherSkin')]
+  const patch = { Ragdoll: { bones: bones('Root', 'leg.L') } }
+  const findings = await report([
+    { ...childWith('Repaired', patch), overrides: patch },
+    { name: 'Unchanged', prefab: 'characters/hero' },
+  ], { components: base, children: [{ name: 'Doll', components: base }] })
+  expect(findings.filter(({ code }) => code === 'invalid-ragdoll').map(({ file, ref }) => [file, ref])).toEqual([
+    [FILE, 'Unchanged'], [FILE, 'Unchanged › Doll'],
+  ])
+})
+
+it('checks a prefab child capsule with scale inherited from the scene and its prefab parent', async () => {
+  const instance = { prefab: 'characters/hero' }
+  const findings = await report([
+    { ...instance, name: 'Fits' }, { ...instance, name: 'Tiny', parent: 'Frame' }, { name: 'Frame', scale: [0.01, 0.01, 0.01] },
+  ], { components: [], children: [
+    { ...carrier('Doll', 'Root', 'leg.L'), parent: 'Holder' }, { name: 'Holder', scale: [0.1, 0.1, 0.1] },
+  ] })
+  const invalid = findings.filter(({ code }) => code === 'invalid-ragdoll')
+  expect(invalid.map(({ file, ref }) => [file, ref])).toEqual([[FILE, 'Tiny › Doll']])
+  expect(invalid[0]?.message).toContain('after scaling')
+})
+
+it('reports intrinsic capsule errors on an unused prefab without an Animator', async () => {
+  const invalid = { type: 'Ragdoll', props: { bones: [...bones('Root'), { bone: 'leg.L', radius: -1, height: 0.3 }] } }
+  const findings = await report([], { components: [invalid], children: [{ name: 'Doll', components: [invalid] }] })
+  const errors = findings.filter(({ code }) => code === 'invalid-ragdoll')
+  expect(errors.map(({ file }) => file)).toEqual([PREFAB, PREFAB])
+  expect(errors[1]?.ref).toBe('Doll')
+  for (const { message } of errors) expect(message).toContain('radius')
 })

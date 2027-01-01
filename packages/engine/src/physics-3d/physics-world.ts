@@ -129,9 +129,8 @@ export class PhysicsWorld {
   recoverRagdoll(entity: Entity): boolean {
     const ragdoll = this.ragdollOf(entity)
     if (!ragdoll) return false
-    this.queriesStale = true
-    const rootY = this.ragdolls.release(ragdoll)
-    if (rootY === null) return true
+    const rootY = this.releaseRagdoll(ragdoll)
+    if (rootY === null || !entity.has(Collider) || !entity.has(RigidBody)) return true
     this.attach(entity)
     const walking = this.records.get(entity)
     if (walking?.kind === 'kinematic' && !walking.platform) {
@@ -141,6 +140,11 @@ export class PhysicsWorld {
     }
     entity.markTeleport()
     return true
+  }
+
+  private releaseRagdoll(ragdoll: ArticulatedBody): number | null {
+    this.queriesStale = true
+    return this.ragdolls.release(ragdoll)
   }
 
   /** An unnamed Save keeps the scene alive, but not its temporary ragdolls. */
@@ -241,7 +245,8 @@ export class PhysicsWorld {
 
   /** Removes the entity's body and its colliders; a no-op for an entity without one. */
   detach(entity: Entity): void {
-    if (!entity.alive) this.recoverRagdoll(entity)
+    const ragdoll = this.ragdollOf(entity)
+    if (ragdoll) this.releaseRagdoll(ragdoll)
     this.orphans.delete(entity)
     this.gaps.delete(entity)
     const record = this.records.get(entity)
@@ -305,7 +310,7 @@ export class PhysicsWorld {
 
   private preparePlatforms() {
     this.refreshQueries()
-    const moves = preparePlatformMoves(this.raw, [...this.records.values()])
+    const moves = preparePlatformMoves(this.raw, [...this.records.values(), ...this.ragdolls.limbRecords()])
     if (moves) this.queriesStale = true
     this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
     return moves

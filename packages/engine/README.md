@@ -1291,8 +1291,9 @@ Or author capsules for your own rig, for example:
 ```
 
 `height` is the full length including both ends. Sizes are in character units
-and scaled by the largest magnitude of the entity's scale. Use 1–64 entries;
-the other entries must descend from one selected root, such as `hips`. The
+and scaled by the largest magnitude of the entity's world scale. Use 2–64
+entries to make at least one joint; all other entries must descend from one
+selected root, such as `hips`. The
 radius must be at least `0.001` and the height between twice the radius and
 `1000`, both before and after scaling. List order is not hierarchy order. A capsule points along the bone's segment and joins its
 nearest selected ancestor at the bone pivot; omitted bones keep their local
@@ -1308,8 +1309,8 @@ scripts follow the fall. Clip and layer requests cannot replace the paused
 mix; an animation file change interrupted by the handoff does not rebuild it
 unless a new file selection is made after recovery. Recovery restores the
 paused clip and layers and seeks ground below the root without its own limbs.
-Removing either component or destroying the character removes all its limbs
-and joints.
+Removing the Ragdoll, Animator, Collider or RigidBody, or destroying the
+character, removes all its limbs and joints.
 
 **Limits.** The spherical joints have no angular stops in Rapier 0.21. Joined
 neighbours do not collide, but other limbs can touch each other and can bend

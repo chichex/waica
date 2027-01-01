@@ -1,6 +1,8 @@
 import { Animator } from '../components/animator.js'
+import { Collider } from '../components/collider.js'
 import { Model } from '../components/model.js'
 import type { Ragdoll } from '../components/ragdoll.js'
+import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import type { BodyRecord } from './body-sync.js'
 import { copyRagdoll, followRagdoll, mountRagdoll, poseRagdoll, restoreRagdollLocals, type ArticulatedBody } from './ragdoll-physics.js'
@@ -21,6 +23,10 @@ export class SceneRagdolls {
 
   recordOfCollider(handle: number): BodyRecord | undefined {
     return this.byCollider.get(handle)
+  }
+
+  limbRecords(): Iterable<BodyRecord> {
+    return this.byCollider.values()
   }
 
   activate(owner: Ragdoll): boolean {
@@ -65,7 +71,8 @@ export class SceneRagdolls {
   *unmounted(): Generator<Entity> {
     for (const [entity, { owner, animator, rig }] of this.active) {
       const mounted = entity.get(Model)?.handle?.root === rig
-      if (!entity.alive || !mounted || !entity.components.includes(owner) || !entity.components.includes(animator)) yield entity
+      const hasPoseOwners = entity.components.includes(owner) && entity.components.includes(animator)
+      if (!entity.alive || !mounted || !hasPoseOwners || !entity.has(Collider) || !entity.has(RigidBody)) yield entity
     }
   }
 

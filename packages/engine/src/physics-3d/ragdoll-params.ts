@@ -63,11 +63,11 @@ function entriesOf(bones: unknown, preset: unknown): Refused | { entries: readon
 }
 
 function validList(entries: readonly unknown[]): Refused | { entries: readonly unknown[] } {
-  return entries.length > 0 && entries.length <= MAX_BONES ? { entries } : { problem: `bones must contain 1 to ${MAX_BONES} capsules` }
+  return entries.length >= 2 && entries.length <= MAX_BONES ? { entries } : { problem: `bones must contain 2 to ${MAX_BONES} capsules` }
 }
 
-/** @internal The authoring checks shared by the runtime and validate_project. */
-export function ragdollConfig({ bones, preset, mass }: { bones?: unknown; preset?: unknown; mass: unknown }): RagdollConfig {
+/** @internal Checks the authored list independently of its eventual rig and body. */
+export function ragdollBones({ bones, preset }: { bones?: unknown; preset?: unknown }): Refused | { bones: readonly RagdollBone[] } {
   const read = entriesOf(bones, preset)
   if ('problem' in read) return read
   const { entries } = read
@@ -78,10 +78,18 @@ export function ragdollConfig({ bones, preset, mass }: { bones?: unknown; preset
     if (!ragdollSizeValid(bone.radius, bone.height)) return { problem: `bone "${bone.bone}" needs radius at least ${MIN_SIZE} and height between twice the radius and ${MAX_SIZE}` }
     parsed.push(bone)
   }
-  const share = typeof mass === 'number' ? mass / parsed.length : NaN
+  return { bones: parsed }
+}
+
+/** @internal The authoring checks shared by the runtime and validate_project. */
+export function ragdollConfig({ bones, preset, mass }: { bones?: unknown; preset?: unknown; mass: unknown }): RagdollConfig {
+  const read = ragdollBones({ bones, preset })
+  if ('problem' in read) return read
+  const count = read.bones.length
+  const share = typeof mass === 'number' ? mass / count : NaN
   const min = RigidBody.params.mass.min
-  if (!(share >= min && share <= MAX_MASS)) return { problem: `RigidBody.mass must give each of the ${parsed.length} bones a mass from ${min} to ${MAX_MASS}` }
-  return { bones: parsed, mass: share }
+  if (!(share >= min && share <= MAX_MASS)) return { problem: `RigidBody.mass must give each of the ${count} bones a mass from ${min} to ${MAX_MASS}` }
+  return { bones: read.bones, mass: share }
 }
 
 /** @internal Match the same names on both sides of GLTFLoader, without collapsing joint identities. */

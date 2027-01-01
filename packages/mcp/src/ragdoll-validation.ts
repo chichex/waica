@@ -1,12 +1,15 @@
-import { RigidBody, ragdollConfig, ragdollSizeValid, resolveRagdoll, type SceneComponentJson } from '@waica/engine'
+import {
+  RigidBody, THREE, entityTransformIssues, prefabChildHierarchy, ragdollBones, ragdollConfig, ragdollSizeValid,
+  resolvePrefabChildren, resolveRagdoll, sceneHierarchy, sceneSpawnOrder, type PrefabJson, type SceneComponentJson, type SceneHierarchy,
+} from '@waica/engine'
+import { componentList } from './component-validation.js'
 import { propsOf } from './physics-param-validation.js'
-import { add, type ValidationContext } from './validation-context.js'
+import { add, type LooseSceneEntity, type ValidationContext } from './validation-context.js'
 
 interface RagdollSite {
   readonly file: string
   readonly ref: string
-  readonly template?: boolean
-  readonly scale?: unknown
+  readonly scale?: THREE.Vector3
 }
 
 /** A prefab can leave a sibling (or one of its props) to be supplied by a scene instance. */
@@ -20,13 +23,6 @@ function compositionProblem(components: readonly SceneComponentJson[]): string |
     return 'needs a solid Collider and a kinematic RigidBody, without MovingPlatform'
   }
   return null
-}
-
-function authoredScale(scale: unknown): number {
-  if (!Array.isArray(scale) || scale.length !== 3) return 1
-  const values: readonly unknown[] = scale
-  const [x, y, z] = values
-  return typeof x === 'number' && typeof y === 'number' && typeof z === 'number' ? Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) : 1
 }
 
 function configProblem(components: readonly SceneComponentJson[], scale: number, context: ValidationContext): string | null {
@@ -45,10 +41,70 @@ function configProblem(components: readonly SceneComponentJson[], scale: number,
 
 const defaultMass = new RigidBody().mass
 
-export function validateRagdoll(components: readonly SceneComponentJson[], site: RagdollSite, context: ValidationContext): void {
-  if (!components.some(({ type }) => type === 'Ragdoll')) return
-  const composition = compositionProblem(components)
-  if (site.template && composition) return
-  const problem = composition ?? configProblem(components, authoredScale(site.scale), context)
-  if (problem) add(context, 'error', 'invalid-ragdoll', `Ragdoll on "${site.ref}" ${problem}.`, site.file, site.ref)
+const hasRagdoll = (components: readonly SceneComponentJson[]): boolean => components.some(({ type }) => type === 'Ragdoll')
+
+function reportProblem(problem: string, { file, ref }: RagdollSite, context: ValidationContext): void {
+  add(context, 'error', 'invalid-ragdoll', `Ragdoll on "${ref}" ${problem}.`, file, ref)
+}
+
+/** Only intrinsic parameters are known before a prefab is placed and its overrides are applied. */
+export function validateRagdollTemplate(components: readonly SceneComponentJson[], site: RagdollSite, context: ValidationContext): void {
+  if (!hasRagdoll(components)) return
+  const { bones, preset } = propsOf(components, 'Ragdoll')
+  const read = ragdollBones({ bones, preset })
+  if ('problem' in read) reportProblem(read.problem, site, context)
+}
+
+function validateRagdoll(components: readonly SceneComponentJson[], site: RagdollSite, context: ValidationContext): void {
+  if (!hasRagdoll(components)) return
+  const scale = site.scale ? Math.max(Math.abs(site.scale.x), Math.abs(site.scale.y), Math.abs(site.scale.z)) : 1
+  const problem = compositionProblem(components) ?? configProblem(components, scale, context)
+  if (problem) reportProblem(problem, site, context)
+}
+
+/** The placed node's orientation and scale. Translation cannot affect capsule size. */
+function placedFrame(entity: LooseSceneEntity, parent?: THREE.Matrix4) {
+  const valid = entityTransformIssues(entity).length === 0
+  const [x, y, z] = (valid ? entity.rotation : undefined) ?? [0, 0, 0]
+  const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(x * Math.PI / 180, y * Math.PI / 180, z * Math.PI / 180))
+  const scale = new THREE.Vector3(...((valid ? entity.scale : undefined) ?? [1, 1, 1]))
+  const origin = new THREE.Vector3()
+  const matrix = new THREE.Matrix4().compose(origin, turn, scale)
+  // A bone attachment still uses the parent's entity scale, not the glTF node's scale.
+  if (parent) matrix.premultiply(parent).decompose(origin, turn, scale)
+  return { matrix: matrix.compose(origin, turn, scale), scale }
+}
+
+function placedFrames(entries: readonly LooseSceneEntity[], { parents }: SceneHierarchy, root?: THREE.Matrix4) {
+  const frames = new Map<number, ReturnType<typeof placedFrame>>()
+  for (const index of sceneSpawnOrder(parents)) {
+    const entity = entries[index]
+    const parent = parents[index]
+    if (entity) frames.set(index, placedFrame(entity, parent != null ? frames.get(parent)?.matrix : root))
+  }
+  return frames
+}
+
+export function validateSceneRagdolls(
+  entries: readonly { entity: LooseSceneEntity; index: number }[],
+  { file, prefabs, componentsOf }: {
+    file: string
+    prefabs: ReadonlyMap<string, PrefabJson>
+    componentsOf: (entity: LooseSceneEntity) => SceneComponentJson[]
+  },
+  context: ValidationContext,
+): void {
+  const entities = entries.map(({ entity }) => entity)
+  const frames = placedFrames(entities, sceneHierarchy(entities))
+  const byRef = Object.fromEntries(prefabs)
+  entries.forEach(({ entity, index }, at) => {
+    const ref = typeof entity.name === 'string' && entity.name ? entity.name : `entity[${index}]`
+    const frame = frames.get(at)
+    validateRagdoll(componentsOf(entity), { file, ref, scale: frame?.scale }, context)
+    const children = resolvePrefabChildren(entity, byRef)
+    const childFrames = placedFrames(children, prefabChildHierarchy(children), frame?.matrix)
+    children.forEach((child, childAt) => {
+      validateRagdoll(componentList(child.components), { file, ref: `${ref} › ${child.name}`, scale: childFrames.get(childAt)?.scale }, context)
+    })
+  })
 }

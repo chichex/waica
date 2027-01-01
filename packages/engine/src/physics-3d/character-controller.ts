@@ -192,8 +192,10 @@ export class CharacterMotion {
     if (!floor?.ground) return
     const upright = { ...from, y: from.y + below }
     const cast = this.castDown(shape, upright, ray.timeOfImpact + REST_GAP)
-    // An overhang can already overlap the lifted shape. In that case use the floor under its centre.
-    const drop = cast && cast.collider.handle === ray.collider.handle && cast.time_of_impact > 0 ? cast.time_of_impact : ray.timeOfImpact
+    const support = cast && footingOn({ gap: cast.time_of_impact, normalY: cast.normal1.y, solid: cast.collider }, rigid)
+    // Use the earliest walkable support across the shape, not just under its centre.
+    // A hit at zero can be an overhang already overlapping the lifted shape.
+    const drop = support?.ground && support.gap > 0 ? support.gap : floor.gap
     const next = body.translation()
     next.y += upright.y - drop + REST_GAP - at.y
     body.setTranslation(next, true)

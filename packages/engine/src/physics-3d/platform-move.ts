@@ -211,7 +211,8 @@ class PlatformSweep {
   private clearance(other: BodyRecord, wanted: PlatformPosition, options?: { start?: PlatformPosition; gap?: number }): Impact | null {
     let first: Impact | null = null
     for (const stop of this.solids) {
-      if (stop === other || stop === this.platform) continue
+      // Other limbs of the same assembly are not external obstructions to the platform's move.
+      if (stop.entity === other.entity || stop === this.platform) continue
       const hit = this.sweep(other, stop, { delta: wanted, start: options?.start, gap: options?.gap })
       if (hit && (!first || hit.fraction < first.fraction)) first = hit
     }

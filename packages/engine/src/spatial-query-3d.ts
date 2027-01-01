@@ -93,7 +93,12 @@ export class SpatialQuery3d {
     if (!world || !isPoint3d(origin) || !unit || !isReach(maxDistance)) return null
     const hits = worldRayHits(world, { origin, direction: unit, maxDistance }, (record) => this.eligible(record, filter, false))
     // The user's `where` runs here, outside Rapier's borrow of the world: the first hit it keeps wins.
-    const hit = hits.find(({ record }) => this.wanted(record, filter))
+    const seen = new Set<Entity>()
+    const hit = hits.find(({ record: { entity } }) => {
+      if (seen.has(entity)) return false
+      seen.add(entity)
+      return this.wanted(entity, filter)
+    })
     return hit ? hitOf(hit) : null
   }
 
@@ -107,12 +112,13 @@ export class SpatialQuery3d {
     const world = this.worldNow()
     const direction = unitOf(aim.direction)
     if (!world || !isVolume3d(volume) || !direction || !isReach(aim.maxDistance)) return null
-    const declined = new Set<BodyRecord>()
+    const declined = new Set<Entity>()
     const sweep = { volume, direction, maxDistance: aim.maxDistance }
     for (;;) {
-      const hit = worldShapeCast(world, sweep, (record) => !declined.has(record) && this.eligible(record, filter, false))
-      if (!hit || this.wanted(hit.record, filter)) return hit ? hitOf(hit) : null
-      declined.add(hit.record)
+      const hit = worldShapeCast(world, sweep, (record) => !declined.has(record.entity) && this.eligible(record, filter, false))
+      if (!hit) return null
+      if (this.wanted(hit.record.entity, filter)) return hitOf(hit)
+      declined.add(hit.record.entity)
     }
   }
 
@@ -167,13 +173,14 @@ export class SpatialQuery3d {
   }
 
   /** The user's `where`, run after Rapier has answered: it may throw, spawn or destroy without the world mid-query. */
-  private wanted(record: BodyRecord, filter: Filter): boolean {
-    return record.entity.alive && (!filter?.where || filter.where(record.entity))
+  private wanted(entity: Entity, filter: Filter): boolean {
+    return entity.alive && (!filter?.where || filter.where(entity))
   }
 
   /** The entities of the records that pass `where`, once each, in the order they were spawned. */
   private inEntityOrder(records: readonly BodyRecord[], filter: Filter): Entity[] {
-    const found = new Set(records.filter((record) => this.wanted(record, filter)).map((record) => record.entity))
+    const candidates = new Set(records.map(({ entity }) => entity))
+    const found = new Set([...candidates].filter((entity) => this.wanted(entity, filter)))
     return this.game.entities.filter((entity) => found.has(entity))
   }
 }
