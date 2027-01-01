@@ -38,6 +38,14 @@ Still shadow maps come with the upgrade, and most games change nothing for them.
 - **A scene change that freezes** behind a fade: call `loadSceneCompiled` in the place of `loadSceneByName`, and fade in when it resolves.
 - **A reflection made with three's `reflector()`:** `createReflection3d` shows only what the game chooses, which costs less, and `loadSceneCompiled` compiles it.
 
+## New in 0.40.0: what a game hangs from a character later is drawn smoothly too
+
+With `GameOptions.interpolate`, what is added under the clone of an animated `Model` after the character was first drawn, such as the string that a component hangs from a hand when a bow comes out, is now drawn between its two poses like the rest of the skeleton, from its first whole step there (issue #559). Before, it moved once per step while the hand that held it moved at the rate of the screen. There is nothing new to call and nothing to migrate, and a game without the option runs as before.
+
+- **In the step in which it is added** it is drawn where it stands. So is a node moved to another parent, and one that is taken out is left alone.
+- **Beside the clone**, as in `entity.node`, a node still moves once per step within its entity: hang it from a bone, or from another node of the Model.
+- **If the game already smooths such a node by hand** in `onFrame` and also moves it in `onUpdate`, take the hand-made part out: the two together can make it shake.
+
 ## New in 0.39.0: a flat surface that reflects what the game chooses
 
 `createReflection3d(game, surface, entities?)` gives a material of the game's the reflection of a flat surface, a mirror or a puddle, and shows in it only the entities that the game chooses, so that it costs little (issue #553, ADR 0091); see **Reflections** in [3D scenes](#3d-scenes). `loadSceneCompiled` compiles it too. A game that does not call it draws as before. **New exports**: `createReflection3d` and the type `Reflection3d`.
@@ -1655,7 +1663,7 @@ const game = new Game({ canvas, interpolate: true })
 ```
 
 - **What it moves.** The position of the entities, of the engine's particles and of the camera and, in a 3D scene, the rotation of the entities and of the camera, the short way. What is drawn with an entity follows it: its children, its lights and their shadows, its Anchored Pieces and its place in the y-sort. The rotation in a 2D scene, scale, zoom, morph targets and the CSS animations inside an Anchored Piece still change once per step.
-- **The skeleton of a `Model` with an `Animator` goes between its last two poses** in a 3D scene (ADR 0074), the bones that the game moves in `onUpdate` included, and what hangs from a bone is drawn in the drawn hand. A clip that enters with no fade, a finished one-shot that starts over, a rebuilt `Model` and an entity that teleports show the new pose at once. A character that is hidden or out of the camera's view keeps the pose of the last step, and costs next to nothing.
+- **The skeleton of a `Model` with an `Animator` goes between its last two poses** in a 3D scene (ADR 0074), the bones that the game moves in `onUpdate` included, and so does every node under the clone of the `Model`, whenever it was added; what hangs from a bone is drawn in the drawn hand. A clip that enters with no fade, a finished one-shot that starts over, a rebuilt `Model` and an entity that teleports show the new pose at once. A character that is hidden or out of the camera's view keeps the pose of the last step, and costs next to nothing.
 - **Only the picture changes.** `entity.position`, `entity.node.rotation`, the bones of a `Model`, `game.query`, the Pointer, saves and `inspect_runtime` always read the last step, in `onFrame` too.
 - **It draws up to one step behind:** 17 ms, or 17 ms divided by the [time scale](#time-scale-slow-motion-and-double-speed), so 67 ms at 0.25. While the game is paused it holds the frame it paused on. The editor's edit mode and a Run Session draw the last step exactly.
 - **What moves outside a step** (in `onFrame`, or while the game is paused) is drawn where it was put, as long as it stood still in the last step. This does not hold for a bone that an `Animator` also moves: turn it in the `onUpdate` of a component with `updateAfter: ['Animator']`.
