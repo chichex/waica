@@ -36,10 +36,13 @@ const fourParams = (name: string) =>
 
 const repo = realpathSync(mkdtempSync(path.join(tmpdir(), 'waica-lint-changed-')))
 const inRepo = (file: string) => path.join(repo, file)
+// A git hook exports GIT_DIR and friends, which beat `cwd`: without this, the
+// commits, resets and cleans below would hit the real repository.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
 
 function git(...args: string[]): string {
   const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
-  return execFileSync('git', [...identity, ...args], { cwd: repo, encoding: 'utf8', stdio: 'pipe' })
+  return execFileSync('git', [...identity, ...args], { cwd: repo, env, encoding: 'utf8', stdio: 'pipe' })
 }
 
 function write(file: string, text: string): void {
@@ -56,7 +59,7 @@ interface Run {
 
 function run(command: string, args: readonly string[]): Promise<Run> {
   return new Promise((resolve) => {
-    execFile(command, args, { cwd: repo, encoding: 'utf8', timeout: RUN_TIMEOUT }, (error, stdout, stderr) => {
+    execFile(command, args, { cwd: repo, env, encoding: 'utf8', timeout: RUN_TIMEOUT }, (error, stdout, stderr) => {
       resolve({ passed: error === null, output: stdout + stderr })
     })
   })
