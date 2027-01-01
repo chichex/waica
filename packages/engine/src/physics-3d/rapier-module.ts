@@ -13,6 +13,7 @@ export type {
   KinematicCharacterController as RapierCharacterController,
   RigidBody as RapierBody,
   RigidBodyDesc as RapierBodyDesc,
+  RevoluteImpulseJoint as RapierRevolute,
   TempContactManifold as RapierManifold,
   World as RapierWorld,
 } from '@dimforge/rapier3d-deterministic-compat'

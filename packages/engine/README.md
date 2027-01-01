@@ -1081,6 +1081,62 @@ A scene declares its space (ADR 0027): `render.space: '2d'` (the default) or `'3
 - **Runtime Snapshot.** `space`, `view` (`{ kind: 'orthographic', position, zoom }`, plus `drawn` in a [pixel-perfect](#pixel-perfect-2d-scenes) scene, or `{ kind: 'perspective', position, target, fov }`, plus `follow`, `yaw`, `pitch`, `distance` and `distanceActual` for an Orbit Camera) and, in a 3D scene, `lighting.sun[]`, `lighting.pointLights[]`, `lighting.spotLights[]` (`[]` without a spot), `lighting.environment` (`{ image, intensity }` as it is now, or null), `lighting.fog` (`{ kind, color, near, far }` or `{ kind, color, density }` as it is now, or null) and `lighting.sky` (`{ image, faces, rotation, intensity }` as it is now, or null; a 2D scene has none of them), and `physics: { state: 'loading' | 'ready' | 'failed', gravity, bodies: [{ entity, id, type: 'fixed' | 'dynamic' | 'kinematic', velocity, grounded }] }` (bodies in spawn order, never filtered; a `cylinder`, a `mesh` and a `hull` add their `shape`, and a body of several shapes adds `shapes`, the names of the extra ones). A Collider that has no body is listed, with the reason in `noBody`, only when it is a `mesh` or a `hull`: its file is still loading, failed or cannot be used, there is no `Model` with a file beside it, or it is a `mesh` beside a `RigidBody`. One refused for its params, such as a bad size or a bad extra shape, only warns.
 - **Editor.** A 3D scene is edited through the Editor Camera (ADR 0030): in edit mode the viewport draws, picks and projects through an editor-owned perspective camera set with `game.cameraRig.setViewCamera(camera)` (`game.camera` returns it while set; `game.cameraRig.sceneCamera` keeps the one the JSON places; `null` restores it; a 2D scene ignores it with a warning). It starts at the scene camera's pose, orbits (middle button or Alt+left), pans (right button or Shift+middle), zooms (wheel), steps with the arrows, Shift+arrows, `+` and `-` on the focused viewport, frames the selection with `F`, and is remembered per scene; Play draws through the scene camera. A click picks through `raycastPick` (Models, and the icons of Suns, PointLights, SpotLights, meshless entities and the scene camera); `TransformControls` move, rotate and scale the selection (W, E, R; World or Local; Ctrl snaps to per-user steps), one undo per drag; a prefab drops where the ray meets a Model or the ground. The copies of a `Model` are painted (issue #489): select it, press **Paint copies** in its **Copies** card and drag over the ground or over another Model. A circle under the pointer shows how wide the brush is, and each copy rests, by the model's origin, on what the camera sees there, so orbit to reach behind something. **Erase copies** takes away the ones that stand within the brush's radius of the point under the pointer, height included, so a copy left in the air, as when the model it stood on is gone, needs a wider brush, and **Remove all copies** all of them, which brings the one model back. The card has the brush's radius in metres, how many copies go in a square metre, which is also how far apart they stay from each other and from the ones that were there, and how much each may be turned and resized by chance; none of that is saved in the scene. While one of the two is on, a left drag paints or erases instead of selecting and the gizmo is let go; Alt+drag, the other mouse buttons and a finger navigate as ever. It goes off when pressed again, when the selection changes and when the `Model` stops taking copies. A stroke is seen as it goes and is one undo. A `Model` with a skeleton, with an `Animator` beside it or with copies that cannot be read has no brush, and the card says why; the editor looks for the skeleton in the project's own files, so for a `waica:` or `https:` one it offers the brush and the engine warns that it draws no copy. The Prefab Stage has no brush. An XZ grid and the helpers (the camera's frustum, each Sun's direction, each PointLight's range, each SpotLight's cone, each Collider's shapes) draw in edit mode only. The inspector edits X/Y/Z, rotation and scale and a perspective camera's position, target and fov, and the Animator's clip fields list the glb's clips, read by `glbClipNames(bytes)`, and the Animator's own blends; its card edits each clip's `fade` and the `blends` (renaming a blend rewrites the `initialClip`, the `clips` key and the states' `clip` that name it), and a blend's slider previews it on the selected entity's live Animator in edit mode through `previewStep`, writing nothing, as the card's **Preview clip** does for one of the glb's clips (played over and over). In a 3D archetype the editor's New prefab writes the same 3D set as `scaffold_prefab`, the "+ behaviour…" picker offers only the components that run in the edited scene's space, and a prefab opens on a 3D Prefab Stage (ADR 0052): alone at the origin of a 3D scene, framed by the Editor Camera once its Model has a size, over the grid, with its collider's and lights' helpers and no gizmo or scene camera, shaded by a key light while it brings no light of its own, its blends and clips previewed on it.
 
+### Hinged doors in 3D
+
+A hinge constrains a dynamic `RigidBody` with unlocked rotation and a solid
+`Collider` to swing about one axis. Characters and thrown bodies can push the
+leaf. The scripted `Door` behavior is unchanged. For a two-unit-wide leaf whose
+origin is at its center, this puts the hinge on its left edge:
+
+```json
+{
+  "type": "RigidBody",
+  "props": {
+    "hingeEnabled": true,
+    "hingePivot": [-1, 0, 0],
+    "hingeAxis": [0, 1, 0],
+    "hingeLimits": true,
+    "hingeMinAngle": -110,
+    "hingeMaxAngle": 110,
+    "hingeReturn": true,
+    "hingeReturnAngle": 0,
+    "hingeStiffness": 20,
+    "hingeDamping": 8
+  }
+}
+```
+
+- **Pivot and axis** are local to the physics body. The pivot is measured in
+  physics units from the body origin, not multiplied by the entity's scale;
+  it defaults to `[0, 0, 0]`. The nonzero axis is normalized and defaults to
+  `[0, 1, 0]`. The initial relative pose is zero, and positive angles turn
+  by the right-hand rule about the axis.
+- **Target.** Omit `hingeTarget` for a world anchor; the inspector shows the
+  absent field as blank. For a frame with its own body (for example, a fixed
+  `Collider`), enter the exact entity name. The leaf looks among its prefab
+  instance's root and children first, then in the whole scene if there is no
+  local match. The match must be unique and cannot be the leaf itself. An
+  invalid target does not become a world anchor. A prefab's named target is
+  inherited unless overridden with another name. The joint disables contacts
+  between its endpoints; the leaf still collides with everything else. A frame
+  must not follow the leaf via parenting if it is meant to hold the leaf in place.
+- **Limits and return** are separately opt-in. Angles are signed degrees in
+  `[-180, 180]`; the minimum cannot exceed the maximum. A return angle must
+  be within any enabled limits. Stiffness controls how hard the spring pulls;
+  damping controls how it settles. Without return, the leaf is free to stay open.
+  Limits are physical constraints, so a hard impact can briefly overshoot them.
+- **Closing against a character.** With the character standing still in the
+  tested doorway, the existing solid contact holds the returning leaf partly
+  open without carrying the character. The leaf closes after the obstruction
+  is removed. There is no special door safety or reopening rule.
+- **Inspection and Save.** `inspect_runtime` reports the mounted leaf's measured
+  `physics.bodies[].hingeAngle`, not its return setting. A Save keeps the angle
+  and speed about the hinge relative to its anchor. Loading puts that swing back
+  at the anchor's current pose, waiting for either endpoint if needed; it does
+  not save an arbitrary body pose, the other body's momentum or the solver cache.
+  Several interconnected hinges are not restored as a single mechanism. Name
+  saved entities by unique paths, as for other components that keep state.
+
 ### Turning clips
 
 Set `clips.<name>.rootTurn: true` (or check **root turn** in the editor) to transfer the root's twist about the entity's +Y axis. It uses the same `rootBone` as `rootMotion` but does not need a position track or `rootMotion: true`. Before blending, the Animator removes only the twist since the clip's first sample, leaving its initial facing offset and the root's tilt in the pose. A 90° turn clip leaves the entity facing 90° from where it started. The transferred turn does not reset at a loop boundary or when switching clips; a new clip still brings its own authored pose. If a clip also travels, its travel is adjusted by the twist already transferred, so a turn followed by forward travel does not turn the travel twice. Layers contribute no entity movement or turn, and previews move or turn no entity.

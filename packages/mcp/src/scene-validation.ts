@@ -19,6 +19,7 @@ import {
 } from './component-validation.js'
 import { entityWiringFindings } from './behavior-wiring-validation.js'
 import { checkHeightmaps } from './heightmap-validation.js'
+import { sceneHingeFindings } from './hinge-validation.js'
 import { checkOverriddenCopies } from './model-copies-validation.js'
 import { namesModels } from './model-reference-validation.js'
 import { checkChangedVersions } from './model-versions-validation.js'
@@ -108,6 +109,7 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
     }
   }
   for (const entry of entities) validateSceneEntity(entry, scope, space)
+  if (space === '3d') scope.context.findings.push(...sceneHingeFindings(entities, { ...scope, componentsOf }))
 }
 
 function validateSceneCamera(

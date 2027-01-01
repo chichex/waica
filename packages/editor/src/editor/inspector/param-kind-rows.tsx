@@ -14,6 +14,16 @@ interface ParamKindRowProps {
   onChange: (value: unknown) => void
 }
 
+/** Blank omits the property rather than writing an empty string. */
+export function OptionalTextParamRow({ name, value, onChange }: ParamKindRowProps) {
+  return (
+    <label className="ed-row">
+      {name}
+      <input type="text" value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)} />
+    </label>
+  )
+}
+
 const finiteOr0 = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
 /** A `[x, y]` or `[x, y, z]` param: one number field per axis, each named `<label> x|y|z`. */

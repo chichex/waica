@@ -4,7 +4,7 @@ import type { ParamDiagnostic } from '../collision-category-diagnostics'
 import { NumberField } from '../NumberField'
 import { availableRefTargets, type RefTarget } from '../ref-targets'
 import { ParamDiagnosticMessages, StringListField } from '../StringListField'
-import { ModelListParamRow, ModelParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
+import { ModelListParamRow, ModelParamRow, OptionalTextParamRow, TextureParamRow, VectorListParamRow, VectorParamRow } from './param-kind-rows'
 import { usePlatformPathRow } from './platform-path-space'
 import { ParamListRow } from './ParamListRow'
 import { RefRow } from './RefRow'
@@ -100,7 +100,7 @@ function DiagnosedTextRow({
 function ParamValueRow(props: ValueRowProps<unknown> & {
   label: string; spec?: ParamSpec; referenceTargets?: RefTarget[]; diagnostics?: readonly ParamDiagnostic[]
 }) {
-  if (typeof props.value === 'boolean') return <BooleanParamRow {...props} value={props.value} />
+  if (typeof props.value === 'boolean' && props.spec?.kind !== 'optional-text') return <BooleanParamRow {...props} value={props.value} />
   return props.diagnostics !== undefined
     ? <DiagnosedTextRow {...props} param={props.label} diagnostics={props.diagnostics} />
     : <ValueRow {...props} />
@@ -210,6 +210,7 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
   'vector2-list': ({ label, name, value, onChange, spec }) => (
     <VectorListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />
   ),
+  'optional-text': (props) => <OptionalTextParamRow {...props} />,
   texture: ({ name, value, onChange }) => <TextureParamRow name={name} value={value} onChange={onChange} />,
   model: ({ name, value, onChange }) => <ModelParamRow name={name} value={value} onChange={onChange} />,
   models: ({ label, name, value, onChange, spec }) => (

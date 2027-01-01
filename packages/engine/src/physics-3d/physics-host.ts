@@ -102,7 +102,7 @@ export class PhysicsHost {
    */
   step(): PhysicsWorld | null {
     if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
-    this.live?.step()
+    this.live?.step(this.game.entities)
     return this.live
   }
 

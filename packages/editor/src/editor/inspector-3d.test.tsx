@@ -195,13 +195,29 @@ describe('the component picker offers only what runs in the scene’s space (mai
     renderInspector({ kind: 'entity', entity: { name: 'Bare' }, sceneName: 'main' })
     const in2d = offered()
 
-    expect(in3d).toEqual(expect.arrayContaining(['CharacterMotor', 'Collider', 'Health']))
+    expect(in3d).toEqual(expect.arrayContaining(['CharacterMotor', 'Collider', 'RigidBody', 'Health']))
     expect(in3d).not.toContain('PlatformerMotor')
     expect(in3d).not.toContain('Tilemap')
     expect(in2d).toEqual(expect.arrayContaining(['PlatformerMotor', 'Health']))
     expect(in2d).not.toContain('CharacterMotor')
     expect(in2d).not.toContain('Collider')
+    expect(in2d).not.toContain('RigidBody')
   })
+})
+
+it('authors a 3D hinge and reads an unset target as blank', () => {
+  const entity = { name: 'Door', components: [{ type: 'RigidBody' }, { type: 'Collider' }] }
+  const props = renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '3d' })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Hinge' }))
+  expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeEnabled', true)
+  expect(fields('Hinge pivot (local)').map(({ value }) => value)).toEqual(['0', '0', '0'])
+  expect(fields('Hinge axis (local)').map(({ value }) => value)).toEqual(['0', '1', '0'])
+  const target = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hinge target (blank for world)' })
+  expect(target.value).toBe('')
+  fireEvent.change(target, { target: { value: 'Frame' } })
+  expect(props.onProp).toHaveBeenLastCalledWith('Door', 'RigidBody', 'hingeTarget', 'Frame')
+  expect(screen.getByRole('checkbox', { name: 'Hinge limits' })).toBeDefined()
+  expect(screen.getByRole('checkbox', { name: 'Hinge return' })).toBeDefined()
 })
 
 describe('what an entity hangs from (issue #299, ADR 0050)', () => {

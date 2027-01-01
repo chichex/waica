@@ -4,6 +4,8 @@ import type { SceneSpace } from './scene-space.js'
 import { viewSnapshot, type RuntimeSnapshotView } from './runtime-view-snapshot.js'
 import type { Component } from './component.js'
 import { Model } from './components/model.js'
+import { RigidBody } from './components/rigid-body.js'
+import { HINGE_DEFAULTS } from './physics-3d/hinge-params.js'
 import { inspectHeightmap } from './model-heightmap.js'
 import type { Entity } from './entity.js'
 import type { Game } from './game.js'
@@ -350,6 +352,25 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Public instance fields and setter-backed properties, like an inspector's default surface. */
+function inspectableKeys(component: Component): string[] {
+  const keys = new Set(Object.keys(component))
+  for (
+    let prototype = Object.getPrototypeOf(component) as object | null;
+    prototype && prototype !== Object.prototype;
+    prototype = Object.getPrototypeOf(prototype) as object | null
+  ) {
+    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) {
+      if (typeof descriptor.set === 'function') keys.add(key)
+    }
+  }
+
+  if (component instanceof RigidBody && component.hingeEnabled === false) {
+    for (const key of [...Object.keys(HINGE_DEFAULTS), 'hingeTarget']) keys.delete(key)
+  }
+  return [...keys].sort()
+}
+
 function componentState(
   component: Component,
   path: string,
@@ -363,22 +384,11 @@ function componentState(
       return marker(context, path, 'error', { message: errorMessage(error) })
     }
   }
-
   const ground = component instanceof Model ? inspectHeightmap(component) : undefined
   if (ground) return projectValue(ground, path, context)
-  const keys = new Set(Object.keys(component))
-  for (
-    let prototype = Object.getPrototypeOf(component) as object | null;
-    prototype && prototype !== Object.prototype;
-    prototype = Object.getPrototypeOf(prototype) as object | null
-  ) {
-    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) {
-      if (typeof descriptor.set === 'function') keys.add(key)
-    }
-  }
 
   const state: Record<string, ProjectedValue> = {}
-  for (const key of [...keys].sort()) {
+  for (const key of inspectableKeys(component)) {
     if (key === 'entity' || key === 'game' || key.startsWith('_')) continue
     const valuePath = `${path}.${key}`
     try {

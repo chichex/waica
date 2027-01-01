@@ -125,13 +125,16 @@ export function colliderParamFindings(props: unknown, file: string, ref: string)
   return findings
 }
 
+// Hinge fields are checked as a unit on the effective props, not on individual overrides.
+const HINGE_FIELDS = Object.keys(RigidBody.params).filter((field) => field.startsWith('hinge'))
+
 /**
  * The authored RigidBody params the body cannot be built from (PR #161
  * review): a `type` outside its options, a number outside the range
  * `RigidBody.params` declares, a `velocity` that is not three finite numbers.
  */
 export function rigidBodyParamFindings(props: unknown, file: string, ref: string): ValidationFinding[] {
-  const problems = specProblems(RigidBody, objectRecord(props), [])
+  const problems = specProblems(RigidBody, objectRecord(props), HINGE_FIELDS)
   return toFindings(problems, { code: 'invalid-rigid-body-param', component: 'RigidBody', file, ref })
 }
 
@@ -153,7 +156,7 @@ const finding = (code: 'rigid-body-without-collider' | 'character-motor-without-
 })
 
 /** The authored props of the component of `type` the runtime reads (`entity.get`: the first); empty without one. */
-function propsOf(components: readonly SceneComponentJson[], type: string): Record<string, unknown> {
+export function propsOf(components: readonly SceneComponentJson[], type: string): Record<string, unknown> {
   return objectRecord(components.find((component) => component.type === type)?.props)
 }
 

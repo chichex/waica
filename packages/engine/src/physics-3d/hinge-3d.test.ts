@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { Quaternion, Vector3 } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('three/webgpu', async (importOriginal) =>
+  (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
+)
+
+import named from '../../fixtures/hinges-by-name.json'
+import { loadScene, type PrefabJson, type SceneEntityJson, type SceneJson } from '../scene.js'
+import { use3dTestEnvironment } from '../test-game-3d.js'
+import { FLOOR, physicsFixture, worldOf, type PhysicsFixture } from '../test-physics-3d.js'
+import { defined } from '../test-support.js'
+import type { RapierBody } from './rapier-module.js'
+import { box, REST, walker } from './test-character-overlap.js'
+import { door, gapOf, live, revoluteOf, ZERO_GRAVITY } from './test-hinges.js'
+
+use3dTestEnvironment()
+
+function shot(side: number): SceneEntityJson {
+  return {
+    name: 'Shot', position: [1.7, 1.1, 2 * side], components: [
+      { type: 'Collider', props: { shape: 'sphere', radius: 0.2 } },
+      { type: 'RigidBody', props: { mass: 0.6, velocity: [0, 0, -7 * side] } },
+    ],
+  }
+}
+
+function angles(fixture: PhysicsFixture, frames: number): number[] {
+  const { state } = live(fixture)
+  return Array.from({ length: frames }, () => {
+    fixture.step(1)
+    return state()[0]
+  })
+}
+
+it.each([1, -1])('a thrown body swings the door from side %s to its limit and the door returns', async (side) => {
+  const frame = box('Frame', [0, 1.15, 0], { size: [0.1, 2.2, 0.1] })
+  const leaf = door({ hingeTarget: 'Frame', hingeLimits: true, hingeMinAngle: -30, hingeMaxAngle: 35, hingeReturn: true, hingeReturnAngle: 8, hingeStiffness: 5, hingeDamping: 2 })
+  const fixture = await physicsFixture([leaf, frame, shot(side)], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const { body, world, state } = live(fixture)
+  const joint = revoluteOf(fixture, body)
+  expect(world.raw.bodies.len()).toBe(3)
+  expect(world.raw.impulseJoints.len()).toBe(1)
+  expect(joint.body1().handle).toBe(world.recordOf(defined(fixture.game.find('Frame')))?.body.handle)
+  const trace = angles(fixture, 75)
+  const extreme = side > 0 ? Math.max(...trace) : Math.min(...trace)
+  expect(extreme).toBeCloseTo(side > 0 ? 35 : -30, -1)
+  expect(gapOf(joint)).toBeLessThan(0.015)
+  fixture.step(600)
+  fixture.step(600)
+  expect(state()[0]).toBeCloseTo(8, 0)
+})
+
+it('uses a single direct joint when the two local axes differ', async () => {
+  const frame = { ...box('Frame', [0, 1.15, 0], { size: [0.1, 2, 0.1] }), rotation: [55, 35, 15] as [number, number, number] }
+  const leaf = door({ hingeTarget: 'Frame', hingeLimits: true, hingeMinAngle: -70, hingeMaxAngle: 70 })
+  const fixture = await physicsFixture([frame, { ...leaf, rotation: [0, 13, 0] }, shot(1)], { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  const { body, state, world } = live(fixture)
+  const joint = revoluteOf(fixture, body)
+  expect(state()[0]).toBeCloseTo(0)
+  const axis = ({ x, y, z, w }: ReturnType<RapierBody['rotation']>) => new Vector3(1, 0, 0).applyQuaternion(new Quaternion(x, y, z, w))
+  expect(axis(joint.frameX1()).distanceTo(axis(joint.frameX2()))).toBeGreaterThan(0.5)
+  expect(Math.max(...angles(fixture, 65))).toBeGreaterThan(25)
+  expect(gapOf(joint)).toBeLessThan(0.015)
+  expect(world.raw.impulseJoints.len()).toBe(1)
+  expect(world.raw.bodies.len()).toBe(3)
+})
+
+it('shares one fixed collider-less anchor across world hinges', async () => {
+  const fixture = await physicsFixture([door(), { ...door(), name: 'Other Door', position: [10, 1.15, 0] }])
+  fixture.step(30)
+  const first = revoluteOf(fixture, live(fixture).body)
+  const other = revoluteOf(fixture, live(fixture, 'Other Door').body)
+  expect(first.body1().handle).toBe(other.body1().handle)
+  expect(first.body1().isFixed()).toBe(true)
+  expect(first.body1().numColliders()).toBe(0)
+  expect(worldOf(fixture.game).raw.bodies.len()).toBe(3)
+  expect(gapOf(first)).toBeLessThan(0.001)
+})
+
+function checkInstances(fixture: PhysicsFixture): void {
+  const { game } = fixture
+  const world = worldOf(game)
+  const gates = game.entities.filter(({ name }) => name === 'Gate')
+  expect(gates).toHaveLength(2)
+  for (const gate of gates) {
+    const frame = defined(gate.children.find(({ name }) => name === 'Frame'))
+    const latch = defined(gate.children.find(({ name }) => name === 'Latch'))
+    const leaf = defined(world.recordOf(gate)).body
+    expect(revoluteOf(fixture, leaf).body1().handle).toBe(defined(world.recordOf(frame)).body.handle)
+    expect(revoluteOf(fixture, defined(world.recordOf(latch)).body).body1().handle).toBe(leaf.handle)
+  }
+}
+
+describe('hinge targets', () => {
+  it('matches root to child and child to root within each instance, then falls back to the scene', async () => {
+    const fixture = await physicsFixture([])
+    const { game, registry, step } = fixture
+    const scene = { ...named.scene, simulation: ZERO_GRAVITY } as unknown as SceneJson
+    loadScene(game, scene, { ...registry, prefabs: named.prefabs as unknown as Record<string, PrefabJson> })
+    step(1)
+    checkInstances(fixture)
+    const world = worldOf(game)
+    const external = revoluteOf(fixture, live(fixture, 'External Leaf').body)
+    const frame = defined(game.find('waica:level-frame'))
+    expect(external.body1().handle).toBe(defined(world.recordOf(frame)).body.handle)
+    expect(world.raw.impulseJoints.len()).toBe(5)
+    frame.destroy()
+    expect(external.isValid()).toBe(false)
+    step(1)
+    expect(world.raw.impulseJoints.len()).toBe(4)
+  })
+
+  it.each(['', 'Door', 'Frame', 'Missing', 'Decoration', 42, null])('does not turn an invalid name %s into a world anchor', async (hingeTarget) => {
+    const frame = box('Frame', [10, 0, 0], {})
+    const fixture = await physicsFixture([door({ hingeTarget }), frame, frame, { name: 'Decoration' }])
+    fixture.step(1)
+    expect(worldOf(fixture.game).raw.impulseJoints.len()).toBe(0)
+    expect(worldOf(fixture.game).raw.bodies.len()).toBe(3)
+  })
+})
+
+it('leaves invalid hinge fields and ineligible leaves unjointed at runtime', async () => {
+  const invalid = [
+    { hingeAxis: [0, 0, 0] }, { hingePivot: [0, 0, 1e200] }, { hingeEnabled: 'yes' },
+    { hingeLimits: true, hingeMinAngle: 20, hingeMaxAngle: 10 },
+    { hingeLimits: true, hingeReturn: true, hingeReturnAngle: 120 },
+    { hingeReturn: true, hingeDamping: -1 }, { lockRotations: true }, { type: 'kinematic' },
+  ]
+  const leaves = invalid.map((props, i): SceneEntityJson => ({ ...door(props), name: `Leaf${i}`, position: [i * 5, 1.15, 0] }))
+  const fixture = await physicsFixture(leaves, { simulation: ZERO_GRAVITY })
+  fixture.step(1)
+  expect(worldOf(fixture.game).raw.impulseJoints.len()).toBe(0)
+  expect(worldOf(fixture.game).raw.bodies.len()).toBe(leaves.length)
+})
+
+it('mounts a replacement only once, against the new endpoint', async () => {
+  const frame = box('Frame', [0, 1, 0], {})
+  const fixture = await physicsFixture([frame, door({ hingeTarget: 'Frame' })])
+  fixture.step(1)
+  const { world, body } = live(fixture)
+  const before = revoluteOf(fixture, body)
+  world.attach(defined(fixture.game.find('Frame')))
+  expect(before.isValid()).toBe(false)
+  fixture.step(2)
+  expect(world.raw.impulseJoints.len()).toBe(1)
+  expect(revoluteOf(fixture, body).isValid()).toBe(true)
+})
+
+it('a character pushes the door aside and walks through it', async () => {
+  const left = box('Left wall', [-2.1, 1.2, 0], { size: [4, 2.4, 0.16] })
+  const right = box('Right wall', [4.15, 1.2, 0], { size: [4, 2.4, 0.16] })
+  const player = walker([1.4, 0.02, 2.5], { height: 2.3, radius: 0.5, offset: [0, 1.15, 0] })
+  const fixture = await physicsFixture([player, door({ hingeLimits: true }), FLOOR, left, right])
+  fixture.step(5)
+  const character = live(fixture, 'Walker')
+  character.rigid.desiredVelocity = { x: 0, z: -6 }
+  fixture.step(100)
+  character.rigid.desiredVelocity = { x: 0, z: 0 }
+  fixture.step(45)
+  expect(character.entity.position.z).toBeLessThan(-1)
+  expect(character.entity.position.x).toBeGreaterThan(0.4)
+  expect(character.entity.position.x).toBeLessThan(1.65)
+  expect(live(fixture).state()[0]).toBeGreaterThan(20)
+})
+
+it('uses solid contact when a return closes against a stationary character', async () => {
+  const fixture = await physicsFixture([FLOOR, door({ hingeReturn: true }), walker([1.35, REST, -0.75])])
+  fixture.step(1)
+  const leaf = live(fixture)
+  leaf.rigid.restoreState?.([65, 0])
+  const character = live(fixture, 'Walker')
+  const start = character.entity.position.clone()
+  fixture.step(150)
+  expect(character.entity.position.distanceTo(start)).toBeLessThan(0.03)
+  expect(leaf.state()[0]).toBeGreaterThan(10)
+  expect(leaf.state()[0]).toBeLessThan(55)
+  character.entity.destroy()
+  fixture.step(600)
+  expect(leaf.state()[0]).toBeCloseTo(0, 0)
+})

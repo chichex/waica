@@ -62,7 +62,7 @@ export interface BodyRecord {
 const isUnitInterval = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 
 /** Why this Collider cannot become a body's shapes, or null when it can: one bad extra shape is enough (ADR 0072). */
-export function colliderProblem(collider: Collider): string | null {
+export function colliderProblem(collider: Pick<Collider, 'offset' | 'friction' | 'restitution' | 'shape' | 'size' | 'radius' | 'height' | 'shapes'>): string | null {
   if (!isVec3(collider.offset)) return 'the offset needs three finite numbers'
   if (!isUnitInterval(collider.friction) || !isUnitInterval(collider.restitution)) return 'friction and restitution need numbers from 0 to 1'
   return sizesProblem(collider) ?? extraShapesProblem(collider)
@@ -71,7 +71,7 @@ export function colliderProblem(collider: Collider): string | null {
 const MIN_MASS = RigidBody.params.mass.min
 
 /** Why this RigidBody cannot become a Rapier body, or null when it can (the mirror of `colliderProblem`). */
-export function rigidBodyProblem(rigid: RigidBody): string | null {
+export function rigidBodyProblem(rigid: Pick<RigidBody, 'type' | 'mass' | 'gravityScale' | 'linearDamping' | 'angularDamping' | 'velocity'>): string | null {
   if (!RIGID_BODY_TYPES.includes(rigid.type)) return `type must be ${RIGID_BODY_TYPES.join(' or ')}; got ${JSON.stringify(rigid.type)}`
   if (!Number.isFinite(rigid.mass) || rigid.mass < MIN_MASS) return `mass must be at least ${MIN_MASS}`
   if (!Number.isFinite(rigid.gravityScale)) return 'gravityScale must be a finite number'

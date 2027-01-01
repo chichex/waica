@@ -37,6 +37,16 @@ describe('Runtime Snapshot physics section (CA-17)', () => {
     expect(snapshot().entities.map((entity) => entity.id)).toEqual(['entity-1', 'entity-2'])
   })
 
+  it('reports the measured hinge angle in degrees, not the return setting', async () => {
+    const leaf = { name: 'Door', components: [{ type: 'Collider' }, { type: 'RigidBody', props: { hingeEnabled: true, hingeReturn: true } }] }
+    const { game, snapshot, step } = await physicsFixture([leaf, FLOOR], { simulation: { gravity: [0, 0, 0] } })
+    step(1)
+    defined(game.find('Door')?.get(RigidBody)).restoreState?.([42, 0])
+    expect(snapshot().physics?.bodies[0]?.hingeAngle).toBeCloseTo(42, 5)
+    expect(snapshot().physics?.bodies[1]).not.toHaveProperty('hingeAngle')
+    expect(snapshot().physics?.bodies).toHaveLength(2)
+  })
+
   it('rounds velocities to 1e-6', async () => {
     const { game, snapshot } = await physicsFixture([crate('Crate', 5)], { simulation: { gravity: [0, 0, 0] } })
     const body = defined(game.find('Crate')?.get(RigidBody))
