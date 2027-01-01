@@ -4,7 +4,7 @@ import { isJsonObject, readJsonObject } from '../json-object'
 /**
  * Project controls: which keys fire each input action. Persisted as
  * src/controls.json so the shipped game and play-in-editor read the
- * same file; missing or broken files fall back to the engine defaults.
+ * same file; the editor uses archetype defaults when the file is missing or broken.
  */
 
 export const CONTROLS_PATH = 'src/controls.json'
@@ -103,14 +103,14 @@ export function parseControls(
   text: string | null,
   defaults: Readonly<InputBindings> = DEFAULT_BINDINGS,
 ): InputBindings {
-  const bindings = structuredClone(defaults) as InputBindings
-  // Hand-edited into invalid JSON or junk: the defaults keep the game playable.
+  return { ...structuredClone(defaults), ...parseDeclaredBindings(text) }
+}
+
+/** The bindings a file declares without inherited actions; null when there is no bindings object. */
+function parseDeclaredBindings(text: string | null): InputBindings | null {
   const declared = text ? readJsonObject(text)?.bindings : undefined
-  if (!isJsonObject(declared)) return bindings
-  for (const [action, codes] of Object.entries(declared)) {
-    if (isCodeList(codes)) bindings[action] = codes
-  }
-  return bindings
+  if (!isJsonObject(declared)) return null
+  return Object.fromEntries(Object.entries(declared).filter((entry): entry is [string, string[]] => isCodeList(entry[1])))
 }
 
 /**

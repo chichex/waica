@@ -51,7 +51,7 @@ export interface GameOptions {
   bindings?: Readonly<InputBindings>
   /** Radial stick dead zone of `game.input`, in [0, 1); absent or invalid means 0.2 (ADR 0023). */
   gamepadDeadZone?: number
-  /** When the on-screen touch controls show (ADR 0045): `'auto'` (the default) on a touch screen, `'always'` or `'never'`. */
+  /** When the on-screen touch controls show (ADR 0045): with touch input (`'auto'`, the default), `'always'` or `'never'`. */
   touchControls?: TouchControlsMode
   /** Initial stat values (points, lives…) from the project's stats.json. */
   stats?: Record<string, StatValue>

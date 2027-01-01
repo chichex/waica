@@ -8,7 +8,7 @@ import {
   resolveGamepadDeadZone,
 } from './gamepad.js'
 import { isUnknownMouseCode, MouseInput, type MouseInputOptions, type MouseMovement } from './input-mouse.js'
-import { isUnknownTouchCode, type TouchSink } from './input-touch.js'
+import { isUnknownTouchCode, type TouchResetListener, type TouchSink } from './input-touch.js'
 
 export type ActionName = string
 export type InjectedActionOperation = 'press' | 'hold' | 'release'
@@ -47,6 +47,9 @@ export interface InputOptions extends MouseInputOptions {
  */
 const TOUCH = Symbol('waica.input.touch')
 
+/** Minimum change in a dead-zoned pad value to switch device, not to drive an Action. */
+const PAD_ACTIVITY_DELTA = 0.05
+
 /**
  * Action-based input with archetype default bindings. Sources are keys,
  * player 1's standard gamepad (ADR 0023), the mouse buttons on the game
@@ -77,8 +80,10 @@ export class Input {
   /** The on-screen stick's halves by `Touch:` code; touch buttons press `down` as keys do. */
   private readonly touchValues = new Map<string, number>()
   private readonly touchSink: TouchSink
-  /** Told when every source lets go, so the touch controls let go of their pointers too. */
-  private readonly releaseListeners = new Set<() => void>()
+  private readonly touchResetListeners = new Set<TouchResetListener>()
+  private lastInputWasTouch: boolean | null = null
+  /** Last meaningful value per physical pad control, independent of disarming and Action values. */
+  private readonly physicalPadValues = new Map<string, number>()
 
   /** Installs exactly the action map supplied by the active archetype/project. */
   constructor(bindings: Readonly<InputBindings> = DEFAULT_BINDINGS, options: InputOptions = {}) {
@@ -97,6 +102,7 @@ export class Input {
     }
     this.mouse = new MouseInput(keyLike, options)
     this.touchSink = {
+      lastInputWasTouch: () => this.lastInputWasTouch,
       press: keyLike.press,
       release: keyLike.release,
       setValue: (code, value) => {
@@ -104,13 +110,16 @@ export class Input {
         if (value > 0) this.touchValues.set(code, value)
         else this.touchValues.delete(code)
       },
-      onReleaseAll: (listener) => {
-        this.releaseListeners.add(listener)
+      onReset: (listener) => {
+        this.touchResetListeners.add(listener)
         return () => {
-          this.releaseListeners.delete(listener)
+          this.touchResetListeners.delete(listener)
         }
       },
     }
+    window.addEventListener('pointerdown', this.onPhysicalPointer, true)
+    window.addEventListener('pointermove', this.onPhysicalPointer, true)
+    window.addEventListener('wheel', this.noteNonTouch, { capture: true, passive: true })
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     window.addEventListener('blur', this.releaseAll)
@@ -219,14 +228,13 @@ export class Input {
     const { pad, lostActive } = this.padSlot.poll(connectedGamepads())
     // No pad, none lost and no pad values: nothing can change (the common keyboard-only case).
     if (!pad && !lostActive && this.padValues.size === 0) return
-    if (lostActive) this.releasePad()
-    const raw = pad ? gamepadValues(pad, this.deadZone) : new Map<string, number>()
-    for (const [code, value] of raw) {
-      if (value < ACTION_HELD_THRESHOLD) this.disarmed.delete(code)
-      else if (this.disarmed.has(code)) raw.set(code, 0)
-      else this.notePress(code, this.padValues.get(code), value)
+    if (lostActive) {
+      this.releasePad()
+      this.physicalPadValues.clear()
     }
-    this.padValues = raw
+    const raw = pad ? gamepadValues(pad, this.deadZone) : new Map<string, number>()
+    if (padActed(raw, this.physicalPadValues)) this.noteNonTouch()
+    this.applyPadValues(raw)
   }
 
   /** Freezes the mouse movement and wheel since the last step; the Game calls this beside pollGamepad(). */
@@ -294,6 +302,9 @@ export class Input {
     this.injectedJustDown.clear()
     this.injectedPresses.clear()
     this.mouse.dispose()
+    window.removeEventListener('pointerdown', this.onPhysicalPointer, true)
+    window.removeEventListener('pointermove', this.onPhysicalPointer, true)
+    window.removeEventListener('wheel', this.noteNonTouch, true)
     window.removeEventListener('keydown', this.onKeyDown)
     window.removeEventListener('keyup', this.onKeyUp)
     window.removeEventListener('blur', this.releaseAll)
@@ -310,6 +321,17 @@ export class Input {
     if (!codes) return false
     for (const code of codes) if (set.has(code)) return true
     return false
+  }
+
+  /** Records new pad presses after filtering out controls still held after a release. */
+  private applyPadValues(raw: Map<string, number>): void {
+    const values = this.disarmed.size > 0 ? new Map(raw) : raw
+    for (const [code, value] of raw) {
+      if (value < ACTION_HELD_THRESHOLD) this.disarmed.delete(code)
+      else if (this.disarmed.has(code)) values.set(code, 0)
+      else this.notePress(code, this.padValues.get(code), value)
+    }
+    this.padValues = values
   }
 
   /** Every pad source reads 0; the ones that were held stay released until they drop below the threshold. */
@@ -332,7 +354,19 @@ export class Input {
     this.justDown.clear()
     this.touchValues.clear()
     this.releasePad()
-    for (const listener of this.releaseListeners) listener()
+    for (const listener of this.touchResetListeners) listener('release')
+  }
+
+  private noteNonTouch = (): void => {
+    if (this.lastInputWasTouch === false) return
+    this.lastInputWasTouch = false
+    for (const listener of this.touchResetListeners) listener('non-touch')
+  }
+
+  private onPhysicalPointer = (event: PointerEvent): void => {
+    // Touch's compatibility mouse events are MouseEvents, not mouse PointerEvents.
+    if (event.pointerType === 'mouse') this.noteNonTouch()
+    else if (event.pointerType === 'touch') this.lastInputWasTouch = true
   }
 
   private onVisibilityChange = (): void => {
@@ -341,6 +375,7 @@ export class Input {
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat) return
+    this.noteNonTouch()
     this.press(e.code)
   }
 
@@ -366,6 +401,23 @@ export class Input {
  */
 export function touchSinkOf(input: Input): TouchSink {
   return input[TOUCH]()
+}
+
+/**
+ * Whether a control was pushed since its last reading. Only a push counts: small pushes add up against the lowest
+ * reading since the last one that counted, so a control going back to rest, or noise around any value, never does.
+ */
+function padActed(values: ReadonlyMap<string, number>, previous: Map<string, number>): boolean {
+  let acted = false
+  for (const [code, value] of values) {
+    const before = previous.get(code) ?? 0
+    const pushed = value - before >= PAD_ACTIVITY_DELTA
+    if (pushed) acted = true
+    else if (value >= before) continue
+    if (value > 0) previous.set(code, value)
+    else previous.delete(code)
+  }
+  return acted
 }
 
 /** The device an unknown prefixed code names, or null for a known one or a key. */

@@ -25,6 +25,26 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## Migrating to 0.38.0: touch controls in third person
+
+New third-person projects have an on-screen movement stick and buttons for jump, attack and roll. Drag the free area of the game view to turn the Orbit Camera, even while holding the stick. The drag uses the camera's existing `sensitivity` and `invertY`; it needs no separate look binding.
+
+To enable this in an existing project, append the following codes to the corresponding arrays under `bindings` in `src/controls.json`. Keep the existing keyboard, mouse and gamepad bindings. Only add buttons for Actions your project uses.
+
+| Action | Code to add |
+| --- | --- |
+| `up` | `Touch:StickUp` |
+| `down` | `Touch:StickDown` |
+| `left` | `Touch:StickLeft` |
+| `right` | `Touch:StickRight` |
+| `jump` | `Touch:A` |
+| `attack` | `Touch:X` |
+| `dodge` (roll) | `Touch:B` |
+
+Use the proposed button codes only if they are free: binding the same code to two Actions triggers both. For a conflict, give the new button an unused `data-touch` name and bind `Touch:<name>` instead. If you have a custom `src/ui/touch-controls.html`, keep its design and add or mark up just the missing parts: `data-touch="stick"` with a child `data-touch="knob"`, and `data-touch="A"`, `data-touch="X"` and `data-touch="B"` (or your chosen names) on the corresponding buttons. Give these controls `pointer-events: auto` and `touch-action: none` as in [Touch controls](#touch-controls). Leave the free area unmarked. No UI file is needed for the default piece.
+
+Play in the editor and web exports use the same controls. An Action left out of `src/controls.json` still takes the archetype's bindings in Play, as before, and those now carry its touch button: for a game without a roll button, keep `dodge` in the file without `Touch:B`. In both 2D and 3D, `'auto'` now tracks the last input device rather than keeping the controls up after the first touch.
+
 ## New in 0.38.0: depth of field in 3D scenes
 
 Set `render.post.depthOfField` to `{}` to keep the camera’s aim in focus. Or set a
@@ -1421,12 +1441,13 @@ game.ui.touchControls.mode = 'always' // or 'never', or back to 'auto'
 game.ui.touchControls.visible         // shown right now (they draw while the game simulates)
 ```
 
-- **When they show.** `GameOptions.touchControls` (and `game.ui.touchControls.mode`, read on the next frame) is `'auto'` (the default), `'always'` or `'never'`. `'auto'` shows them where the primary pointer is coarse (`(pointer: coarse)`: a phone, a tablet) and, anywhere else, from the first touch on the page on. Nothing shows while no Action binds a `Touch:` code, and, like every piece, they hide while the game does not simulate.
+- **When they show.** `GameOptions.touchControls` (and `game.ui.touchControls.mode`, read on the next frame) is `'auto'` (the default), `'always'` or `'never'`. Before any input, `'auto'` shows them if the primary pointer is coarse (`(pointer: coarse)`). A touch then shows them, and using the mouse, keyboard or gamepad hides them until the next touch. An idle gamepad or input injected by the Runtime Bridge does not switch the device. Nothing shows while no Action binds a `Touch:` code, and, like every piece, they hide while the game does not simulate.
 - **The default piece.** A stick in the bottom-left corner and the buttons around the bottom-right one (A in the corner, B to its left, X above it, Y between them), inside the safe area. A control no Action binds is hidden, and each button shows the name of the first Action that binds it (`jump` as "Jump").
 - **A piece of your own.** `src/ui/touch-controls.html` replaces the default, even when the first scene loads after the game started: new HTML for the piece mounts it again on the next frame. The engine shows and hides it, so leave it out of a scene's `ui` list. The engine wires it by attribute: `data-touch="stick"` is the stick (its centre and half its width are the stick's centre and travel) with a `data-touch="knob"` inside that follows the thumb by a CSS `transform`, kept inside the stick; every other `data-touch` is a button, `"A"` to `"Y"` or a name of your own, which carries `data-held` while pressed; a `data-touch-label` inside a button gets the Action's name. Give the parts `pointer-events: auto` and `touch-action: none`; the overlay lets every other tap through.
 - **Buttons of your own.** A piece has as many buttons as it draws. Name each in the piece, `<button data-touch="Order">`, and bind that name, spelled the same, in `src/controls.json`: `"order": ["KeyO", "Touch:Order"]`. The names `stick`, `knob` and the stick's halves are taken. On the game's first frame, on any device and in any mode, each bound name with no button in the piece warns once in the console, so a typo shows on a desktop too; a stock control the piece leaves out does not warn. A game that starts before it loads its first scene has no piece of its own yet, so there every such name warns, though its button works once the scene brings the piece.
-- **Pointers.** Each control follows its own pointer, so a thumb on the stick and others on buttons work at once. A button is held while any pointer that went down on it is down; a tap that starts and ends between two Simulation Steps still counts as a press. The stick lets go when its pointer lifts or is cancelled. Every control lets go when the page loses focus or hides, as keys do, or the game calls `game.input.releaseAll()`, and a finger still down presses again by touching again. A mouse presses them too, for a game that shows them on a desktop.
-- **Taps on the world.** A tap on the game view, not on a control, reaches the `Pointer` as a click (ADR 0010), so click-to-move works by touch; a press on a control never does.
+- **Pointers.** Each control follows its own pointer, so a thumb on the stick and others on buttons work at once. A button is held while any pointer that went down on it is down; a tap that starts and ends between two Simulation Steps still counts as a press. The stick lets go when its pointer lifts or is cancelled. Every control lets go when the page loses focus or hides, as keys do, or the game calls `game.input.releaseAll()`, and a finger still down presses again by touching again. In `'always'`, a mouse presses them too.
+- **Looking in third person.** While an Orbit Camera plays and touch controls are enabled, a drag on the game view or the free background of a custom pad turns the camera instead of scrolling or picking. A drag starting on a control stays with that control; a second finger can look around while the first moves the stick.
+- **Taps on the world.** A tap on the canvas, not on a control, reaches the `Pointer` as a click (ADR 0010), so click-to-move works by touch; a press on a control never does. With touch look enabled, the Pointer waits until the finger lifts to distinguish a tap from a drag.
 
 ## game.audio: sounds, channels and positional audio
 

@@ -56,6 +56,19 @@ describe('the option that draws between two Simulation Steps (issue #469)', () =
   })
 })
 
+it.each(['demo', 'blank'] as const)('gives a third-person %s project touch bindings beside its keyboard and gamepad', (start) => {
+  const controls = projectFiles('my-game', start, 'third-person')['src/controls.json'] ?? ''
+  expect(JSON.parse(controls)).toMatchObject({ bindings: {
+    up: ['KeyW', 'ArrowUp', 'Gamepad:LeftStickUp', 'Touch:StickUp'],
+    down: ['KeyS', 'ArrowDown', 'Gamepad:LeftStickDown', 'Touch:StickDown'],
+    left: ['KeyA', 'ArrowLeft', 'Gamepad:LeftStickLeft', 'Touch:StickLeft'],
+    right: ['KeyD', 'ArrowRight', 'Gamepad:LeftStickRight', 'Touch:StickRight'],
+    jump: ['Space', 'Gamepad:A', 'Touch:A'],
+    attack: ['Mouse:Left', 'KeyJ', 'Gamepad:X', 'Touch:X'],
+    dodge: ['KeyC', 'Gamepad:B', 'Touch:B'],
+  } })
+})
+
 describe('projectFiles', () => {
   it.each(['demo', 'blank'] as const)(
     'matches the pre-refactor golden output for a %s start',

@@ -3,43 +3,116 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { controlPart, disposeTouchUis, frame, makeUi, placeStick, PLATFORMER, pointer, pointerIsCoarse } from './test-touch-controls'
 import { TOUCH_CONTROLS_PIECE } from './touch-controls'
 import { touchActionLabel } from './touch-pad'
+import { fakeGamepads, fakePad, key } from './test-input-gamepad'
 import { Stats } from './stats'
 import { GameUi } from './ui'
 
+const pads = fakeGamepads()
+
 beforeEach(() => {
+  pads.install()
   document.body.innerHTML = ''
   pointerIsCoarse(false)
 })
 
 afterEach(() => {
   disposeTouchUis()
-  vi.restoreAllMocks()
+  pads.uninstall()
 })
 
-describe('when the touch controls show (ADR 0045)', () => {
-  it('shows them on a device whose primary pointer is coarse', () => {
+describe('touch controls on a device with a mouse and keyboard (ADR 0045)', () => {
+  it.each([false, true])('follows the last physical input (initial coarse pointer: %s)', (coarse) => {
+    pointerIsCoarse(coarse)
+    const { ui, input, host } = makeUi()
+    const visible = (wanted: boolean): void => {
+      frame(ui)
+      expect(ui.touchControls.visible).toBe(wanted)
+    }
+    visible(coarse)
+    pointer(host, 'pointerdown')
+    visible(true)
+    // A touch's compatibility mouse events (and runtime-injected inputs) do not change devices.
+    host.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    host.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    input.injectAction('jump', 'press')
+    input.injectLook(20, 10)
+    visible(true)
+    pointer(host, 'pointermove', { type: 'mouse', x: 12 })
+    visible(false)
+    pointer(host, 'pointerdown')
+    visible(true)
+    key('keydown', 'KeyQ')
+    visible(false)
+    pointer(host, 'pointerdown')
+    visible(true)
+  })
+
+  it('ignores the mouse press on B that switches auto back to desktop input', () => {
     pointerIsCoarse(true)
-    const { ui } = makeUi()
-    expect(ui.touchControls.mode).toBe('auto')
-    expect(ui.touchControls.visible).toBe(false)
+    const { ui, input } = makeUi()
     frame(ui)
-    expect(ui.touchControls.visible).toBe(true)
-    expect(ui.isVisible(TOUCH_CONTROLS_PIECE)).toBe(true)
+    pointer(controlPart(ui, 'B'), 'pointerdown', { type: 'mouse' })
+    expect(input.justPressed('shoot')).toBe(false)
+    frame(ui)
+    expect(ui.touchControls.visible).toBe(false)
   })
+})
 
-  it('keeps them off a mouse-and-keyboard device until its first touch on the page', () => {
-    const { ui } = makeUi()
-    frame(ui)
-    expect(ui.touchControls.visible).toBe(false)
-    expect(ui.has(TOUCH_CONTROLS_PIECE)).toBe(false)
-    pointer(document.body, 'pointerdown', { type: 'mouse' })
-    frame(ui)
-    expect(ui.touchControls.visible).toBe(false)
-    pointer(document.body, 'pointerdown', { type: 'touch' })
-    frame(ui)
-    expect(ui.touchControls.visible).toBe(true)
-  })
+it.each(['mouse', 'keyboard'])('shows auto controls again when an already-down finger moves after %s input', (device) => {
+  pointerIsCoarse(true)
+  const { ui, input, host } = makeUi()
+  frame(ui)
+  const stick = placeStick(ui)
+  pointer(stick, 'pointerdown', { id: 7, x: 140, y: 260 })
+  expect(input.held('right')).toBe(true)
+  if (device === 'mouse') pointer(host, 'pointermove', { type: 'mouse', x: 12 })
+  else key('keydown', 'KeyQ')
+  frame(ui)
+  expect(ui.touchControls.visible).toBe(false)
+  pointer(stick, 'pointermove', { id: 7, x: 130, y: 260 })
+  frame(ui)
+  expect(ui.touchControls.visible).toBe(true)
+  expect(input.held('right')).toBe(false) // Hiding still releases the old stick grip.
+})
 
+it('switches from touch for new gamepad activity, not for an idle or jittering pad', () => {
+  const { ui, input, host } = makeUi()
+  const pad = fakePad()
+  pads.state.pads = [pad]
+  const visible = (wanted: boolean): void => {
+    input.pollGamepad()
+    frame(ui)
+    expect(ui.touchControls.visible).toBe(wanted)
+  }
+  pointer(host, 'pointerdown')
+  visible(true)
+  for (const drift of [0.2, 0.21, 0.19, 0.22]) {
+    pad.axes[0] = drift
+    visible(true)
+  }
+  pad.axes[0] = 0.4
+  visible(false)
+  pointer(host, 'pointerdown')
+  visible(true)
+  for (const tilt of [0.39, 0.41, 0.42, 0.43]) {
+    pad.axes[0] = tilt
+    visible(true)
+  }
+  pad.axes[0] = 0.45 // Small changes add up to a deliberate movement.
+  visible(false)
+  pointer(host, 'pointerdown')
+  pad.axes[0] = 0
+  visible(true)
+  pad.buttons[0] = { value: 1 }
+  visible(false)
+  pad.buttons[0] = { value: 0 }
+  pad.axes[0] = 0.241 // Just past the dead zone and the smallest push that counts.
+  visible(false)
+  pointer(host, 'pointerdown')
+  for (const noise of [0.239, 0.241, 0.239, 0.241]) {
+    pad.axes[0] = noise // A worn stick that rests there is not the player acting.
+    visible(true)
+  }
 })
 
 describe('the touch controls mode', () => {
