@@ -80,7 +80,10 @@ Current limits:
   a goal beside a wall. This does not make the platform ground for a route across
   the gap. A cell can also sample fixed ground at its edge even when its center
   (the waypoint) overhangs a gap, whether or not a platform is there.
-- A straight stretch looks for floors along its centre line. A low kerb that only
+- In single-floor mode, a goal on fixed ground right behind a platform that stands
+  in the goal's own cell is also aimed at in a straight line for that last cell:
+  the mover walks up to the platform and stops against it.
+- With `multiFloor` on, a straight stretch looks for floors along its centre line. A low kerb that only
   the side of the mover's `Collider` touches is not seen: where it lifts the mover
   into something overhead, such as a low bridge, the mover can stop against it.
   Keep kerbs under low ceilings clear of the walking line, or as wide as the mover.
