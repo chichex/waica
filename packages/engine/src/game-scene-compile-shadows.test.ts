@@ -13,12 +13,15 @@ import { PointLight } from './components/point-light.js'
 import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Game } from './game.js'
+import { createReflection3d } from './reflection-3d.js'
 import type { SceneEntityJson, SceneShadowsJson } from './scene.js'
 import { meshesUnder, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
-import { lastFakeRenderer } from './test-renderer.js'
+import { boxAt, giveCoordinateSystem, MIRROR_CAMERA, puddle } from './test-reflection-3d.js'
+import { fakeRendering, lastFakeRenderer } from './test-renderer.js'
 import { gameInCave } from './test-scene-compile.js'
 import { renderFrame } from './test-sprite-batches.js'
 import { drawShadowMap, opsByName, watchShadows, type ShadowOp } from './test-still-shadows.js'
+import { defined } from './test-support.js'
 
 use3dTestEnvironment()
 
@@ -81,5 +84,54 @@ it.each<{ how: string; shadows: SceneShadowsJson }>([
   expect(ahead).toEqual(everyMap.map((map) => ({ aside: true, ...map })))
   expect(draws).toEqual(everyMap.map((map) => ({ aside: false, ...map })))
   expect(opsByName(ops)).not.toContain('copy')
+  game.dispose()
+})
+
+const flagsOf = (game: Game): boolean[][] => dueNodes(game).map((node) => {
+  const { autoUpdate, needsUpdate } = (node as unknown as { shadow: THREE.LightShadow }).shadow
+  return [autoUpdate, needsUpdate]
+})
+
+it.each<{ how: string; shadows: SceneShadowsJson }>([
+  { how: 'maps of their own', shadows: {} },
+  { how: 'maps shared under maxLights', shadows: { maxLights: 1 } },
+])('draws no map in the reflection of the wait, leaves each as it was and draws each whole once in the first visible frame: $how', async ({ shadows }) => {
+  const yard = scene3d([light('Sun', 'Sun', 0), light('PointLight', 'Lamp', -2), puddle(), boxAt('Wall', 0), boxAt('Stone', 1.5)], { shadows }, MIRROR_CAMERA)
+  const { game } = await gameInCave({ yard, cave: scene3d([]) }, REGISTRY)
+  const renderer = lastFakeRenderer()
+  giveCoordinateSystem(renderer)
+  const whole: boolean[] = []
+  const ops = watchShadows(renderer, drawDue)
+  function drawDue(scene: THREE.Scene, camera: THREE.Camera): void {
+    for (const node of dueNodes(game)) {
+      const from = ops.length
+      drawShadowMap(node, { renderer, scene, camera })
+      // A map is drawn for the first camera of a frame alone.
+      if (ops.length > from) whole.push(drawnWhole(ops.slice(from)))
+    }
+  }
+  const watched = fakeRendering.onRender
+  /** For each render of the reflection, how many maps asked to be drawn in it. */
+  const due: number[] = []
+  fakeRendering.onRender = (scene, camera) => {
+    // The target of a reflection has a stencil, and no other does.
+    if ((renderer.renderTarget as THREE.RenderTarget | null)?.stencilBuffer !== true) {
+      watched?.(scene, camera)
+      return
+    }
+    due.push(dueNodes(game).length)
+    drawDue(scene as THREE.Scene, camera as unknown as THREE.Camera)
+  }
+
+  const shown = game.loadSceneCompiled('yard')
+  createReflection3d(game, defined(game.find('Puddle')), [defined(game.find('Wall'))])
+  await expect(shown).resolves.toBe(true)
+
+  expect(due).toEqual([0])
+  expect(flagsOf(game)).toEqual([[true, false], [true, false]])
+  whole.length = 0
+  renderFrame(game)
+  expect(due).toEqual([0, 2])
+  expect(whole).toEqual([true, true])
   game.dispose()
 })

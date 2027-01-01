@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu'
 import { Model } from './components/model.js'
 import { ParticleEmitter3D } from './components/particle-emitter-3d.js'
 import type { Entity } from './entity.js'
+import { recordRenders, type FramePass, type FrameStep } from './frame-passes.js'
 import type { Game } from './game.js'
 import { frustumOf, isShown } from './in-view.js'
 import { ownerOf } from './pointer-raycast.js'
@@ -60,6 +61,13 @@ interface MirroredView {
   readonly frame: object
 }
 
+/** A view that is there to be drawn: the camera of the game it mirrors, and the target it is drawn into. */
+interface ReadyView {
+  readonly view: MirroredView
+  readonly camera: THREE.Camera
+  readonly drawnInto: THREE.RenderTarget
+}
+
 /** What in the scene draws for an entity, and which of it are particles. */
 interface SceneOwners {
   readonly owners: ReadonlyMap<THREE.Object3D, Entity>
@@ -109,7 +117,7 @@ function hangsUnder(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
 }
 
 /** Whether the reflection draws an object: never its own surface, always the background and, with a choice, what draws for the chosen. */
-function isReflected(object: THREE.Object3D, { surface, chosen }: MirroredView, { owners }: SceneOwners): boolean {
+function isReflected(object: THREE.Object3D, { surface, chosen }: Pick<MirroredView, 'surface' | 'chosen'>, { owners }: SceneOwners): boolean {
   // What three draws of its own, as the mesh of a background, hangs from nothing.
   if (!object.parent) return true
   if (hangsUnder(object, surface)) return false
@@ -220,13 +228,32 @@ class SceneReflection implements Reflection3d, SceneDrain {
     return this.surface.alive
   }
 
-  drawAhead(renderer: THREE.WebGPURenderer, frame: object): void {
-    // A frame recorded to be compiled runs this tasks later: the game may have disposed it meanwhile.
-    if (this.isDisposed) return
+  drawBeforePicture(renderer: THREE.WebGPURenderer, frame: object): void {
+    const ready = this.readyView(renderer, frame)
+    if (ready) this.draw(renderer, ready)
+  }
+
+  recordBeforePicture(renderer: THREE.WebGPURenderer, frame: object): FramePass[] {
+    const ready = this.readyView(renderer, frame)
+    if (!ready) return []
+    const steps: FrameStep[] = []
+    const read = this.node.value
+    recordRenders(renderer, steps, () => this.draw(renderer, ready))
+    // Nothing was drawn: `node` goes on reading what it read.
+    this.node.value = read
+    const owned = ownersFor(ready.view)
+    const draws = (object: THREE.Object3D): boolean => isReflected(object, ready.view, owned)
+    return steps.flatMap((step) => (typeof step === 'function' ? [] : [{ ...step, draws }]))
+  }
+
+  /** What this frame draws of the reflection, with the mirror set for it; null with nothing to draw. */
+  private readyView(renderer: THREE.WebGPURenderer, frame: object): ReadyView | null {
+    // A frame recorded to be compiled asks this tasks later: the game may have disposed it meanwhile.
+    if (this.isDisposed) return null
     this.checkSurface()
     const camera = fittedCamera(this.game, renderer)
     const surface = this.surfaceInView(camera)
-    if (!surface) return
+    if (!surface) return null
     const { reflector: base, target } = this.mirror
     target.updateWorldMatrix(true, false)
     const mirrored = base.getVirtualCamera(camera)
@@ -235,9 +262,12 @@ class SceneReflection implements Reflection3d, SceneDrain {
     // three shares what it builds for a material among targets with the same attachments, and the one of an HDR frame
     // without MSAA has those of this one: the stencil keeps them apart, so no material is built twice in a frame.
     drawnInto.stencilBuffer = true
+    return { view: { game: this.game, mirrored, surface, chosen: this.chosen, frame }, camera, drawnInto }
+  }
+
+  private draw(renderer: THREE.WebGPURenderer, { view, camera, drawnInto }: ReadyView): void {
     this.node.value = this.blank.texture
     try {
-      const view = { game: this.game, mirrored, surface, chosen: this.chosen, frame }
       drawChosen(renderer, view, () => this.drawMirrored(renderer, camera))
     } finally {
       this.node.value = drawnInto.texture

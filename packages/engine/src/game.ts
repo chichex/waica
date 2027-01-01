@@ -181,7 +181,6 @@ export class Game {
   private readonly sceneChanges = new SceneChanges(this, {
     isMidFrame: () => this.insideFrame,
     compileAhead: (isLive) => this.compileAhead(isLive),
-    waitEnded: () => this.pointer.takePending(),
   })
   /**
    * How audio and `assets.preload()` resolve a URI: late, through the catalog
@@ -446,8 +445,10 @@ export class Game {
   /**
    * Registers a function that runs once per drawn frame, after the components'
    * `onFrame` and before the draw, also with zero steps and while the Game is
-   * not simulating. For work that only feeds the picture: it reads the
-   * simulation and never changes it (ADR 0014). Returns the unsubscribe.
+   * not simulating. While a `loadSceneCompiled` scene waits to be shown it runs
+   * only once, as the frame to compile is prepared. For work that only feeds the
+   * picture: it reads the simulation and never changes it (ADR 0014). Returns
+   * the unsubscribe.
    */
   onFrame(fn: () => void): () => void {
     this.frameFns.add(fn)

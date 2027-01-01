@@ -95,13 +95,18 @@ export class PhysicsHost {
   }
 
   /**
-   * One Simulation Step of the world, when there is one, which it returns. A
-   * scene whose bodies came as their files arrived is built once more before
+   * A scene whose bodies came as their files arrived is built once more before
    * its first step, in the order of its entities, so whatever order the files
-   * came in it simulates the same (ADR 0070).
+   * came in it simulates the same (ADR 0070). `step` does it; the wait of
+   * `loadSceneCompiled` does it ahead (ADR 0089).
    */
-  step(): PhysicsWorld | null {
+  orderBodies(): void {
     if (this.live?.shuffled) this.live = this.live.inOrderOf(this.game.entities)
+  }
+
+  /** One Simulation Step of the world, when there is one, which it returns. */
+  step(): PhysicsWorld | null {
+    this.orderBodies()
     this.live?.step(this.game.entities)
     return this.live
   }

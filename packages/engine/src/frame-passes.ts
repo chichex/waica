@@ -2,6 +2,7 @@
 // given to three's compileAsync, and what only a draw draws, the passes of a node and the shadow maps, is drawn, one
 // piece per browser task.
 import * as THREE from 'three/webgpu'
+import { replaceMember } from './replace-member.js'
 
 /** One render a frame asked for, with what three reads of the renderer as it was at the call. */
 export interface FramePass {
@@ -9,16 +10,27 @@ export interface FramePass {
   readonly camera: THREE.Camera
   readonly target: THREE.RenderTarget | null
   readonly context: THREE.WebGPURenderer['contextNode']
+  /** Which of the drawables the render takes, for one that filters with a function of its own, which compileAsync ignores. */
+  readonly draws?: (object: THREE.Object3D) => boolean
 }
 
 /** What a recorded frame holds, in its order: renders to compile, and what has to be drawn for real. */
 export type FrameStep = FramePass | (() => void)
+
+/** What is drawn before the picture that reads it, as a reflection. */
+export interface EarlierDraw {
+  /** The renders that `draw` would ask for now; it draws nothing. */
+  record(): readonly FramePass[]
+  draw(): void
+}
 
 export interface AheadFrame {
   readonly renderer: THREE.WebGPURenderer
   /** The live scene: its render is the one that reads the shadow maps. */
   readonly scene: THREE.Scene
   readonly steps: readonly FrameStep[]
+  /** Compiled and drawn last, as they read the shadow maps. */
+  readonly earlier: readonly EarlierDraw[]
   /** False once another scene won or the Game is gone: nothing else of this frame runs. */
   readonly isLive: () => boolean
   /** Resolves on dispose(): a disposed renderer may never settle a compile. */
@@ -30,26 +42,12 @@ export interface AheadFrame {
 /** A light whose shadow three may draw. */
 type ShadowingLight = THREE.Light & { shadow: THREE.LightShadow }
 
-/** Puts `method` in the place of the renderer's; returns what puts the renderer's back. */
-function replaceMethod<Name extends 'render' | 'clear'>(
-  renderer: THREE.WebGPURenderer,
-  name: Name,
-  method: THREE.WebGPURenderer[Name],
-): () => void {
-  const own = Object.getOwnPropertyDescriptor(renderer, name)
-  renderer[name] = method
-  return () => {
-    if (own) Object.defineProperty(renderer, name, own)
-    else Reflect.deleteProperty(renderer, name)
-  }
-}
-
 /** Runs `draw` noting in `steps` each render it asks for, and drawing and clearing nothing. */
 export function recordRenders(renderer: THREE.WebGPURenderer, steps: FrameStep[], draw: () => void): void {
-  const restoreRender = replaceMethod(renderer, 'render', (scene: THREE.Object3D, camera: THREE.Camera) => {
+  const restoreRender = replaceMember(renderer, 'render', (scene: THREE.Object3D, camera: THREE.Camera) => {
     steps.push({ scene, camera, target: renderer.getRenderTarget(), context: renderer.contextNode })
   })
-  const restoreClear = replaceMethod(renderer, 'clear', () => {})
+  const restoreClear = replaceMember(renderer, 'clear', () => {})
   try {
     draw()
   } finally {
@@ -59,7 +57,7 @@ export function recordRenders(renderer: THREE.WebGPURenderer, steps: FrameStep[]
 }
 
 /** Whether the frame is still wanted once the browser had a task of its own, to answer what waits for it. */
-async function nextTask({ isLive }: AheadFrame): Promise<boolean> {
+export async function nextTask(isLive: () => boolean): Promise<boolean> {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 0)
   })
@@ -80,11 +78,33 @@ function unculled<Result>(root: THREE.Object3D, work: () => Result): Result {
   }
 }
 
-/** three reads the target and what to compile before `compileAsync` returns, so both go back at once. */
-function startCompile(renderer: THREE.WebGPURenderer, { scene, camera, target }: FramePass): Promise<void> {
+function isDrawable(object: THREE.Object3D): boolean {
+  return object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points || object instanceof THREE.Sprite
+}
+
+/**
+ * Runs `work` with the drawables under `root` that `draws` rejects in no layer, which three leaves out: hiding one would
+ * hide what hangs from it too. No light is among them, so the shaders stay those of the draw.
+ */
+function leftOut<Result>(root: THREE.Object3D, draws: FramePass['draws'], work: () => Result): Result {
+  if (!draws) return work()
+  const masked: { object: THREE.Object3D; mask: number }[] = []
+  root.traverse((object) => {
+    if (isDrawable(object) && !draws(object)) masked.push({ object, mask: object.layers.mask })
+  })
+  for (const { object } of masked) object.layers.mask = 0
+  try {
+    return work()
+  } finally {
+    for (const { object, mask } of masked) object.layers.mask = mask
+  }
+}
+
+/** three reads the target and what to compile before `compileAsync` returns, so all of it goes back at once. */
+function startCompile(renderer: THREE.WebGPURenderer, { scene, camera, target, draws }: FramePass): Promise<void> {
   renderer.setRenderTarget(target)
   try {
-    return unculled(scene, () => renderer.compileAsync(scene, camera))
+    return leftOut(scene, draws, () => unculled(scene, () => renderer.compileAsync(scene, camera)))
   } finally {
     renderer.setRenderTarget(null)
   }
@@ -150,8 +170,8 @@ function dueShadowMaps(scene: THREE.Scene): THREE.LightShadow[] {
   return [...maps].filter((map) => map.autoUpdate || map.needsUpdate)
 }
 
-/** Runs `draw` with `map` the only one of `maps` that three draws, and leaves the others as they were. */
-function drawAlone(map: THREE.LightShadow, maps: readonly THREE.LightShadow[], draw: () => void): void {
+/** Runs `draw` with `map` the only one of `maps` that three draws, none with null, and leaves the others as they were. */
+function drawAlone(map: THREE.LightShadow | null, maps: readonly THREE.LightShadow[], draw: () => void): void {
   const others = maps
     .filter((other) => other !== map)
     .map((other) => ({ other, autoUpdate: other.autoUpdate, needsUpdate: other.needsUpdate }))
@@ -170,7 +190,7 @@ function drawAlone(map: THREE.LightShadow, maps: readonly THREE.LightShadow[], d
 async function drawCanvasQuads(frame: AheadFrame): Promise<void> {
   for (const step of frame.steps) {
     if (typeof step === 'function' || step.target || step.scene === frame.scene) continue
-    if (!(await nextTask(frame))) return
+    if (!(await nextTask(frame.isLive))) return
     const aside = { ...step, target: frame.offscreen() }
     try {
       drawPass(frame.renderer, aside)
@@ -182,7 +202,7 @@ async function drawCanvasQuads(frame: AheadFrame): Promise<void> {
 
 async function drawEachMap(frame: AheadFrame, pass: FramePass, maps: readonly THREE.LightShadow[]): Promise<void> {
   for (const map of maps) {
-    if (!(await nextTask(frame))) return
+    if (!(await nextTask(frame.isLive))) return
     drawAlone(map, maps, () => drawPass(frame.renderer, pass))
   }
 }
@@ -195,7 +215,7 @@ async function drawShadowMaps(frame: AheadFrame): Promise<void> {
   const maps = dueShadowMaps(scene)
   if (maps.length === 0) return
   if (pass.target) return drawEachMap(frame, pass, maps)
-  if (!(await nextTask(frame))) return
+  if (!(await nextTask(frame.isLive))) return
   // The canvas keeps its picture: the scene is drawn into a target of these draws alone, and compiled for it first.
   const aside = { ...pass, target: frame.offscreen() }
   try {
@@ -206,13 +226,29 @@ async function drawShadowMaps(frame: AheadFrame): Promise<void> {
   }
 }
 
+/**
+ * Compiles, then draws, what reads the shadow maps before the picture does, with none of them drawn again: each is drawn
+ * and its programs linked in the tasks before.
+ */
+async function drawEarlier(frame: AheadFrame): Promise<void> {
+  for (const earlier of frame.earlier) {
+    if (!(await nextTask(frame.isLive))) return
+    const passes = earlier.record()
+    for (const pass of passes) await compilePass(frame, pass)
+    // With nothing to show, as with its surface out of view, it waits for its first view.
+    if (passes.length === 0 || !(await nextTask(frame.isLive))) continue
+    drawAlone(null, dueShadowMaps(frame.scene), () => unculled(frame.scene, () => earlier.draw()))
+  }
+}
+
 /** Compiles and draws the recorded frame aside, one piece per browser task, so the page keeps answering between two. */
 export async function drawAhead(frame: AheadFrame): Promise<void> {
   for (const step of frame.steps) {
-    if (!(await nextTask(frame))) return
+    if (!(await nextTask(frame.isLive))) return
     if (typeof step === 'function') unculled(frame.scene, step)
     else await compilePass(frame, step)
   }
   await drawCanvasQuads(frame)
   await drawShadowMaps(frame)
+  await drawEarlier(frame)
 }

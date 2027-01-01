@@ -7,7 +7,6 @@ import assert from 'node:assert/strict'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { maxChannelDifference } from './runtime-e2e-lighting.mjs'
-import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 
 /**
  * Goes after the Model of its entity, and that entity after the `chosen` in its scene. As the scene loads, if
@@ -19,11 +18,12 @@ export class PuddleReflection extends Component {
   chosen = []
   reflects = true
   material = null
+  reflection = null
   onReady() {
     if (!this.reflects) return
-    const reflection = createReflection3d(this.game, this.entity, this.chosen.map((name) => this.game.find(name)))
+    this.reflection = createReflection3d(this.game, this.entity, this.chosen.map((name) => this.game.find(name)))
     this.material = new THREE.MeshBasicNodeMaterial()
-    this.material.colorNode = reflection.node
+    this.material.colorNode = this.reflection.node
     this.entity.get(Model).setMaterial(this.material)
   }
   onDestroy() {
@@ -88,8 +88,7 @@ async function stagePoints(projector, view) {
 }
 
 /** The chosen show in the puddle where they must, the one left out does not, and the picture keeps its copies. */
-async function assertReflection(context, { capture, projector, shadowOff }) {
-  await writePuddleReflection(context.project)
+async function measureReflection(context, { capture, projector, shadowOff }) {
   const frameOf = async (name, reflects) => {
     const frame = await capture(context, (scene) => {
       shadowOff(scene)
@@ -115,10 +114,12 @@ async function assertReflection(context, { capture, projector, shadowOff }) {
   return { plain, reflected }
 }
 
-/** The two passes that draw ahead of the picture, on stages of their own. The helpers are the third-person leg's own. */
-export async function assertOcclusionAndReflection(context, helpers) {
-  return {
-    occlusion: await assertOcclusion(context, helpers),
-    reflection: await assertReflection(context, helpers),
+/** The reflection on a stage of its own; the helpers are the third-person leg's own. The Project is left without the component. */
+export async function assertReflection(context, helpers) {
+  const removeComponent = await writePuddleReflection(context.project)
+  try {
+    return await measureReflection(context, helpers)
+  } finally {
+    await removeComponent()
   }
 }

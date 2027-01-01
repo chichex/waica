@@ -28,7 +28,7 @@ A `Model` drew every triangle of its file at any distance, so the night forest o
 - **A version whose `from` is past `drawDistance` is never seen**, and nothing reports it: it is one file too many.
 - **With copies, each version has room for all of them**, and adds its own draw calls: a few more for far fewer triangles.
 - **Taking a copy out of the list may give its version to the one after it**, until the next frame, or for as long as the camera is within the 5%, where both are right.
-- **A shadow map that is not drawn again in every frame** shows the version before until its turn.
+- **A shadow map that is not drawn again in every frame** (ADR 0067) shows the version before until its turn. A map that keeps what stands still (ADR 0090) is drawn again as a copy chooses another version.
 - **The first time a version is seen, its materials are built**, which may take longer than a frame.
 
 ## Consequences

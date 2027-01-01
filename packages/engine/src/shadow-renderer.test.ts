@@ -41,7 +41,7 @@ const GL = {
 }
 
 /** A WebGL2 backend that says what it was asked, with the camera's framebuffer bound and its scissor test on. */
-function webgl(calls: unknown[][]): DepthCopyRenderer {
+function webgl(calls: unknown[][], textures = new Map<THREE.Texture, string>()): DepthCopyRenderer {
   const bound: Record<number, unknown> = { [GL.READ_FRAMEBUFFER]: 'camera', [GL.DRAW_FRAMEBUFFER]: 'camera' }
   let made = 0
   const gl = {
@@ -59,7 +59,7 @@ function webgl(calls: unknown[][]): DepthCopyRenderer {
     },
     setScissorTest: (on: boolean) => { calls.push(['scissor', on]) },
   }
-  const backend = { gl, state, textures: new Map<THREE.Texture, string>(), get(texture: THREE.Texture) { return { textureGPU: this.textures.get(texture) } } }
+  const backend = { gl, state, textures, get(texture: THREE.Texture) { return { textureGPU: this.textures.get(texture) } } }
   return { backend, copyTextureToTexture: () => { throw new Error('WebGL2 copies by its own blit') } }
 }
 
@@ -68,13 +68,18 @@ it.each([
   { kind: 'cube' as const, face: 3, side: GL.TEXTURE_CUBE_MAP_POSITIVE_X + 3 },
 ])('blits the depth of a $kind map on WebGL2 without the scissor test, and leaves the bindings as they were', ({ kind, face, side }) => {
   const calls: unknown[][] = []
+  const { from, to } = mapsOf(kind)
+  const textures = new Map<THREE.Texture, string>([[from.depthTexture as THREE.Texture, 'still'], [to.depthTexture as THREE.Texture, 'read']])
 
-  copyShadowDepth(webgl(calls), { ...mapsOf(kind), face })
+  copyShadowDepth(webgl(calls, textures), { from, to, face })
 
   const blit = calls.findIndex(([name]) => name === 'blit')
   expect(calls[blit]).toEqual(['blit', 'copy 1', 'copy 2', 0, 0, 64, 64, 0, 0, 64, 64, GL.DEPTH_BUFFER_BIT, GL.NEAREST])
   expect(calls.slice(0, blit).filter(([name]) => name === 'scissor')).toEqual([['scissor', false]])
   expect(calls.filter(([name]) => name === 'attach').map((call) => call[3])).toEqual([side, side, side, side])
+  // From the map of what stands still into the one that materials read, and not the other way.
+  expect(calls.slice(0, blit).filter(([name]) => name === 'attach').map((call) => [call[1], call[4]]))
+    .toEqual([[GL.READ_FRAMEBUFFER, 'still'], [GL.DRAW_FRAMEBUFFER, 'read']])
   expect(calls.slice(-3)).toEqual([['bind', GL.READ_FRAMEBUFFER, 'camera'], ['bind', GL.DRAW_FRAMEBUFFER, 'camera'], ['scissor', true]])
 })
 

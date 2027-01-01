@@ -17,8 +17,6 @@ import { assertManyLights, countWebGpuCalls, restartManyLights } from './runtime
 
 // For the test of what it asks: packages/mcp/src/runtime-e2e-third-person-restart.test.ts.
 export { assertManyLights }
-// The respawn group runs it beside the restart: a scene never drawn, compiled before it shows (issue #550).
-export { exerciseCompile } from './runtime-e2e-third-person-compile.mjs'
 
 const VIEWPORT = { width: 320, height: 180 }
 /** Simulation Steps a scene plays before it counts as settled: past the 60 after which the engine frees what the one before left. */

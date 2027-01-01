@@ -12,7 +12,7 @@ The reflection is a pass of its own, after the fog of the frame is set and befor
 
 Reflections are kept with the `SceneDrain`s, which `game.ts` already asks on each Simulation Step and empties with the scene. `dispose()` takes one out before that.
 
-A scene compiled before it is shown (ADR 0089) draws each reflection for real, in a browser task of its own, before the occlusion: `compileAsync` takes no render object function, so a recorded render of the mirrored camera would compile it unfiltered, with a target that nothing drew. A reflection whose surface is out of view then compiles as it is first drawn.
+A scene compiled before it is shown (ADR 0089) does each reflection last, once its shadow maps are drawn: the render of the mirrored camera is recorded and compiled in one browser task and drawn for real in another, with no map drawn again. `compileAsync` takes no render object function, so for that call what the filter leaves out is in no layer, which three's projection tests; lights are never masked, or the shaders would be others. A reflection whose surface is out of view then compiles as it is first drawn.
 
 The shadow maps are drawn once in the frame, by the first render that reads them, which is now the reflection, with every caster (ADR 0090).
 

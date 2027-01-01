@@ -143,6 +143,11 @@ export class Pointer {
     this.lookX = this.lookY = 0
   }
 
+  /** @internal A finger that is down gives no click as it lifts, and goes on looking. */
+  cancelTap(): void {
+    if (this.contact) this.contact.tapCanvas = false
+  }
+
   /** @internal Runs after device activity is polled, before mouse movement is frozen for the step. */
   applyTouchLook(input: Input): void {
     if (!this.deps.touchLook?.enabled()) this.cancelTouchLook()

@@ -10,6 +10,12 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 
 **What three cannot compile ahead is drawn aside.** `compileAsync` draws no shadow map, ignores the function the ambient occlusion draws its surfaces with, and leaves out what a node draws of its own. The occlusion is drawn into its own targets before the scene is compiled. The bloom draws its seven passes from a node of the quad that reads them, so each quad that goes to the canvas is drawn once into a target in its place. Each shadow map is then drawn alone, with the others off for that draw. What goes to the canvas is drawn for this into a target of its own, freed afterwards, so the canvas keeps its last picture. The culling is off for these draws too. They run outside an engine frame, so the still shadows of ADR 0090 draw each map whole and keep nothing of it: the first visible frame draws it whole again.
 
+**What reads the shadow maps goes last.** A reflection draws from another camera with the lights of the picture, so drawn first it drew every shadow map and linked every program in one task (issue #555). Once the maps are drawn, each reflection in view has what its mirrored camera draws compiled in one task and is drawn in the next, with every map left as it is (ADR 0091).
+
+**The physics world is ordered during the wait.** What ADR 0070 does before the first step builds every trimesh a second time, about 0.17 s in a scene with a large level. The wait does it once `game.assets.ready()` resolved, in a task of its own and before the frame is recorded. A body that arrives later still makes the next step order the world.
+
+**No input of the wait reaches the scene.** The wait ends a browser task after its last block, for the browser to deliver what it still holds, and then takes what a step would take and drops it: the click, the keys, the mouse buttons, the wheel, the gamepad and the drag of a finger. What is still held counts as held and not as just pressed, and a finger put down during the wait gives no click as it lifts.
+
 **The wait always ends.** A failed `ready()`, a throw while the frame is prepared, a failed compile or a failed draw warns once and shows the scene as today. Another change of scene, `unloadScene()` and `dispose()` end it with false.
 
 ## Considered options
@@ -20,7 +26,8 @@ The shaders of a 3D scene are compiled by the first frame that draws it, and the
 
 ## Accepted risks
 
-- **Some blocks remain:** preparing the recorded frame, the first draw of a shadow map and of the occlusion, and the first visible frame. Each shadow map draws the whole scene again, so the wait grows with their number.
+- **Some blocks remain:** building the physics world again, preparing the recorded frame, the first draw of a shadow map, of the occlusion and of a reflection, and the first visible frame. Each shadow map draws the whole scene again, so the wait grows with their number.
+- **The browser does not promise that one task delivers all the input it holds.** What comes later counts for the new scene.
 - **What is hidden, or added after the frame is recorded, compiles when it is first drawn.**
 - **A Shake or Flash that the new scene starts spends its time during the wait.**
 - **Resizing the canvas during the wait** may leave it empty until the scene shows.

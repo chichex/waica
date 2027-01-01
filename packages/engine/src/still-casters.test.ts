@@ -212,6 +212,8 @@ it('has no frame between two frames, and walks once for each', () => {
   const first = casters.census(scene)
   expect(casters.census(scene)).toBe(first)
   casters.closeFrame()
+  // Neither kept nor given again once the frame closed.
+  expect(casters.census(scene)).not.toBe(first)
   casters.openFrame()
   expect(casters.census(scene)).not.toBe(first)
 })

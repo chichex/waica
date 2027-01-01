@@ -20,15 +20,17 @@ import { brightness, maxChannelDifference, POST_TOLERANCE, predictedPost, rewrit
 import { drawPlainly } from './runtime-e2e-third-person-plain-look.mjs'
 import { assertBloom, BOARD_EFFECTS } from './runtime-e2e-third-person-bloom.mjs'
 import { exerciseChase, exerciseCombat, exerciseOpenRoll, exerciseRespawn } from './runtime-e2e-third-person-combat.mjs'
+import { exerciseCompile } from './runtime-e2e-third-person-compile.mjs'
 import { exerciseCompressed } from './runtime-e2e-third-person-compressed.mjs'
 import { assertDepthOfField } from './runtime-e2e-third-person-depth-of-field.mjs'
 import { assertFog } from './runtime-e2e-third-person-fog.mjs'
 import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
+import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseChain, exerciseHingedDoor, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
-import { assertOcclusionAndReflection } from './runtime-e2e-third-person-reflection.mjs'
-import { exerciseCompile, exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
+import { assertReflection } from './runtime-e2e-third-person-reflection.mjs'
+import { exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
 
@@ -213,9 +215,7 @@ async function assertFrame({ inspector, image, samples }) {
 
 // CA-22/I-15 (#203): preserve the pre-shadows lighting/depth oracle in
 // test variants only. The shipped scene and all gameplay still default On.
-const shadowOff = (scene) => {
-  scene.render = { ...scene.render, shadows: { ...scene.render?.shadows, quality: 'off' } }
-}
+const shadowOff = (scene) => { scene.render = { ...scene.render, shadows: { ...scene.render?.shadows, quality: 'off' } } }
 
 /** Depth, not spawn order, decides what is in front: the red box hides what is behind it either way, pixel for pixel. */
 async function assertDepthOrder(context) {
@@ -294,7 +294,7 @@ async function assertPixels(context) {
     lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
     highRange: await assertHighRange(context),
     particles: await assertParticles(context, { capture, projector, shadowOff }),
-    ...(await assertOcclusionAndReflection(context, { capture, projector, shadowOff })),
+    occlusion: await assertOcclusion(context, { capture, projector, shadowOff }), reflection: await assertReflection(context, { capture, projector, shadowOff }),
     fog: await assertFog(context, { capture, projector, shadowOff }),
     sky: await assertSky(context),
     depthOfField: await assertDepthOfField(context, capture),

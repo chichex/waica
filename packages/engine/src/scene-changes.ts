@@ -1,6 +1,7 @@
 // The changes of scene by name of a Game (ADR 0011): the catalog, the one queued for the next frame and, for a 3D scene
 // asked for compiled, the wait until it can be shown (ADR 0089).
 import { MAX_CHAINED_HOPS } from './fixed-step.js'
+import { nextTask } from './frame-passes.js'
 import type { SceneCatalog } from './game-options.js'
 import type { Game } from './game.js'
 import { reportRejection } from './report-rejection.js'
@@ -12,8 +13,6 @@ export interface SceneChangeHost {
   readonly isMidFrame: () => boolean
   /** Compiles and draws the live scene aside from the canvas, until `isLive` is false. */
   readonly compileAhead: (isLive: () => boolean) => Promise<void>
-  /** The wait for a scene is over, whatever ended it: drops what was clicked while the scene could not be seen. */
-  readonly waitEnded: () => void
 }
 
 /** Whoever waits for a change of scene: told once, of one of the three. */
@@ -176,11 +175,14 @@ export class SceneChanges {
     try {
       await this.game.ready()
       await this.game.assets.ready()
-      if (isLive()) await this.host.compileAhead(isLive)
+      // In a task of its own: a large level takes as long to build again as it took to build (ADR 0070).
+      if (await nextTask(isLive)) this.game.physics.orderBodies()
+      if (await nextTask(isLive)) await this.host.compileAhead(isLive)
     } catch (error: unknown) {
       if (isLive()) console.warn('[waica] could not compile the scene ahead; it shows as it is', error)
     } finally {
-      if (isLive()) this.end(true)
+      // A task for the browser to deliver the input it still holds of the wait, which `end` drops.
+      if (await nextTask(isLive)) this.end(true)
     }
   }
 
@@ -188,7 +190,22 @@ export class SceneChanges {
     const { release } = this
     if (!release) return
     this.release = null
-    this.host.waitEnded()
+    this.dropInput()
     release(shown)
+  }
+
+  /**
+   * Drops what the player did while the scene could not be seen, whatever ended the wait, taking it as a step does:
+   * what is still held stays held, and not as just pressed.
+   */
+  private dropInput(): void {
+    const { input, pointer } = this.game
+    // A finger that is down goes on looking, and gives no click as it lifts.
+    pointer.cancelTap()
+    pointer.takePending()
+    input.pollGamepad()
+    pointer.applyTouchLook(input)
+    input.pollMouse()
+    input.endFrame()
   }
 }

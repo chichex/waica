@@ -21,9 +21,9 @@ function failure(message: string): { error: unknown } {
   return { error: expect.stringContaining(message) as unknown }
 }
 
-const LIT = 'first\nsecond\nthird'
-/** The same lines in another order. */
-const MOVED = 'second\nfirst\nthird'
+const LIT = 'layout( std140 ) uniform render {\nmat4 cameraWorldMatrix;\nfloat near;\nfloat fog;\n};'
+/** The matrix in another place of its block. */
+const MOVED = 'layout( std140 ) uniform render {\nfloat near;\nfloat fog;\nmat4 cameraWorldMatrix;\n};'
 const COMPILED = { shown: true, programs: [] as string[], before: [LIT], restarted: [MOVED] }
 const GOOD = { backend: 'webgl2', compiled: COMPILED, control: { shown: true, programs: ['scene'], before: [LIT], restarted: [MOVED] } }
 const judge = (change: object, written?: object[]): unknown =>
@@ -46,10 +46,20 @@ it('wants a control that saw programs, a wait that ended with the scene and no m
   expect(judge({ backend: 'webgpu' })).toMatchObject(failure('the counts are of WebGL2 calls'))
 })
 
-it('wants a restart to link nothing but an earlier program with its lines in another order', () => {
+it('wants a restart to link nothing but an earlier program with cameraWorldMatrix elsewhere in its uniform block', () => {
   const restarted = (source: string): unknown => judge({ compiled: { ...COMPILED, restarted: [source] } })
   expect(restarted(MOVED)).toEqual({})
   // A shader of another kind, and the same one linked again after it was freed.
-  expect(restarted('first\nanother\nthird')).toMatchObject(failure('in another order'))
+  expect(restarted(LIT.replace('float near', 'float far'))).toMatchObject(failure('in another order'))
   expect(restarted(LIT)).toMatchObject(failure('in another order'))
+  // Another line that moved, and the matrix taken out of its block.
+  expect(restarted(LIT.replace('float near;\nfloat fog;', 'float fog;\nfloat near;'))).toMatchObject(failure('in another order'))
+  expect(restarted(`mat4 cameraWorldMatrix;\n${LIT.replace('mat4 cameraWorldMatrix;\n', '')}`)).toMatchObject(failure('in another order'))
+})
+
+it('wants the reflection of a compiled run to exist and to have been drawn during the wait', () => {
+  const reflected = (value: object | null): unknown => evaluate(`compile.assertReflected(${JSON.stringify({ reflected: value })})`)
+  expect(reflected({ drawn: true })).toEqual({})
+  expect(reflected({ drawn: false })).toMatchObject(failure('drawn during the wait'))
+  expect(reflected(null)).toMatchObject(failure('drawn during the wait'))
 })
