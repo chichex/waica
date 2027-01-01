@@ -27,6 +27,19 @@ export interface AnimatorClipOverride {
   inPlace?: boolean
 }
 
+/** The fade into the clip `name`: its own `clips[name].fade` when that is a finite number ≥ 0, else `fade`, warning for any other value. */
+export function fadeOf(
+  name: string,
+  { clips, fade }: { clips: Readonly<Record<string, AnimatorClipOverride>>; fade: number },
+  warn: (message: string) => void,
+): number {
+  const own: unknown = clips[name]?.fade
+  if (own === undefined) return fade
+  if (typeof own === 'number' && Number.isFinite(own) && own >= 0) return own
+  warn(`clips.${name}.fade must be a number of seconds ≥ 0; fading over ${fade}`)
+  return fade
+}
+
 /** `action` with its clip's `loop` and `speed` overrides: a one-shot holds its last pose when it ends. */
 export function configured(action: THREE.AnimationAction, override: AnimatorClipOverride | undefined): THREE.AnimationAction {
   if (override?.loop === false) {

@@ -73,16 +73,27 @@ function isBone(node: THREE.Object3D): node is THREE.Bone {
   return node instanceof THREE.Bone
 }
 
+/**
+ * The joints of `model` that `names` has, by their original glTF name: the first
+ * of each name, in tree order, so a parent comes before what hangs from it.
+ */
+export function jointsNamed(model: THREE.Object3D, names: { has: (name: string) => boolean }): ReadonlyMap<string, THREE.Bone> {
+  const found = new Map<string, THREE.Bone>()
+  model.traverse((node) => {
+    if (!isBone(node)) return
+    const name = rootBoneName(node)
+    if (names.has(name) && !found.has(name)) found.set(name, node)
+  })
+  return found
+}
+
 function selectedBone({ model, rootBone: selection, warn }: RootMotionSource, automatic: THREE.Bone | null): THREE.Bone | null {
   if (selection === undefined || selection === '') return automatic
   if (typeof selection !== 'string') {
     warn('root:bone-type', 'Animator.rootBone must be a string; root motion is disabled')
     return null
   }
-  let found: THREE.Bone | null = null
-  model.traverse((node) => {
-    if (!found && isBone(node) && rootBoneName(node) === selection) found = node
-  })
+  const found = jointsNamed(model, new Set([selection])).get(selection) ?? null
   if (!found) warn(`root:bone:${selection}`, `Animator.rootBone "${selection}" is not a joint of the Model; root motion is disabled`)
   return found
 }

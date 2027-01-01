@@ -185,6 +185,32 @@ describe('the docs of the second a game chooses (issue #562)', () => {
   })
 })
 
+describe('the docs of the turn a game gives a bone (issue #566)', () => {
+  const file = '0095-a-game-turns-a-bone-over-the-clips.md'
+
+  it('records the decision in ADR 0095, ADR 0029 cites it and the glossary says the Animator does it', async () => {
+    const adr = await text(`docs/adr/${file}`)
+
+    expect(adr).toMatch(/^# A game turns a bone over the clips/)
+    for (const topic of [/`animator\.setBoneTurn\(bone, \[x, y, z\]\)`/, /radians/, /From the parent to the child/, /ragdoll/, /root motion/, /scale/, /`inspect_runtime`/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0029-models-animate-through-an-animator-the-simulation-steps.md')).toContain(`[ADR 0095](./${file})`)
+    expect(await text('CONTEXT.md')).toMatch(/\*\*Animator\*\*:\n[^\n]*turn a bone/)
+  })
+
+  it('documents it in the README’s 0.40.0 note, with the head that looks, and in the Animator bullet', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## New in 0.40.0: turn a bone over the clip')
+    expect(start, 'the heading of the note').toBeGreaterThan(0)
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/`animator\.setBoneTurn\(bone, \[x, y, z\]\)`/, /radians/, /class LooksAtPlayer/, /Math\.atan2/, /setBoneTurn\('Head'/]) {
+      expect(note, String(topic)).toMatch(topic)
+    }
+    expect(await bulletOf('Animator')).toMatch(/`setBoneTurn\(bone, \[x, y, z\]\)`/)
+  })
+})
+
 describe('the docs of a clip played in place (issue #564)', () => {
   it('says in the README’s 0.40.0 note and Animator bullet when to use `inPlace` over `rootMotion`, and names its findings in the MCP’s', async () => {
     const readme = await text('packages/engine/README.md')
