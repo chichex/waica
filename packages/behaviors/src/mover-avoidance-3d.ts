@@ -1,12 +1,13 @@
 import { SIMULATION_STEP, type Entity } from '@waica/engine'
 import type { PlanarVelocity } from './knockback-3d.js'
 import { moverFooting } from './mover-footing-3d.js'
-import { nearbyMovers, type MoverSample } from './mover-neighbors-3d.js'
+import { nearbyMovers, observeMoverStep, type MoverSample } from './mover-neighbors-3d.js'
 
 const LOOK_SECONDS = 0.65
 const LEAN_SECONDS = 0.4
 const SKIN = 0.04
 const BAND_ROUNDING = 0.001
+const MIN_LEAN_PROGRESS = 0.1
 const STILL: PlanarVelocity = { x: 0, z: 0 }
 /** Angle in degrees from the Route, tried in order on the preferred side, then the other side. */
 const LEAN_ANGLES = [35, 55, 80] as const
@@ -23,6 +24,13 @@ interface Encounter {
   blocker: Entity
   yielding: boolean
   side?: number
+  stoppedSides?: Set<number>
+}
+
+interface Lean {
+  velocity: PlanarVelocity
+  direction: number
+  side: number
 }
 
 /** Holds the corridor fixed while a mover leans and replans in the same encounter. */
@@ -67,10 +75,28 @@ function resolveConflict(walk: Walk, blocker: MoverSample, band: Encounter): Cor
   if (lean) {
     if (band.yielding) band.side = lean.direction
     corridors.set(walk.self.entity, band.corridor)
+    watchLean(walk, band, lean)
     return { kind: 'lean', velocity: lean.velocity }
   }
   if (blocker.player || walk.self.order > blocker.order) return { kind: 'wait', velocity: STILL }
   return undefined
+}
+
+/** Let the controller resolve the move; skip a side it could not reach for this encounter. */
+function watchLean({ self, dt }: Walk, band: Encounter, { velocity, side }: Lean): void {
+  observeMoverStep(self.entity, (end) => {
+    // A later write (a brake, for example) is not evidence that this side is obstructed.
+    if (end.ask.x !== velocity.x || end.ask.z !== velocity.z) return
+    const moved = offset(end.at, self.at)
+    if (stoppedLean(moved, velocity, { dt, right: band.corridor.right })) (band.stoppedSides ??= new Set()).add(side)
+  })
+}
+
+function stoppedLean(moved: PlanarVelocity, ask: PlanarVelocity, { dt, right }: { dt: number; right: PlanarVelocity }): boolean {
+  const across = dot(ask, right)
+  if (Math.abs(across) * dt > BAND_ROUNDING) return dot(moved, right) * Math.sign(across) < Math.abs(across) * dt * MIN_LEAN_PROGRESS
+  // At the edge of the band the sideways part may have been clamped away.
+  return dot(moved, ask) < dot(ask, ask) * dt * MIN_LEAN_PROGRESS
 }
 
 function releaseEncounter(self: MoverSample): void {
@@ -134,16 +160,20 @@ function heldEncounter(self: MoverSample, neighbors: readonly MoverSample[]) {
   return blocker && dot(offset(blocker.at, self.at), rightOf(band.corridor.right)) < 0 ? { band, blocker } : undefined
 }
 
-function leanAside(walk: Walk, { band, blocker, footing }: { band: Encounter; blocker: MoverSample; footing: Footing }) {
+function leanAside(walk: Walk, { band, blocker, footing }: { band: Encounter; blocker: MoverSample; footing: Footing }): Lean | undefined {
   const { velocity } = walk
-  const side = rightOf(velocity)
-  const preferred = band.side ?? preferredSide(walk, blocker, side)
+  const right = rightOf(velocity)
+  const preferred = band.side ?? preferredSide(walk, blocker, right)
   const angles = band.yielding ? YIELD_ANGLES : LEAN_ANGLES
   for (const direction of [preferred, -preferred]) {
     for (const angle of angles) {
       if (footing.exhausted) return undefined
-      const lean = withinBand(walk, rotated(velocity, side, direction * angle), band.corridor)
-      if (canLean(walk, lean, footing)) return { velocity: lean, direction }
+      const requested = rotated(velocity, right, direction * angle)
+      // The Route can turn on a replan, so remember the physical side of the fixed corridor.
+      const side = Math.sign(dot(requested, band.corridor.right)) || direction
+      if (band.stoppedSides?.has(side)) continue
+      const lean = withinBand(walk, requested, band.corridor)
+      if (canLean(walk, lean, footing)) return { velocity: lean, direction, side }
     }
   }
   return undefined

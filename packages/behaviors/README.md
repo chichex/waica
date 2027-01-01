@@ -182,6 +182,8 @@ and crates and other bodies still interact through the character controller.
 Routes are still planned independently. While walking, a mover can keep its
 ask, lean to the side by up to its width, or stand and wait; it never backs up.
 The lean needs footing one step ahead; walls are still the controller's job.
+If a lean makes almost no sideways progress, the mover skips that side for
+this encounter and can try the other one without probing for walls.
 After leaning, the mover asks for a new plan to the same goal from where it
 stands, and waits if its turn is deferred. A Patrol doesn't reverse its rail
 because it leans or yields. The final approach to a take-off and the jump or

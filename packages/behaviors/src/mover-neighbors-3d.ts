@@ -60,11 +60,14 @@ function enabled(entity: Entity): boolean {
 
 const physical = (value: number): boolean => Number.isFinite(Math.fround(value))
 
-function capture(game: Game): Snapshot {
+type StepObserver = (mover: MoverSample) => void
+
+function capture(game: Game, observers: ReadonlyMap<Entity, StepObserver>): Snapshot {
   const snapshot: Snapshot = { step: stepOf(game), samples: new Map(), cells: new Map() }
   game.entities.forEach((entity, order) => {
     const mover = sample(entity, order)
     if (!mover) return
+    observers.get(entity)?.(mover)
     snapshot.samples.set(entity, mover)
     if (mover.player) snapshot.player ??= mover
     else insert(snapshot.cells, mover)
@@ -80,7 +83,12 @@ function insert(cells: Snapshot['cells'], mover: MoverSample): void {
   else if (cell.length <= MAX_MOVER_VISITS) cell.push(mover)
 }
 
-const histories = new WeakMap<Game, { read: () => Snapshot | undefined }>()
+const histories = new WeakMap<Game, { read: () => Snapshot | undefined; observers: Map<Entity, StepObserver> }>()
+
+/** Observe the result of this step's ask even if the next route search is deferred. */
+export function observeMoverStep(entity: Entity, observe: StepObserver): void {
+  histories.get(entity.game)?.observers.set(entity, observe)
+}
 
 /** Capture after movement, before any component can change the next step's ask. */
 function previousStep(game: Game): Snapshot | undefined {
@@ -88,11 +96,13 @@ function previousStep(game: Game): Snapshot | undefined {
   if (!history) {
     let snapshot: Snapshot | undefined
     let requested = -Infinity
+    const observers = new Map<Entity, StepObserver>()
     game.onUpdate(() => {
       const step = stepOf(game)
-      snapshot = game.space === '3d' && step - requested <= 1 ? capture(game) : undefined
+      snapshot = game.space === '3d' && step - requested <= 1 ? capture(game, observers) : undefined
+      observers.clear()
     })
-    history = { read: () => {
+    history = { observers, read: () => {
       requested = stepOf(game)
       return snapshot?.step === requested - 1 ? snapshot : undefined
     } }

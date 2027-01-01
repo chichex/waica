@@ -95,6 +95,28 @@ it('passes head on in a wide corridor without turning either Patrol around', asy
   expect(trace.some(([a, b]) => !!a && !!b && Math.abs(a.x - b.x) < 0.3 && Math.abs(a.z - b.z) > 0.7)).toBe(true)
 })
 
+it('tries the open side when a wall stops the preferred lean', async () => {
+  // Small steps keep the footing probe on the floor even when the controller clips the lean.
+  const slow = (name: string, x: number) => walker(name, [x, -0.24], { type: 'Patrol', props: { distance: 4, speed: 0.75, avoidMovers: true } })
+  const fixture = await scheduledArena([
+    slow('Eastbound', -1.1), slow('Westbound', 1.1), box('Wall beside both walkers', [0, 0.67], [12, 2, 1]),
+  ])
+  const west = find(fixture, 'Westbound')
+  defined(west.get(Driver)).active = false
+  bodyOf(west).desiredVelocity = { x: -0.75, z: 0 }
+  const trace = traceCrossing(fixture, 370)
+  const stoppedLean = trace.findIndex(([east], step) => {
+    const before = trace[step - 1]?.[0]
+    return east && before && east.ask.z > 0.1 && (east.z - before.z) < 0.1 * east.ask.z * SIMULATION_STEP
+  })
+  const oppositeLean = trace.findIndex(([east], step) => step > stoppedLean && !!east && east.ask.z < -0.1)
+  const passed = trace.findIndex(([east, west]) => !!east && !!west && east.x > 1.5 && west.x < -1.5)
+  expect(stoppedLean, brief(trace)).toBeGreaterThan(0)
+  expect(oppositeLean, brief(trace)).toBe(stoppedLean + 1)
+  expect(passed, brief(trace)).toBeGreaterThan(oppositeLean)
+  expect(trace.slice(0, passed).every(([east]) => east?.facing === 'e')).toBe(true)
+})
+
 it('lets the first mover through a short single-file opening while the other waits outside, repeatably', async () => {
   const level = [box('North jamb', [0, -10.675], [1.2, 2, 20]), box('South jamb', [0, 10.675], [1.2, 2, 20])]
   const fixture = await opposing(level)
