@@ -29,9 +29,9 @@ export class AnimatorRequests {
     private readonly host: RequestHost,
   ) {}
 
-  /** `second` when it is a finite number; else undefined, with one warning when there was one. */
-  finite(second: number | undefined, call: string): number | undefined {
-    if (second === undefined || Number.isFinite(second)) return second
+  /** `second` when it is a finite number; else undefined, with one warning. */
+  finite(second: number, call: string): number | undefined {
+    if (Number.isFinite(second)) return second
     this.host.warn(`clip-time:${call}`, `${call} needs a finite number of seconds; ignored`)
     return undefined
   }

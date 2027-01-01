@@ -47,7 +47,7 @@ Libraries export every file with the same clip name, such as `mixamo.com`: with 
 A game can now say at which second the clip of an `Animator` is (issue #562, ADR 0094), from code alone:
 
 - **`setClipTime(second)`** holds the clip that plays at `second`, until the game gives another one or plays it again. **`setClipTime(null)`** gives it back to its own advance, from where it is.
-- **`play(name, { at })`** starts a clip at the second `at`, with its fade, and it advances by itself. It places a clip that starts, or that started and took no step yet (so it works in the `onEnter` of a state); it never makes a sounding one jump.
+- **`play(name, { at })`** starts a clip at the second `at`, with its fade, and it advances by itself. It places a clip that starts, or that started and took no step yet (so it works in the `onEnter` of a state); it never makes a sounding one jump. A finished one-shot is the exception: `play` starts it over, at 0 or at `at`.
 - **`clipDuration(name)`** is how many seconds a clip lasts, or `undefined` for a blend, an unknown name and while the clips are pending.
 
 An axe that goes up slowly, in 0.6 s, and comes down in 0.1 s, with one clip that raises it in its first half and drops it in its second:
@@ -88,19 +88,21 @@ A walk whose feet follow the real distance that the body went, so they do not sl
 ```ts
 /** How far one cycle of this walk goes. */
 const CYCLE_DISTANCE = 1.6
-let second = 0
-let last = { x: 0, z: 0 }
+/** Each walker's second and where it was a step ago: the states of a role serve all its entities. */
+const walks = new WeakMap<Entity, { second: number; x: number; z: number }>()
 defineStates('walker', {
   walk: {
-    onEnter: ({ entity }) => { second = 0; last = { x: entity.position.x, z: entity.position.z } },
+    onEnter: ({ entity }) => { walks.set(entity, { second: 0, x: entity.position.x, z: entity.position.z }) },
     onUpdate: ({ entity }) => {
       const animator = entity.get(Animator)
       const length = animator?.clipDuration('walk')
-      if (!animator || length === undefined) return
+      const walked = walks.get(entity)
+      if (!animator || length === undefined || !walked) return
       const { x, z } = entity.position
-      second = (second + (Math.hypot(x - last.x, z - last.z) / CYCLE_DISTANCE) * length) % length
-      last = { x, z }
-      animator.setClipTime(second)
+      walked.second = (walked.second + (Math.hypot(x - walked.x, z - walked.z) / CYCLE_DISTANCE) * length) % length
+      walked.x = x
+      walked.z = z
+      animator.setClipTime(walked.second)
     },
   },
 })
@@ -108,7 +110,7 @@ defineStates('walker', {
 
 What to know:
 
-- **The same step.** A second shows in the next update of the `Animator`: in that same step when given before it, as a state's hooks are (the `StateMachine` updates first), and in the next one when given after.
+- **The same step.** A second shows in the next update of the `Animator`: in that same step from the hooks that run during the update of the `StateMachine`, which goes first, and in the next one when given after it, as from `onCollide`.
 - **A held clip** is faded, layered and interpolated as any other, and never finishes: no `clip:end` and no `clipFinished` until it advances by itself. `inspect_runtime` shows it with `playing: false`.
 - **Root motion and root turn** travel what the root does between the second shown and the new one, forward or back; placing a clip as it starts moves nothing. A loop wrapped by hand, as the walk above does, therefore goes back with root motion: use these on a clip without it. A turn of more than half a turn in one step goes the short way round.
 - **`setClipTime` moves the last clip asked for.** A held one that another replaces stays still while it fades out: let go with `null` first for it to go on.

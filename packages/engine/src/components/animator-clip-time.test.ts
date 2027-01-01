@@ -18,7 +18,7 @@ import { animatedRig, bonesOf, RIG_URL, rigEntity, rigGame, step } from '../test
 import { defined, match } from '../test-support.js'
 import { Animator } from './animator.js'
 import { Model } from './model.js'
-import { CLIPS, MIX, warnings } from './test-clip-time.js'
+import { CLIPS, Compass, MIX, warnings } from './test-clip-time.js'
 
 // Issue #562, ADR 0094: the game chooses the second that the clip of an Animator shows.
 
@@ -47,14 +47,6 @@ class Late extends Component {
     if (this.second === undefined) return
     this.entity.get(Animator)?.setClipTime(this.second)
     this.second = undefined
-  }
-}
-
-class Compass extends Component {
-  static override componentName = 'Compass'
-  heading = 'e'
-  getAnimationFacing(): string {
-    return this.heading
   }
 }
 
@@ -126,6 +118,9 @@ describe('a second that is refused (issue #562)', () => {
     const { game, animator } = await sweeping({ fade: 0 })
     step(game, 6)
 
+    // Plain JavaScript can pass what the type does not allow.
+    animator.setClipTime(undefined as unknown as number)
+    expect(warnings(warn, 'setClipTime needs a finite number')).toBe(1)
     animator.setClipTime(Number.NaN)
     animator.setClipTime(Number.POSITIVE_INFINITY)
     step(game, 1)
@@ -182,7 +177,15 @@ describe('a clip started at a second (issue #562)', () => {
     const { game, animator } = await sweeping({ fade: 0.25, layers: { leg: { bones: ['leg.R'] } } })
     step(game, 6)
     animator.playLayer('leg', 'jump')
-    const asks = [() => animator.play('nod', { at: 0.4 }), () => animator.setClipTime(0.6), () => animator.play('sweep')]
+    // Leaves a fade open for the first ask, which enters a clip and holds it in one step.
+    animator.play('nod')
+    step(game, 5)
+    const asks = [
+      () => { animator.play('walk'); animator.setClipTime(0.2) },
+      () => animator.play('nod', { at: 0.4 }),
+      () => animator.setClipTime(0.6),
+      () => animator.play('sweep'),
+    ]
 
     for (const ask of asks) {
       ask()

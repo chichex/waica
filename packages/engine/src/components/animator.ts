@@ -182,7 +182,7 @@ export class Animator extends Component implements ClipTarget {
   play(name: string, { at }: { at?: number } = {}): void {
     if (this.physicsPose || this.game.space !== '3d') return
     this.followFiles()
-    const second = this.requests.finite(at, 'play')
+    const second = at === undefined ? undefined : this.requests.finite(at, 'play')
     if (!this.mixer || this.pending) this.requests.queuePlay(name, second)
     else if (this.requests.play(name, second)) this.current = name
   }

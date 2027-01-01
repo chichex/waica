@@ -1,5 +1,6 @@
 // Fixtures of the tests of the second a game chooses (issue #562).
 import * as THREE from 'three/webgpu'
+import { Component } from '../component.js'
 
 /** The left leg from upright to 90° about x in `seconds`, so its angle tells the second. */
 const raising = (name: string, seconds: number): THREE.AnimationClip =>
@@ -13,6 +14,15 @@ export const CLIPS: readonly THREE.AnimationClip[] = [
 ]
 
 export const MIX = { param: 'speed', points: [{ clip: 'idle', at: 0 }, { clip: 'walk', at: 1 }] }
+
+/** The facing that a StateMachine's directional contract reads. */
+export class Compass extends Component {
+  static override componentName = 'Compass'
+  heading = 'e'
+  getAnimationFacing(): string {
+    return this.heading
+  }
+}
 
 /** The warnings that contain `text`. */
 export const warnings = (warn: { mock: { calls: unknown[][] } }, text: string): number =>

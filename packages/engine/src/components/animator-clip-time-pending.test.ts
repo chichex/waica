@@ -5,14 +5,17 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { installDirectionalAnimation } from '../animation/directional.js'
 import { flush } from '../assets/test-helpers.js'
 import type { Game } from '../game.js'
+import { StateMachine } from '../state/state-machine.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
-import { animatedRig, RIG_URL, rigEntity, rigGame, step } from '../test-rig.js'
+import { clipsGlb, turning } from '../test-glb.js'
+import { animatedRig, heldFiles, RIG_URL, rigEntity, rigGame, step } from '../test-rig.js'
 import { defined, match } from '../test-support.js'
 import { Animator } from './animator.js'
 import { Model } from './model.js'
-import { CLIPS, MIX, warnings } from './test-clip-time.js'
+import { CLIPS, Compass, MIX, warnings } from './test-clip-time.js'
 
 // Issue #562, ADR 0094: a second asked while the clips are pending, a rebuilt Model and clipDuration.
 
@@ -21,6 +24,7 @@ use3dTestEnvironment()
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  installDirectionalAnimation(null)
 })
 
 /** A rig whose model has not loaded yet. */
@@ -61,6 +65,53 @@ describe('asked while the clips load (issue #562)', () => {
 
     expect(animator.inspectState()).toMatchObject({ current: null })
     expect(warnings(warn, 'setClipTime needs a clip')).toBe(1)
+  })
+})
+
+const MOVES = '/moves.glb'
+
+/** `sweep` held at 0.5 s in the `walk` state, over a list whose file has not arrived. */
+async function heldWhileListLoads() {
+  installDirectionalAnimation({ directions: ['e', 'w'], fallbacks: {}, contract: { required: ['sweep'], fallbacks: {} } })
+  const held = heldFiles({ [MOVES]: clipsGlb([turning('wave', ['leg.L'])]) })
+  const hero = rigEntity('Hero')
+  const machine = { type: 'StateMachine', props: { initial: 'walk', states: { walk: { clip: 'sweep' }, run: { clip: 'sweep' } } } }
+  const game = await rigGame([{ ...hero, components: [...defined(hero.components), machine, { type: 'Compass' }] }], { clips: CLIPS, files: held.files, components: { Compass } })
+  await game.assets.ready()
+  const entity = defined(game.find('Hero'))
+  const animator = defined(entity.get(Animator))
+  step(game, 3)
+  animator.setClipTime(0.5)
+  step(game, 1)
+  animator.animationFiles = [MOVES]
+  step(game, 1)
+  const arrive = async (): Promise<void> => {
+    await held.settle(game, MOVES)
+    await flush()
+    step(game, 3)
+  }
+  return { game, animator, arrive, compass: defined(entity.get(Compass)), machine: defined(entity.get(StateMachine)) }
+}
+
+describe('a StateMachine while the files of a changed list load (issue #562)', () => {
+  it('leaves the clip held at its second on a turn that resolves to the same clip', async () => {
+    const { game, animator, compass, arrive } = await heldWhileListLoads()
+
+    compass.heading = 'w'
+    step(game, 1)
+    await arrive()
+
+    expect(animator.inspectState()).toMatchObject({ current: 'sweep', time: 0.5, playing: false })
+  })
+
+  it('lets go of it on entering another state, from the second it was held at', async () => {
+    const { animator, machine, arrive } = await heldWhileListLoads()
+
+    machine.goto('run')
+    await arrive()
+
+    expect(animator.inspectState()).toMatchObject({ current: 'sweep', playing: true })
+    expect(animator.inspectState().time).toBeGreaterThan(0.5)
   })
 })
 
