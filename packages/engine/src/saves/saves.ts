@@ -94,6 +94,7 @@ export class Saves {
     try {
       this.putProgress(save.stats, structuredClone(save.data))
       if (save.scene === null) {
+        this.game.physics.world?.recoverRagdolls()
         this.restoreEntities(save)
         kept = true
         return kept

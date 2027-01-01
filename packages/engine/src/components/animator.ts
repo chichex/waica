@@ -1,20 +1,21 @@
-import * as THREE from 'three/webgpu'
+import type { AnimationMixer } from 'three/webgpu'
 import type { ModelHandle } from '../assets/model-cache.js'
 import type { ClipTarget } from '../animation/clip-target.js'
 import { poseHash } from '../animation/pose-hash.js'
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
 import { SkeletonMotion } from '../skeleton-motion.js'
-import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord, buildBlendSources } from './animator-blends.js'
+import { assembleAnimator } from './animator-assembly.js'
+import { type AnimatorBlend, blendReaders, blendSmoothing, blendsRecord } from './animator-blends.js'
 export type { AnimatorBlend, AnimatorBlendPoint } from './animator-blends.js'
 export { DEFAULT_BLEND_SMOOTHING } from './animator-blends.js'
-import { type AnimationFile, animationFileSources, type AnimationFileSource, fileForModel, joinClips, type MappedAnimationFile, onceSettled, sameSource } from './animator-files.js'
+import { type AnimationFile, animationFileSources, type AnimationFileSource, AnimatorFiles, type MappedAnimationFile, onceSettled } from './animator-files.js'
 export type { MappedAnimationFile } from './animator-files.js'
 import { type AnimatorLayer, AnimatorLayers } from './animator-layers.js'
 export type { AnimatorLayer } from './animator-layers.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
-import { AnimatorTravel, buildRootMotion } from './animator-root-motion.js'
-import { type AnimatorClipOverride, ClipSource, configured } from './animator-sources.js'
+import { AnimatorTravel } from './animator-root-motion.js'
+import type { AnimatorClipOverride } from './animator-sources.js'
 export type { AnimatorClipOverride } from './animator-sources.js'
 import type { AnimatorState } from './animator-state.js'
 export type { AnimatorLayerState, AnimatorState } from './animator-state.js'
@@ -54,7 +55,7 @@ export class Animator extends Component implements ClipTarget {
     rootBone: { label: 'Root motion bone' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton', 'physicsPose',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -104,7 +105,7 @@ export class Animator extends Component implements ClipTarget {
   /** @internal The clone the mixer poses, and what the last Simulation Step moved of it; read by a frame drawn between two steps. */
   readonly skeleton = new SkeletonMotion()
 
-  private mixer: THREE.AnimationMixer | null = null
+  private mixer: AnimationMixer | null = null
   /** What `play` accepts, by name, for the current build: the files' clips, then the blends. */
   private readonly sources = new Map<string, MixSource>()
   /** The fades between them. */
@@ -122,11 +123,12 @@ export class Animator extends Component implements ClipTarget {
   /** The Model handle the mixer was built over, or is waiting on: a Model rebuild replaces it (review of PR #168). */
   private handle: ModelHandle | null = null
   /** The animation files the last attach asked for, in order; a new list each time, so only the last request builds. */
-  private files: readonly AnimationFile[] = []
+  private readonly files = new AnimatorFiles()
   /** The clip names, computed once per build: the StateMachine reads them every step. */
   private names: readonly string[] = []
   /** True while a build is expected (the glb, or a changed list's files, are loading): a mixer there already holds its pose. False once built, or once no Model can provide the clips. */
   private pending = false
+  private physicsPose = false
   private readonly rootTravel = new AnimatorTravel((key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`))
   /** The clips on part of the body, over the mix. */
   private readonly layerMix = new AnimatorLayers({
@@ -145,7 +147,7 @@ export class Animator extends Component implements ClipTarget {
   }
 
   get clipsPending(): boolean {
-    return this.pending || this.filesChanged()
+    return !this.physicsPose && (this.pending || this.filesChanged())
   }
 
   /**
@@ -170,7 +172,7 @@ export class Animator extends Component implements ClipTarget {
    * While clips are pending, the last one asked for plays once they are there.
    */
   play(name: string): void {
-    if (this.game.space !== '3d') return
+    if (this.physicsPose || this.game.space !== '3d') return
     if (this.filesChanged()) {
       // Changed since the last step: this clip may be one of the new files'.
       this.expectBuild()
@@ -200,12 +202,12 @@ export class Animator extends Component implements ClipTarget {
    * what plays is how far the clip goes from its reference pose.
    */
   playLayer(layer: string, clip: string): void {
-    if (this.game.space === '3d') this.layerMix.request(layer, clip, this.clipsPending)
+    if (!this.physicsPose && this.game.space === '3d') this.layerMix.request(layer, clip, this.clipsPending)
   }
 
   /** Gives the layer's bones back to the body over `fade` seconds, from the weight its clip has. */
   stopLayer(layer: string): void {
-    if (this.game.space === '3d') this.layerMix.request(layer, null, this.clipsPending)
+    if (!this.physicsPose && this.game.space === '3d') this.layerMix.request(layer, null, this.clipsPending)
   }
 
   /**
@@ -218,7 +220,7 @@ export class Animator extends Component implements ClipTarget {
    * changes nothing.
    */
   setLayerWeight(layer: string, weight: number): void {
-    if (this.game.space === '3d') this.layerMix.setWeight(layer, weight)
+    if (!this.physicsPose && this.game.space === '3d') this.layerMix.setWeight(layer, weight)
   }
 
   /**
@@ -239,7 +241,7 @@ export class Animator extends Component implements ClipTarget {
    * a value that is not a finite number is ignored with one warning.
    */
   setParam(name: string, value: number): void {
-    if (this.game.space !== '3d') return
+    if (this.physicsPose || this.game.space !== '3d') return
     if (!Number.isFinite(value)) {
       this.warnOnce(`param:${name}`, `[waica] "${this.entity.name}": setParam("${name}") needs a finite number; ignored`)
       return
@@ -248,7 +250,7 @@ export class Animator extends Component implements ClipTarget {
   }
 
   override onUpdate(dt: number): void {
-    if (this.game.space !== '3d') return
+    if (this.physicsPose || this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
     const local = !this.pending && this.rootTravel.canMove ? this.mix.travel() : undefined
@@ -257,7 +259,27 @@ export class Animator extends Component implements ClipTarget {
 
   /** @internal Applies body-backed travel and adds the clip's turn to the facing left by all component updates. */
   applyPendingRootMotion(): boolean {
-    return this.rootTravel.applyAfterUpdates(this.entity)
+    return !this.physicsPose && this.rootTravel.applyAfterUpdates(this.entity)
+  }
+
+  /** @internal Physics takes over the current rig without replacing the mixer or any of its actions. */
+  holdPoseForPhysics(): void {
+    this.physicsPose = true
+    this.current = this.mix.target?.name
+    this.rootTravel.sample(this.entity, undefined)
+    this.skeleton.cut()
+  }
+
+  /** @internal The bone locals have been put back; give the same mixer control again. */
+  resumePoseFromPhysics(): void {
+    this.physicsPose = false
+    this.files.ignore(this.fileSources())
+    this.pending = false
+    this.requested = undefined
+    this.replaced = undefined
+    this.attached = true
+    this.advance(0)
+    this.skeleton.cut()
   }
 
   /**
@@ -268,7 +290,7 @@ export class Animator extends Component implements ClipTarget {
    * steps the Animator then.
    */
   previewStep(dt: number): void {
-    if (this.game.simulate || this.game.space !== '3d') return
+    if (this.physicsPose || this.game.simulate || this.game.space !== '3d') return
     this.syncModel()
     this.advance(dt)
   }
@@ -282,7 +304,7 @@ export class Animator extends Component implements ClipTarget {
    * does nothing.
    */
   previewReset(): void {
-    if (this.game.simulate || this.game.space !== '3d' || !this.mixer) return
+    if (this.physicsPose || this.game.simulate || this.game.space !== '3d' || !this.mixer) return
     this.params.clear()
     this.mix.clear()
     this.current = undefined
@@ -292,6 +314,8 @@ export class Animator extends Component implements ClipTarget {
   }
 
   override onDestroy(): void {
+    const world = this.game.physics.world
+    if (world?.ragdollOf(this.entity)?.animator === this) world.recoverRagdoll(this.entity)
     this.release()
     this.pending = false
     this.attached = false
@@ -304,7 +328,7 @@ export class Animator extends Component implements ClipTarget {
       loaded: this.mixer !== null && !pending,
       current: this.current ?? null,
       time: target?.time ?? 0,
-      playing: !pending && (target?.playing ?? false),
+      playing: !this.physicsPose && !pending && (target?.playing ?? false),
       poseHash: this.skeleton.root ? poseHash(this.skeleton.root) : '',
       weights: this.mix.weights(),
       params: this.params.snapshot(this.blendParams()),
@@ -359,9 +383,7 @@ export class Animator extends Component implements ClipTarget {
 
   /** Whether `animationFiles` lists other files or bone maps, or in another order, than the last attach asked for. */
   private filesChanged(): boolean {
-    if (!this.attached) return false
-    const sources = this.fileSources()
-    return sources.length !== this.files.length || sources.some((source, index) => !sameSource(source, this.files[index]))
+    return this.attached && this.files.changed(this.fileSources())
   }
 
   /** The fade into `name`: its own `clips[name].fade` when that is a finite number ≥ 0, else `fade`. */
@@ -398,8 +420,7 @@ export class Animator extends Component implements ClipTarget {
    * Assets Ready waits for them whatever the component order.
    */
   private attach(final = false): void {
-    const files = this.fileSources().map((source) => ({ ...source, ...this.game.assets.clips(source.url) }))
-    this.files = files
+    const files = this.files.load(this.fileSources(), this.game.assets)
     const model = this.entity.get(Model)
     if (!model?.handle) {
       if ((model && !model.src) || final) {
@@ -415,7 +436,8 @@ export class Animator extends Component implements ClipTarget {
     this.handle = handle
     onceSettled(handle, files, (loaded) => {
       // Only the last request builds: a Model rebuilt or a list changed meanwhile made a newer one, or the next step will.
-      if (this.entity.alive && this.files === files && !this.filesChanged()) this.build(handle, src, loaded)
+      if (this.physicsPose || !this.pending || !this.entity.alive) return
+      if (this.files.isLatest(files) && !this.filesChanged()) this.build(handle, src, loaded)
     })
   }
 
@@ -433,7 +455,7 @@ export class Animator extends Component implements ClipTarget {
   private release(): void {
     this.dropMixer()
     this.handle = null
-    this.files = []
+    this.files.ignore()
   }
 
   /** Stops and drops the mixer and its actions; three puts the clone they ran over back in the pose its file was built in. */
@@ -454,33 +476,15 @@ export class Animator extends Component implements ClipTarget {
   private build(handle: ModelHandle, src: string, files: readonly AnimationFile[]): void {
     const held = this.mixer !== null
     this.dropMixer()
-    const mixer = new THREE.AnimationMixer(handle.root)
-    const warn = (key: string, message: string): void => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`)
-    const joined = joinClips(handle, files.map((file) => fileForModel(file, src, { assets: this.game.assets, warn })), (url) => {
-      const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
-      this.warnOnce(`file:${url}`, `[waica] "${this.entity.name}": animation file "${url}" ${why}`, 'error')
+    const { mixer, motion, sources, readers } = assembleAnimator(this, {
+      model: handle, src, files, layerMix: this.layerMix, authoredBlends: () => this.authoredBlends(), value: (param) => this.params.value(param),
+      warn: (key, message, level) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`, level),
     })
-    const motion = buildRootMotion({ model: handle.root, entity: this.entity.node, ...joined, clips: this.clips, rootBone: this.rootBone, layers: this.layers, warn })
     this.mixer = mixer
     this.skeleton.follow(handle.root)
     this.rootTravel.follow(motion)
-    for (const clip of motion.animations) {
-      this.sources.set(clip.name, new ClipSource(clip.name, configured(mixer.clipAction(clip), this.clips[clip.name]), motion.tracks.get(clip.name)))
-    }
-    this.layerMix.build({ model: handle.root, animations: motion.layerAnimations, clips: this.clips, mixer, editing: this.game.editing })
-    const authored = this.authoredBlends()
-    const blends = buildBlendSources({
-      blends: authored,
-      clips: this.clips,
-      mixer,
-      animations: motion.animations,
-      roots: motion.tracks,
-      value: (param) => this.params.value(param),
-      warn,
-    })
-    for (const blend of blends) this.sources.set(blend.name, blend)
-    const playable = new Set(blends.map((blend) => blend.name))
-    this.built = new Map(blendReaders(authored).filter(([name]) => playable.has(name)))
+    for (const source of sources) this.sources.set(source.name, source)
+    this.built = readers
     this.names = [...this.sources.keys()]
     this.pending = false
     const first = this.requested ?? this.initialClip

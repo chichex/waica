@@ -25,6 +25,7 @@ import { namesModels } from './model-reference-validation.js'
 import { checkChangedVersions } from './model-versions-validation.js'
 import { inheritedPlatformPathFindings } from './moving-platform-param-validation.js'
 import { physicsCompositionFindings } from './physics-param-validation.js'
+import { validateSceneRagdolls } from './ragdoll-validation.js'
 import { validateEntitySpace, validateSceneSimulation, validateSceneSpace } from './space-validation.js'
 import { validateEntitySceneTransition } from './scene-transition-validation.js'
 import { validateSceneNesting } from './scene-nesting-validation.js'
@@ -106,7 +107,10 @@ export function validateScene(scene: SceneJson, scope: SceneScope): void {
     }
   }
   for (const entry of entities) validateSceneEntity(entry, scope, space)
-  if (space === '3d') scope.context.findings.push(...sceneHingeFindings(entities, { ...scope, componentsOf }))
+  if (space === '3d') {
+    validateSceneRagdolls(entities, { ...scope, componentsOf }, scope.context)
+    scope.context.findings.push(...sceneHingeFindings(entities, { ...scope, componentsOf }))
+  }
 }
 
 function validateSceneCamera(

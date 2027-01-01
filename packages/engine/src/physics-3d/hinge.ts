@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three/webgpu'
 import type { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
-import { applyBallState, ballPivots, ballStateAtMount, WORLD_POSE, type BallPivots, type JointPose } from './ball-joint.js'
+import { applyBallState, ballPivots, ballStateAtMount, mountBall, WORLD_POSE, type BallPivots, type JointPose } from './ball-joint.js'
 import { syncBodyPose, type BodyRecord } from './body-sync.js'
 import { hingeConfig, rapierNumber, resolveHingeTarget } from './hinge-params.js'
 import { clearPendingBall, clearPendingHinge, pendingBall, pendingHinge, type BallState, type HingeState } from './hinge-state.js'
@@ -222,9 +222,7 @@ export class SceneHinges {
     const state = ballStateAtMount({ leaf: leaf.body, target: targetBody, pivots }, pendingBall(rigid), this.prepared)
     if (state === null) return false
     leaf.body.setEnabled(true)
-    const desc = this.R.JointData.spherical(pivots.anchor, pivots.pivot)
-    const joint = this.raw.createImpulseJoint(desc, targetBody ?? this.worldAnchor(), leaf.body, true)
-    joint.setContactsEnabled(false)
+    const joint = mountBall({ R: this.R, raw: this.raw }, { target: targetBody ?? this.worldAnchor(), leaf: leaf.body }, pivots)
     this.pivots.set(rigid, { pivots, support })
     this.joints.set(leaf.entity, { joint, leaf, chain: true, support })
     if (state) applyBallState(leaf, state)

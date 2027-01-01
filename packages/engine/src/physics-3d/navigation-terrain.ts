@@ -1,4 +1,6 @@
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three/webgpu'
+import type { Entity } from '../entity.js'
+import type { BodyRecord } from './body-sync.js'
 import type { PhysicsWorld } from './physics-world.js'
 import type { RapierCollider, RapierColliderDesc, RapierModule } from './rapier-module.js'
 import { worldShapeCast, type CastVolume3d, type Point3d, type WorldRayHit } from './world-queries.js'
@@ -22,6 +24,54 @@ export interface LevelShape {
   collider: RapierCollider
   bounds: Box3
   flatBox: boolean
+}
+
+type LevelPose = { descs: BodyRecord['descs']; pose: string }
+
+function shapePose(shape: RapierCollider): string {
+  if (!shape.isEnabled()) return 'off'
+  const position = shape.translationWrtParent()
+  const rotation = shape.rotationWrtParent()
+  return [position?.x, position?.y, position?.z, rotation?.x, rotation?.y, rotation?.z, rotation?.w].join(',')
+}
+
+function levelPose(record: BodyRecord): LevelPose {
+  const { x, y, z } = record.body.translation()
+  const q = record.body.rotation()
+  return { descs: record.descs, pose: [x, y, z, q.x, q.y, q.z, q.w, ...record.shapes.map(shapePose)].join(';') }
+}
+
+/** The fixed geometry shared by navigation searches, independent of any particular plan. */
+export class NavigationLevel {
+  private readonly localBounds = new WeakMap<BodyRecord, readonly Box3[]>()
+  private poses = new Map<Entity, LevelPose>()
+  revision = {}
+
+  shape(R: RapierModule, collider: RapierCollider, { record, index }: { record: BodyRecord; index: number }): LevelShape | undefined {
+    if (!record.terrain || !record.entity.alive || !record.body.isEnabled() || !collider.isEnabled() || collider.isSensor()) return undefined
+    let bounds = this.localBounds.get(record)
+    if (!bounds) this.localBounds.set(record, (bounds = record.descs.colliders.map((desc) => navigationBounds(R, desc))))
+    const local = bounds[index]
+    return local && liveNavigationShape(collider, local, R)
+  }
+
+  /** Reports whether a solid's effective Rapier pose or shape changed. Does not move any body. */
+  update(records: Iterable<BodyRecord>): boolean {
+    const poses = new Map<Entity, LevelPose>()
+    for (const record of records) {
+      if (record.kind !== 'fixed' || record.sensor || !record.body.isEnabled()) continue
+      poses.set(record.entity, levelPose(record))
+    }
+    const changed = poses.size !== this.poses.size || [...poses].some(([entity, { descs, pose }]) => {
+      const previous = this.poses.get(entity)
+      return previous?.descs !== descs || previous.pose !== pose
+    })
+    if (changed) {
+      this.poses = poses
+      this.revision = {}
+    }
+    return changed
+  }
 }
 
 // Each search slot pays for at most this many extra candidate visits and probes.

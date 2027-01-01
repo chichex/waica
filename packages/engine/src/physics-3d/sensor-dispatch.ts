@@ -1,5 +1,6 @@
 import { collisionMaskTargets } from '../collision-category.js'
 import { Collider } from '../components/collider.js'
+import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
 import type { BodyRecord } from './body-sync.js'
 import type { PhysicsWorld } from './physics-world.js'
@@ -30,15 +31,15 @@ function interestedIn(self: BodyRecord, target: BodyRecord): boolean {
 type SensorPair = readonly [BodyRecord, BodyRecord]
 
 /** The bodies that a sensor overlaps, once each however many shapes of the two do. */
-function overlapping(world: PhysicsWorld, sensor: BodyRecord): Set<BodyRecord> {
-  const others = new Set<BodyRecord>()
+function overlapping(world: PhysicsWorld, sensor: BodyRecord): Iterable<BodyRecord> {
+  const others = new Map<Entity, BodyRecord>()
   for (const own of sensor.shapes) {
     world.raw.intersectionPairsWith(own, (shape) => {
       const other = world.recordOfCollider(shape.handle)
-      if (other && other !== sensor) others.add(other)
+      if (other && other.entity !== sensor.entity && !others.has(other.entity)) others.set(other.entity, other)
     })
   }
-  return others
+  return others.values()
 }
 
 /** Every sensor overlap of the world as a frozen snapshot: each pair once, the earlier-spawned sensor first. */

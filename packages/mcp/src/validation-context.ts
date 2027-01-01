@@ -1,6 +1,6 @@
 import type { ClipTracks } from './animation-files-validation.js'
 import type { ProjectArtFiles } from './art-files.js'
-import type { ArchetypeManifest, ComponentClass, GltfNode, ParamSpec, PrefabJson, SceneEntityJson, SceneSpace } from '@waica/engine'
+import type { ArchetypeManifest, ComponentClass, GltfNode, ParamSpec, PrefabJson, RagdollJoint, SceneEntityJson, SceneSpace } from '@waica/engine'
 import type { ProjectModelRoot } from './root-motion-validation.js'
 import type { TextureRefs } from './texture-reference-validation.js'
 
@@ -68,6 +68,7 @@ export type FindingCode =
   | 'invalid-scene-simulation'
   | 'invalid-collider-param'
   | 'invalid-rigid-body-param'
+  | 'invalid-ragdoll'
   | 'rigid-body-without-collider'
   | 'character-motor-without-body'
   | 'mover-without-body'
@@ -172,6 +173,8 @@ export interface ValidationContext {
   modelNodes: ReadonlyMap<string, readonly GltfNode[]>
   /** The bones among them, by the same keys, empty for a file with no skeleton — see projectModelBones. */
   modelBones: ReadonlyMap<string, ReadonlySet<string>>
+  /** Joint identities in the skins of each model's effective scene. */
+  modelJoints: ReadonlyMap<string, readonly RagdollJoint<number>[]>
   /** The root bone of the same model files and the clips that move it, by the same keys — see projectModelRootMotion. */
   modelRootMotion: ReadonlyMap<string, ProjectModelRoot>
   /** What each clip of the same model files moves, by the same keys and then by clip name — see projectModelTracks. */

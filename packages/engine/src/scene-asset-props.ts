@@ -1,6 +1,7 @@
 import { rememberAssetUri } from './assets/asset-names.js'
 import { boneMapOf } from './assets/glb-document.js'
 import type { ComponentClass } from './component.js'
+import { Ragdoll } from './components/ragdoll.js'
 import { RigidBody } from './components/rigid-body.js'
 import type { SceneComponentJson, SceneRegistry } from './scene.js'
 
@@ -32,8 +33,16 @@ export function resolveProps(
   return walk(props) as Record<string, unknown>
 }
 
-/** A hinge names an entity literally, even when that name is also a registered asset URI. */
+/** Each instance owns the list and its flat capsule descriptors, without resolving their names as assets. */
+function copyRagdollProps(props: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(props.bones)) return { ...props }
+  const bones = props.bones.map((bone: unknown) => bone && typeof bone === 'object' && !Array.isArray(bone) ? { ...bone } : bone)
+  return { ...props, bones }
+}
+
+/** Joint targets, bone names and ragdoll presets are literal identifiers, not asset URLs. */
 export function resolvedComponentProps(Class: ComponentClass, props: SceneComponentJson['props'], registry: SceneRegistry): Record<string, unknown> {
+  if (props && (Class === Ragdoll || Class.prototype instanceof Ragdoll)) return copyRagdollProps(props)
   if (props && Object.hasOwn(props, 'hingeTarget') && (Class === RigidBody || Class.prototype instanceof RigidBody)) {
     const { hingeTarget, ...other } = props
     return { ...resolveProps(other, registry), hingeTarget }
