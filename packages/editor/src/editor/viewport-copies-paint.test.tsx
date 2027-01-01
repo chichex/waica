@@ -88,8 +88,10 @@ const distanceTo = (from: Point, to: Point) => (at: THREE.Vector3): number =>
 
 describe('painting copies in the 3D viewport (issue #489)', () => {
   it('leaves them on the ground where the pointer goes, seen before it is let go and committed once', async () => {
-    const { mounted, onCopiesStroke, model, game } = await mount(sceneOf(GRASS))
+    const onRangeSelect = vi.fn()
+    const { mounted, onCopiesStroke, model, game } = await mount(sceneOf(GRASS), brushOf(), { onRangeSelect })
     press(mounted, [-3, 0, 3], [0, 0, 3], [3, 0, 3])
+    expect(document.querySelector('.ed-marquee')).toBeNull()
 
     const seen = standing(game())
     expect(seen.length).toBeGreaterThan(8)
@@ -102,6 +104,7 @@ describe('painting copies in the 3D viewport (issue #489)', () => {
 
     release(mounted)
     expect(onCopiesStroke).toHaveBeenCalledTimes(1)
+    expect(onRangeSelect).not.toHaveBeenCalled()
     const [name, copies] = defined(onCopiesStroke.mock.lastCall)
     expect(name).toBe('Grass')
     placesOf(copies).forEach(({ position }, index) => expect(new THREE.Vector3(...position).distanceTo(defined(seen[index]))).toBeLessThan(0.001))

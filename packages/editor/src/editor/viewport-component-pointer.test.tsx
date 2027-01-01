@@ -33,7 +33,7 @@ async function componentViewport(overrides: Partial<ViewportProps> = {}) {
   const mounted = mountViewport({
     scene: BALL, scenePath: MODE.scenePath, selected: MODE.entity, componentEdit: MODE,
     registry: { components: { Collider, PointLight, SpotLight } }, onComponentEdited, onSelect,
-    onGridChange: vi.fn(), ...overrides,
+    onGridChange: vi.fn(), onRangeSelect: vi.fn(), ...overrides,
   })
   await tickViewport()
   return { mounted, game: liveGame(mounted), onComponentEdited, onSelect }
@@ -66,6 +66,7 @@ it.each(['size', 'offset'] as const)('owns the %s drag until release, including 
   expect(collider).toMatchObject(expected)
   expect(onComponentEdited).not.toHaveBeenCalled()
   expect(onSelect).not.toHaveBeenCalled()
+  expect(document.querySelector('.ed-marquee')).toBeNull()
 
   fireEvent.pointerUp(surface, { ...move, clientY: -100 })
   fireEvent.pointerUp(surface, move)

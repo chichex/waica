@@ -109,6 +109,16 @@ describe('Viewport marquee selection', () => {
     expect(onRangeSelect).toHaveBeenCalledWith(['Hero'])
   })
 
+  it('still pans rather than starting a marquee on a plain 2D drag', () => {
+    const onRangeSelect = vi.fn()
+    const mounted = mountViewport({ onRangeSelect })
+    const camera = liveGame(mounted).camera
+    const before = camera.position.x
+    drag(mounted.canvas, { from: [-2, 0], to: [2, 1] })
+    expect(camera.position.x).not.toBe(before)
+    expect(onRangeSelect).not.toHaveBeenCalled()
+  })
+
   it('clears the selection when the rectangle catches nothing', () => {
     const onSelect = vi.fn()
     const onRangeSelect = vi.fn()
