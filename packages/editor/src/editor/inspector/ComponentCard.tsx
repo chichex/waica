@@ -1,7 +1,7 @@
 import type { ParamSpec, SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
 import { collisionParamDiagnostics } from '../collision-category-diagnostics'
-import { isGroundMaterialKey } from '../ground-prop-edits'
+import { isGroundMaterialKey, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
 import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
@@ -74,8 +74,10 @@ function ComponentRow({ comp, propKey, value, spec, overridden, sceneGround, onP
   const reset = onReset && (() => onReset(propKey))
   const change = (next: unknown): void => onProp(propKey, next)
   const row = { ...props, comp, propKey, value, spec, overridden, onChange: change, onReset: reset }
-  if (sceneGround && isGroundMaterialKey(comp, propKey)) return <SceneGroundMaterialRow {...row} />
-  return <ParamRow {...row} onApply={onApply && (() => onApply(propKey))} />
+  const sceneMaterial = sceneGround && isGroundMaterialKey(comp, propKey)
+  const apply = !sceneMaterial && onApply ? () => onApply(propKey) : undefined
+  if (sceneGround && (isGroundNumber(propKey) || propKey === 'color')) return <SceneGroundValueRow {...row} onApply={apply} />
+  return <ParamRow {...row} onApply={apply} />
 }
 
 type ParamRowProps = Omit<ComponentRowProps, 'onProp' | 'onReset' | 'onApply' | 'sceneGround'> & {
@@ -84,12 +86,22 @@ type ParamRowProps = Omit<ComponentRowProps, 'onProp' | 'onReset' | 'onApply' | 
   onApply?: () => void
 }
 
-function SceneGroundMaterialRow(props: Omit<ParamRowProps, 'onApply'>) {
-  const { propKey, spec, overridden, onReset, value, onChange } = props
-  const name = <OverridableName label={spec?.label ?? propKey} overridden={overridden} onReset={onReset} />
-  if (propKey === 'color') return <CommittedColor name={name} value={colorInputValue(value, '#ffffff')} onCommit={(hex) => onChange(Number.parseInt(hex.slice(1), 16))} />
-  if (propKey === 'texturePeriod') return <CommittedNumber name={name} value={value} step={0.1} onChange={onChange} />
-  return <ParamRow {...props} />
+function SceneGroundValueRow({ comp, propKey, spec, overridden, onReset, onApply, value, onChange }: ParamRowProps) {
+  const name = <OverridableName label={spec?.label ?? propKey} overridden={overridden} onReset={onReset} onApply={onApply} />
+  if (propKey === 'color') return <GroundBaseColor name={name} props={comp.props} value={value} onChange={onChange} />
+  return <CommittedNumber name={name} value={value} step={0.1} onChange={onChange}
+    validate={propKey === 'texturePeriod' ? texturePeriodProblem : undefined} />
+}
+
+function GroundBaseColor({ name, props, value, onChange }: { name: React.ReactNode; props: SceneComponentJson['props']; value: unknown; onChange: (value: number) => void }) {
+  const color = colorInputValue(value, '#ffffff')
+  const commit = (hex: string): void => onChange(Number.parseInt(hex.slice(1), 16))
+  return (
+    <>
+      <CommittedColor name={name} value={color} onCommit={commit} />
+      {typeof props?.texture === 'string' && props.texture !== '' && <button className="ed-mini" onClick={() => commit(color)}>Use color</button>}
+    </>
+  )
 }
 
 /** The Animator's own rows, a light's shadow flag, or a generic prop. */

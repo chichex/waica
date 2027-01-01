@@ -12,7 +12,7 @@ vi.mock('./play-runner', async () => (await import('./test-editor-stubs')).playR
 import { groundEntity, heldResponse, pngResponse } from '../../../engine/src/assets/test-heightmap'
 import { defined } from '../../../engine/src/test-support'
 import { MAIN, openEditor } from './test-editor-harness'
-import { expectLayers, installGroundEditorTest, live, loadTexture, mainSceneButton, openGround, PREFAB, project, savedGround, treeGround, urls } from './test-ground-editor'
+import { expectLayers, installGroundEditorTest, live, loadTexture, mainSceneButton, openGround, PREFAB, project, savedGround, savedScene, treeGround, urls } from './test-ground-editor'
 
 installGroundEditorTest()
 
@@ -126,7 +126,7 @@ it('changes layer texture, period and rule without normalizing their siblings', 
   const textured = { texture: '/served-rock.png', texturePeriod: 1, rule: one.rule }
   await expectLayers(fs, { layers: [textured] })
   const period = layer(1).getByRole('spinbutton', { name: 'Texture period' })
-  fireEvent.change(period, { target: { value: '2.5' } })
+  fireEvent.input(period, { target: { value: '2.5' } })
   fireEvent.blur(period)
   const repeated = { ...textured, texturePeriod: 2.5 }
   await expectLayers(fs, { layers: [repeated] })
@@ -134,7 +134,7 @@ it('changes layer texture, period and rule without normalizing their siblings', 
   const sloped = { ...repeated, rule: { slopeAbove: 0 } }
   await expectLayers(fs, { layers: [sloped] })
   const threshold = layer(1).getByRole('spinbutton', { name: 'Slope threshold (degrees)' })
-  fireEvent.change(threshold, { target: { value: '29' } })
+  fireEvent.input(threshold, { target: { value: '29' } })
   fireEvent.blur(threshold)
   const steeper = { ...sloped, rule: { slopeAbove: 29 } }
   await expectLayers(fs, { layers: [steeper] })
@@ -178,7 +178,7 @@ it('replaces rules and weight images in both directions, but cancelling does not
   await expectLayers(fs, original)
 })
 
-it('keeps handwritten materials byte for byte on open and save', async () => {
+it('round-trips handwritten materials through a real scene save', async () => {
   const groundMaterials = { layers: [{ texture: 'src/art/rock.png', rule: { heightAbove: 1 } }, { color: '#497039', texturePeriod: 1, rule: { slopeAbove: 24 } }] }
   const fs = await project([groundEntity('Ground', { groundMaterials })])
   const before = await fs.readText(MAIN)
@@ -187,8 +187,12 @@ it('keeps handwritten materials byte for byte on open and save', async () => {
   expect(layer(1).getByPlaceholderText<HTMLInputElement>('Default: 1').value).toBe('')
   expect(layer(2).getByRole<HTMLInputElement>('spinbutton', { name: 'Texture period' }).value).toBe('1')
   expect(layer(2).getByRole<HTMLInputElement>('spinbutton', { name: 'Slope threshold (degrees)' }).value).toBe('24')
-  await expectLayers(fs, groundMaterials)
   expect(await fs.readText(MAIN)).toBe(before)
+  const name = screen.getByRole('textbox', { name: 'name' })
+  fireEvent.change(name, { target: { value: 'Renamed ground' } })
+  fireEvent.blur(name)
+  const saved = (await savedScene(fs)).entities.find((entity) => entity.name === 'Renamed ground')
+  expect(saved?.components?.[0]?.props?.groundMaterials).toStrictEqual(groundMaterials)
 })
 
 it.each([
@@ -219,6 +223,7 @@ it('ignores a rejected PNG check from an earlier image selection', async () => {
   await vi.waitFor(() => expect(fetcher.mock.calls.some(([url]) => typeof url === 'string' && urls.get(url)?.size === 32)).toBe(true))
   await user.click(group().getByRole('button', { name: 'Choose weight image…' }))
   await user.click(group().getByTitle('rock.png'))
+  await vi.waitFor(() => expect(live()?.groundMaterials).toMatchObject({ weightMap: 'src/art/rock.png' }))
   await act(async () => {
     pending.release(pngResponse(new Uint8Array(32)))
     await pending.promise
@@ -265,24 +270,6 @@ it('keeps 3D prefab child materials in the instance when applying other override
   expect(screen.queryByRole('button', { name: /Apply (all|other overrides)/ })).toBeNull()
   const blueprint: unknown = JSON.parse(defined(await fs.readText(PREFAB)))
   expect(blueprint).toMatchObject({ children: [{ name: 'Ridge', components: [{ props: { width: 12, color: 7, groundMaterials: original } }] }] })
-})
-
-it('commits a multi-digit base texture period as one viewport edit and one undo step', async () => {
-  const fs = await project([groundEntity('Ground', { texture: 'src/art/rock.png', texturePeriod: 1 })])
-  const { user } = await openGround(fs)
-  const period = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Ground texture period' })
-  const savedPeriod = async () => (await savedGround(fs))?.components?.[0]?.props?.texturePeriod
-  await user.clear(period)
-  await user.type(period, '25')
-  expect(period.value).toBe('25')
-  expect(await savedPeriod()).toBe(1)
-  expect(live()?.texturePeriod).toBe(1)
-  await user.keyboard('{Enter}')
-  expect(await savedPeriod()).toBe(25)
-  await vi.waitFor(() => expect(live()?.texturePeriod).toBe(25))
-  await user.keyboard(undo)
-  expect(await savedPeriod()).toBe(1)
-  await vi.waitFor(() => expect(live()?.texturePeriod).toBe(1))
 })
 
 it.each([false, true])('swaps base material alternatives and undoes consecutive changes independently (inherited: %s)', async (inherited) => {

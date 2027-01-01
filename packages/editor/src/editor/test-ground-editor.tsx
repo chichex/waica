@@ -50,7 +50,7 @@ function mockGroundAssets(): void {
 }
 
 export const PREFAB = 'src/objects/hill.object.json'
-export const live = () => window.__waicaEditor?.viewportGame()?.find('Ground')?.get(Model)
+export const live = (name = 'Ground') => window.__waicaEditor?.viewportGame()?.find(name)?.get(Model)
 export const treeGround = () => screen.getByRole('button', { name: /Ground$/ })
 
 interface GroundProjectOptions {
@@ -80,20 +80,24 @@ export async function project(entities: SceneEntityJson[], { space = '3d', prefa
   return fs
 }
 
-export async function savedGround(fs: MemFS): Promise<SceneEntityJson | undefined> {
+export async function savedScene(fs: MemFS): Promise<SceneJson> {
   await act(async () => {
     fireEvent(window, new Event('pagehide'))
     await Promise.resolve()
   })
-  return (await readScene(fs, MAIN)).entities.find(({ name }) => name === 'Ground')
+  return readScene(fs, MAIN)
+}
+
+export async function savedGround(fs: MemFS): Promise<SceneEntityJson | undefined> {
+  return (await savedScene(fs)).entities.find(({ name }) => name === 'Ground')
 }
 
 export async function expectLayers(fs: MemFS, expected: unknown): Promise<void> {
-  expect((await savedGround(fs))?.components?.[0]?.props?.groundMaterials).toEqual(expected)
   await vi.waitFor(() => {
     expect(live()?.groundMaterials).toEqual(expected)
     expect(live()?.root?.children).toHaveLength(1)
   })
+  expect((await savedGround(fs))?.components?.[0]?.props?.groundMaterials).toEqual(expected)
 }
 
 export async function openGround(fs: MemFS) {

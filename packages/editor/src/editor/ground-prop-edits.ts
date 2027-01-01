@@ -7,7 +7,15 @@ export function isGroundModel(component: SceneComponentJson): boolean {
 }
 
 const MATERIAL_PROPS = new Set(['color', 'texture', 'texturePeriod', 'groundMaterials'])
-const GEOMETRY_PROPS = new Set(['heightmap', 'width', 'length', 'maxHeight'])
+const GROUND_NUMBERS = new Set(['texturePeriod', 'width', 'length', 'maxHeight'])
+
+export function isGroundNumber(key: string): boolean {
+  return GROUND_NUMBERS.has(key)
+}
+
+export function texturePeriodProblem(value: number): string | undefined {
+  return value <= 0 ? 'Texture period must be positive.' : undefined
+}
 
 export function isGroundMaterialKey(component: SceneComponentJson, key: string): boolean {
   return MATERIAL_PROPS.has(key) && isGroundModel(component)
@@ -50,9 +58,13 @@ function selectProps(props: Record<string, unknown>, keys: string[]): Record<str
 type GroundPropTarget = ComponentPropPatch & { entity: string }
 
 export function isStructuralGroundEdit(scene: SceneJson, { entity, componentType, key }: Omit<GroundPropTarget, 'value'>, prefabs: Record<string, PrefabJson>): boolean {
-  if (scene.render?.space !== '3d' || componentType !== 'Model' || (!MATERIAL_PROPS.has(key) && !GEOMETRY_PROPS.has(key))) return false
+  if (scene.render?.space !== '3d' || componentType !== 'Model' || !isGroundEditKey(key)) return false
   const target = ops.findEntity(scene, entity)
   return target !== undefined && ops.resolveComponents(target, prefabs).some(isGroundModel)
+}
+
+function isGroundEditKey(key: string): boolean {
+  return key === 'heightmap' || isGroundNumber(key) || MATERIAL_PROPS.has(key)
 }
 
 /** Set a ground prop as one edit, dropping the old material alternative when switching. */

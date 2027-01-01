@@ -110,6 +110,7 @@ function SelectionBody({
         <MultiInspector
           entities={selection.entities}
           prefabs={props.prefabs}
+          space={resolveSceneSpace(props.sceneRender)}
           onMultiProp={props.onMultiProp}
         />
       )

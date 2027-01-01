@@ -265,7 +265,8 @@ export function resolveEntityComponents(
 }
 
 /** An instance's alternative material replaces the inherited one, not another authored override. */
-export function mergePrefabComponentProps(component: SceneComponentJson, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+export function mergePrefabComponentProps(component: SceneComponentJson, authored?: Record<string, unknown> | null): Record<string, unknown> {
+  const overrides = authored ?? {}
   const props = { ...component.props, ...overrides }
   if (component.type !== 'Model' || !Object.hasOwn(props, 'heightmap')) return props
   if (typeof overrides.texture === 'string' && overrides.texture !== '' && !Object.hasOwn(overrides, 'color')) delete props.color

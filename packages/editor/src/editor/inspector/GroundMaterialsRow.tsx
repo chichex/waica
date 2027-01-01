@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { GroundMaterialIssue } from '@waica/engine'
+import { groundPngProblem, type GroundMaterialIssue } from '@waica/engine'
 import { isJsonObject } from '../../json-object'
-import { groundPngChoices, groundTextureChoices } from '../ground-images'
+import { groundPngChoices, groundTextureChoices, useWeightImageChoice } from '../ground-images'
+import { texturePeriodProblem } from '../ground-prop-edits'
 import type { ArtItem, ProjectArt } from '../use-project-art'
 import { CommittedColor, colorInputValue } from './CommittedColor'
 import { CommittedNumber } from './CommittedNumber'
@@ -50,15 +51,22 @@ export function GroundMaterialsRow({ entity, model, art, textureFiles, onChange,
         <button className="ed-mini" disabled={layers.length >= 3} onClick={() => writeLayers([...layers, hasMap ? defaultLayer() : { ...defaultLayer(), rule: defaultRule() }])}>Add material</button>
         <FieldProblem issue={issue} field="layers" />
       </div>
-      {layers.length > 0 && <WeightSource map={authored.weightMap} hasMap={hasMap} art={art} issue={issue} onChange={replaceSource} />}
+      {layers.length > 0 && <WeightSource key={JSON.stringify(authored)} map={authored.weightMap} hasMap={hasMap}
+        entity={entity} art={art} issue={issue} onChange={replaceSource} />}
       <GroundLayers layers={layers} art={art} hasMap={hasMap} issue={issue} onChange={writeLayers} />
     </section>
   )
 }
 
-function WeightSource({ map, hasMap, art, issue, onChange }: {
-  map: unknown; hasMap: boolean; art: ArtItem[]; issue?: GroundMaterialIssue; onChange: (map?: string) => void
+function WeightSource({ map, hasMap, art, issue, entity, onChange }: {
+  map: unknown; hasMap: boolean; art: ArtItem[]; issue?: GroundMaterialIssue; entity: string; onChange: (map?: string) => void
 }) {
+  const choices = groundPngChoices(art)
+  const { choice, choose } = useWeightImageChoice(onChange)
+  const pick = (ref: string): void => {
+    const item = choices.find((candidate) => candidate.uri === ref)
+    if (item) choose(item)
+  }
   return (
     <div data-ground-field="weightMap">
       <div className="ed-row">
@@ -66,8 +74,11 @@ function WeightSource({ map, hasMap, art, issue, onChange }: {
         <span>{hasMap ? 'Image' : 'Rules'}</span>
         {hasMap && <button className="ed-mini" onClick={() => onChange()}>Use rules</button>}
       </div>
-      <ImageChoice label="Choose weight image…" value={map} choices={groundPngChoices(art)} onChange={onChange} />
-      <FieldProblem issue={issue} field="weightMap" />
+      <ImageChoice label="Choose weight image…" value={map} choices={choices} onChange={pick} />
+      {choice?.status === 'pending' && <div className="ed-hint" role="status">Checking weight PNG…</div>}
+      {choice?.status === 'invalid'
+        ? <div className="ed-hint" role="alert">{groundPngProblem(entity, choice.ref, choice.message)}</div>
+        : <FieldProblem issue={issue} field="weightMap" />}
     </div>
   )
 }
@@ -168,7 +179,7 @@ function LayerFields({ index, hasMap, ...props }: LayerFieldsProps) {
     <>
       <LayerLook {...props} prefix={prefix} />
       <div data-ground-field={`${prefix}.texturePeriod`}>
-        <CommittedNumber name={<span>Texture period</span>} value={texturePeriod} placeholder={texturePeriod === undefined ? 'Default: 1' : undefined} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
+        <CommittedNumber name={<span>Texture period</span>} value={texturePeriod} placeholder={texturePeriod === undefined ? 'Default: 1' : undefined} validate={texturePeriodProblem} onChange={(texturePeriod) => onChange({ ...layer, texturePeriod })} />
         <FieldProblem issue={issue} field={`${prefix}.texturePeriod`} />
       </div>
       {(!hasMap || rule !== undefined) && (

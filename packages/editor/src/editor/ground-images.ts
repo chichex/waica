@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   GROUND_PNG_MISSING, GROUND_PNG_UNREADABLE, HeightmapPngError, groundPngUnbundled,
   heightmapProjectPath, readHeightmapPng, readWeightMapPng, resolveGroundAsset,
@@ -38,10 +38,11 @@ export function weightImageSite(reference: string, art: ArtItem[], files: Readon
   return item ?? GROUND_PNG_MISSING
 }
 
-type PngCheck = { status: 'pending' } | { status: 'valid' } | { status: 'invalid'; message: string }
+type PngResult = { status: 'valid' } | { status: 'invalid'; message: string }
+type PngCheck = PngResult | { status: 'pending' }
 type GroundImageKind = 'heightmap' | 'weight map'
 
-async function checkPng(url: string, kind: GroundImageKind, signal: AbortSignal): Promise<PngCheck> {
+async function checkPng(url: string, kind: GroundImageKind, signal: AbortSignal): Promise<PngResult> {
   try {
     const response = await fetch(url, { signal })
     if (!response.ok || !response.body) return { status: 'invalid', message: GROUND_PNG_UNREADABLE }
@@ -75,6 +76,30 @@ async function usableHeightmaps(candidates: ArtItem[], signal: AbortSignal): Pro
     if (check.status === 'valid') choices.push(candidate)
   }
   return choices
+}
+
+type WeightChoice = { status: 'pending' } | { status: 'invalid'; ref: string; message: string }
+
+/** Confirm only after the reader accepts the candidate; a newer choice supersedes the old one. */
+export function useWeightImageChoice(onAccept: (ref: string) => void) {
+  const request = useRef<AbortController>(null)
+  const [choice, setChoice] = useState<WeightChoice | null>(null)
+  useLayoutEffect(() => () => request.current?.abort(), [])
+  const choose = (item: ArtItem): void => {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    setChoice({ status: 'pending' })
+    reportRejection(checkPng(item.url, 'weight map', controller.signal).then((result) => {
+      if (controller.signal.aborted) return
+      if (result.status === 'invalid') setChoice({ ...result, ref: item.uri })
+      else {
+        setChoice(null)
+        onAccept(item.uri)
+      }
+    }), 'check chosen ground weight PNG')
+  }
+  return { choice, choose }
 }
 
 /** Never show a completed check for another image, even while the next one is loading. */

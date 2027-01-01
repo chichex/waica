@@ -1,8 +1,10 @@
-import type { PrefabJson, SceneComponentJson, SceneEntityJson } from '@waica/engine'
+import type { ParamSpec, PrefabJson, SceneComponentJson, SceneEntityJson, SceneSpace } from '@waica/engine'
 import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { resolveComponents } from '../../scene/ops'
 import { collisionParamDiagnostics, type ParamDiagnostic } from '../collision-category-diagnostics'
+import { isGroundModel, isGroundNumber, texturePeriodProblem } from '../ground-prop-edits'
 import { entityIcon } from '../icons'
+import { CommittedNumber } from './CommittedNumber'
 import { ANIMATION_KEYS, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { PropRow } from './PropRow'
@@ -91,11 +93,12 @@ interface MultiComponentSectionProps {
   type: string
   comps: [SceneComponentJson, ...SceneComponentJson[]]
   names: string[]
+  space: SceneSpace
   archetype: ArchetypeManifest
   onMultiProp: OnMultiProp
 }
 
-function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: MultiComponentSectionProps) {
+function MultiComponentSection({ type, comps, names, space, archetype, onMultiProp }: MultiComponentSectionProps) {
   const defaults = componentDefaults(comps[0], archetype)
   const specs = archetype.registry.components[type]?.params ?? {}
   const valueOf = (comp: SceneComponentJson, key: string): unknown =>
@@ -110,27 +113,34 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
     return kind === 'number' || kind === 'boolean' || kind === 'string'
   })
   if (keys.length === 0) return null
+  const sceneGround = space === '3d' && comps.every(isGroundModel)
   return (
     <div className="ed-section">
       <header className="ed-sec-head">{componentLabel(type, archetype)}</header>
       {keys.map((key) => {
         const values = comps.map((c) => valueOf(c, key))
-        const uniform = values.every((value) => paramValuesEqual(value, values[0]))
-        const spec = specs[key]
-        const Row = isLightShadowFlag(type, key) ? LightShadowFlagRow : PropRow
-        return (
-          <Row
-            key={`multi.${names.length}.${type}.${key}`}
-            label={key}
-            spec={uniform ? spec : { ...spec, label: `${spec?.label ?? key} (mixed)` }}
-            value={values[0] === undefined ? 0 : values[0]}
-            diagnostics={multiCollisionDiagnostics(type, key, names, values)}
-            onChange={(value) => onMultiProp(names, type, key, value)}
-          />
-        )
+        return <MultiPropRow key={`multi.${names.length}.${type}.${key}`} type={type} param={key} values={values}
+          spec={bulkSpec(key, specs[key], values)} names={names} sceneGround={sceneGround} onChange={(value) => onMultiProp(names, type, key, value)} />
       })}
     </div>
   )
+}
+
+function bulkSpec(param: string, spec: ParamSpec | undefined, values: unknown[]): ParamSpec | undefined {
+  return values.every((value) => paramValuesEqual(value, values[0])) ? spec : { ...spec, label: `${spec?.label ?? param} (mixed)` }
+}
+
+function MultiPropRow({ type, param, values, spec, names, sceneGround, onChange }: {
+  type: string; param: string; values: unknown[]; spec?: ParamSpec; names: string[]
+  sceneGround: boolean; onChange: (value: unknown) => void
+}) {
+  const value = values[0] === undefined ? 0 : values[0]
+  if (sceneGround && isGroundNumber(param)) {
+    return <CommittedNumber key={JSON.stringify(names)} name={<span>{spec?.label ?? param}</span>} value={value} step={0.1}
+      validate={param === 'texturePeriod' ? texturePeriodProblem : undefined} onChange={onChange} />
+  }
+  const Row = isLightShadowFlag(type, param) ? LightShadowFlagRow : PropRow
+  return <Row label={param} spec={spec} value={value} diagnostics={multiCollisionDiagnostics(type, param, names, values)} onChange={onChange} />
 }
 
 /**
@@ -142,10 +152,12 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
 function MultiPropsSection({
   entities,
   prefabs,
+  space,
   onMultiProp,
 }: {
   entities: SceneEntityJson[]
   prefabs: Record<string, PrefabJson>
+  space: SceneSpace
   onMultiProp: OnMultiProp
 }) {
   const archetype = useArchetype()
@@ -165,6 +177,7 @@ function MultiPropsSection({
           type={type}
           comps={lookupShared(resolved, (list) => list.find((c) => c.type === type), type)}
           names={names}
+          space={space}
           archetype={archetype}
           onMultiProp={onMultiProp}
         />
@@ -246,10 +259,12 @@ function MultiUpdateScheduleSection({
 export function MultiInspector({
   entities,
   prefabs,
+  space,
   onMultiProp,
 }: {
   entities: SceneEntityJson[]
   prefabs: Record<string, PrefabJson>
+  space: SceneSpace
   onMultiProp: OnMultiProp
 }) {
   const archetype = useArchetype()
@@ -268,7 +283,7 @@ export function MultiInspector({
         · ⌘/Ctrl+D duplicates · Delete removes — or right-click a selected row
       </div>
       <MultiUpdateScheduleSection entities={entities} prefabs={prefabs} />
-      <MultiPropsSection entities={entities} prefabs={prefabs} onMultiProp={onMultiProp} />
+      <MultiPropsSection entities={entities} prefabs={prefabs} space={space} onMultiProp={onMultiProp} />
     </div>
   )
 }
