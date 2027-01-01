@@ -244,9 +244,11 @@ export function gltfSceneJoints(document: Record<string, unknown>): { id: number
   const skins: unknown[] = Array.isArray(document.skins) ? document.skins : []
   const visits = new Map([...sceneVisits(document)].map((visit) => [visit.id, visit]))
   const bound = new Set<number>()
-  for (const { node } of visits.values()) {
-    if (typeof node.skin !== 'number' || typeof node.mesh !== 'number') continue
-    const skin = skins[node.skin]
+  const seenSkins = new Set<number>()
+  for (const { node: { skin: index, mesh } } of visits.values()) {
+    if (typeof index !== 'number' || typeof mesh !== 'number' || seenSkins.has(index)) continue
+    seenSkins.add(index)
+    const skin = skins[index]
     if (isRecord(skin)) for (const joint of indices(skin.joints)) bound.add(joint)
   }
   const parents = new Map([...visits.values()].map(({ id, parent }) => [id, parent]))
