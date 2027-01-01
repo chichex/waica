@@ -78,6 +78,19 @@ it.each([
   expect(calls.slice(-3)).toEqual([['bind', GL.READ_FRAMEBUFFER, 'camera'], ['bind', GL.DRAW_FRAMEBUFFER, 'camera'], ['scissor', true]])
 })
 
+it.each([
+  ['gl', 'createFramebuffer'], ['gl', 'isEnabled'], ['gl', 'framebufferTexture2D'], ['gl', 'blitFramebuffer'],
+  ['state', 'currentBoundFramebuffers'], ['state', 'bindFramebuffer'], ['state', 'setScissorTest'], [null, 'get'],
+])('says so, before touching anything, when a WebGL2 backend has no %s %s', (part, member) => {
+  const calls: unknown[][] = []
+  const renderer = webgl(calls)
+  const owner = (part ? Reflect.get(renderer.backend, part) : renderer.backend) as object
+  expect(Reflect.deleteProperty(owner, member)).toBe(true)
+
+  expect(() => copyShadowDepth(renderer, { ...mapsOf('flat'), face: 0 })).toThrow(/WebGL2/)
+  expect(calls).toEqual([])
+})
+
 it('says so when the backend has no way to copy that it knows', () => {
   const renderer: DepthCopyRenderer = { backend: {}, copyTextureToTexture: () => {} }
 

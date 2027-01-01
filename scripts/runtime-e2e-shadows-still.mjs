@@ -4,10 +4,12 @@ import { capturePair } from './runtime-e2e-shadows-capture.mjs'
 import { FRAME, LIGHT_TYPES, model } from './runtime-e2e-shadows-fixtures.mjs'
 import { assertReceiverPair, assertUnshadowed } from './runtime-e2e-shadows-pixels.mjs'
 
-/** The box that stands still goes from this x to its opposite between the two captures; the other one walks, a unit to each side of the middle. */
+/** The box that stands still goes from this x to its opposite between the first two captures; the other one walks, a unit to each side of the middle. */
 const STILL_X = -2.5
 const WALK = 1
+/** The walker stops at `LATER`, so by `HALTED` it counts as still too and a frame has nothing to draw into any map. */
 const LATER = FRAME + 30
+const HALTED = LATER + 20
 /** A Sun that shines towards the camera, and lamps that stand where it comes from. */
 const LIGHTS = {
   sun: { position: [0, 0, 0], props: { intensity: 2, direction: [0, -1, 1] } },
@@ -21,7 +23,7 @@ function stillScene(kind, shadows) {
   still.components.push({ type: 'ShadowShift' })
   // It moves 4 units a second, so at FRAME it is WALK before the middle and at LATER as far past it.
   const walker = model('Walker', [-WALK - FRAME * 4 / 60, 0.5, -1.5], { shape: 'box', size: 1 })
-  walker.components.push({ type: 'ShadowMover' })
+  walker.components.push({ type: 'ShadowWalker' })
   return {
     waicaScene: 3,
     render: { space: '3d', shadows: { quality: 'medium', ...shadows }, lighting: { ambient: { intensity: 0.15 } } },
@@ -55,19 +57,29 @@ function assertWhereTheyStand(on, off) {
   }))
 }
 
-function assertFewerTriangles(capture) {
-  const { frames } = capture.snapshot.entities.find((entity) => entity.name === 'Triangles').components[0].state
-  assert.ok(frames.at(-1) < Math.max(...frames), `a frame with a still caster must draw fewer triangles than the first ones: ${JSON.stringify(frames)}`)
-  return { first: Math.max(...frames), last: frames.at(-1) }
+const trianglesOf = (capture) => capture.snapshot.entities.find((entity) => entity.name === 'Triangles').components[0].state.frames
+
+/**
+ * With nothing on the move a frame draws what it draws with no shadows at all, so not a triangle into any map; with the
+ * walker on the way it draws more than that, and fewer than a frame that draws its maps whole.
+ */
+function assertFewerTriangles({ on, off }) {
+  const [, mixed, halted] = on.map((capture) => trianglesOf(capture).at(-1))
+  const bare = trianglesOf(off[2]).at(-1)
+  const whole = Math.max(...trianglesOf(on[2]))
+  const counts = { bare, halted, mixed, whole }
+  assert.equal(halted, bare, `a still frame must draw nothing into the maps: ${JSON.stringify(counts)}`)
+  assert.ok(bare < mixed && mixed < whole, `a frame with a walker must draw it into the maps, and not the rest: ${JSON.stringify(counts)}`)
+  return counts
 }
 
 async function stillAndMoving(context, kind, shadows = {}) {
   const variant = `still-${kind}${shadows.maxLights ? '-shared' : ''}`
-  const { on, off } = await capturePair(context, { scene: stillScene(kind, shadows), points: pointsOf(kind), variant, frames: [FRAME, LATER] })
-  return { darkening: on.map((capture, index) => assertWhereTheyStand(capture, off[index])), triangles: assertFewerTriangles(on[1]) }
+  const { on, off } = await capturePair(context, { scene: stillScene(kind, shadows), points: pointsOf(kind), variant, frames: [FRAME, LATER, HALTED] })
+  return { darkening: on.map((capture, index) => assertWhereTheyStand(capture, off[index])), triangles: assertFewerTriangles({ on, off }) }
 }
 
-/** A still caster and a moving one, before and after the still one moves, for each kind of light, with its own map and with a shared one. */
+/** A still caster and a moving one, before and after the still one moves and once both stand still, for each kind of light, with its own map and with a shared one. */
 export async function stillCasters(context) {
   const results = {}
   for (const kind of ['sun', 'point', 'spot']) results[kind] = await stillAndMoving(context, kind)

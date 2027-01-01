@@ -315,7 +315,7 @@ class ShadowTeleport extends Component {
   static componentName = 'ShadowTeleport'
   onUpdate() { this.entity.position.set(500, 0, 500) }
 }
-${stillComponents(FRAME + 10)}
+${stillComponents({ shift: FRAME + 10, halt: FRAME + 30 })}
 
 // ParticleEmitter3D itself uses an unlit material. Give its actual moving quads a lit
 // material in this fixture so they exercise the same path as transparent lit game art.
@@ -361,7 +361,7 @@ const game = new Game({ canvas, resolution: { width: 640, height: 360 }, backgro
 game.registerSceneCatalog({
   scenes: { main: scene },
   registry: {
-    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowFilterSwitch, ShadowMover, ShadowShift, ShadowTeleport, ShadowTriangles, ShadowDiagnostics },
+    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowFilterSwitch, ShadowMover, ShadowShift, ShadowTeleport, ShadowTriangles, ShadowWalker, ShadowDiagnostics },
     resolveAsset: (uri) => uri.startsWith('src/') ? '/' + uri : uri,
   },
 })

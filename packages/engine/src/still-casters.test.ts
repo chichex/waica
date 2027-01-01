@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu'
 import { expect, it } from 'vitest'
 import { createMatteView } from './model-matte.js'
 import { SWAYED_POSITION } from './model-wind.js'
-import { StillCasters, type Census } from './still-casters.js'
+import { STILL_AFTER, StillCasters, type Census } from './still-casters.js'
 import { defined } from './test-support.js'
 
 interface Yard {
@@ -13,7 +13,8 @@ interface Yard {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   /** Walks the scene as the next frame of the engine does. */
   frame(): Census
-  still(): boolean | undefined
+  /** How many walks it takes until one says that the box stands still; null if none of the next twice `STILL_AFTER` does. */
+  walksToStill(): number | null
 }
 
 /** One casting box with a cutout texture, under a parent. */
@@ -32,9 +33,17 @@ function yard(mesh: THREE.Mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THR
     casters.closeFrame()
     return census
   }
-  const still = (): boolean | undefined => frame().casters.find(({ object }) => object === mesh)?.still
-  return { scene, parent, mesh: mesh as Yard['mesh'], frame, still }
+  const walksToStill = (): number | null => {
+    for (let walks = 1; walks <= 2 * STILL_AFTER; walks += 1) {
+      if (frame().casters.find(({ object }) => object === mesh)?.still) return walks
+    }
+    return null
+  }
+  return { scene, parent, mesh: mesh as Yard['mesh'], frame, walksToStill }
 }
+
+/** The walk that first sees a change, and the `STILL_AFTER` that find nothing new. */
+const SETTLES = STILL_AFTER + 1
 
 const CHANGES: [string, (place: Yard) => void][] = [
   ['it moves', ({ mesh }) => { mesh.position.x = 1 }],
@@ -53,13 +62,26 @@ const CHANGES: [string, (place: Yard) => void][] = [
   ['its layers change', ({ mesh }) => { mesh.layers.enable(3) }],
 ]
 
-it.each(CHANGES)('counts what is as it was as still, and not in the frame where %s', (_name, change) => {
+it.each(CHANGES)('counts what stays as it was as still, and not again until it has after %s', (_name, change) => {
   const place = yard()
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
 
   change(place)
 
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
+})
+
+it('never counts as still what moves every few walks, as what the steps move on a fast screen', () => {
+  const place = yard()
+  place.walksToStill()
+  const still: (boolean | undefined)[] = []
+
+  for (let walk = 0; walk < 4 * STILL_AFTER; walk += 1) {
+    if (walk % STILL_AFTER === 0) place.mesh.position.x += 1
+    still.push(place.frame().casters[0]?.still)
+  }
+
+  expect(still).not.toContain(true)
 })
 
 it.each([
@@ -71,11 +93,21 @@ it.each([
 ])('sees a game change %s of its own instances', (_name, change) => {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 2)
   const place = yard(mesh)
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
 
   change(mesh)
 
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
+})
+
+it('leaves out the empty places of a list of materials, as three does, and sees one move to another', () => {
+  const materials = [new THREE.MeshStandardMaterial(), undefined] as THREE.Material[]
+  const place = yard(new THREE.Mesh(new THREE.BoxGeometry(), materials))
+  expect(place.walksToStill()).toBe(SETTLES)
+
+  materials.reverse()
+
+  expect(place.walksToStill()).toBe(SETTLES)
 })
 
 it.each([
@@ -106,12 +138,23 @@ const computed = (): THREE.Mesh => {
   return mesh
 }
 
+const marked = <M extends THREE.Material>(material: M): M => Object.assign(material, { userData: { waicaStillShadow: true } })
+
+const computedInstances = (): THREE.Mesh => {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 2)
+  mesh.instanceMatrix = new THREE.StorageInstancedBufferAttribute(2, 16)
+  return mesh
+}
+
 const NEVER: [string, () => THREE.Mesh][] = [
   ['with a skeleton', () => new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())],
   ['with morph targets', morphing],
   ['that is a BatchedMesh', () => new THREE.BatchedMesh(2, 100, 100, new THREE.MeshStandardMaterial())],
   ['with an onBeforeShadow of its own', () => Object.assign(box(), { onBeforeShadow: () => {} })],
   ['with a geometry that the GPU writes', computed],
+  ['with instance matrices that the GPU writes', computedInstances],
+  ['that the wind moves, marked or not', () => box(marked(Object.assign(new THREE.MeshStandardNodeMaterial(), { positionNode: SWAYED_POSITION })))],
+  ['with the matte view of a marked material in the wind', () => box(createMatteView(marked(new THREE.MeshStandardNodeMaterial()), true))],
   ['that the wind moves', () => box(Object.assign(new THREE.MeshStandardNodeMaterial(), { positionNode: SWAYED_POSITION }))],
   ['with a color node and a cutout', () => box(Object.assign(new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), { colorNode: color(0xff0000) }))],
   ['with a texture that a render draws', () => box(new THREE.MeshStandardMaterial({ map: new THREE.RenderTarget(4, 4).texture }))],
@@ -120,35 +163,33 @@ const NEVER: [string, () => THREE.Mesh][] = [
 it.each(NEVER)('never counts a mesh %s as still', (_name, make) => {
   const place = yard(make())
 
-  expect([place.still(), place.still(), place.still()]).toEqual([false, false, false])
+  expect(place.walksToStill()).toBeNull()
 })
-
-const marked = <M extends THREE.Material>(material: M): M => Object.assign(material, { userData: { waicaStillShadow: true } })
 
 it('counts a node material as still once the game marks it', () => {
   const material = Object.assign(new THREE.MeshStandardNodeMaterial(), { colorNode: color(0xff0000) })
   const place = yard(box(material))
-  expect([place.still(), place.still()]).toEqual([false, false])
+  expect(place.walksToStill()).toBeNull()
 
   material.userData.waicaStillShadow = true
 
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
 })
 
 it('keeps a marked material with a texture that a render draws as moving', () => {
   const place = yard(box(marked(new THREE.MeshStandardNodeMaterial({ map: new THREE.RenderTarget(4, 4).texture }))))
 
-  expect([place.still(), place.still()]).toEqual([false, false])
+  expect(place.walksToStill()).toBeNull()
 })
 
 it('keeps the mark of a material in its matte view, set before or after the view was made', () => {
   const source = Object.assign(new THREE.MeshStandardNodeMaterial(), { colorNode: color(0xff0000) })
   const place = yard(box(createMatteView(source, false)))
-  expect([place.still(), place.still()]).toEqual([false, false])
+  expect(place.walksToStill()).toBeNull()
 
   source.userData.waicaStillShadow = true
 
-  expect([place.still(), place.still()]).toEqual([false, true])
+  expect(place.walksToStill()).toBe(SETTLES)
 })
 
 it.each([

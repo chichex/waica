@@ -13,6 +13,7 @@ import { SpotLight } from './components/spot-light.js'
 import { Sun } from './components/sun.js'
 import type { Game } from './game.js'
 import { loadScene, type SceneEntityJson, type SceneShadowsJson } from './scene.js'
+import { STILL_AFTER } from './still-casters.js'
 import { lastFakeRenderer } from './test-renderer.js'
 import { meshesUnder, ready3dGame, registryOf, scene3d, use3dTestEnvironment } from './test-game-3d.js'
 import { renderFrame, stepFrame } from './test-sprite-batches.js'
@@ -54,6 +55,8 @@ interface Stage {
   frame(run?: (game: Game) => void): ShadowOp[]
   /** The names of the entities whose meshes a frame drew into some map. */
   drawn(run?: (game: Game) => void): string[]
+  /** Renders the frames after which what does not change counts as still. */
+  settle(): void
 }
 
 async function stage(entities: SceneEntityJson[], shadows: SceneShadowsJson = {}): Promise<Stage> {
@@ -70,14 +73,17 @@ async function stage(entities: SceneEntityJson[], shadows: SceneShadowsJson = {}
   }
   const nameOf = (mesh: THREE.Object3D): string =>
     defined(game.entities.find((entity) => meshesUnder(entity.node).some((own) => own === mesh)), 'the entity of a mesh').name
-  return { game, frame, drawn: (run) => [...new Set(drawnMeshes(frame(run)).map(nameOf))].sort() }
+  const settle = (): void => {
+    for (let count = 0; count < STILL_AFTER; count += 1) frame()
+  }
+  return { game, frame, drawn: (run) => [...new Set(drawnMeshes(frame(run)).map(nameOf))].sort(), settle }
 }
 
 /** A wall and a floor stone under one light, after the frames it takes to know that they stand still. */
 async function settled(kind: Kind, maxLights?: number): Promise<Stage> {
   const place = await stage([lightEntity(kind), box('Wall', 0), box('Stone', 1.5)], maxLights === undefined ? {} : { maxLights })
   expect(place.drawn()).toEqual(['Stone', 'Wall'])
-  place.frame()
+  place.settle()
   return place
 }
 
@@ -124,6 +130,19 @@ describe.each(LIT.filter(({ kind }) => kind !== 'Sun'))('a still $kind, with max
   })
 })
 
+it('draws no still caster again for what moves in the Simulation Steps alone, in the frames between them either', async () => {
+  const place = await settled('SpotLight')
+  const door = place.game.spawn('Door')
+  door.add(Model, { shape: 'box' })
+  place.game.onUpdate(() => { door.position.x += 0.05 })
+  // The first frame with the door lays what stands still under it.
+  place.frame(stepFrame)
+
+  const drawn = [renderFrame, renderFrame, stepFrame, renderFrame, renderFrame, stepFrame].map((run) => place.drawn(run))
+
+  expect(drawn).toEqual(drawn.map(() => ['Door']))
+})
+
 it('leaves a shadow node that the game gave the Sun in its place', async () => {
   const place = await stage([lightEntity('Sun'), box('Wall', 0)])
   const light = defined(defined(entityOf(place.game, 'Light').get(Sun)).light)
@@ -150,7 +169,7 @@ it('draws the map of the Sun whole while the camera moves, as it follows it', as
 it('draws what stands still of the next light into the shared map it takes over', async () => {
   const place = await stage([lightEntity('PointLight'), lightEntity('PointLight', 'Other', 2), box('Wall', 0)], { maxLights: 1 })
   place.frame()
-  place.frame()
+  place.settle()
   expect(place.frame()).toEqual([])
 
   entityOf(place.game, 'Light').destroy()

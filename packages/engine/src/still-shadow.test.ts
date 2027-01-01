@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { afterEach, expect, it } from 'vitest'
 import { createRangedSpotShadow } from './spot-shadow.js'
-import { StillCasters } from './still-casters.js'
+import { STILL_AFTER, StillCasters } from './still-casters.js'
 import { keepStillShadow } from './still-shadow.js'
 import { FakeWebGPURenderer, resetFakeRendering } from './test-renderer.js'
 import { drawShadowMap, opsByName, watchShadows, type ShadowOp } from './test-still-shadows.js'
@@ -67,23 +67,44 @@ function spotRoom(names: readonly string[] = ['wall', 'hero']): Promise<Room<THR
   return room(light, new THREE.ShadowNode(light, light.shadow), names.map((name) => box(name, places[name] ?? [0, 0, 0])))
 }
 
-/** Frames until the map holds what stands still, and then two with the hero on its way. */
-function walk(place: Room<THREE.Light>): string[][] {
-  const still = [place.frame(), place.frame(), place.frame()]
-  const moving = [1, 2, 3].map(() => {
+const frames = (place: Room<THREE.Light>, count: number): string[][] => Array.from({ length: count }, () => place.frame())
+
+/** Three frames with the hero on its way. */
+function movingFrames(place: Room<THREE.Light>): string[][] {
+  return [1, 2, 3].map(() => {
     place.mesh('hero').position.x += 0.1
     return place.frame()
   })
-  return [...still, ...moving]
+}
+
+/**
+ * Frames until everything counts as still and then, of what follows: the one that draws it so, one with nothing to do,
+ * and three with the hero on its way.
+ */
+function walk(place: Room<THREE.Light>): string[][] {
+  frames(place, STILL_AFTER)
+  return [place.frame(), place.frame(), ...movingFrames(place)]
 }
 
 it('stops drawing a still wall, and draws what moves over a copy of it in every frame', async () => {
   const place = await spotRoom()
 
   expect(walk(place)).toEqual([
-    ['draw:wall,hero'], ['draw:wall,hero'], [],
+    ['draw:wall,hero'], [],
     ['draw:wall,hero'], ['draw:wall', 'copy', 'over:hero'], ['copy', 'over:hero'],
   ])
+})
+
+it('keeps the wall drawn while what moves does so in some frames alone, as the steps do on a fast screen', async () => {
+  const place = await spotRoom()
+  walk(place)
+
+  const drawn = Array.from({ length: 3 * STILL_AFTER }, (_, frame) => {
+    if (frame % 3 === 2) place.mesh('hero').position.x += 0.01
+    return place.frame()
+  })
+
+  expect(drawn).toEqual(drawn.map(() => ['copy', 'over:hero']))
 })
 
 const LEAVES: [string, (hero: THREE.Object3D) => void][] = [
@@ -104,7 +125,7 @@ it.each(LEAVES)('leaves no shadow of what moved once it %s, with nothing else th
 
 it('clears a map that held nothing but what moved, once that is gone', async () => {
   const place = await spotRoom(['hero'])
-  expect(walk(place).slice(3)).toEqual([['draw:hero'], ['draw:hero'], ['draw:hero']])
+  expect(walk(place).slice(2)).toEqual([['draw:hero'], ['draw:hero'], ['draw:hero']])
 
   place.mesh('hero').removeFromParent()
 
@@ -116,11 +137,8 @@ it('draws the still map again with the wall in its new place', async () => {
   walk(place)
   place.mesh('hero').visible = false
   place.mesh('wall').position.x = 2
-  expect([place.frame(), place.frame()]).toEqual([['draw:wall'], ['draw:wall']])
+  expect(frames(place, STILL_AFTER + 2)).toEqual([...Array.from({ length: STILL_AFTER + 1 }, () => ['draw:wall']), []])
   place.mesh('hero').visible = true
-  expect(place.frame()).toEqual(['draw:wall,hero'])
-  place.mesh('hero').position.x += 0.1
-  expect(place.frame()).toEqual(['draw:wall,hero'])
   place.mesh('hero').position.x += 0.1
 
   expect(place.frame()).toEqual(['draw:wall', 'copy', 'over:hero'])
@@ -135,11 +153,14 @@ function pointRoom(): Promise<Room<THREE.PointLight>> {
 
 it('neither draws nor clears a face of a PointLight that sees nothing change', async () => {
   const place = await pointRoom()
-  const [first, second, third, ...moving] = walk(place)
+  const first = place.frame()
+  frames(place, STILL_AFTER - 1)
+  const [second, third] = [place.frame(), place.frame()]
+  const moving = movingFrames(place)
 
-  expect(first?.filter((op) => op === 'clear')).toHaveLength(6)
+  expect(first.filter((op) => op === 'clear')).toHaveLength(6)
   // Only the three faces with something in view: the others held nothing and hold nothing.
-  expect(second?.filter((op) => op === 'clear')).toHaveLength(3)
+  expect(second.filter((op) => op === 'clear')).toHaveLength(3)
   expect(third).toEqual([])
   expect(moving).toEqual([
     ['clear', 'over:back,hero'],

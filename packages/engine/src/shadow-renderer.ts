@@ -78,8 +78,20 @@ interface DepthBlitBackend {
   get(texture: THREE.Texture): { readonly textureGPU: WebGLTexture }
 }
 
+function hasMethods(value: Record<string, unknown>, names: readonly string[]): boolean {
+  return names.every((name) => typeof value[name] === 'function')
+}
+
+function isBlitContext(value: unknown): boolean {
+  return isRecord(value) && hasMethods(value, ['createFramebuffer', 'isEnabled', 'framebufferTexture2D', 'blitFramebuffer'])
+}
+
+function isBlitState(value: unknown): boolean {
+  return isRecord(value) && isRecord(value.currentBoundFramebuffers) && hasMethods(value, ['bindFramebuffer', 'setScissorTest'])
+}
+
 function isDepthBlitBackend(value: object): value is DepthBlitBackend {
-  return 'gl' in value && isRecord(value.gl) && 'state' in value && isRecord(value.state) && 'get' in value && typeof value.get === 'function'
+  return 'gl' in value && isBlitContext(value.gl) && 'state' in value && isBlitState(value.state) && 'get' in value && typeof value.get === 'function'
 }
 
 interface Depths {

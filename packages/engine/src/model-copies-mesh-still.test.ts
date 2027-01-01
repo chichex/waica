@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu'
 import { afterEach, expect, it } from 'vitest'
 import { CopiesDrawing } from './model-copies-mesh.js'
 import { readModelCopies } from './model-copies.js'
-import { StillCasters } from './still-casters.js'
+import { STILL_AFTER, StillCasters } from './still-casters.js'
 import { keepStillShadow } from './still-shadow.js'
 import { FakeWebGPURenderer, resetFakeRendering } from './test-renderer.js'
 import { drawShadowMap, watchShadows, type ShadowOp } from './test-still-shadows.js'
@@ -57,10 +57,16 @@ async function grove(): Promise<Grove> {
 
 const drawsIn = (ops: readonly ShadowOp[]): number => ops.filter((op) => op.kind === 'draw').length
 
+/** Renders until what does not change counts as still, and then finds nothing left to draw. */
+function settle(place: Grove): void {
+  for (let count = 0; count <= STILL_AFTER; count += 1) place.frame()
+  expect([place.frame(), place.frame()]).toEqual([[], []])
+}
+
 async function settled(): Promise<Grove> {
   const place = await grove()
   expect([drawsIn(place.frame()), drawsIn(place.frame())]).toEqual([2, 2])
-  expect([place.frame(), place.frame()]).toEqual([[], []])
+  settle(place)
   return place
 }
 
@@ -82,9 +88,7 @@ it('are drawn again when a copy chooses another version', async () => {
   const place = await grove()
   place.drawing.draw(boxOf(0.5), 1)
   place.drawing.choose(new THREE.Vector3(), LIMITS)
-  place.frame()
-  place.frame()
-  expect(place.frame()).toEqual([])
+  settle(place)
   place.drawing.choose(new THREE.Vector3(), LIMITS)
   expect(place.frame()).toEqual([])
 
@@ -96,13 +100,10 @@ it('are drawn again when a copy chooses another version', async () => {
 it('are drawn again when the file of the lighter version that a copy chose arrives', async () => {
   const place = await grove()
   place.drawing.choose(new THREE.Vector3(0, 0, 40), LIMITS)
-  place.frame()
-  place.frame()
-  expect(place.frame()).toEqual([])
+  settle(place)
 
   place.drawing.draw(boxOf(0.5), 1)
 
   expect(drawsIn(place.frame())).toBe(2)
-  place.frame()
-  expect(place.frame()).toEqual([])
+  settle(place)
 })

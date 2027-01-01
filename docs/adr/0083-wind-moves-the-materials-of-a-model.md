@@ -34,7 +34,7 @@ A game that wanted wind in its trees took the meshes out of `Model` through `THR
 - **The wind advances by steps of 1/60 s**, also on a faster screen and with `interpolate`.
 - **Setting `windSpeed` live jumps once** to another point of the sway.
 - **The normals stay those of the still shape**, so the light hardly changes with the sway.
-- **A shadow map that is not drawn again in every frame** (ADR 0067) shows the sway of its last turn. A map that keeps what stands still (ADR 0090) draws what the wind moves in each frame, unless the game marks its material as still.
+- **A shadow map that is not drawn again in every frame** (ADR 0067) shows the sway of its last turn. A map that keeps what stands still (ADR 0090) draws what the wind moves in each frame.
 - **What a game changes in a file's material after the wind, or the copies of a file with tangents, first drew it** does not reach their clone. It changes the material on the mesh instead, which for those copies is one that every `Model` of the file shares for as long as the file is kept: `setMaterial` changes one `Model` alone.
 - **A mesh with a skeleton and the GPU instances of a file are culled by the ball three measures for them**, with no room for the wind, so their edge may go missing at the edge of the picture. Those instances sway by the height in the mesh that they repeat.
 - **There is no way back from `setMaterial`** but another material.

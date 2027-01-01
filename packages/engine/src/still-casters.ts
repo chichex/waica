@@ -4,10 +4,16 @@ import { addAttribute, addValue, describeGeometry, describeMaterial, Signature }
 import { CopiesMesh } from './model-copies-mesh.js'
 import { windReach } from './model-wind.js'
 
+/**
+ * How many walks in a row have to find something unchanged before it counts as still. What moves only in the Simulation
+ * Steps is found unchanged in the frames between them, on a screen faster than the steps, and must not pass for still there.
+ */
+export const STILL_AFTER = 8
+
 /** One object that casts a shadow. */
 export interface Caster {
   readonly object: THREE.Object3D
-  /** Whether it is as the walk before this one found it, and can be told to be. */
+  /** Whether the last `STILL_AFTER` walks found it unchanged, and can be told to have. */
   readonly still: boolean
   /** Another number every time a still caster changed. */
   readonly revision: number
@@ -26,7 +32,8 @@ interface Seen {
   revision: number
   /** It only changes where its signature can see it. */
   fixed: boolean
-  changed: boolean
+  /** How many walks in a row found it as the one before. */
+  unchanged: number
 }
 
 /** A mesh of which every change that a shadow can see is one this walk reads. */
@@ -47,8 +54,8 @@ function isUnfollowed(object: THREE.Object3D): boolean {
   return Reflect.get(object, 'isBundleGroup') === true || (object instanceof THREE.LOD && object.autoUpdate)
 }
 
-/** Where a mesh is drawn, and at how many places. */
-function describePlace(signature: Signature, mesh: THREE.Mesh): void {
+/** Where a mesh is drawn, and at how many places. Returns whether that only changes where the signature can see it. */
+function describePlace(signature: Signature, mesh: THREE.Mesh): boolean {
   for (const element of mesh.matrixWorld.elements) signature.add(element)
   signature.add(mesh.layers.mask)
   signature.add(mesh.frustumCulled)
@@ -58,8 +65,9 @@ function describePlace(signature: Signature, mesh: THREE.Mesh): void {
     addValue(signature, mesh.boundingBox)
   } else if (mesh instanceof THREE.InstancedMesh) {
     signature.add(mesh.count)
-    addAttribute(signature, mesh.instanceMatrix)
+    return addAttribute(signature, mesh.instanceMatrix)
   }
+  return true
 }
 
 /** Whether a camera draws the object, by the tests of three's own projection. */
@@ -120,8 +128,8 @@ export class StillCasters {
   }
 
   private caster(object: THREE.Object3D): Caster {
-    const { fixed, changed, revision } = this.look(object, (signature) => this.describe(signature, object))
-    return { object, still: fixed && !changed, revision }
+    const { fixed, unchanged, revision } = this.look(object, (signature) => this.describe(signature, object))
+    return { object, still: fixed && unchanged >= STILL_AFTER, revision }
   }
 
   private describe(signature: Signature, object: THREE.Object3D): boolean {
@@ -130,31 +138,36 @@ export class StillCasters {
     const shape = this.look(geometry, (own) => describeGeometry(own, geometry))
     signature.add(shape.revision)
     let fixed = shape.fixed
-    const materials: readonly THREE.Material[] = [object.material].flat()
+    const materials: readonly (THREE.Material | null | undefined)[] = [object.material].flat()
     for (const material of materials) {
+      // three draws nothing for a group with no material.
+      if (!material) {
+        signature.add(null)
+        continue
+      }
       const skin = this.look(material, (own) => describeMaterial(own, material))
       signature.add(skin.revision)
       fixed = fixed && skin.fixed
     }
-    describePlace(signature, object)
-    return fixed
+    const placed = describePlace(signature, object)
+    return fixed && placed
   }
 
   /** Describes something once for each walk, and gives it another revision when the description changed. */
   private look(key: object, describe: (signature: Signature) => boolean): Seen {
     let seen = this.seen.get(key)
     if (!seen) {
-      seen = { signature: new Signature(), walk: 0, revision: 0, fixed: false, changed: true }
+      seen = { signature: new Signature(), walk: 0, revision: 0, fixed: false, unchanged: 0 }
       this.seen.set(key, seen)
     }
     if (seen.walk === this.frame) return seen
     seen.walk = this.frame
     seen.fixed = describe(seen.signature)
-    seen.changed = seen.signature.take()
-    if (seen.changed) {
+    if (seen.signature.take()) {
       this.revisions += 1
       seen.revision = this.revisions
-    }
+      seen.unchanged = 0
+    } else seen.unchanged += 1
     return seen
   }
 }
