@@ -93,6 +93,8 @@ export class Animator extends Component implements ClipTarget {
    * share them. A file of a skeleton whose bones have the Model's names is
    * listed alone; one made for another skeleton is a `{ file, boneMap }`
    * (issue #449), with the name of one of the registry's `boneMaps` or a map.
+   * A `{ file, as }` names the clip of a file with exactly one (issue #558), and
+   * that name takes the place of the one inside the file.
    * A name two files have is the Model's clip, else the first file's in this
    * order. The first clip waits for all of them; a changed list builds again:
    * the pose holds while its files load, then the last clip asked for plays.

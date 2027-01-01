@@ -4,7 +4,7 @@
 // the editor writes that path. What the Animator rows, the state list and the
 // state modal offer and check. The same cache provides joints for the root-motion
 // picker and detects skins for the brush that paints Model copies (issue #489).
-import { gltfClipNames, gltfSceneJointNames, parseGlbDocument, parseGltfDocument, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
+import { animationClipNames, gltfClipNames, gltfSceneJointNames, parseGlbDocument, parseGltfDocument, type ArchetypeArt, type SceneComponentJson } from '@waica/engine'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ProjectFS } from '../fs/project-fs'
 import { reportRejection } from '../report-rejection'
@@ -215,14 +215,18 @@ export interface AnimatorGlbClips {
 
 /**
  * The clip names of the glbs an entity's Animator plays from (issue #441),
- * read through the Editor's cache. A file is unknown when it is no project
- * file, is still being read, is missing or holds bytes that are not a glb.
+ * read through the Editor's cache, under the names their entries give (issue
+ * #558). A file is unknown when it is no project file, is still being read, is
+ * missing or holds bytes that are not a glb.
  */
 export function useAnimatorGlbClips(components: readonly SceneComponentJson[]): AnimatorGlbClips {
   const cache = useContext(GlbClipsContext)
-  const paths = clipFilesOf(components).map(projectModelPath)
-  useGlbReads(cache, paths)
-  const files = paths.map((path) => (cache && path ? cache.peek(path) : null))
+  const entries = clipFilesOf(components).map(({ file, as }) => ({ path: projectModelPath(file), as }))
+  useGlbReads(cache, entries.map(({ path }) => path))
+  const files = entries.map(({ path, as }) => {
+    const names = cache && path ? cache.peek(path) : null
+    return names && animationClipNames(names, as)
+  })
   const read = [...new Set(files.flatMap((names) => names ?? []))]
   return { known: files.includes(null) ? null : read, read }
 }

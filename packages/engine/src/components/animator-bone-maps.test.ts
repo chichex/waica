@@ -54,6 +54,14 @@ describe('an animation file with a bone map (issue #449)', () => {
     expect(turnsOf(entity)).toEqual([0, HALF_WAY, 0])
   })
 
+  it('plays the converted clip under the name its entry gives it (issue #558)', async () => {
+    const { game, entity, animator } = await animatedRig({ animationFiles: [{ file: MOVES, boneMap: 'foreign', as: 'trot' }], initialClip: 'trot' }, foreign)
+    step(game, 30)
+
+    expect(animator.clipNames).toEqual([...OWN, 'trot'])
+    expect(turnsOf(entity)).toEqual([0, HALF_WAY, 0])
+  })
+
   it('builds again when only the map changes', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { game, animator } = await animatedRig({ animationFiles: [MOVES] }, foreign)

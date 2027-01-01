@@ -113,6 +113,15 @@ export function gltfClipNames(document: Record<string, unknown>): string[] {
 }
 
 /**
+ * The names the clips of an animation file play under (issue #558), given their
+ * own `names` and the `as` of its entry in `animationFiles`: `as` when the file
+ * has exactly one clip and it is a non-empty text, their own in any other case.
+ */
+export function animationClipNames(names: readonly string[], as: unknown): string[] {
+  return names.length === 1 && typeof as === 'string' && as !== '' ? [as] : [...names]
+}
+
+/**
  * A glTF node's name as three's loader keeps it (`PropertyBinding.sanitizeNodeName`):
  * whitespace becomes `_` and `[`, `]`, `.`, `:` and `/` are dropped, so the
  * glb's `handslot.r` is three's `handslotr`. What a bone is found by (ADR 0050).

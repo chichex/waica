@@ -9,7 +9,7 @@ export interface ParamSpec {
   min?: number
   max?: number
   step?: number
-  /** Specialized editor control for values that are otherwise plain JSON; `vector2-list` is a list of `[x, y]` points, `models` a list of what a `model` holds, each alone or as a `{ file, boneMap }` (see Animator.animationFiles), `list` one of objects that `item` describes (see Collider.shapes). */
+  /** Specialized editor control for values that are otherwise plain JSON; `vector2-list` is a list of `[x, y]` points, `models` a list of what a `model` holds, each alone or as a `{ file, boneMap, as }` (see Animator.animationFiles), `list` one of objects that `item` describes (see Collider.shapes). */
   kind?: 'string-list' | 'vector2' | 'vector2-list' | 'vector3' | 'color' | 'texture' | 'model' | 'models' | 'list' | 'optional-text'
   /** What each object of a `list` holds. */
   item?: ListItemSpec

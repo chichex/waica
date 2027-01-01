@@ -240,6 +240,8 @@ describe('the clips of other files on a layer (issue #460)', () => {
   it.each([
     ['made for the same skeleton', 'salute', MOVES_URL],
     ['converted by a bone map', 'raise', { file: LIBRARY_URL, boneMap: 'library' }],
+    ['named by its entry (issue #558)', 'greet', { file: MOVES_URL, as: 'greet' }],
+    ['converted and named by its entry (issue #558)', 'lift', { file: LIBRARY_URL, boneMap: 'library', as: 'lift' }],
   ])('plays one %s on the bones the layer names as the Model’s glb does', async (_case, clip, file) => {
     const animationFiles = [file]
     const game = await bodies({

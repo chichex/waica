@@ -142,6 +142,12 @@ const swappedWithNext = (entries: readonly ModelListEntry[], index: number): Mod
   ...entries.slice(index + 2),
 ]
 
+/** An entry as the list is written: its file alone when it has neither a bone map nor an `as` (issue #558), and no field it does not have. */
+function writtenEntry({ file, boneMap, as }: ModelListEntry): unknown {
+  if (boneMap === undefined && as === undefined) return file
+  return { file, ...(boneMap === undefined ? {} : { boneMap }), ...(as === undefined ? {} : { as }) }
+}
+
 /** The project's bone maps as a select (issue #449); a name that is not among them, or anything else written there, stays, marked missing. */
 function BoneMapSelect({ boneMap, label, onChange }: { boneMap: unknown; label: string; onChange: (boneMap: string | undefined) => void }) {
   const { names } = useContext(RefTargetsContext).boneMaps
@@ -171,10 +177,10 @@ export function ModelListParamRow({ label, name, value, onChange }: ParamKindRow
   const { refresh } = useContext(RefTargetsContext).boneMaps
   // The bone maps are written by hand or by an agent, maybe since the project opened.
   useEffect(() => reportRejection(refresh(), 'read the bone maps'), [refresh])
-  const write = (next: readonly ModelListEntry[]): void => onChange(next.map(({ file, boneMap }) => (boneMap === undefined ? file : { file, boneMap })))
+  const write = (next: readonly ModelListEntry[]): void => onChange(next.map(writtenEntry))
   const patch = (index: number, change: Partial<ModelListEntry>): void => write(entries.map((entry, at) => (at === index ? { ...entry, ...change } : entry)))
   const add = (uri: string): void => {
-    if (uri !== '') write([...entries, { file: uri, boneMap: undefined }])
+    if (uri !== '') write([...entries, { file: uri, boneMap: undefined, as: undefined }])
   }
   return (
     <div className="ed-param-block" role="group" aria-label={label}>
