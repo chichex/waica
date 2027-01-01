@@ -163,7 +163,8 @@ async function marqueeKnight({ page, url, files }) {
   await page.mouse.move(at.x + 90, at.y + 90, { steps: 8 })
   await page.locator('.ed-marquee').waitFor({ timeout: 10_000 })
   await page.mouse.up()
-  assert.equal(await name.inputValue({ timeout: 10_000 }), 'Player', 'the marquee must show Player in the Inspector')
+  // The Knight's Animator has a "name" field of its own (its blend): the entity's is the first.
+  assert.equal(await name.first().inputValue({ timeout: 10_000 }), 'Player', 'the marquee must show Player in the Inspector')
 }
 
 /** The page points of the gizmo's X arrow handle and of a point 100 px further along the drawn X axis. */
