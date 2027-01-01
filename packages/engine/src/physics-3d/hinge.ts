@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three/webgpu'
+import type { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { prefabInstanceRoot } from '../prefab-children.js'
 import { syncBodyPose, type BodyRecord } from './body-sync.js'
@@ -22,7 +23,7 @@ const canSwing = (leaf: BodyRecord): boolean => leaf.kind === 'dynamic' && leaf.
 
 const poseOf = (body: RapierBody): Pose => ({ translation: body.translation(), rotation: body.rotation() })
 
-/** The frames share an origin and basis at mounting, defining zero angle even if either body has moved. */
+/** Define the hinge's shared origin and zero angle from a pair of reference poses. */
 function jointFrames({ translation, rotation }: Pose, target: Pose, params: Params) {
   const pivot = new Vector3(...params.pivot)
   const frame = new Quaternion().setFromUnitVectors(X, new Vector3(...params.axis))
@@ -92,13 +93,19 @@ class LiveHinge {
 export class SceneHinges {
   private readonly leaves = new Set<Entity>()
   private readonly joints = new Map<Entity, LiveHinge>()
+  /** The first mount defines zero for this leaf, even if a Rapier body is replaced. */
+  private readonly frames = new WeakMap<RigidBody, Frames>()
   private ground?: RapierBody
   private dirty = false
 
   constructor(private readonly R: RapierModule, private readonly raw: RapierWorld, private readonly records: ReadonlyMap<Entity, BodyRecord>) {}
 
-  bodyAdded({ entity, rigid }: BodyRecord): void {
-    if (rigid?.hingeEnabled === true) this.leaves.add(entity)
+  bodyAdded(record: BodyRecord): void {
+    const { entity, rigid, body } = record
+    if (rigid?.hingeEnabled === true && canSwing(record) && hingeConfig(rigid).kind === 'hinge') {
+      this.leaves.add(entity)
+      body.setEnabled(false)
+    }
     if (this.leaves.size > 0) this.dirty = true
   }
 
@@ -109,48 +116,52 @@ export class SceneHinges {
       if (leaf !== entity && hinge.joint.body1().handle !== body?.handle) continue
       this.raw.removeImpulseJoint(hinge.joint, true)
       this.joints.delete(leaf)
+      if (leaf !== entity) hinge.leaf.body.setEnabled(false)
     }
     if (this.leaves.size > 0) this.dirty = true
   }
 
   prepare(entities: readonly Entity[]): boolean {
-    const restored = this.mount(entities)
+    const mounted = this.mount(entities)
     for (const hinge of this.joints.values()) hinge.wakeForReturn()
-    return restored
+    return mounted
   }
 
   /** Run only after body ordering, and never rebuild an existing joint to resolve an unrelated new body. */
   private mount(entities: readonly Entity[]): boolean {
     if (!this.dirty) return false
     this.dirty = false
-    let restored = false
+    let mounted = false
     const entries = entities.filter(({ alive }) => alive).map(scopedEntity)
     for (const entry of entries) {
       const { entity } = entry
       if (!this.leaves.has(entity) || this.joints.has(entity)) continue
       const leaf = this.records.get(entity)
-      if (leaf && this.mountLeaf(leaf, entry, entries)) restored = true
+      if (leaf && this.mountLeaf(leaf, entry, entries)) mounted = true
     }
-    return restored
+    return mounted
   }
 
   private mountLeaf(leaf: BodyRecord, entry: ReturnType<typeof scopedEntity>, entries: ReturnType<typeof scopedEntity>[]): boolean {
     const { rigid } = leaf
-    if (!rigid || !canSwing(leaf)) return false
+    if (!rigid) return false
     const config = hingeConfig(rigid)
     if (config.kind !== 'hinge') return false
     const { params } = config
     const target = this.targetOf(entry, entries, params.target)
     if (target === undefined) return false
-    const frames = jointFrames(poseOf(leaf.body), target ? poseOf(target.body) : WORLD_POSE, params)
+    const targetPose = target ? poseOf(target.body) : WORLD_POSE
+    const frames = this.frames.get(rigid) ?? jointFrames(poseOf(leaf.body), targetPose, params)
     if (!fits(frames.anchor)) return false
-    const body = target ? target.body : this.worldAnchor()
-    const hinge = this.createJoint(body, { leaf, frames, params })
+    leaf.body.setEnabled(true)
+    const hinge = this.createJoint(target?.body ?? this.worldAnchor(), { leaf, frames, params })
+    this.frames.set(rigid, frames)
     this.joints.set(leaf.entity, hinge)
     const pending = pendingHinge(rigid)
-    if (!pending) return false
-    hinge.restore(pending)
-    clearPendingHinge(rigid)
+    if (pending) {
+      hinge.restore(pending)
+      clearPendingHinge(rigid)
+    }
     return true
   }
 

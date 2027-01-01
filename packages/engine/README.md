@@ -1109,8 +1109,10 @@ origin is at its center, this puts the hinge on its left edge:
 - **Pivot and axis** are local to the physics body. The pivot is measured in
   physics units from the body origin, not multiplied by the entity's scale;
   it defaults to `[0, 0, 0]`. The nonzero axis is normalized and defaults to
-  `[0, 1, 0]`. The bodies' relative pose when the hinge mounts defines zero;
-  positive angles turn by the right-hand rule about the axis.
+  `[0, 1, 0]`. The leaf waits at its scene pose without gravity or collisions
+  until the hinge can mount. The relative pose at the first mount defines zero
+  and stays the reference if either body is rebuilt. Positive angles turn by
+  the right-hand rule about the axis.
 - **Target.** Omit `hingeTarget` or set it to `null` for a world anchor. For a
   frame with its own body (for example, a fixed `Collider`), enter the exact
   entity name. The leaf looks among its prefab instance's root and children
@@ -1120,7 +1122,12 @@ origin is at its center, this puts the hinge on its left edge:
   prefab's named target; resetting the field inherits it again. The joint
   disables contacts between its endpoints; the leaf still collides with
   everything else. A frame must not follow the leaf via parenting if it is
-  meant to hold the leaf in place.
+  meant to hold the leaf in place. A number or boolean target is rejected by
+  the engine and `validate_project`; the inspector displays it as blank. To
+  fix it, enter the name again or clear the field for a world anchor. If more
+  than one entity matches, the hinge does not mount. Removing an ambiguous
+  match can leave the hinge unmounted until a body is added or removed; give
+  the frame a unique name instead.
 - **Limits and return** are separately opt-in. Angles are signed degrees in
   `[-180, 180]`; the minimum cannot exceed the maximum. A return angle must
   be within any enabled limits. Stiffness controls how hard the spring pulls;
@@ -1132,11 +1139,12 @@ origin is at its center, this puts the hinge on its left edge:
   is removed. There is no special door safety or reopening rule.
 - **Inspection and Save.** `inspect_runtime` reports the mounted leaf's measured
   `physics.bodies[].hingeAngle`, not its return setting. A Save keeps the angle
-  and speed about the hinge relative to its anchor. Loading puts that swing back
-  at the anchor's current pose, waiting for either endpoint if needed; it does
-  not save an arbitrary body pose, the other body's momentum or the solver cache.
-  Several interconnected hinges are not restored as a single mechanism. Name
-  saved entities by unique paths, as for other components that keep state.
+  and speed about the hinge relative to its anchor, both zero if the joint is
+  not mounted. Loading puts that swing back at the anchor's current pose, waiting
+  for either endpoint if needed. A Save does not keep an arbitrary body pose,
+  the other body's momentum or the solver cache. Several interconnected hinges
+  are not restored as a single mechanism. Use unique paths: only the first
+  entity at a path with a Save hook participates, even if its hinge has not mounted.
 
 ### Turning clips
 

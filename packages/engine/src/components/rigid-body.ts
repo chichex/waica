@@ -1,5 +1,5 @@
 import { Component, type ComponentSpace, type ParamSpec } from '../component.js'
-import { hingeConfig, HINGE_ANGLE_RANGE, HINGE_DEFAULTS } from '../physics-3d/hinge-params.js'
+import { HINGE_ANGLE_RANGE, HINGE_DEFAULTS } from '../physics-3d/hinge-params.js'
 import { restoreSavedHinge, saveHingeState } from '../physics-3d/hinge-state.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
 
@@ -138,7 +138,7 @@ export class RigidBody extends Component {
     this.cutChildMotion()
     this.game.physics.attach(this.entity)
     // A body without a hinge must not claim its entity's path in a Save.
-    if (this.game.space === '3d' && this.hingeEnabled && hingeConfig(this).kind === 'hinge') {
+    if (this.game.space === '3d' && this.hingeEnabled === true) {
       this.saveState = saveHingeState
       this.restoreState = (state) => restoreSavedHinge(this, state)
     }

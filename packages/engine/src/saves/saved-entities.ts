@@ -2,7 +2,6 @@ import type { Component } from '../component.js'
 import { componentClassOf } from '../component-registry.js'
 import type { Entity } from '../entity.js'
 import { entityPath } from '../entity-hierarchy.js'
-import { saveHingeState } from '../physics-3d/hinge-state.js'
 import { isSaveValue, type SavedEntity, type SaveValue } from './save-file.js'
 
 const nameOf = (component: Component): string => componentClassOf(component).componentName
@@ -27,7 +26,6 @@ function componentState(entity: Entity, component: Component): SaveValue | undef
 function entityComponents(entity: Entity): Record<string, SaveValue> {
   const components: Record<string, SaveValue> = {}
   for (const component of entity.components) {
-    if (!component.saveState) continue
     const name = nameOf(component)
     if (Object.hasOwn(components, name)) continue
     const state = componentState(entity, component)
@@ -36,12 +34,8 @@ function entityComponents(entity: Entity): Record<string, SaveValue> {
   return components
 }
 
-/** Ordinary hooks reserve their path even when empty. A hinge reserves it only for a record that includes its state. */
-function canKeepState(entity: Entity, components: Record<string, SaveValue>): boolean {
-  return entity.components.some((component) => component.saveState !== undefined && (
-    component.saveState !== saveHingeState || Object.hasOwn(components, nameOf(component))
-  ))
-}
+/** Whether an entity has a component that can keep state, whatever it holds now. */
+const canKeepState = (entity: Entity): boolean => entity.components.some((component) => component.saveState !== undefined)
 
 /** A path as one key, its JSON: names that hold any character keep two paths apart (["a/b"] is not ["a", "b"]). */
 const pathKey = (path: readonly string[]): string => JSON.stringify(path)
@@ -53,16 +47,16 @@ const shownPath = (path: readonly string[]): string => (path.length === 1 ? `nam
  * Every live entity with at least one component that keeps state (ADR 0037),
  * in entity order, named by its path: its ancestors' names, then its own (ADR
  * 0050). Entities without such a component are left out. Of those that share
- * a path and can keep state, only the first eligible entity is saved.
- * Unlike ordinary hooks, an unmounted hinge without pending state does not reserve its path.
+ * a path and can keep state, only the first is saved, holding state or not,
+ * since a load finds that same one (see entityAt).
  */
 export function captureEntities(entities: readonly Entity[]): SavedEntity[] {
   const saved: SavedEntity[] = []
   const paths = new Set<string>()
   for (const entity of entities) {
+    if (!canKeepState(entity)) continue
     const components = entityComponents(entity)
     const empty = Object.keys(components).length === 0
-    if (empty && !canKeepState(entity, components)) continue
     const path = entityPath(entity)
     if (paths.has(pathKey(path))) {
       if (!empty) console.warn(`[waica] saves: two entities ${shownPath(path)} keep state; only the first is saved`)
@@ -74,10 +68,10 @@ export function captureEntities(entities: readonly Entity[]): SavedEntity[] {
   return saved
 }
 
-/** A hinge may receive its saved state before it mounts, but never claims a record without it. */
-function entityAt(entities: readonly Entity[], { path, components }: SavedEntity): Entity | undefined {
+/** The live entity a saved path names: the first at that path that can keep state, the one capture saved. */
+function entityAt(entities: readonly Entity[], path: readonly string[]): Entity | undefined {
   const key = pathKey(path)
-  return entities.find((entity) => entity.name === path[path.length - 1] && canKeepState(entity, components) && pathKey(entityPath(entity)) === key)
+  return entities.find((entity) => entity.name === path[path.length - 1] && canKeepState(entity) && pathKey(entityPath(entity)) === key)
 }
 
 function restoreComponent(entity: Entity, component: Component, state: SaveValue): void {
@@ -94,10 +88,10 @@ function restoreComponent(entity: Entity, component: Component, state: SaveValue
  * skipped: the save outlives the scene it was taken in.
  */
 export function restoreEntities(entities: readonly Entity[], saved: readonly SavedEntity[]): void {
-  for (const record of saved) {
-    const entity = entityAt(entities, record)
+  for (const { path, components } of saved) {
+    const entity = entityAt(entities, path)
     if (!entity) continue
-    for (const [name, state] of Object.entries(record.components)) {
+    for (const [name, state] of Object.entries(components)) {
       const component = entity.components.find((candidate) => nameOf(candidate) === name)
       if (component) restoreComponent(entity, component, state)
     }
