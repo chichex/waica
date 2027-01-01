@@ -36,7 +36,8 @@ import { Model } from './model.js'
  * it has; `blends` are virtual clips mixing several by a `setParam` value.
  * A clip with `rootMotion` (issue #207, ADR 0046) moves the entity by its
  * root bone's travel on x and z, step by step and by its weight, a kinematic
- * body through the character controller. A clip with `rootTurn` also can turn
+ * body through the character controller. A clip with `inPlace` (issue #564)
+ * holds its root there the same way and moves nobody. A clip with `rootTurn` also can turn
  * the entity around Y, independently of travel. The clips of its `animationFiles`
  * (issue #441) play as the Model's own do, the ones made for another skeleton
  * once a bone map converts them (issue #449). A layer of `layers` plays a clip
@@ -68,7 +69,7 @@ export class Animator extends Component implements ClipTarget {
   rootBone = ''
   /**
    * Per-clip overrides by glTF clip name (authored in JSON, like
-   * AnimatedSprite.clips). `loop`, `speed`, `rootMotion` and `rootTurn` are read when the
+   * AnimatedSprite.clips). `loop`, `speed`, `rootMotion`, `rootTurn` and `inPlace` are read when the
    * actions are built, as the model settles, so a change after that applies
    * on the next build (a Model rebuild); `fade` is read at every `play`.
    */

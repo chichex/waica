@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import type { MixSource } from './animator-mix.js'
 import type { RootTrack, RootTravel } from './animator-root-track.js'
 
-/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in and root motion. */
+/** Per-clip overrides, keyed by the glTF's clip name: a one-shot (`loop: false`), a playback rate, a fade-in, root motion and playing in place. */
 export interface AnimatorClipOverride {
   /** Defaults to true; false plays the clip once and holds its last pose. */
   loop?: boolean
@@ -19,6 +19,12 @@ export interface AnimatorClipOverride {
   rootMotion?: boolean
   /** True transfers the root's turn around +Y to the entity, independently of travel, keeping tilt in the pose. */
   rootTurn?: boolean
+  /**
+   * True plays a clip that travels in place (issue #564): its root bone holds
+   * still on x and z as with `rootMotion`, and nobody gets that travel. Its
+   * height stays in the pose. Ignored beside `rootMotion: true`.
+   */
+  inPlace?: boolean
 }
 
 /** `action` with its clip's `loop` and `speed` overrides: a one-shot holds its last pose when it ends. */

@@ -143,6 +143,7 @@ export function omitting(stored: Record<string, unknown>, key: string): Record<s
 const ROOT_OPTIONS = {
   rootMotion: { label: 'root motion', title: "Moves the entity by the clip's root travel instead of playing it in place" },
   rootTurn: { label: 'root turn', title: "Turns the entity by the clip's root rotation around Y" },
+  inPlace: { label: 'in place', title: 'Holds the root still on x and z without moving the entity' },
 }
 
 type RootOption = keyof typeof ROOT_OPTIONS
@@ -162,7 +163,7 @@ function RootCheckbox({ field, override, onChange }: Pick<ClipOverrideProps, 'ov
   )
 }
 
-/** One override: its loop checkbox, its speed, its fade (empty inherits), its root motion and its removal. */
+/** One override: its loop checkbox, its speed, its fade (empty inherits), its root options and its removal. */
 function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onRemove }: ClipOverrideProps) {
   const label = missing ? `${name} — missing ⚠` : name
   const setSpeed = (text: string): void => {
@@ -196,7 +197,7 @@ function ClipOverrideRow({ name, override, missing, inheritedFade, onChange, onR
           onChange={setFade}
         />
       </label>
-      {(['rootMotion', 'rootTurn'] as const).map((field) => <RootCheckbox key={field} field={field} override={override} onChange={onChange} />)}
+      {(['rootMotion', 'rootTurn', 'inPlace'] as const).map((field) => <RootCheckbox key={field} field={field} override={override} onChange={onChange} />)}
       <button className="ed-mini" aria-label={`Remove the ${name} override`} title="Remove this override" onClick={onRemove}>
         ✕
       </button>
