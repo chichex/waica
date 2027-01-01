@@ -1,7 +1,10 @@
 // Root `pnpm lint`: runs ESLint over the monorepo, fails on any error, and
 // holds SHOULD-level warnings to the committed per-file, per-rule baseline.
 // `--update-baseline` rewrites lint-baseline.json from the current counts.
-import { readFileSync, writeFileSync } from 'node:fs'
+// `--files <paths…>` lints only those repo-relative paths, as the OMI gate does
+// (.omi/lint-changed.sh).
+import { globSync, readFileSync, writeFileSync } from 'node:fs'
+import { sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import {
@@ -28,10 +31,35 @@ function describeRegression(regression: Regression): string {
   return `  ${file}: ${rule} has ${actual} warning(s), baseline allows ${allowed}`
 }
 
+/**
+ * What to lint: the full lint's patterns or, with `--files`, those of the paths
+ * after it that the full lint covers too. A deleted path is not one of them.
+ */
+async function selectTargets(eslint: ESLint, args: readonly string[]): Promise<string[]> {
+  const flag = args.indexOf('--files')
+  if (flag < 0) return LINT_PATTERNS
+  if (args.includes('--update-baseline')) {
+    throw new Error('--update-baseline counts every file: drop --files')
+  }
+  // git writes "/" on every platform; globSync writes the platform's separator.
+  const covered = new Set(
+    globSync(LINT_PATTERNS, { cwd: repoRoot }).map((file) => file.split(sep).join('/')),
+  )
+  const files = args.slice(flag + 1).filter((file) => covered.has(file))
+  // ESLint warns about an ignored file it is handed, which the ratchet would count.
+  const ignored = await Promise.all(files.map((file) => eslint.isPathIgnored(file)))
+  return files.filter((_, index) => !ignored[index])
+}
+
 async function main(): Promise<void> {
   const started = performance.now()
   const eslint = new ESLint({ cwd: repoRoot, overrideConfigFile: configFile })
-  const results = await eslint.lintFiles(LINT_PATTERNS)
+  const targets = await selectTargets(eslint, process.argv.slice(2))
+  if (targets.length === 0) {
+    process.stdout.write('lint: nothing to lint\n')
+    return
+  }
+  const results = await eslint.lintFiles(targets)
   const errors = ESLint.getErrorResults(results)
   const errorCount = errors.reduce((sum, result) => sum + result.errorCount, 0)
   if (errorCount > 0) {

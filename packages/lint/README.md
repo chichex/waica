@@ -8,6 +8,7 @@ Run it from the repository root:
 ```sh
 pnpm lint                                   # ESLint + SHOULD-warning ratchet
 pnpm --filter @waica/lint lint -- --update-baseline   # rewrite lint-baseline.json
+bash .omi/lint-changed.sh                   # only what changed against origin/main
 ```
 
 `pnpm lint` lints `packages/*/src`, the benchmark's reference scenes
@@ -15,6 +16,13 @@ pnpm --filter @waica/lint lint -- --update-baseline   # rewrite lint-baseline.js
 non-zero on any ESLint error, or when a file's warning count for a rule grows
 past `lint-baseline.json`. Lower the baseline after removing warnings; never
 raise it to make a change pass.
+
+`.omi/lint-changed.sh` is the OMI Flow gate. It applies the same rules and
+baseline to the files that differ from `origin/main`, uncommitted and new ones
+included, out of those `pnpm lint` lints. A change under `packages/lint/`, to a
+`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` or a `tsconfig*.json`
+runs the full lint. It does not see an error a change causes in a file it left
+alone (an exported type, a deleted module): `pnpm lint` in CI does.
 
 ## Why TypeScript 6.0 here
 
