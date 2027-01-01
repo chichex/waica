@@ -210,6 +210,56 @@ describe('an edit-mode stage while the files of a changed list load (issue #449)
   })
 })
 
+const LONG = new THREE.AnimationClip('long', 2, [new THREE.QuaternionKeyframeTrack('legL.quaternion', [0, 2], [0, 0, 0, 1, 0.5, 0, 0, 0.8660254037844386])])
+
+/** `long` held at 0.3 s, over a list that can change to files held back. */
+async function holdingLong() {
+  const held = heldFiles(files)
+  const rig = await animatedRig({ initialClip: 'long' }, { files: held.files, clips: [LONG] })
+  rig.animator.setClipTime(0.3)
+  step(rig.game, 2)
+  return { ...rig, held }
+}
+
+/** Steps, lets the file of a changed list arrive, and steps again. */
+async function arrive({ game, held }: Awaited<ReturnType<typeof holdingLong>>): Promise<void> {
+  step(game, 1)
+  await held.settle(game, MOVES)
+  await flush()
+  step(game, 1)
+}
+
+describe('a held clip over changes of the list (issue #562)', () => {
+  it('stays held at the same second once the files load', async () => {
+    const rig = await holdingLong()
+    rig.animator.animationFiles = [MOVES]
+    await arrive(rig)
+
+    expect(rig.animator.inspectState()).toMatchObject({ current: 'long', time: 0.3, playing: false })
+  })
+
+  it('takes nothing from the old clip on a second change once the game asked for a second', async () => {
+    const rig = await holdingLong()
+    rig.animator.animationFiles = [MOVES]
+    rig.animator.setClipTime(0.8)
+    rig.animator.animationFiles = []
+    await arrive(rig)
+
+    expect(rig.animator.inspectState()).toMatchObject({ current: 'long', time: 0.8, playing: false })
+  })
+
+  it('takes nothing from the old clip on a second change once the game asked for another', async () => {
+    const rig = await holdingLong()
+    rig.animator.animationFiles = [MOVES]
+    rig.animator.play('walk')
+    rig.animator.animationFiles = []
+    await arrive(rig)
+
+    expect(rig.animator.inspectState()).toMatchObject({ current: 'walk', playing: true })
+    expect(rig.animator.inspectState().time).toBeLessThan(0.1)
+  })
+})
+
 it('expects no clips once its entity is destroyed (issue #449)', async () => {
   const { game, entity, animator } = await animatedRig({ animationFiles: [MOVES] }, { files })
   entity.destroy()

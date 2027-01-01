@@ -103,6 +103,30 @@ describe('turns extracted from base clips', () => {
   })
 })
 
+describe('the turn of a clip the game moves (issue #562)', () => {
+  it('turns by what the root does between the two seconds, forward and back', async () => {
+    const game = await turnGame(turnRig(true))
+    step(game, 30)
+
+    animatorOf(game).setClipTime(0.8)
+    step(game, 1)
+    expectFacing(game, 0.8 * QUARTER)
+    animatorOf(game).setClipTime(0.2)
+    step(game, 1)
+
+    expectFacing(game, 0.2 * QUARTER)
+  })
+
+  it('turns nothing placing a clip as it starts', async () => {
+    const game = await turnGame(rigEntity('Rig', { fade: 0, clips: { turn: { rootTurn: true } } }))
+
+    animatorOf(game).play('turn', { at: 0.5 })
+    step(game, 1)
+
+    expect(animatorOf(game).inspectState().rootTurnRadians).toBeCloseTo(QUARTER / 60, 6)
+  })
+})
+
 it.each(['fade', 'blend'])('weighs each source’s turn by its share in a %s', async (mix) => {
   const blend = { param: 'mix', points: [{ clip: 'idle', at: 0 }, { clip: 'turn', at: 1 }], smoothing: 0 }
   const game = await turnGame(rigEntity('Rig', { initialClip: 'idle', fade: 0.5, clips: { turn: { rootTurn: true } }, blends: { Mix: blend } }))

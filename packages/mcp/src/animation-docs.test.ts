@@ -158,6 +158,33 @@ describe('the docs of the name an entry gives a clip (issue #558)', () => {
   })
 })
 
+describe('the docs of the second a game chooses (issue #562)', () => {
+  const file = '0094-a-game-chooses-the-second-a-clip-shows.md'
+
+  it('records the decision in ADR 0094, ADR 0029 cites it and the glossary says the Animator does it', async () => {
+    const adr = await text(`docs/adr/${file}`)
+
+    expect(adr).toMatch(/^# A game chooses the second a clip shows/)
+    for (const topic of [/`setClipTime\(second\)`/, /`play\(name, \{ at \}\)`/, /never finishes/, /root motion/i, /pending/, /blend/]) {
+      expect(adr, String(topic)).toMatch(topic)
+    }
+    expect(await text('docs/adr/0029-models-animate-through-an-animator-the-simulation-steps.md')).toContain(`[ADR 0094](./${file})`)
+    expect(await text('CONTEXT.md')).toMatch(/\*\*Animator\*\*:\n[^\n]*choose the second/)
+  })
+
+  it('documents it in the README’s 0.40.0 note, with the axe, and in the Animator bullet', async () => {
+    const readme = await text('packages/engine/README.md')
+    const start = readme.indexOf('## New in 0.40.0')
+    const note = readme.slice(start, readme.indexOf('\n## ', start + 1))
+    for (const topic of [/`setClipTime\(second\)`/, /`play\(name, \{ at \}\)`/, /`clipDuration\(name\)`/, /An axe/, /From walk to run/, /feet follow/]) {
+      expect(note, String(topic)).toMatch(topic)
+    }
+    for (const topic of [/`setClipTime\(second\)`/, /`play\(name, \{ at \}\)`/]) {
+      expect(await bulletOf('Animator'), String(topic)).toMatch(topic)
+    }
+  })
+})
+
 describe('the docs of the Animator’s layers (issue #460)', () => {
   it('records the decision in ADR 0068, with the overlap, the root motion and the room for additive layers, and ADR 0033 cites it', async () => {
     const file = '0068-an-animator-plays-clips-on-layers-over-the-base.md'

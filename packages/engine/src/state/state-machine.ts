@@ -354,8 +354,13 @@ export class StateMachine extends Component {
     const resolved = this.resolveFacingClip(target, this.states[this.current]?.clip ?? this.current)
     if (!resolved) return
     this.mirror(target, resolved)
-    if (resolved.clip === target.current) return
+    if (resolved.clip === this.clipOf(target)) return
     target.play(resolved.clip)
     this.requestedClip = resolved.clip
+  }
+
+  /** The clip the target is on. One whose clips are pending names none (an Animator loading a changed `animationFiles`): what was asked of it stands. */
+  private clipOf(target: ClipTarget): string | undefined {
+    return target.current ?? (target.clipsPending ? this.requestedClip : undefined)
   }
 }

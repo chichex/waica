@@ -14,6 +14,7 @@ import { type AnimatorLayer, AnimatorLayers } from './animator-layers.js'
 export type { AnimatorLayer } from './animator-layers.js'
 import { AnimatorMix, type MixSource } from './animator-mix.js'
 import { AnimatorParams } from './animator-params.js'
+import { AnimatorRequests } from './animator-requests.js'
 import { AnimatorTravel } from './animator-root-motion.js'
 import type { AnimatorClipOverride } from './animator-sources.js'
 export type { AnimatorClipOverride } from './animator-sources.js'
@@ -41,8 +42,9 @@ import { Model } from './model.js'
  * once a bone map converts them (issue #449). A layer of `layers` plays a clip
  * on part of the skeleton over all that (issue #460, ADR 0068), or adds it to
  * the pose below (issue #465, ADR 0073), at the game's request: the
- * StateMachine drives the rest of the body and never a layer. In a 2D scene it
- * creates nothing.
+ * StateMachine drives the rest of the body and never a layer. The game can also
+ * choose the second that the clip of the base shows (`setClipTime`, issue #562,
+ * ADR 0094). In a 2D scene it creates nothing.
  */
 export class Animator extends Component implements ClipTarget {
   static override componentName = 'Animator'
@@ -55,7 +57,7 @@ export class Animator extends Component implements ClipTarget {
     rootBone: { label: 'Root motion bone' },
   } satisfies Record<string, ParamSpec>
   static override transient = [
-    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requested', 'replaced', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton', 'physicsPose',
+    'current', 'mixer', 'sources', 'mix', 'params', 'built', 'requests', 'warned', 'attached', 'handle', 'files', 'names', 'pending', 'rootTravel', 'layerMix', 'skeleton', 'physicsPose',
   ]
 
   /** The clip that plays once the model settles, when nothing asked for one before. */
@@ -116,10 +118,11 @@ export class Animator extends Component implements ClipTarget {
   private readonly params = new AnimatorParams()
   /** Each blend the current build made playable, by name, and the parameter it reads; null before a build. */
   private built: ReadonlyMap<string, string> | null = null
-  /** The clip the next build plays: the last one asked for while it is pending. */
-  private requested: string | undefined
-  /** The clip that played when the pending build was asked for: it goes on when that build has no clip of the name requested. */
-  private replaced: string | undefined
+  /** What the game asked of the base: applied at once, or kept for the next build while it is pending. */
+  private readonly requests = new AnimatorRequests(this.sources, this.mix, {
+    fade: (clip) => this.fadeInto(clip),
+    warn: (key, message) => this.warnOnce(key, `[waica] "${this.entity.name}": ${message}`),
+  })
   private readonly warned = new Set<string>()
   private attached = false
   /** The Model handle the mixer was built over, or is waiting on: a Model rebuild replaces it (review of PR #168). */
@@ -172,26 +175,38 @@ export class Animator extends Component implements ClipTarget {
    * and from any other a fade over the clip's own `clips[name].fade`, else
    * `fade` seconds, every sounding clip leaving from the weight it has (ADR 0033).
    * While clips are pending, the last one asked for plays once they are there.
+   * A clip held by `setClipTime` goes on by itself from where it is. `at` is the
+   * second a clip starts at (issue #562): it places one that starts, or that
+   * started and took no step yet, and moves no other.
    */
-  play(name: string): void {
+  play(name: string, { at }: { at?: number } = {}): void {
     if (this.physicsPose || this.game.space !== '3d') return
-    if (this.filesChanged()) {
-      // Changed since the last step: this clip may be one of the new files'.
-      this.expectBuild()
-      this.attach()
-    }
-    if (!this.mixer || this.pending) {
-      this.requested = name
-      return
-    }
-    const source = this.sources.get(name)
-    if (!source) {
-      this.warnOnce(name, `[waica] "${this.entity.name}": no clip "${name}"`)
-      return
-    }
-    if (source === this.mix.target && !source.finished) return
-    this.current = name
-    this.mix.enter(source, this.fadeInto(name))
+    this.followFiles()
+    const second = at === undefined ? undefined : this.requests.finite(at, 'play')
+    if (!this.mixer || this.pending) this.requests.queuePlay(name, second)
+    else if (this.requests.play(name, second)) this.current = name
+  }
+
+  /**
+   * Holds the clip that plays at `second` (issue #562, ADR 0094), until another
+   * one, a `play`, or null, which gives it back to its own advance from there.
+   * It shows from the next step of the Animator, with its fades and layers as
+   * ever, and a held clip never finishes. A second outside the clip is brought
+   * to its start or its end. Root motion travels what the root does between the
+   * second shown and the new one. On a blend, without a clip, or for a value
+   * that is not a finite number, it warns once and changes nothing.
+   */
+  setClipTime(second: number | null): void {
+    if (this.physicsPose || this.game.space !== '3d') return
+    if (second !== null && this.requests.finite(second, 'setClipTime') === undefined) return
+    this.followFiles()
+    if (!this.mixer || this.pending) this.requests.queueTime(second, this.initialClip)
+    else this.requests.setTime(second)
+  }
+
+  /** How many seconds the clip `name` lasts; undefined for a blend, for no clip of that name and while clips are pending. */
+  clipDuration(name: string): number | undefined {
+    return this.clipsPending ? undefined : this.sources.get(name)?.duration
   }
 
   /**
@@ -277,8 +292,7 @@ export class Animator extends Component implements ClipTarget {
     this.physicsPose = false
     this.files.ignore(this.fileSources())
     this.pending = false
-    this.requested = undefined
-    this.replaced = undefined
+    this.requests.forget()
     this.attached = true
     this.advance(0)
     this.skeleton.cut()
@@ -310,8 +324,7 @@ export class Animator extends Component implements ClipTarget {
     this.params.clear()
     this.mix.clear()
     this.current = undefined
-    this.requested = undefined
-    this.replaced = undefined
+    this.requests.forget()
     if (this.initialClip && !this.pending) this.play(this.initialClip)
   }
 
@@ -443,10 +456,16 @@ export class Animator extends Component implements ClipTarget {
     })
   }
 
-  /** Leaves the next build pending, with the clip playing now as its request unless a `play` made one since. */
+  /** `animationFiles` changed since the last step: what is asked now may be about the new files. */
+  private followFiles(): void {
+    if (!this.filesChanged()) return
+    this.expectBuild()
+    this.attach()
+  }
+
+  /** Leaves the next build pending, with the clip playing now as its request unless the game made one since. */
   private expectBuild(): void {
-    this.replaced = this.current ?? this.replaced
-    this.requested ??= this.current
+    this.requests.expect(this.current)
     // As before any play: a script that asks for a clip only when it is not the current one asks again.
     this.current = undefined
     this.attached = false
@@ -489,12 +508,7 @@ export class Animator extends Component implements ClipTarget {
     this.built = readers
     this.names = [...this.sources.keys()]
     this.pending = false
-    const first = this.requested ?? this.initialClip
-    const { replaced } = this
-    this.requested = undefined
-    this.replaced = undefined
-    if (first) this.play(first)
-    if (this.current === undefined && replaced !== undefined && this.sources.has(replaced)) this.play(replaced)
+    this.current = this.requests.answer(this.initialClip)
     // The pose goes from the held one to the new clip's, with no frame of the rest in between. In edit mode a stage
     // shows the rest until a preview steps it, as a freshly built one does.
     if (held && this.game.simulate) this.advance(0)

@@ -291,6 +291,18 @@ it('goes on between the poses of a clip that fades in', async () => {
   expect(stepsDrawn(frames(TO_STEP_17)).exact).toEqual([])
 })
 
+it('goes on between the two poses of a clip that the game moves to another second, with no cut (issue #562)', async () => {
+  const { animator, frames } = await open([heroWith()])
+  frames(TO_STEP_12)
+
+  animator.setClipTime(0.75)
+  const shown = frames(TO_STEP_17)
+
+  expect(stepsDrawn(shown).exact).toEqual([])
+  const [, ...legs] = travelsOf(defined(shown.find(({ step }) => step === 13)))
+  expect(Math.max(...legs)).toBeGreaterThan(0.4)
+})
+
 it('interpolates a ragdoll only for drawing and cuts back to animation on recovery', async () => {
   const character = { ...STANDING, position: [0, 2, 0] as [number, number, number], components: [...defined(STANDING.components), ...WALK_BODY] }
   const { game, hero, animator, frames } = await open([character])
