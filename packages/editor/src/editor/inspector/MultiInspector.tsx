@@ -3,7 +3,7 @@ import { useArchetype, type ArchetypeManifest } from '../../project/archetype'
 import { resolveComponents } from '../../scene/ops'
 import { collisionParamDiagnostics, type ParamDiagnostic } from '../collision-category-diagnostics'
 import { entityIcon } from '../icons'
-import { ANIMATION_KEYS, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
+import { ANIMATION_KEYS, boundedComponentChange, componentDefaults, componentKeys, componentLabel, hasNoRow } from './component-meta'
 import type { InspectorProps } from './inspector-props'
 import { PropRow } from './PropRow'
 import { isLightShadowFlag, isLightShadowOverride, LightShadowFlagRow } from './light-shadow-overrides'
@@ -125,7 +125,7 @@ function MultiComponentSection({ type, comps, names, archetype, onMultiProp }: M
             spec={uniform ? spec : { ...spec, label: `${spec?.label ?? key} (mixed)` }}
             value={values[0] === undefined ? 0 : values[0]}
             diagnostics={multiCollisionDiagnostics(type, key, names, values)}
-            onChange={(value) => onMultiProp(names, type, key, value)}
+            onChange={boundedComponentChange(type, key, (value) => onMultiProp(names, type, key, value))}
           />
         )
       })}

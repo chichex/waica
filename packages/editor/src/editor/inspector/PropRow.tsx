@@ -205,7 +205,7 @@ const KIND_ROWS: Partial<Record<NonNullable<ParamSpec['kind']>, (props: KindRowP
     <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y']} onChange={onChange} />
   ),
   vector3: ({ label, name, value, onChange, spec }) => (
-    <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y', 'z']} onChange={onChange} />
+    <VectorParamRow label={spec.label ?? label} name={name} value={value} axes={['x', 'y', 'z']} min={spec.min} onChange={onChange} />
   ),
   'vector2-list': ({ label, name, value, onChange, spec }) => (
     <VectorListParamRow label={spec.label ?? label} name={name} value={value} onChange={onChange} />

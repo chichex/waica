@@ -12,7 +12,7 @@ import { useViewportPointer } from './use-viewport-pointer'
 import { navigate3d, useViewport3dShortcuts } from './viewport-3d-keys'
 import { isThreeDScene } from './viewport-camera'
 import { frameEditView, zoomEditView } from './viewport-game'
-import type { TransformChange, ViewportComponentVisibility, ViewportHandle } from './viewport-live'
+import type { TransformChange, ViewportComponentVisibility, ViewportHandle, ViewportLive } from './viewport-live'
 import { ViewportGridTools, ViewportNavTools, ViewportTransformTools } from './ViewportTools'
 
 export type { ViewportComponentVisibility, ViewportHandle } from './viewport-live'
@@ -104,6 +104,8 @@ interface Props {
   onDropPrefab?(ref: string, world: [number, number] | [number, number, number]): void
   /** Commits the transforms a released 3D gizmo drag left, all at once (issue #173 CA-19, CA-21). */
   onTransformed?: (changes: TransformChange[]) => void
+  componentEdit?: ViewportLive['componentEdit']
+  onComponentEdited?: ViewportLive['onComponentEdited']
   /**
    * The Prefab Stage (issue #297, ADR 0052). In a 3D scene it shows no scene
    * camera and no gizmo or 🎥, since a prefab has neither a camera nor a pose of
@@ -146,11 +148,11 @@ function ViewportChrome({ session, mode, threeD, prefabStage, showCamera, grid, 
 }
 
 export const Viewport = forwardRef<ViewportHandle, Props>(function Viewport(
-  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, copiesBrush, onCopiesStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed, prefabStage = false },
+  { scene, scenePath, sceneCatalog, registry, epoch, mode, bindings, stats, music, viewHeight = 12, background = 0x1a1a2e, resolution, showCamera = false, grid = DEFAULT_EDITOR_SETTINGS.grid, onGridChange, componentVisibility = DEFAULT_COMPONENT_VISIBILITY, tilemapBrush, onTilemapStroke, copiesBrush, onCopiesStroke, project, selected, multiSelected, onSelect, onToggleSelect, onRangeSelect, onSelectCamera, onMoved, onMovedMany, onCameraMoved, onBoxResized, onBoxMoved, onPolygonChanged, onDropPrefab, onTransformed, componentEdit, onComponentEdited, prefabStage = false },
   ref,
 ) {
   const settings3d = useViewport3dSettings()
-  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, copiesBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, prefabStage }
+  const live = { scene, scenePath, sceneCatalog, registry, bindings, stats, music, resolution, selected, multiSelected, mode, grid: effectiveGrid(scene, grid), componentVisibility, tilemapBrush, copiesBrush, project, helpers3d: settings3d.helpers, gizmo: settings3d.gizmo, onTransformed, componentEdit, onComponentEdited, prefabStage }
   const session = useViewportGame(live, { epoch, mode, background, showCamera, viewHeight, onSelect })
   const { surfaceRef, uiFrameRef, uiScaleRef, view3dRef } = session
   useViewportHandle(ref, session)

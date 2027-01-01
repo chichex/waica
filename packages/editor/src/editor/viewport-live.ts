@@ -1,5 +1,6 @@
 import type { CollisionPoint, Game, GameResolution, InputBindings, SceneJson, SceneRegistry, StatValue, TransformJson } from '@waica/engine'
 import type { GridSettings } from '../project/editor-settings'
+import type { ComponentEditMode, ComponentEditPatch } from './component-edit-mode'
 import type { GizmoSettings } from './editor-view-settings'
 import type { CopiesBrush } from './model-copies-brush'
 import type { TilemapBrushSelection } from './tilemap-brush'
@@ -59,6 +60,8 @@ export interface ViewportLive {
   gizmo?: GizmoSettings
   /** Commits the transforms a released gizmo drag left (issue #173 CA-19, CA-21). */
   onTransformed?: (changes: TransformChange[]) => void
+  componentEdit?: ComponentEditMode | null
+  onComponentEdited?: (target: ComponentEditMode, props: ComponentEditPatch) => void
   /**
    * The Prefab Stage (issue #297): in 3D it has no scene camera to show and no
    * gizmo, lights itself while the prefab brings no light, and frames the prefab.

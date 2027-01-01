@@ -56,10 +56,10 @@ describe('entity transform rows in a 3D scene (CA-21)', () => {
   })
 })
 
-describe('the size rows of a Collider (issue #466)', () => {
-  const solid = (name: string, shape?: string): SceneEntityJson => ({ name, components: [{ type: 'Collider', props: { ...(shape && { shape }), size: [1, 2, 3] } }] })
-  const shownSizes = (): string[] => ['Size', 'Radius', 'Height'].filter((label) => screen.queryByText(label, { selector: 'span' }) !== null || screen.queryByText(`${label} (mixed)`, { selector: 'span' }) !== null)
+const solid = (name: string, shape?: string): SceneEntityJson => ({ name, components: [{ type: 'Collider', props: { ...(shape && { shape }), size: [1, 2, 3] } }] })
+const shownSizes = (): string[] => ['Size', 'Radius', 'Height'].filter((label) => screen.queryByText(label, { selector: 'span' }) !== null || screen.queryByText(`${label} (mixed)`, { selector: 'span' }) !== null)
 
+describe('the size rows of a Collider (issue #466)', () => {
   it.each<[string | undefined, string[]]>([
     [undefined, ['Size']],
     ['box', ['Size']],
@@ -75,10 +75,43 @@ describe('the size rows of a Collider (issue #466)', () => {
     expect(shownSizes()).toEqual(sizes)
     expect(row('Offset')).toBeDefined()
   })
+})
+
+describe('Collider authoring in the Inspector (issue #520)', () => {
+  it('clamps a new box dimension, not the other axes or offset, without editing on open', () => {
+    const entity: SceneEntityJson = { name: 'Box', components: [{ type: 'Collider', props: { size: [0.005, 2, 0.006], offset: [-1, 0, 0] } }] }
+    const props = renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '3d' })
+    expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Size x' }).value).toBe('0.005')
+    expect(props.onProp).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Size y' }), { target: { value: '-1' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Box', 'Collider', 'size', [0.005, 0.01, 0.006])
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Offset x' }), { target: { value: '-3' } })
+    expect(props.onProp).toHaveBeenLastCalledWith('Box', 'Collider', 'offset', [-3, 0, 0])
+  })
+
+  it.each([['Radius', 'radius'], ['Height', 'height']])('clamps new %s edits at the same floor', (label, key) => {
+    const props = renderInspector({ kind: 'entity', entity: solid('Capsule', 'capsule'), sceneName: 'main', space: '3d' })
+    fireEvent.change(screen.getByRole('spinbutton', { name: label }), { target: { value: '-2' } })
+    expect(props.onProp).toHaveBeenCalledWith('Capsule', 'Collider', key, 0.01)
+  })
+
+  it('offers no view editing for a 2D entity or for the prefab itself', () => {
+    const entity = solid('Solid')
+    const overrides = { viewEdit: { toggle: vi.fn() } }
+    renderInspector({ kind: 'entity', entity, sceneName: 'main', space: '2d' }, overrides)
+    expect(screen.queryByRole('button', { name: 'Edit in view' })).toBeNull()
+    cleanup()
+
+    const prefab = { waicaPrefab: 1, type: 'object', components: entity.components ?? [] } as const
+    renderInspector({ kind: 'prefab', ref: 'objects/solid', prefab }, overrides, 'third-person')
+    expect(screen.queryByRole('button', { name: 'Edit in view' })).toBeNull()
+  })
 
   it('of several entities are the ones that every shape reads', () => {
-    renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Ball', 'sphere'), solid('Drum', 'cylinder')] })
+    const props = renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Ball', 'sphere'), solid('Drum', 'cylinder')] })
     expect(shownSizes()).toEqual(['Radius'])
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Radius' }), { target: { value: '-1' } })
+    expect(props.onMultiProp).toHaveBeenCalledWith(['Ball', 'Drum'], 'Collider', 'radius', 0.01)
     cleanup()
 
     renderInspector({ kind: 'multi', sceneName: 'main', entities: [solid('Rock', 'hull'), solid('Drum', 'cylinder')] })

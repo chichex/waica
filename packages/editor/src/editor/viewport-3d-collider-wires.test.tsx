@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock(
@@ -12,21 +12,13 @@ vi.mock(
 
 import { Collider, GltfModelBackend, Model, THREE, type Game, type SceneComponentJson, type SceneJson } from '@waica/engine'
 import { boxFile, ShapedModels } from '../../../engine/src/physics-3d/test-model-collider'
-import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
-import { installViewportHost, liveGame, mountViewport, removeViewportHost } from './test-viewport'
+import { gizmoArrowAt, installViewportHost, liveGame, mountViewport, mouseAt, removeViewportHost, tickViewport as tick } from './test-viewport'
 
 // Issue #466: the wires of the shapes that are not a box, a sphere or a capsule.
 
 beforeEach(installViewportHost)
 afterEach(removeViewportHost)
-
-/** Draws one frame of the live Viewport, once its loop runs. */
-async function tick(): Promise<void> {
-  const loop = (): ((time: number) => void) | null | undefined => fakeRendering.renderers.find((renderer) => !renderer.disposed && renderer.loop)?.loop
-  await act(() => vi.waitFor(() => expect(loop()).toBeTruthy(), { timeout: 5_000 }))
-  act(() => defined(loop() ?? undefined, 'the loop of the Viewport')(16))
-}
 
 /** The edit view of a scene with one Collider of that shape at (1, 0, 0), after the components given and with the extra shapes given. */
 async function viewOf(shape: string, before: SceneComponentJson[] = [], shapes: unknown[] = []): Promise<Game> {
@@ -117,4 +109,90 @@ it.each(['mesh', 'hull'])('of a %s appears with the file of its Model and change
   await game.assets.ready()
   await tick()
   expect(wired(game)).toEqual([0, 0, -1, 2, 2, 1])
+})
+
+async function editing(shape: string) {
+  const path = 'src/scenes/collider.scene.json'
+  const onComponentEdited = vi.fn()
+  const scene: SceneJson = {
+    waicaScene: 3,
+    render: { space: '3d' },
+    camera: { kind: 'perspective', position: [6, 5, 8], target: [0, 0, 0] },
+    entities: [{ name: 'Solid', components: [{ type: 'Collider', props: { shape, size: [2, 2, 2], height: 3, shapes: [{ offset: [3, 0, 0] }] } }] }],
+  }
+  const mode = { scenePath: path, entity: 'Solid', type: 'Collider' } as const
+  const view = mountViewport({ scene, scenePath: path, selected: 'Solid', componentEdit: mode, registry: { components: { Collider } }, onComponentEdited })
+  await tick()
+  return { view, game: liveGame(view), mode, onComponentEdited }
+}
+
+it.each([[0, -1], [0, 1], [1, -1], [1, 1], [2, -1], [2, 1]])('resizes box face %i/%i without moving the opposite face or extras', async (axis, side) => {
+  const { view, game, mode, onComponentEdited } = await editing('box')
+  const mark = defined(game.scene.getObjectByName(`waica:editor-collider-size-box-${axis}-${side}`))
+  const from = mark.position.clone()
+  const to = from.clone().setComponent(axis, 2 * side)
+  const extras = extrasWired(game)
+  fireEvent.pointerDown(view.canvas, mouseAt(game, from.toArray()))
+  fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray()))
+  await tick()
+
+  const expectedSize = [2, 2, 2]
+  expectedSize[axis] = 3
+  const expectedOffset = [0, 0, 0]
+  expectedOffset[axis] = side / 2
+  const bounds = defined(wired(game))
+  expect(bounds[axis + (side === 1 ? 0 : 3)]).toBe(-side)
+  expect(bounds[axis + (side === 1 ? 3 : 0)]).toBe(2 * side)
+  expect(extrasWired(game)).toEqual(extras)
+  expect(onComponentEdited).not.toHaveBeenCalled()
+
+  fireEvent.pointerUp(defined(view.canvas.parentElement), mouseAt(game, to.toArray(), { clientX: -20 }))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { size: expectedSize, offset: expectedOffset })
+})
+
+it.each([
+  { shape: 'box', handle: 'box-0-1', delta: [-3, 0, 0], expected: { size: [0.01, 2, 2], offset: [-0.995, 0, 0] } },
+  { shape: 'sphere', handle: 'radius', delta: [-1, 0, -1], expected: { radius: 0.01 } },
+  { shape: 'capsule', handle: 'radius', delta: [2, 0, 2], expected: { radius: 1.5 } },
+  { shape: 'capsule', handle: 'height', delta: [0, -1.4, 0], expected: { height: 1 } },
+] as const)('clamps the $shape $handle after applying the position step', async ({ shape, handle, delta, expected }) => {
+  const { view, game, mode, onComponentEdited } = await editing(shape)
+  const start = defined(game.scene.getObjectByName(`waica:editor-collider-size-${handle}`)).position.clone()
+  const to = start.clone().add(new THREE.Vector3(...delta))
+  fireEvent.pointerDown(view.canvas, mouseAt(game, start.toArray()))
+  fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray(), { ctrlKey: true }))
+  fireEvent.pointerUp(view.canvas, mouseAt(game, to.toArray()))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, expected)
+})
+
+it.each(['X', 'Y', 'Z'] as const)('moves a cylinder on local %s even though it has no size marks', async (axis) => {
+  const { view, game, mode, onComponentEdited } = await editing('cylinder')
+  const index = 'XYZ'.indexOf(axis)
+  const before = defined(wired(game))
+  const from = gizmoArrowAt(game, axis)
+  const to = from.clone().setComponent(index, from.getComponent(index) + 0.7)
+  const expected = [0, 0, 0]
+  expected[index] = 0.5
+  expect(game.scene.children.some((child) => child.name.startsWith('waica:editor-collider-size-') && child.visible)).toBe(false)
+  fireEvent.pointerDown(view.canvas, mouseAt(game, from.toArray()))
+  fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray(), { ctrlKey: true }))
+  await tick()
+
+  expect(wired(game)).toEqual(before.map((edge, i) => edge + (expected[i % 3] ?? 0)))
+  expect(colliderOf(game).entity.position.toArray()).toEqual([0, 0, 0])
+  fireEvent.pointerUp(view.canvas, mouseAt(game, to.toArray()))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { offset: expected })
+})
+
+it('snaps a sphere radius to the current position step while Ctrl is held', async () => {
+  const { view, game, mode, onComponentEdited } = await editing('sphere')
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Position snap step' }), { target: { value: '0.25' } })
+  const start = defined(game.scene.getObjectByName('waica:editor-collider-size-radius')).position.clone()
+  const to = start.clone().multiplyScalar(1.6)
+  fireEvent.pointerDown(view.canvas, mouseAt(game, start.toArray()))
+  fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray(), { ctrlKey: true }))
+  await tick()
+  expect(wired(game)).toEqual([-0.75, -0.75, -0.75, 0.75, 0.75, 0.75])
+  fireEvent.pointerUp(view.canvas, mouseAt(game, to.toArray()))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { radius: 0.75 })
 })

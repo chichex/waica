@@ -34,6 +34,7 @@ export function SceneViewport({
   const [visibility] = core.stage.visibility
   const [tilemapBrush] = core.stage.tilemapBrush
   const [copiesBrush] = core.stage.copiesBrush
+  const [componentEdit] = core.stage.componentEdit
   return (
     <Viewport
       ref={viewportRef}
@@ -47,6 +48,7 @@ export function SceneViewport({
       componentVisibility={visibility}
       tilemapBrush={tilemapBrush}
       copiesBrush={copiesBrush}
+      componentEdit={componentEdit}
       {...projectSettingsProps(core)}
       {...sceneSelectHandlers(core, scene.path)}
       {...sceneMoveHandlers(core, scene.scene)}
@@ -115,6 +117,9 @@ function sceneShapeHandlers(core: EditorCore, scene: SceneJson) {
   return {
     onTilemapStroke: (name, cells) => core.commit(withProps(name, 'Tilemap', { cells })),
     onCopiesStroke: (name, copies) => core.commit(withProps(name, 'Model', { copies })),
+    onComponentEdited: ({ entity, type, scenePath }, props) => {
+      if (scenePath === core.scenes.loadedScenePath) core.commit(withProps(entity, type, props))
+    },
     // The viewport already holds the live values: non-structural commit.
     // Anchored resize moves the center too, so the offset lands in the
     // same undo step as the size.

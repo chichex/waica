@@ -33,12 +33,12 @@ type InspectorProps = ComponentProps<typeof Inspector>
  * method.
  */
 export type SpiedInspectorProps = {
-  [K in keyof InspectorProps]-?: NonNullable<InspectorProps[K]> extends (
+  [K in keyof InspectorProps as Exclude<K, 'viewEdit'>]-?: NonNullable<InspectorProps[K]> extends (
     ...args: infer A
   ) => infer R
     ? Mock<(...args: A) => R>
     : InspectorProps[K]
-}
+} & Pick<InspectorProps, 'viewEdit'>
 
 /** Spies for the edits an entity (or a multi-selection of them) can make. */
 function entityCallbacks() {

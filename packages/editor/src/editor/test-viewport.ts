@@ -2,10 +2,12 @@
 // world-to-client mapping, shared scenes and a StrictMode mount helper. The
 // suites themselves mock three's WebGPURenderer (vi.mock must stay hoisted in
 // each test file).
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { TransformControls, TransformControlsGizmo } from 'three/addons/controls/TransformControls.js'
 import { createElement, type ComponentProps } from 'react'
-import { vi } from 'vitest'
-import { Solid, Tilemap, type Game, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { expect, vi } from 'vitest'
+import { Solid, THREE, Tilemap, type Game, type SceneJson, type SceneRegistry } from '@waica/engine'
+import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
 import type { GridSettings } from '../project/editor-settings'
 import { Viewport, type ViewportHandle } from './Viewport'
@@ -92,6 +94,43 @@ export function drag(canvas: HTMLCanvasElement, { from, to, shiftKey = false }: 
 export function mouseAt(game: Game, [x, y, z]: readonly [number, number, number], init: object = {}) {
   const drawn = defined(game.worldToScreen({ x, y, z }), 'a visible point')
   return { clientX: drawn.x, clientY: drawn.y, pointerId: 1, pointerType: 'mouse', button: 0, ...init }
+}
+
+export async function tickViewport(): Promise<void> {
+  const loop = (): ((time: number) => void) | null | undefined => fakeRendering.renderers.find((renderer) => !renderer.disposed && renderer.loop)?.loop
+  await act(() => vi.waitFor(() => expect(loop()).toBeTruthy(), { timeout: 5_000 }))
+  act(() => defined(loop() ?? undefined, 'the loop of the Viewport')(16))
+}
+
+export function gizmoControls(game: Game): TransformControls {
+  const root = defined(game.scene.getObjectByName('waica:editor-gizmo'))
+  const controls: unknown = Reflect.get(root, 'controls')
+  if (!(controls instanceof TransformControls)) throw new Error('missing TransformControls')
+  return controls
+}
+
+function geometryCenter(arrow: THREE.Object3D): THREE.Vector3 | null {
+  const geometry: unknown = Reflect.get(arrow, 'geometry')
+  if (!(geometry instanceof THREE.BufferGeometry)) return null
+  geometry.computeBoundingBox()
+  return defined(geometry.boundingBox).getCenter(new THREE.Vector3()).applyMatrix4(arrow.matrixWorld)
+}
+
+/** A visible arrow tip, choosing the other end if a different axis is in front of it. */
+export function gizmoArrowAt(game: Game, axis: 'X' | 'Y' | 'Z'): THREE.Vector3 {
+  const controls = gizmoControls(game)
+  const root = controls.getHelper()
+  root.updateMatrixWorld(true)
+  const gizmo = root.children.find((child): child is TransformControlsGizmo => child instanceof TransformControlsGizmo)
+  const arrows = defined(gizmo).gizmo.translate.children.filter((child) => child.name === axis && child.visible).slice(0, 2)
+  for (const arrow of arrows) {
+    const tip = geometryCenter(arrow)
+    if (!tip) continue
+    const { x, y } = tip.clone().project(game.camera)
+    controls.pointerHover({ x, y, button: 0 } as PointerEvent)
+    if (controls.axis === axis) return tip
+  }
+  throw new Error(`no exposed Move arrow ${axis}`)
 }
 
 /** Presses at the first of some world points of a 3D scene and goes through the others, without letting go. */
