@@ -338,7 +338,7 @@ export async function runEditor3dLeg({ root, viteBin, chrome, playwright, label,
     await helpers.keepScreenshot(`${label}-editor-3d-after-orbit.png`, afterOrbit)
     const preview = await previewLocomotion(page)
     const newPrefab = await newObjectMatchesScaffold(page, { ...mcp, label })
-    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label })
+    const prefabStage = await runPrefabStageFlow({ page, inspector, helpers, label, includeShadows })
     const compressed = await inOwnPage(browser, editor.url, runCompressedModelFlow)
     const copies = await inOwnPage(browser, editor.url, runPaintCopiesFlow)
     // Requested shadow visuals remain strict; CLI policy makes WebGPU opt-in.

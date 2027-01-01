@@ -60,13 +60,20 @@ interface NavToolsProps {
   onFrameCamera?: () => void
   /** A 3D scene: 🎥 goes to the scene camera's pose, and F frames the selection (issue #173 CA-12, CA-15). */
   onFrameSelection?: () => void
+  /** Only the 3D Prefab Stage has a shadow-catching ground. */
+  ground?: { shown: boolean; onChange: (shown: boolean) => void }
 }
 
-/** Zoom buttons and, on scene viewports, the jump to the scene camera's framing; in 3D, framing the selection. */
-export function ViewportNavTools({ onZoom, onFrameCamera, onFrameSelection }: NavToolsProps) {
+/** Zoom and framing buttons, with the ground toggle on the 3D Prefab Stage. */
+export function ViewportNavTools({ onZoom, onFrameCamera, onFrameSelection, ground }: NavToolsProps) {
   const threeD = onFrameSelection !== undefined
   return (
     <div className="ed-vp-nav">
+      {ground && (
+        <button title="Show ground" aria-label="Show ground" aria-pressed={ground.shown} className={ground.shown ? 'is-on' : ''} onClick={() => ground.onChange(!ground.shown)}>
+          ▱
+        </button>
+      )}
       <button title="Zoom in" onClick={() => onZoom(1 / 1.25)}>
         ＋
       </button>

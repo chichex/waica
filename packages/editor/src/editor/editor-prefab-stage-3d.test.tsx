@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PrefabJson, SceneJson } from '@waica/engine'
 import rig from '../../../engine/fixtures/rig.glb?inline'
 import { MemFS } from '../fs/project-fs'
+import { DEFAULT_EDITOR_VIEW, saveEditorViewSettings } from './editor-view-settings'
 import { installEditorGlobals, MAIN, openEditor, viewportEntities } from './test-editor-harness'
 import { stubViewportHandle } from './test-editor-stubs'
 import { saveWorkspace } from './workspace'
@@ -45,6 +46,17 @@ async function openHeroStage(archetype: 'third-person' | 'platformer', animator?
   await vi.waitFor(() => expect(viewportEntities()).toEqual(['hero']))
   return { fs, ...opened }
 }
+
+it('saves a prefab edit without adding the stage ground or its preference to the file (issue #528)', async () => {
+  saveEditorViewSettings({ ...DEFAULT_EDITOR_VIEW, ground: false })
+  const { fs, user } = await openHeroStage('third-person')
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Initial clip' }), 'walk')
+
+  await vi.waitFor(async () => {
+    const saved = await fs.readText(HERO_PATH)
+    expect(JSON.parse(saved ?? '{}')).toEqual(heroWith({ initialClip: 'walk' }))
+  }, { timeout: 3000 })
+})
 
 const card = (): HTMLElement => within(screen.getByRole('group', { name: 'Blends' })).getByRole('group', { name: 'Blend Move' })
 const slider = (): HTMLElement => within(card()).getByRole('slider', { name: 'Preview speed' })
