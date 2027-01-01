@@ -182,7 +182,10 @@ class MovingPlatform<Point extends PathPoint3D = never> extends Component {
   }
 
   #path3d(): readonly (PathPoint | PathPoint3D)[] {
-    return this.path === this.#defaultPath ? [[4, 0, 0]] : this.path
+    // A script may write its own points into the array the platform was created with.
+    const [only] = this.path
+    const untouched = this.path === this.#defaultPath && this.path.length === 1 && only?.length === 2 && only[0] === 4 && only[1] === 0
+    return untouched ? [[4, 0, 0]] : this.path
   }
 
   #inspection(): unknown {

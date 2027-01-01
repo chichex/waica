@@ -4,7 +4,7 @@ import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
 import { REST_GAP } from './character-controller.js'
 import {
-  add, cast, dot, fitsRapier, length, minus, posed, restsOn, STILL, stoppedMove, SUPPORT_GAP, times, TOUCH,
+  add, cast, dot, fitsRapier, length, minus, posed, restsOn, STILL, stoppedMove, SUPPORT_GAP, times, TOUCH, touchNormal,
   type Impact, type PlatformPosition, type PosedShape, type SweepMotion,
 } from './platform-geometry.js'
 import type { RapierWorld } from './rapier-module.js'
@@ -60,6 +60,11 @@ function rising(record: BodyRecord): boolean {
   return record.kind === 'kinematic' ? record.vy > 0 : record.body.linvel().y > SUPPORT_GAP / SIMULATION_STEP
 }
 
+/** How far the rest of a platform's move must press into a body to count as squeezing it. */
+const SQUEEZE = 1e-3
+/** A face closer than this to a body is already touching it: Rapier reports no hit for a cast that starts in exact contact. */
+const APPROACH_GAP = 1e-5
+
 interface PushContext {
   delta: PlatformPosition
   hit: Impact
@@ -95,12 +100,12 @@ class PlatformSweep {
   }
 
   private push(other: BodyRecord, delta: PlatformPosition): PlatformPosition | null {
-    const hit = this.sweep(this.platform, other, { delta })
+    const hit = this.touching(other, delta) ?? this.sweep(this.platform, other, { delta, gap: APPROACH_GAP })
     if (!hit) return STILL
     // Push out of the approaching face, not along the platform's tangential travel.
     const distance = Math.max(0, dot(hit.normal, delta)) * (1 - hit.fraction)
     const wanted = times(hit.normal, distance)
-    const gap = other.kind === 'kinematic' && wanted.y < -TOUCH ? REST_GAP : 0
+    const gap = other.kind === 'kinematic' && wanted.y < -TOUCH * length(wanted) ? REST_GAP : 0
     const stop = this.clearance(other, wanted, { gap })
     if (!stop) return wanted
     if (other.kind !== 'kinematic') return null
@@ -109,7 +114,7 @@ class PlatformSweep {
 
   private pushCharacterAroundStop(other: BodyRecord, { delta, hit, distance, wanted, stop }: PushContext): PlatformPosition | null {
     // A capsule cap grazed from the side produces a downward-tilted normal; if the floor blocks downward push, push sideways.
-    if (wanted.y < -TOUCH) {
+    if (wanted.y < -TOUCH * length(wanted)) {
       const horizontal = Math.hypot(hit.normal.x, hit.normal.z)
       if (horizontal > 0.2) {
         const scale = distance / (horizontal * horizontal)
@@ -125,8 +130,7 @@ class PlatformSweep {
   private resolveCharacterPush(other: BodyRecord, delta: PlatformPosition, move: PlatformPosition): PlatformPosition | null {
     const stop = this.clearance(other, move)
     if (!stop) {
-      const squeeze = this.sweep(this.platform, other, { delta: minus(delta, move) })
-      return squeeze && squeeze.fraction < 1 - TOUCH ? null : move
+      return this.squeezes(other, minus(delta, move)) ? null : move
     }
     return this.climbWalkableRamp(other, delta, { wanted: move, stop })
   }
@@ -145,8 +149,13 @@ class PlatformSweep {
     const climb = { x: left.x, y: -(stop.normal.x * left.x + stop.normal.z * left.z) / stop.normal.y, z: left.z }
     if (climb.y <= TOUCH || this.clearance(other, climb, { start: moved })) return null
     const total = add(moved, climb)
-    const squeeze = this.sweep(this.platform, other, { delta: minus(delta, total) })
-    return squeeze && squeeze.fraction < 1 - TOUCH ? null : total
+    return this.squeezes(other, minus(delta, total)) ? null : total
+  }
+
+  /** Whether the rest of the platform's move still presses into `other`, measured as a distance: a leftover of microns is not a squeeze. */
+  private squeezes(other: BodyRecord, left: PlatformPosition): boolean {
+    const hit = this.sweep(this.platform, other, { delta: left })
+    return hit !== null && dot(hit.normal, left) * (1 - hit.fraction) > SQUEEZE
   }
 
   private riderMove(other: BodyRecord, wanted: PlatformPosition, stop: Impact): PlatformPosition | null {
@@ -154,7 +163,7 @@ class PlatformSweep {
     const delta = minus(wanted, allowed)
     // Count the gap the controller would restore by snapping up. When only
     // sideways carry is lost, the deck may still slide under the rider.
-    const gap = other.kind === 'kinematic' && delta.y > TOUCH ? REST_GAP : 0
+    const gap = other.kind === 'kinematic' && delta.y > TOUCH * length(delta) ? REST_GAP : 0
     const squeeze = this.sweep(this.platform, other, { delta, gap })
     return squeeze && squeeze.fraction < 1 - TOUCH ? null : allowed
   }
@@ -194,6 +203,17 @@ class PlatformSweep {
     const up = Math.cos(slope * Math.PI / 180)
     const feet = this.shapes(rider, true)
     return this.shapes(this.platform, false).some((floor) => feet.some((foot) => restsOn(foot, floor, up)))
+  }
+
+  /** A face that already touches `other` and moves into it: Rapier's cast reports nothing for a start in exact contact. */
+  private touching(other: BodyRecord, delta: PlatformPosition): Impact | null {
+    for (const a of this.shapes(this.platform, true)) {
+      for (const b of this.shapes(other, true)) {
+        const normal = touchNormal(a, b, delta)
+        if (normal && dot(normal, delta) > TOUCH * length(delta)) return { fraction: 0, normal }
+      }
+    }
+    return null
   }
 
   private sweep(from: BodyRecord, to: BodyRecord, motion: SweepMotion): Impact | null {

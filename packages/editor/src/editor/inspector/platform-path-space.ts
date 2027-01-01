@@ -6,7 +6,8 @@ import { useArchetype } from '../../project/archetype'
 export const PlatformPathSpace = createContext<SceneSpace | undefined>(undefined)
 
 function prefabPathSpace(value: unknown, defaultSpace: SceneSpace): SceneSpace {
-  if (value === undefined) return defaultSpace
+  // An empty path has no point to tell the space by.
+  if (value === undefined || (Array.isArray(value) && value.length === 0)) return defaultSpace
   const authoredXyz = Array.isArray(value) && value.some((point: unknown) => Array.isArray(point) && point.length === 3)
   return authoredXyz ? '3d' : '2d'
 }

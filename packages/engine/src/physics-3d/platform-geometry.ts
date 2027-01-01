@@ -70,3 +70,20 @@ export function restsOn(foot: PosedShape, floor: PosedShape, up: number): boolea
   const contact = floor.shape.contactShape(floor.at, floor.rotation, foot.shape, foot.at, foot.rotation, SUPPORT_GAP)
   return contact !== null && contact.distance >= -SUPPORT_GAP && contact.normal1.y >= up
 }
+
+/** How far back along its motion a shape is measured from, and how close to contact counts as touching. */
+const STEP_BACK = 1e-3
+const TOUCHING = 1e-5
+
+/**
+ * The normal out of `a` where it already touches `b` and would move into it along `motion`, or null.
+ * Exactly in contact Rapier gives an arbitrary normal, and a cast from there reports nothing: measure from a step back.
+ */
+export function touchNormal(a: PosedShape, b: PosedShape, motion: PlatformPosition): PlatformPosition | null {
+  const along = times(motion, 1 / length(motion))
+  const contact = a.shape.contactShape(add(a.at, times(along, -STEP_BACK)), a.rotation, b.shape, b.at, b.rotation, 2 * STEP_BACK)
+  // Still no clear distance from a step back: the motion slides along the contact, or the shapes overlap.
+  if (!contact || contact.distance <= STEP_BACK / 100) return null
+  const gap = contact.distance - STEP_BACK * dot(contact.normal1, along)
+  return gap <= TOUCHING ? contact.normal1 : null
+}
