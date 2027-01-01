@@ -131,6 +131,19 @@ it('removes the twist from the interpolated glTF cubic sample, preserving its ti
   expect(Math.abs(quaternion(yawOf(game)).multiply(residual).dot(original))).toBeCloseTo(1, 7)
 })
 
+it('turns the entity by a file’s clip under the name of its as as under its own (issue #558)', async () => {
+  const file = '/spin.glb'
+  const track = { node: 'root', path: 'rotation', from: UPRIGHT, to: quaternion(QUARTER).toArray() } as const
+  const named = rigEntity('Rig', { initialClip: 'spin', fade: 0, animationFiles: [{ file, as: 'spin' }], clips: { spin: { rootTurn: true } } })
+  const own = rigEntity('Original', { initialClip: 'mixamo.com', fade: 0, animationFiles: [file], clips: { 'mixamo.com': { rootTurn: true } } })
+  const game = await rigGame([named, own], { files: { [file]: clipsGlb([{ name: 'mixamo.com', seconds: 1, tracks: [track] }]) } })
+  await game.assets.ready()
+  step(game, 30)
+
+  expectFacing(game, QUARTER / 2)
+  expect(defined(game.find('Original')).node.quaternion.toArray()).toEqual(rigOf(game).node.quaternion.toArray())
+})
+
 /** The same world-space trajectory, baked into two different armature bases. */
 async function orientedRig(tilt: number, rootTurn: boolean, mirrored = false): Promise<Game> {
   const armature = new THREE.Object3D()

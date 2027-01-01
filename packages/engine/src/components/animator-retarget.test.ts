@@ -27,6 +27,8 @@ const LIBRARY_URL = '/library.glb'
 /** Quarter turn: from hanging down to pointing at the character's side. */
 const QUARTER = Math.PI / 2
 const FILE = { file: LIBRARY_URL, boneMap: 'library' }
+/** The library's `stride` alone, in a file of one clip. */
+const STRIDE_URL = '/stride.glb'
 
 /** The library's clips: `raise` holds the left arm out, `hang` holds it down, and `stride` travels 2 ahead in a second. */
 function libraryFile(): LoadedModel {
@@ -45,6 +47,10 @@ class SkeletonBackend implements ModelBackend {
 
   load(url: string): Promise<LoadedModel> {
     if (url === LIBRARY_URL) return Promise.resolve(libraryFile())
+    if (url === STRIDE_URL) {
+      const { scene, animations } = libraryFile()
+      return Promise.resolve({ scene, animations: animations.filter((clip) => clip.name === 'stride') })
+    }
     const scene = sceneOf(this.skeleton)
     const sidestep = new THREE.AnimationClip('sidestep', 1, [placeTrack(scene, 'Hips', [[0, [0.25, 1.5, 0]], [1, [2.25, 1.5, 0]]])])
     return Promise.resolve({ scene, animations: [sidestep] })
@@ -163,6 +169,16 @@ describe('root motion of a converted clip (issue #449)', () => {
     const hips = placeOf(model, 'Hips').sub(entity.node.getWorldPosition(new THREE.Vector3()))
     expect(hips.toArray()).toEqual([match.closeTo(0, 4), match.closeTo(1.5, 4), match.closeTo(0, 4)])
   })
+})
+
+it('moves the entity by the map’s hips under the name an as gives the clip (issue #558)', async () => {
+  const animationFiles = [{ file: STRIDE_URL, boneMap: 'library', as: 'march' }]
+  const props = { animationFiles, initialClip: 'march', clips: { march: { rootMotion: true } } }
+  // The hips hang from a turned root, so the conversion leaves their travel on it.
+  const game = await gameOf([hero('Hero', props)], withRoot(openArmed(1.5), [QUARTER, 0, 0]))
+  step(game, 30)
+
+  expect(defined(game.find('Hero')).position.toArray()).toEqual([match.closeTo(0, 4), 0, match.closeTo(1.5, 4)])
 })
 
 it('blends an own hips track and converted top-joint travel with one named root', async () => {

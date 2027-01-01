@@ -21,9 +21,12 @@ interface AssemblyInputs {
 export function assembleAnimator(animator: Animator, { model, src, files, authoredBlends, layerMix, value, warn }: AssemblyInputs) {
   const { entity, game, clips, rootBone, layers } = animator
   const mixer = new AnimationMixer(model.root)
-  const joined = joinClips(model, files.map((file) => fileForModel(file, src, { assets: game.assets, warn })), (url) => {
-    const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
-    warn(`file:${url}`, `animation file "${url}" ${why}`, 'error')
+  const joined = joinClips(model, files.map((file) => fileForModel(file, src, { assets: game.assets, warn })), {
+    mismatch: (url) => {
+      const why = 'has no clip that moves a node of the Model (their bones must have the same names, or a boneMap in src/game.json that pairs them); none of its clips plays'
+      warn(`file:${url}`, `animation file "${url}" ${why}`, 'error')
+    },
+    nameIgnored: (url) => warn(`as:${url}`, `animation file "${url}" has several clips, so the "as" of its entry names none of them; they keep their names`),
   })
   const motion = buildRootMotion({ model: model.root, entity: entity.node, ...joined, clips, rootBone, layers, warn })
   const actions = motion.animations.map((clip) => new ClipSource(clip.name, configured(mixer.clipAction(clip), clips[clip.name]), motion.tracks.get(clip.name)))

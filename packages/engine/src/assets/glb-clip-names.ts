@@ -4,7 +4,7 @@
 import { gltfClipNames, parseGlbDocument } from './glb-document.js'
 
 // The reader's public names, listed so that a new export there is not public by accident.
-export { boneMapOf, boneMapPairs, GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, gltfNodeName, gltfNodeNames, gltfSceneNodes, pairBones, parseGlbDocument, parseGltfDocument, unsupportedGltfExtensions } from './glb-document.js'
+export { animationClipNames, boneMapOf, boneMapPairs, GLB_HEAD_BYTES, glbJsonChunk, gltfClipNames, gltfNodeName, gltfNodeNames, gltfSceneNodes, pairBones, parseGlbDocument, parseGltfDocument, unsupportedGltfExtensions } from './glb-document.js'
 export type { BoneMap, BoneMapPairs, GltfNode } from './glb-document.js'
 
 /**

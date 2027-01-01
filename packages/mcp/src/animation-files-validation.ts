@@ -1,8 +1,9 @@
 // An Animator's `animationFiles` (issue #441), read from the glTF documents
 // alone: the clips they add to its Model's own, joined as the engine's
-// animator-files.ts joins them, once their bone maps convert them (issue #449),
-// and what is wrong with each file.
-import { boneMapOf, boneMapPairs, gltfClipNames, gltfJoints, gltfNodeName, gltfSceneNodeIndices, pairBones, type BoneMapPairs, type GltfNode } from '@waica/engine'
+// animator-files.ts joins them, once their bone maps convert them (issue #449)
+// and under the names their entries give (issue #558), and what is wrong with
+// each file.
+import { animationClipNames, boneMapOf, boneMapPairs, gltfClipNames, gltfJoints, gltfNodeName, gltfSceneNodeIndices, pairBones, type BoneMapPairs, type GltfNode } from '@waica/engine'
 import { pairableNodes, type AnimationFileEntry, type AnimationFilesScope } from './bone-map-validation.js'
 import { objectRecord } from './component-metadata.js'
 import { isIndex, listOf, nodeNames } from './glb-document.js'
@@ -85,6 +86,8 @@ interface JudgedFile {
   readonly added: ReadonlyMap<string, FittedClip>
   /** Its clips whose name is taken, and the file that has it. */
   readonly shadowed: ReadonlyMap<string, string>
+  /** The `as` of its entry that names none of its clips, because it has several. */
+  readonly ignoredName: string | undefined
 }
 
 /** The names of a tree's nodes that are in `paired` or hold one that is: the movement of any of them reaches a paired one. */
@@ -212,6 +215,17 @@ function fitClip(tracks: ClipTracks, bones: ReadonlySet<string>, context: RootTr
   return { fits, missing, travels, turns: turnsRoot(tracks.bindings, context) }
 }
 
+/** A file's clips under the names the Animator plays them, by the engine's rule over every clip it has: `tracks` joins the ones that share a name. */
+function namedTracks(tracks: ReadonlyMap<string, ClipTracks>, clips: readonly string[], as: unknown): [string, ClipTracks][] {
+  const names = animationClipNames(clips, as)
+  return [...tracks].map(([clip, each]) => [names[clips.indexOf(clip)] ?? clip, each])
+}
+
+/** The `as` that a file with several clips leaves unused. */
+function unusedName(clips: readonly string[], as: unknown): string | undefined {
+  return clips.length > 1 && typeof as === 'string' && as !== '' ? as : undefined
+}
+
 function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: NamedRootMotion): JudgedFile[] {
   const model = facts.modelRootMotion.get(src)
   // Include loader suffixes for direct files without removing existing name matches.
@@ -220,21 +234,22 @@ function judgeFiles({ src, files }: AnimatorFiles, facts: ModelFacts, named?: Na
   const binding = named ? named.binding : model?.automatic?.binding
   /** The file each name plays from. */
   const owners = new Map((facts.modelClips.get(src) ?? []).map((clip) => [clip, src]))
-  return files.flatMap(({ file, boneMap }) => {
+  return files.flatMap(({ file, boneMap, as }) => {
     const loaded = facts.modelTracks.get(file)
     if (!loaded) return []
+    const own = facts.modelClips.get(file) ?? []
     const map = boneMapOf(boneMap, facts.boneMaps)
     const pairs = map && boneMapPairs(map)
     const conversion = pairs && conversionOf(pairs, conversionNodes({ src, file }, facts))
     const boundConversion = binding && pairs ? boundConversionOf(pairs, { src, file }, facts) : undefined
     const travel = { binding, root, named, conversion, boundConversion }
-    const fitted = [...loaded].map(([clip, tracks]): [string, FittedClip] => [clip, fitClip(tracks, bones, travel)])
+    const fitted = namedTracks(loaded, own, as).map(([clip, tracks]): [string, FittedClip] => [clip, fitClip(tracks, bones, travel)])
     const fits = fitted.some(([, clip]) => clip.fits)
     const clips = fits ? fitted : []
     const added = new Map(clips.filter(([clip]) => !owners.has(clip)))
     const shadowed = new Map(clips.filter(([clip]) => owners.has(clip)).map(([clip]) => [clip, owners.get(clip) ?? src]))
     for (const clip of added.keys()) owners.set(clip, file)
-    return [{ file, fits, added, shadowed }]
+    return [{ file, fits, added, shadowed, ignoredName: fits ? unusedName(own, as) : undefined }]
   })
 }
 
@@ -273,7 +288,8 @@ export function joinedClips(spec: AnimatorFiles, facts: ModelFacts): JoinedClips
  * (an error): no clip of it moves a node of the Model, so it adds none.
  * `animation-clip-shadowed`: clips whose name the Model or an earlier file has,
  * which never play. `animation-file-missing-bones`: clips that move nodes with
- * no counterpart in the Model and play on the rest. Nothing is said here of a
+ * no counterpart in the Model and play on the rest. `animation-clip-name-ignored`:
+ * an `as` on a file with several clips, which keep their names. Nothing is said here of a
  * file whose clips are unknown, nor judged against a Model that is: one the
  * project does not have is `missing-model`'s business, and one it has but
  * cannot be parsed is not reported, as for a Model.
@@ -283,8 +299,11 @@ export function validateAnimationFiles(spec: AnimatorFiles, { file: carrier, ref
   if (!context.modelNodes.has(src)) return
   // Compatibility and clip ownership are independent of rootBone, including on prefab instances.
   const field = `${ref}:Animator.animationFiles`
-  for (const { file, fits, added, shadowed } of judgeFiles(spec, context)) {
+  for (const { file, fits, added, shadowed, ignoredName } of judgeFiles(spec, context)) {
     const subject = `Animator on "${ref}": animation file "${file}"`
+    if (ignoredName !== undefined) {
+      add(context, 'warning', 'animation-clip-name-ignored', `${subject} has several clips, so the "as" of its entry, "${ignoredName}", names none of them and they keep their names. Give "as" only to a file with exactly one clip.`, carrier, field)
+    }
     if (!fits) {
       add(context, 'error', 'animation-file-skeleton-mismatch', `${subject} has no clip that moves a node of "${src}", so none of its clips plays. Use a file whose bones have the Model's names, or say which bone is which in a map of boneMaps in src/game.json and name it in the entry: { "file": "${file}", "boneMap": <name> }.`, carrier, field)
     }
