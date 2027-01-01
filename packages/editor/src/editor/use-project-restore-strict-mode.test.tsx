@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemFS } from '../fs/project-fs'
+import { useEditorHistory } from './use-editor-history'
+import { usePersistence } from './use-persistence'
+import { useProjectSettings } from './use-project-settings'
 import type { LoadedProject } from './use-project-restore'
 import { useProjectRestore } from './use-project-restore'
 
@@ -49,5 +52,23 @@ describe('useProjectRestore under StrictMode', () => {
     await vi.waitFor(() => expect(loaded).toHaveLength(1))
     expect(runner.maxActive).toBe(1)
     expect(runner.transpiles).toBe(1)
+  })
+
+  it('gives third-person Play the same bindings as the exported game, without an omitted dodge', async () => {
+    const bindings = { jump: ['Space', 'Touch:A'], attack: ['KeyJ', 'Touch:X'] }
+    const fs = new MemFS('no-roll', {
+      'src/game.json': JSON.stringify({ waicaGame: 1, archetype: 'third-person' }),
+      'src/controls.json': JSON.stringify({ waicaControls: 1, bindings }),
+    })
+    const { result } = renderHook(() => {
+      const settings = useProjectSettings(fs, usePersistence(), useEditorHistory())
+      useProjectRestore(fs, { openScenePath: null, view: null }, {
+        onLoaded: (project) => settings.hydrate(project.settings),
+        onFailed: (message) => { throw new Error(message) },
+      })
+      return settings.controls
+    }, { reactStrictMode: true })
+
+    await waitFor(() => expect(result.current).toEqual(bindings))
   })
 })

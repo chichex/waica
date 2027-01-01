@@ -58,7 +58,24 @@ describe('touch controls on a device with a mouse and keyboard (ADR 0045)', () =
   })
 })
 
-it('switches from touch only for new gamepad activity, not a neutral or unchanged pad', () => {
+it.each(['mouse', 'keyboard'])('shows auto controls again when an already-down finger moves after %s input', (device) => {
+  pointerIsCoarse(true)
+  const { ui, input, host } = makeUi()
+  frame(ui)
+  const stick = placeStick(ui)
+  pointer(stick, 'pointerdown', { id: 7, x: 140, y: 260 })
+  expect(input.held('right')).toBe(true)
+  if (device === 'mouse') pointer(host, 'pointermove', { type: 'mouse', x: 12 })
+  else key('keydown', 'KeyQ')
+  frame(ui)
+  expect(ui.touchControls.visible).toBe(false)
+  pointer(stick, 'pointermove', { id: 7, x: 130, y: 260 })
+  frame(ui)
+  expect(ui.touchControls.visible).toBe(true)
+  expect(input.held('right')).toBe(false) // Hiding still releases the old stick grip.
+})
+
+it('switches from touch for new gamepad activity, not for an idle or jittering pad', () => {
   const { ui, input, host } = makeUi()
   const pad = fakePad()
   pads.state.pads = [pad]
@@ -69,10 +86,21 @@ it('switches from touch only for new gamepad activity, not a neutral or unchange
   }
   pointer(host, 'pointerdown')
   visible(true)
+  for (const drift of [0.2, 0.21, 0.19, 0.22]) {
+    pad.axes[0] = drift
+    visible(true)
+  }
   pad.axes[0] = 0.4
   visible(false)
   pointer(host, 'pointerdown')
-  visible(true) // The same still-tilted stick is not a new input.
+  visible(true)
+  for (const tilt of [0.39, 0.41, 0.42, 0.43]) {
+    pad.axes[0] = tilt
+    visible(true)
+  }
+  pad.axes[0] = 0.45 // Small changes add up to a deliberate movement.
+  visible(false)
+  pointer(host, 'pointerdown')
   pad.axes[0] = 0
   visible(true)
   pad.buttons[0] = { value: 1 }

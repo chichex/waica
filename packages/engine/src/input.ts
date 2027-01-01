@@ -47,6 +47,9 @@ export interface InputOptions extends MouseInputOptions {
  */
 const TOUCH = Symbol('waica.input.touch')
 
+/** Minimum change in a dead-zoned pad value to switch device, not to drive an Action. */
+const PAD_ACTIVITY_DELTA = 0.05
+
 /**
  * Action-based input with archetype default bindings. Sources are keys,
  * player 1's standard gamepad (ADR 0023), the mouse buttons on the game
@@ -79,8 +82,8 @@ export class Input {
   private readonly touchSink: TouchSink
   private readonly touchResetListeners = new Set<TouchResetListener>()
   private lastInputWasTouch: boolean | null = null
-  /** Before disarming, so releasing input does not look like new activity at the next poll. */
-  private physicalPadValues: ReadonlyMap<string, number> = new Map()
+  /** Last meaningful value per physical pad control, independent of disarming and Action values. */
+  private readonly physicalPadValues = new Map<string, number>()
 
   /** Installs exactly the action map supplied by the active archetype/project. */
   constructor(bindings: Readonly<InputBindings> = DEFAULT_BINDINGS, options: InputOptions = {}) {
@@ -225,10 +228,12 @@ export class Input {
     const { pad, lostActive } = this.padSlot.poll(connectedGamepads())
     // No pad, none lost and no pad values: nothing can change (the common keyboard-only case).
     if (!pad && !lostActive && this.padValues.size === 0) return
-    if (lostActive) this.releasePad()
+    if (lostActive) {
+      this.releasePad()
+      this.physicalPadValues.clear()
+    }
     const raw = pad ? gamepadValues(pad, this.deadZone) : new Map<string, number>()
     if (padActed(raw, this.physicalPadValues)) this.noteNonTouch()
-    this.physicalPadValues = raw
     this.applyPadValues(raw)
   }
 
@@ -361,7 +366,7 @@ export class Input {
   private onPhysicalPointer = (event: PointerEvent): void => {
     // Touch's compatibility mouse events are MouseEvents, not mouse PointerEvents.
     if (event.pointerType === 'mouse') this.noteNonTouch()
-    else if (event.pointerType === 'touch' && event.type === 'pointerdown') this.lastInputWasTouch = true
+    else if (event.pointerType === 'touch') this.lastInputWasTouch = true
   }
 
   private onVisibilityChange = (): void => {
@@ -398,10 +403,18 @@ export function touchSinkOf(input: Input): TouchSink {
   return input[TOUCH]()
 }
 
-/** A changed, non-neutral control counts; connecting, idling and returning to neutral do not. */
-function padActed(values: ReadonlyMap<string, number>, previous: ReadonlyMap<string, number>): boolean {
-  for (const [code, value] of values) if (value > 0 && value !== previous.get(code)) return true
-  return false
+/** Ignore noise near neutral and small changes; slow motion accumulates against the last meaningful reading. */
+function padActed(values: ReadonlyMap<string, number>, previous: Map<string, number>): boolean {
+  let acted = false
+  for (const [code, value] of values) {
+    const before = previous.get(code) ?? 0
+    if (value < PAD_ACTIVITY_DELTA) previous.delete(code)
+    else if (Math.abs(value - before) >= PAD_ACTIVITY_DELTA) {
+      previous.set(code, value)
+      acted = true
+    }
+  }
+  return acted
 }
 
 /** The device an unknown prefixed code names, or null for a known one or a key. */
