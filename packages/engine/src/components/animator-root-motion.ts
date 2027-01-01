@@ -304,6 +304,11 @@ export class AnimatorTravel {
     if (!local) return false
     if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
     if (local.turn === 0) return false
+    // Physics writes a dynamic body's pose back while it is awake: a turn that only held while it slept would come and go.
+    if (entity.get(RigidBody)?.type === 'dynamic') {
+      this.warn('root:turn-body', 'root turn does not change the facing of a dynamic RigidBody; physics owns its pose')
+      return false
+    }
     // Compose around world up; an Euler Y component is not necessarily the entity's facing.
     // Like a controller's turn, this changes the entity only, never the Rapier body's rotation.
     entity.node.rotateOnWorldAxis(UP, local.turn)
