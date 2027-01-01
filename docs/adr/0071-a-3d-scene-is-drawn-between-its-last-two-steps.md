@@ -22,7 +22,7 @@ With `GameOptions.interpolate`, a 2D scene was drawn between its last two Simula
 
 - **Keeping each entity's previous pose and mixing the two.** ADR 0014 rejected it for positions: what moves outside a step would be drawn away from where it was put. The same holds for a rotation. Rejected.
 - **Moving the camera along the arc of its orbit.** It would keep a turning view exact, but only for the Orbit Camera, and a wall or the wheel also change its distance. Position and rotation work for any camera. Rejected.
-- **Drawing again only the shadow maps of what moved.** Every map in use is already drawn in each frame, so nothing lags, and skipping some would be an optimization of its own. Left out.
+- **Drawing again only the shadow maps of what moved.** Every map in use is already drawn in each frame, so nothing lags, and skipping some would be an optimization of its own. Left out here; ADR 0090 does it, and what is drawn between two steps counts as moving.
 
 ## Accepted risks
 

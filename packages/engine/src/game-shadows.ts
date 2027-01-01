@@ -8,6 +8,7 @@ import { assertShadowMapCapacity, resolveLightShadow, resolveSceneShadows, type 
 import { hasCoverage, isShadowCaster, sceneLights, shadowKind, type ShadowCaster } from './shadow-casters.js'
 import type { SharingLight } from './shared-shadows.js'
 import { advanceRendererFrame, shadowTextureLimit } from './shadow-renderer.js'
+import { StillShadows } from './still-shadow.js'
 import { createRangedPointShadow, type RangedPointShadow } from './point-shadow.js'
 import { createRangedSpotShadow, installFastPlanarShadowFilter, type RangedSpotShadow } from './spot-shadow.js'
 import { LimitedShadows } from './limited-shadows.js'
@@ -28,6 +29,8 @@ export class GameShadows {
   private readonly capacityErrors = new WeakMap<ShadowCaster, string>()
   private lastRendererFrame: number | null = null
   private readonly limited: LimitedShadows
+  /** Internal: what of each shadow map does not have to be drawn again; `sync` opens its frame and the Game closes it. */
+  readonly stills = new StillShadows()
 
   constructor(private readonly game: Game) {
     this.limited = new LimitedShadows(game)
@@ -187,6 +190,7 @@ export class GameShadows {
       return
     }
     this.lastRendererFrame = advanceRendererFrame(renderer, this.lastRendererFrame)
+    this.stills.openFrame()
     this.game.scene.updateWorldMatrix(true, false)
     this.game.camera.updateWorldMatrix(true, false)
     renderer.shadowMap.enabled = this.game.space === '3d' && this.state.quality !== 'off'
@@ -227,6 +231,7 @@ export class GameShadows {
     }
     this.setCasting(light, settings.enabled)
     if (!(light instanceof THREE.DirectionalLight) && this.limited.share(light)) return
+    this.stills.install(light, settings.enabled)
     light.shadow.mapSize.set(settings.mapSize, settings.mapSize)
     // setSize retires GPU storage while preserving nodes held by cached materials.
     light.shadow.map?.setSize(settings.mapSize, settings.mapSize)
@@ -283,6 +288,7 @@ export class GameShadows {
     let adapter = this.pointShadows.get(component)
     if (!adapter) {
       adapter = createRangedPointShadow(component.light, this.state.filter)
+      this.stills.keep(adapter.node)
       this.pointShadows.set(component, adapter)
     }
     adapter.sync(settings.maxDistance)
@@ -327,6 +333,7 @@ export class GameShadows {
       this.sunFilterCleanups.get(light)?.()
       this.sunFilterCleanups.delete(light)
     } else this.limited.letGo(light)
+    this.stills.remove(light)
     light.dispose()
     light.shadow.map = null
     light.castShadow = false

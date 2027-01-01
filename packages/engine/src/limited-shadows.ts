@@ -82,7 +82,7 @@ export class LimitedShadows {
   renewMaps(filter: ShadowFilter): void {
     const { limit } = this
     this.maps?.dispose()
-    this.maps = limit === undefined ? null : new SharedShadows(limit, filter)
+    this.maps = limit === undefined ? null : new SharedShadows(limit, filter, this.game.shadows.stills.keep)
   }
 
   /** Whether the light uses the shared maps, as every one does under a limit; one that casts starts reading them here. */

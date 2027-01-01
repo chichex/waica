@@ -38,6 +38,11 @@ function placedCopy({ position, rotation, scale }: CopyPlace, ball: THREE.Sphere
 export class CopiesMesh extends THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material> {
   /** The copy whose matrix each place of the buffer holds. */
   private readonly held: PlacedCopy[] = []
+  /**
+   * On a mesh that casts the shadows of copies, a number that changes with what it casts: a still shadow (ADR 0090)
+   * asks it, not the instance buffer, which every map writes. Null on the one the camera draws.
+   */
+  castRevision: (() => number) | null = null
 
   constructor({ geometry, material }: ModelPart, capacity: number) {
     super(geometry, material, capacity)
@@ -95,6 +100,8 @@ interface VersionHost {
   hasAll(): boolean
   /** The camera saw another number of its copies, maybe. */
   counted(): void
+  /** Another number each time the copies moved, changed version or got a file to draw. */
+  revision(): number
 }
 
 /**
@@ -168,6 +175,7 @@ class VersionCopies {
   private castingMesh(part: ModelPart, capacity: number): CopiesMesh {
     const mesh = new CopiesMesh(part, capacity)
     mesh.castShadow = true
+    mesh.castRevision = () => this.host.revision()
     // The camera of the map: a light's, or the one of a side of a PointLight's.
     mesh.onBeforeShadow = (_renderer, _scene, camera) => mesh.show(camera, this.own())
     mesh.onAfterShadow = () => {
@@ -207,12 +215,14 @@ export class CopiesDrawing {
   private readonly versions = new Map<number, VersionCopies>()
   /** The version each copy is far enough for, by its place in the list: whatever moves the copies or arrives, it stays until the next choice. */
   private chosen: readonly VersionPlace[] = []
+  private revision = 0
 
   constructor(private readonly root: THREE.Object3D, private shadows: CopiesShadows) {}
 
   /** Puts the copies in these places, instead of wherever there were any. */
   place(places: readonly CopyPlace[]): void {
     this.places = places
+    this.revision += 1
     this.count.total = places.length
     for (const copies of this.versions.values()) copies.place(places)
     this.recount()
@@ -221,7 +231,9 @@ export class CopiesDrawing {
   /** Makes `model` one version of every copy: with no other, the one that all of them draw. */
   draw(model: THREE.Object3D, version = 0): void {
     this.versions.get(version)?.dispose()
-    const host: VersionHost = { root: this.root, has: (copy) => this.versionOf(copy) === version, hasAll: () => version === 0 && this.chosen.length === 0, counted: () => this.recount() }
+    // A file that arrives takes its copies from the version they drew while waiting for it.
+    this.revision += 1
+    const host: VersionHost = { root: this.root, has: (copy) => this.versionOf(copy) === version, hasAll: () => version === 0 && this.chosen.length === 0, counted: () => this.recount(), revision: () => this.revision }
     const copies = new VersionCopies(model, host, this.shadows)
     this.versions.set(version, copies)
     copies.place(this.places)
@@ -232,10 +244,12 @@ export class CopiesDrawing {
   choose(eye: THREE.Vector3, limits: VersionLimits): DrawnCopies {
     this.root.updateWorldMatrix(true, false)
     const origin = new THREE.Vector3()
+    const before = this.chosen
     this.chosen = this.places.map(({ position }, copy) => {
       const distance = origin.set(...position).applyMatrix4(this.root.matrixWorld).distanceTo(eye)
-      return versionAt(distance, limits, this.chosen[copy])
+      return versionAt(distance, limits, before[copy])
     })
+    if (this.chosen.some((version, copy) => version !== before[copy])) this.revision += 1
     const drawn = this.places.map((_, copy) => this.versionOf(copy))
     const countOf = (version: VersionPlace): number => drawn.filter((each) => each === version).length
     return { versions: [0, ...limits.starts].map((_, version) => countOf(version)), none: countOf(null) }

@@ -1,6 +1,7 @@
 // Issue #203 CA-17/I-12 and issue #204 CA-15: project-owned, opaque, isolated light fixtures.
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { stillComponents } from './runtime-e2e-shadows-still-components.mjs'
 
 export const CANVAS = { width: 640, height: 360 }
 export const FRAME = 13
@@ -314,6 +315,7 @@ class ShadowTeleport extends Component {
   static componentName = 'ShadowTeleport'
   onUpdate() { this.entity.position.set(500, 0, 500) }
 }
+${stillComponents({ shift: FRAME + 10, halt: FRAME + 30 })}
 
 // ParticleEmitter3D itself uses an unlit material. Give its actual moving quads a lit
 // material in this fixture so they exercise the same path as transparent lit game art.
@@ -359,7 +361,7 @@ const game = new Game({ canvas, resolution: { width: 640, height: 360 }, backgro
 game.registerSceneCatalog({
   scenes: { main: scene },
   registry: {
-    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowFilterSwitch, ShadowMover, ShadowTeleport, ShadowDiagnostics },
+    components: { Animator, LitDust, Model, PointLight, SpotLight, StateMachine, Sun, ShadowLimit, ShadowFilterSwitch, ShadowMover, ShadowShift, ShadowTeleport, ShadowTriangles, ShadowWalker, ShadowDiagnostics },
     resolveAsset: (uri) => uri.startsWith('src/') ? '/' + uri : uri,
   },
 })

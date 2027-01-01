@@ -1,6 +1,7 @@
 // Issue #203 CA-17/18, issue #204 CA-15 and issues #458, #482, #487, #490 and #491. No blank-frame exception: each backend owes positive pixels.
 import { copiesMatchModels, disabledFlags, farCamera, heightmapShadows, independentReceivers, isolatedLight, limitedLights, liveSunFilter, localLightRange, movingCaster, paintedHeightmapShadows, spotWideRange, staticGltf, versionsByDistance, windyPosts } from './runtime-e2e-shadows-cases.mjs'
 import { animatedGltf } from './runtime-e2e-shadows-animation.mjs'
+import { stillCasters } from './runtime-e2e-shadows-still.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
@@ -18,6 +19,7 @@ async function runCases(context) {
     ['camera', () => farCamera(context)], ['gltf', () => staticGltf(context)], ['animated', () => animatedGltf(context)],
     ['copies', () => copiesMatchModels(context)], ['versions', () => versionsByDistance(context)],
     ['wind', () => windyPosts(context)],
+    ['still', () => stillCasters(context)],
     ['localLightRange', () => localLightRange(context)],
     ['heightmap', () => heightmapShadows(context)],
     ['paintedHeightmap', () => paintedHeightmapShadows(context)],

@@ -128,6 +128,8 @@ export class FakeWebGPURenderer {
   autoClearColor = true
   /** The bound render target; null draws to the canvas. */
   renderTarget: unknown = null
+  /** The face of a cube target that is bound with it. */
+  activeCubeFace = 0
   /** What setRenderObjectFunction last received: what three calls for each object of a render instead of renderObject. */
   renderObjectFunction: ((...draw: unknown[]) => void) | null = null
   /** What setClearColor last received, and its alpha. */
@@ -207,13 +209,34 @@ export class FakeWebGPURenderer {
     return target.set(Math.floor(this.width * this.pixelRatio), Math.floor(this.height * this.pixelRatio))
   }
 
-  setRenderTarget(target: unknown): void {
+  setRenderTarget(target: unknown, face = 0): void {
     this.renderTarget = target ?? null
+    this.activeCubeFace = face
   }
 
   getRenderTarget(): unknown {
     return this.renderTarget
   }
+
+  getActiveCubeFace(): number {
+    return this.activeCubeFace
+  }
+
+  getActiveMipmapLevel(): number {
+    return 0
+  }
+
+  getMRT(): null {
+    return null
+  }
+
+  setMRT(): void {}
+
+  getScissorTest(): boolean {
+    return this.scissorTest
+  }
+
+  copyTextureToTexture(): void {}
 
   setRenderObjectFunction(draw: ((...draw: unknown[]) => void) | null): void {
     this.renderObjectFunction = draw

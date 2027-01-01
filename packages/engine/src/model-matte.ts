@@ -34,6 +34,8 @@ const LIVE_FIELDS = [
   'emissive', 'emissiveMap', 'emissiveIntensity', 'toneMapped', 'alphaToCoverage', 'blending',
   'aoMap', 'aoMapIntensity', 'flatShading', 'fog', 'wireframe', 'visible', 'shadowSide',
   'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits',
+  // What a game says of the material in it, such as `waicaStillShadow` (ADR 0090), holds for its matte view.
+  'userData',
 ] as const
 
 const NODE_FIELDS = ['colorNode', 'opacityNode', 'alphaTestNode', 'normalNode', 'emissiveNode'] as const
