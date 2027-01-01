@@ -151,6 +151,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     maxSlope: 45,
     snapDistance: 0.2,
     hingeEnabled: false,
+    hingeType: 'hinge',
     hingePivot: [0, 0, 0],
     hingeAxis: [0, 1, 0],
     hingeTarget: 0, // No default: the optional-text row shows this as blank.
@@ -224,8 +225,8 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
   },
   Collectible: { value: 1, stat: 'points', heal: 0, remember: false, autosave: false },
   Door: { trigger: 'touch', key: '', cost: 1, consume: true, reach: 0.25, openStat: '', openSound: '', lockedSound: '' },
-  Patrol: { axis: 'horizontal', distance: 3, speed: 2 },
-  Chaser: { mode: 'walker', range: 6, speed: 3, gravity: 42 },
+  Patrol: { axis: 'horizontal', distance: 3, speed: 2, multiFloor: false },
+  Chaser: { mode: 'walker', range: 6, speed: 3, gravity: 42, multiFloor: false },
   Hazard: { stompable: true, bounce: 10, stompDamage: 1, contactDamage: 1 },
   Health: { max: 3, invulnerability: 0, stat: '', hurtSound: '', damageNumber: '', healthBar: '' },
   Respawnable: {},

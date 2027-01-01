@@ -13,6 +13,8 @@ import { RigidBody } from '../components/rigid-body.js'
 import { loadRapier } from './rapier-module.js'
 import { walker } from './test-character-overlap.js'
 import { table } from './test-compound-collider.js'
+import { BALL_LINK } from './test-hinges.js'
+import { defined } from '../test-support.js'
 import { boxFile, modelled, modelledFixture, ShapedModels, solidOf, type ModelledFixture } from './test-model-collider.js'
 
 use3dTestEnvironment()
@@ -162,6 +164,38 @@ it('mounts multiple hinges in scene order regardless of hull arrivals', async ()
   expect(await hingeTrace([...FILES].reverse())).toEqual(first)
 })
 
+const CHAIN_FILES = [boxFile([0.16, 1, 0.16]), boxFile([0.18, 1, 0.18]), boxFile([0.2, 1, 0.2])]
+const CHAIN_SCENE = [
+  modelled('Tip', defined(CHAIN_FILES[0]), { shape: 'hull', position: [0, 1.5, 0], extra: [{ ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Middle', velocity: [1, 0, 1] } }] }),
+  modelled('Middle', defined(CHAIN_FILES[1]), { shape: 'hull', position: [0, 2.5, 0], extra: [{ ...BALL_LINK, props: { ...BALL_LINK.props, hingeTarget: 'Top' } }] }),
+  modelled('Top', defined(CHAIN_FILES[2]), { shape: 'hull', position: [0, 3.5, 0], extra: [BALL_LINK] }),
+]
+
+async function chainTrace(order: readonly string[]): Promise<number[][][]> {
+  const models = new ShapedModels()
+  for (const file of order) models.hold(file)
+  const fixture = await modelledFixture(CHAIN_SCENE, { models, settle: false })
+  for (const file of order) {
+    models.release(file)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  await fixture.game.assets.ready()
+  const trace = Array.from({ length: 90 }, () => {
+    fixture.step(1)
+    return poses(fixture)
+  })
+  expect(worldOf(fixture.game).raw.impulseJoints.len()).toBe(CHAIN_SCENE.length)
+  return trace
+}
+
+it('repeats the chain trace with different hull arrival orders', async () => {
+  const first = await chainTrace(CHAIN_FILES)
+  expect(first.flat(2).every(Number.isFinite)).toBe(true)
+  expect(first[0]).not.toEqual(first[30])
+  expect(await chainTrace(CHAIN_FILES)).toEqual(first)
+  expect(await chainTrace([...CHAIN_FILES].reverse())).toEqual(first)
+})
+
 describe('the simulation is deterministic (CA-11)', () => {
   it('gives two Games loading the same scene bit-identical bodies after 300 steps', async () => {
     const first = await physicsFixture(stackedBoxes())
@@ -179,7 +213,10 @@ describe('the simulation is deterministic (CA-11)', () => {
   it('reaches the committed position hash on every platform: 200 stacked boxes, 300 steps', async () => {
     const fixture = await physicsFixture(stackedBoxes())
 
-    fixture.step(300)
+    fixture.step(150)
+    const terrain = worldOf(fixture.game).navigationTerrain()
+    expect(terrain.supports({ x: 0, z: 0, side: 0.5 })[0]?.y).toBeCloseTo(0, 3)
+    fixture.step(150)
 
     expect(positionHash(fixture)).toBe('f3f6d146e88130818f3548d17ba253bb')
   })

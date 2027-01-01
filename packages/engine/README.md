@@ -45,6 +45,14 @@ Use the proposed button codes only if they are free: binding the same code to tw
 
 Play in the editor and web exports use the same controls. An Action left out of `src/controls.json` still takes the archetype's bindings in Play, as before, and those now carry its touch button: for a game without a roll button, keep `dodge` in the file without `Touch:B`. In both 2D and 3D, `'auto'` now tracks the last input device rather than keeping the controls up after the first touch.
 
+## New in 0.38.0: 3D navigation on stacked floors
+
+Set `multiFloor: true` on a 3D `Chaser` or `Patrol` to walk between floors joined
+by stairs or a ramp. The mover samples up to four walkable floors per cell, lowest
+first, from separate fixed collider shapes. The option is off by default and existing
+scenes need no changes. See [3D navigation](../behaviors/README.md#3d-navigation)
+for project-owned movers and the feet-height convention.
+
 ## New in 0.38.0: depth of field in 3D scenes
 
 Set `render.post.depthOfField` to `{}` to keep the camera’s aim in focus. Or set a
@@ -1197,6 +1205,60 @@ origin is at its center, this puts the hinge on its left edge:
   `hingeEnabled` on or off afterwards is not supported. The other hinge fields
   are read when the joint mounts; a hinge given another `hingeTarget` measures
   its pivot and its zero again on the new one.
+
+### Ball joints and chains in 3D
+
+Set `hingeEnabled: true` and `hingeType: "ball"` on a dynamic `RigidBody`
+with a solid `Collider` and unlocked rotations. The default `hingeType` is
+`"hinge"`. Each body can declare one joint. A ball joint holds two bodies at
+one point but lets them turn in every direction. It shares the hinge's local,
+unscaled `hingePivot` and exact-name `hingeTarget` (`null` or omitted means the
+world). Rapier 0.21 has no native angular stop for a ball joint; the hinge's
+axis, limits and return settings do not apply.
+
+For example, a hanging lamp can be two entities in a 3D scene, with the lower
+link targeting the one above it. Listing the lower link first is fine:
+
+```json
+[
+  {
+    "name": "Lamp", "position": [0, 2, 0],
+    "components": [
+      { "type": "Collider", "props": { "size": [0.4, 1, 0.4] } },
+      { "type": "RigidBody", "props": { "hingeEnabled": true, "hingeType": "ball", "hingePivot": [0, 0.5, 0], "hingeTarget": "Link", "angularDamping": 2 } }
+    ]
+  },
+  {
+    "name": "Link", "position": [0, 3, 0],
+    "components": [
+      { "type": "Collider", "props": { "size": [0.15, 1, 0.15] } },
+      { "type": "RigidBody", "props": { "hingeEnabled": true, "hingeType": "ball", "hingePivot": [0, 0.5, 0], "angularDamping": 2 } }
+    ]
+  }
+]
+```
+
+The joints mount from the support outward. A link waits at its scene pose
+without gravity or collisions until its support exists and, if that support
+also hangs, until its joint is mounted. If simulation has already moved its
+support, the late link is placed at the support's current pivot before physics
+can pull on it. Joined neighbours do not collide with each other; unrelated
+bodies still can. `validate_project` reports loops of targets in a branch with
+a ball joint: they cannot mount. Keep the enabled flag and joint type fixed
+once the body is ready.
+
+A Save keeps each ball link's world position, rotation and both velocities,
+including state still waiting for a joint after a load. It puts that state
+back before simulation without changing the joint's local attachment points.
+If a link arrives after its support has already simulated, it keeps its saved
+rotation and velocities but is translated to meet that support.
+A mixed chain saves each body by its own rule: a hinge stores only its relative
+swing, and a support without a joint keeps no physics state. If that support
+has moved, it may pull the restored links into place on the next step. So may
+a hinge that arrives late under a ball link that has already swung, or a hinge
+listed before the ball link that holds it. For a chain that has to load as it
+was saved, make every link a ball joint. The solver's cache is not part of the
+Save. Ball links do not report a `hingeAngle`.
 
 ### Turning clips
 

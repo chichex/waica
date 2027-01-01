@@ -13,7 +13,7 @@ const NEIGHBORS: readonly [number, number][] = [
 ]
 
 function key(cell: GridCell): string {
-  return `${cell.column},${cell.row}`
+  return cell.layer ? `${cell.column},${cell.row},${cell.layer}` : `${cell.column},${cell.row}`
 }
 
 /** Whether a mover may walk from `cell` onto its walkable neighbor `next` (the grid's step rule, if it has one). */
@@ -30,12 +30,18 @@ function enters(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
 export function walksOnto(grid: NavigationGrid, cell: GridCell, next: GridCell): boolean {
   if (!enters(grid, cell, next)) return false
   if (next.column === cell.column || next.row === cell.row) return true
-  return enters(grid, cell, { column: next.column, row: cell.row }) && enters(grid, cell, { column: cell.column, row: next.row })
+  return entersColumn(grid, cell, { column: next.column, row: cell.row }) && entersColumn(grid, cell, { column: cell.column, row: next.row })
+}
+
+function entersColumn(grid: NavigationGrid, from: GridCell, column: GridCell): boolean {
+  return grid.levelsAt ? grid.levelsAt(column).some((next) => enters(grid, from, next)) : enters(grid, from, column)
 }
 
 /** The neighbors of a cell a mover may walk onto, in NEIGHBORS order. */
 function neighbors(grid: NavigationGrid, cell: GridCell): GridCell[] {
-  return NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr })).filter((next) => walksOnto(grid, cell, next))
+  const columns = NEIGHBORS.map(([dc, dr]) => ({ column: cell.column + dc, row: cell.row + dr }))
+  const candidates = grid.levelsAt ? columns.flatMap((column) => grid.levelsAt?.(column) ?? []) : columns
+  return candidates.filter((next) => walksOnto(grid, cell, next))
 }
 
 function stepCost(dc: number, dr: number): number {
@@ -109,6 +115,8 @@ class OpenList {
     heap[index] = entry
   }
 
+  pending(): readonly OpenEntry[] { return this.heap }
+
   pop(): OpenEntry | undefined {
     const heap = this.heap
     const top = heap[0]
@@ -128,11 +136,11 @@ class OpenList {
   }
 }
 
-/** What an A* search leaves: whether it reached its goal, how it came to each cell, and every cell it took (all reachable ones, when it failed). */
+/** A*'s result and the verified nodes available for the nearest-reachable fallback. */
 interface Search {
   found: boolean
   cameFrom: ReadonlyMap<string, GridCell>
-  closed: ReadonlyMap<string, GridCell>
+  reached: ReadonlyMap<string, GridCell>
 }
 
 /**
@@ -154,25 +162,32 @@ function search(grid: NavigationGrid, start: GridCell, goal: GridCell | null): S
     entered.set(cellKey, order)
     open.push({ cell, key: cellKey, f: g + (goal ? octile(cell, goal) : 0), order })
   }
-  enqueue(start, startKey, 0)
-  for (let entry = open.pop(); entry; entry = open.pop()) {
-    // A cell whose cost dropped while it waited is in the list twice: the cheaper entry comes out first.
-    if (closed.has(entry.key)) continue
-    if (entry.key === goalKey) return { found: true, cameFrom, closed }
-    closed.set(entry.key, entry.cell)
-    const currentG = scoreOf(gScore, entry.key)
-    for (const next of neighbors(grid, entry.cell)) {
+  const expand = ({ cell, key: currentKey }: OpenEntry): void => {
+    const currentG = scoreOf(gScore, currentKey)
+    for (const next of neighbors(grid, cell)) {
       const nextKey = key(next)
       if (closed.has(nextKey)) continue
-      const tentativeG = currentG + stepCost(next.column - entry.cell.column, next.row - entry.cell.row)
+      const tentativeG = currentG + stepCost(next.column - cell.column, next.row - cell.row)
       if (tentativeG < (gScore.get(nextKey) ?? Infinity)) {
-        cameFrom.set(nextKey, entry.cell)
+        cameFrom.set(nextKey, cell)
         gScore.set(nextKey, tentativeG)
         enqueue(next, nextKey, tentativeG)
       }
     }
   }
-  return { found: false, cameFrom, closed }
+  enqueue(start, startKey, 0)
+  for (let entry = open.pop(); entry; entry = open.pop()) {
+    // A cell whose cost dropped while it waited is in the list twice: the cheaper entry comes out first.
+    if (closed.has(entry.key)) continue
+    if (entry.key === goalKey) return { found: true, cameFrom, reached: closed }
+    closed.set(entry.key, entry.cell)
+    if (grid.outOfWork?.()) break
+    expand(entry)
+  }
+  // On budget exhaustion the open list still has verified walks. It is
+  // ordered by A* cost, not by proximity to the goal; consider all of it.
+  for (const { key, cell } of open.pending()) if (!closed.has(key)) closed.set(key, cell)
+  return { found: false, cameFrom, reached: closed }
 }
 
 /** The cells a search walked from (excluding) its start to (including) `end`. */
@@ -190,7 +205,6 @@ function tracedTo(cameFrom: ReadonlyMap<string, GridCell>, end: GridCell): GridC
  */
 export function findPath(grid: NavigationGrid, start: GridCell, goal: GridCell): GridCell[] | null {
   if (!grid.isWalkable(start) || !grid.isWalkable(goal)) return null
-  if (start.column === goal.column && start.row === goal.row) return []
   const { found, cameFrom } = search(grid, start, goal)
   return found ? tracedTo(cameFrom, goal) : null
 }
@@ -199,23 +213,24 @@ export function findPath(grid: NavigationGrid, start: GridCell, goal: GridCell):
 export interface WalkGoal {
   cell: GridCell | null
   point: GridPoint
+  /** Additional squared distance off the ground plane, when comparing floors. */
+  verticalCost?: (cell: GridCell) => number
 }
 
 /**
  * The cheapest walk from `start` to the goal's cell (`reaches`), or, with
  * that out of reach or null, to the reachable cell nearest the goal's point
  * (issue #208): what `findPath`, `nearestReachableCell` and `findPath` again
- * find, in one search, since one that fails has already taken every
- * reachable cell and the cheapest way to each. Empty and not reaching when
+ * find in one search. If the grid runs out of work, consider all cells with
+ * verified walks, even those not yet expanded. Empty and not reaching when
  * `start` is not walkable.
  */
 export function walkToward(grid: NavigationGrid, start: GridCell, goal: WalkGoal): { cells: GridCell[]; reaches: boolean } {
   if (!grid.isWalkable(start)) return { cells: [], reaches: false }
   const aim = goal.cell && grid.isWalkable(goal.cell) ? goal.cell : null
-  if (aim && aim.column === start.column && aim.row === start.row) return { cells: [], reaches: true }
-  const { found, cameFrom, closed } = search(grid, start, aim)
+  const { found, cameFrom, reached } = search(grid, start, aim)
   if (found && aim) return { cells: tracedTo(cameFrom, aim), reaches: true }
-  const nearest = nearestOf(grid, closed.values(), goal.point)
+  const nearest = nearestOf(grid, reached.values(), goal)
   return { cells: nearest ? tracedTo(cameFrom, nearest) : [], reaches: false }
 }
 
@@ -226,24 +241,23 @@ function squaredDistance(a: GridPoint, b: GridPoint): number {
 }
 
 /** Of `cells`, the one whose center is nearest the logical point `to`; ties keep the lowest row then column, for determinism. */
-function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, to: GridPoint): GridCell | null {
+function nearestOf(grid: NavigationGrid, cells: Iterable<GridCell>, { point, verticalCost }: Omit<WalkGoal, 'cell'>): GridCell | null {
   let best: GridCell | null = null
   let bestDistance = Infinity
   for (const cell of cells) {
     const center = grid.cellCenter(cell)
     if (!center) continue
-    const distance = squaredDistance(center, to)
-    if (
-      distance < bestDistance ||
-      (distance === bestDistance &&
-        best &&
-        (cell.row < best.row || (cell.row === best.row && cell.column < best.column)))
-    ) {
+    const distance = squaredDistance(center, point) + (verticalCost?.(cell) ?? 0)
+    if (distance < bestDistance || (distance === bestDistance && best && earlierCell(cell, best))) {
       best = cell
       bestDistance = distance
     }
   }
   return best
+}
+
+function earlierCell(a: GridCell, b: GridCell): boolean {
+  return a.row < b.row || (a.row === b.row && a.column < b.column)
 }
 
 /**
@@ -256,7 +270,7 @@ export function nearestReachableCell(
   start: GridCell,
   to: GridPoint,
 ): GridCell | null {
-  return nearestOf(grid, reachableCells(grid, start), to)
+  return nearestOf(grid, reachableCells(grid, start), { point: to })
 }
 
 export interface PlannedPath {
