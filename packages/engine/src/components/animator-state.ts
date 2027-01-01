@@ -29,7 +29,7 @@ export interface AnimatorState {
   current: string | null
   /** The current action's time in seconds (0 with none). */
   time: number
-  /** False before the model loaded, with no clip playing, or while the pose holds for a changed `animationFiles`. */
+  /** False before the model loaded, with no clip playing, while the game holds the clip (`setClipTime`), or while the pose holds for a changed `animationFiles`. */
   playing: boolean
   /** The pose fingerprint of the rig (see poseHash); empty with no skeleton. */
   poseHash: string

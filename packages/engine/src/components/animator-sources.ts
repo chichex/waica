@@ -33,9 +33,16 @@ export function configured(action: THREE.AnimationAction, override: AnimatorClip
 
 /** A clip of the file as one sound of the mix: its own action, advanced by the mixer at its `speed`. */
 export class ClipSource implements MixSource {
-  /** The action's time when the step about to run began, and how far the mixer moves it in that step. */
+  /** The second the step about to run travels from, where the mixer starts it, and how far it moves it. */
   private from = 0
+  private placed = 0
   private advance = 0
+  /** The second the game chose (issue #562, ADR 0094), waiting for the next step. */
+  private asked: number | undefined
+  /** True while the game holds it: the action stays paused where it was put. */
+  private held = false
+  /** True from a start until its first step: nothing of it was shown to travel from. */
+  private unstepped = false
 
   constructor(
     readonly name: string,
@@ -44,9 +51,17 @@ export class ClipSource implements MixSource {
     private readonly root?: RootTrack,
   ) {}
 
-  /** A `loop: false` clip clamps when it ends, which three marks by pausing it: nothing else pauses an action here. */
+  /** A `loop: false` clip clamps when it ends, which three marks by pausing it: only a hold pauses an action besides. */
   get finished(): boolean {
-    return this.action.loop === THREE.LoopOnce && this.action.paused
+    return !this.held && this.action.loop === THREE.LoopOnce && this.action.paused
+  }
+
+  get duration(): number {
+    return this.action.getClip().duration
+  }
+
+  get heldAt(): number | undefined {
+    return this.held ? (this.asked ?? this.action.time) : undefined
   }
 
   get time(): number {
@@ -54,7 +69,7 @@ export class ClipSource implements MixSource {
   }
 
   get progress(): number {
-    const { duration } = this.action.getClip()
+    const { duration } = this
     return duration > 0 ? Math.min(this.action.time / duration, 1) : 1
   }
 
@@ -62,19 +77,46 @@ export class ClipSource implements MixSource {
     return this.action.isRunning()
   }
 
-  start(): void {
+  start(at?: number): void {
+    this.release()
+    this.unstepped = true
     this.action.reset().play()
+    if (at !== undefined) this.action.time = this.within(at)
+  }
+
+  hold(second: number): void {
+    this.held = true
+    this.asked = this.within(second)
+  }
+
+  resume(at?: number): void {
+    if (this.held) {
+      this.held = false
+      // Whatever second was asked still places it in the next step.
+      this.action.paused = false
+    }
+    if (at === undefined || !this.unstepped) return
+    this.asked = undefined
+    this.action.time = this.within(at)
   }
 
   stop(): void {
+    this.release()
     this.action.stop()
   }
 
   apply(weight: number, dt: number): void {
     this.action.setEffectiveWeight(weight)
-    this.from = this.action.time
-    // What three adds to the action's time in the mixer's next update: nothing while a finished one-shot holds.
+    const shown = this.action.time
+    if (this.asked !== undefined) this.action.time = this.asked
+    this.asked = undefined
+    if (this.held) this.action.paused = true
+    this.placed = this.action.time
+    // A clip that took no step yet was put where it is, it did not move there.
+    this.from = this.unstepped ? this.placed : shown
+    // What three adds to the action's time in the mixer's next update: nothing while the pose holds.
     this.advance = this.action.paused ? 0 : dt * this.action.timeScale
+    if (dt > 0) this.unstepped = false
   }
 
   addWeights(weight: number, into: Record<string, number>): void {
@@ -85,9 +127,20 @@ export class ClipSource implements MixSource {
   addTravel(weight: number, into: RootTravel): void {
     const { root } = this
     if (!root) return
-    const looping = this.action.loop !== THREE.LoopOnce && root.duration > 0
-    const laps = looping ? Math.floor((this.from + this.advance) / root.duration) : 0
+    // A clip that does not advance wraps nothing, even held at the very end of its loop.
+    const looping = this.advance !== 0 && this.action.loop !== THREE.LoopOnce && root.duration > 0
+    const laps = looping ? Math.floor((this.placed + this.advance) / root.duration) : 0
     root.add(weight, into, { from: this.from, to: this.action.time, laps })
+  }
+
+  private release(): void {
+    this.held = false
+    this.asked = undefined
+  }
+
+  /** `second` brought into the clip. */
+  private within(second: number): number {
+    return Math.min(Math.max(second, 0), this.duration)
   }
 }
 

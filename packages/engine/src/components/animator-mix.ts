@@ -17,9 +17,17 @@ export interface MixSource {
   readonly progress: number
   /** False when nothing of it advances (a finished one-shot holding its pose). */
   readonly playing: boolean
-  /** Plays it from its start. */
-  start(): void
-  /** Stops its actions: a later start begins again at 0. */
+  /** A clip's length in seconds. Only a clip has one, and only a clip takes a second (issue #562). */
+  readonly duration?: number
+  /** The second the game holds it at; undefined while it advances by itself. */
+  readonly heldAt?: number
+  /** Plays it from its start or, a clip, from the second `at`. */
+  start(at?: number): void
+  /** Holds a clip at `second` from the next step on, until `resume` or `start`. */
+  hold?(second: number): void
+  /** Gives a held clip back to its own advance, from where it is; `at` places one that has taken no step since it started. */
+  resume?(at?: number): void
+  /** Stops its actions: a later start begins again. */
   stop(): void
   /** Gives its actions their share of `weight` for the step about to run, `dt` seconds long. */
   apply(weight: number, dt: number): void
@@ -62,20 +70,11 @@ export class AnimatorMix {
   /**
    * Sounds `source` over `fade` seconds. One that still carries weight
    * continues from where it is; a silent one, or a finished one-shot, starts
-   * at 0. With nothing sounding yet, or no fade, it cuts.
+   * at 0 or at the second `at`. With nothing sounding yet, or no fade, it cuts.
    */
-  enter(source: MixSource, fade: number): void {
+  enter(source: MixSource, fade: number, at?: number): void {
     const sounding = this.voices.some((voice) => voice.weight > 0)
-    let voice = this.voices.find((candidate) => candidate.source === source)
-    if (!voice) {
-      voice = { source, weight: 0, from: 0, to: 1 }
-      this.voices.push(voice)
-      source.start()
-    } else if (voice.weight <= 0 || source.finished) {
-      // One that still sounds goes from its last pose to its first, however long the fade.
-      if (voice.weight > 0) this.cutsNext = true
-      source.start()
-    }
+    const voice = this.voiceFor(source, at)
     this.entered = voice
     if (!sounding || !(fade > 0 && Number.isFinite(fade))) {
       this.cutTo(voice)
@@ -131,6 +130,21 @@ export class AnimatorMix {
     this.voices = []
     this.entered = undefined
     this.duration = 0
+  }
+
+  /** The voice of `source`: a new or silent one starts, one that still sounds goes on. */
+  private voiceFor(source: MixSource, at: number | undefined): Voice {
+    let voice = this.voices.find((candidate) => candidate.source === source)
+    if (!voice) {
+      voice = { source, weight: 0, from: 0, to: 1 }
+      this.voices.push(voice)
+      source.start(at)
+    } else if (voice.weight <= 0 || source.finished) {
+      // One that still sounds goes from its last pose to its first, however long the fade.
+      if (voice.weight > 0) this.cutsNext = true
+      source.start(at)
+    } else source.resume?.(at)
+    return voice
   }
 
   private cutTo(voice: Voice): void {
