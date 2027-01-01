@@ -13,7 +13,7 @@ vi.mock(
 import { Model, PointLight, SpotLight, THREE, type Game, type SceneJson, type SceneRegistry } from '@waica/engine'
 import { fakeRendering } from '../../../engine/src/test-renderer'
 import { defined } from '../../../engine/src/test-support'
-import { installViewportHost, liveGame, mountViewport, removeViewportHost, type MountedViewport } from './test-viewport'
+import { gizmoArrowAt, installViewportHost, liveGame, mountViewport, mouseAt, removeViewportHost, type MountedViewport } from './test-viewport'
 
 const REGISTRY_3D: SceneRegistry = { components: { Model, PointLight, SpotLight } }
 
@@ -109,4 +109,50 @@ it('selects the spot entity on a click on its icon, and not on the empty space o
   // The target hangs one unit below the light at (5, 4.5, -6): not a pick target.
   clickWorld(mounted, { x: 5, y: 3.5, z: -6 })
   expect(onSelect).toHaveBeenLastCalledWith(null)
+})
+
+const LIGHT_AXES = ['X', 'Y', 'Z'] as const
+const LIGHT_DRAGS = (['PointLight', 'SpotLight'] as const).flatMap((type) => LIGHT_AXES.map((axis) => ({ type, axis })))
+
+async function editLights(type: 'PointLight' | 'SpotLight') {
+  const scenePath = 'src/scenes/lights.scene.json'
+  const onComponentEdited = vi.fn()
+  const mode = { scenePath, entity: 'Light', type }
+  const scene: SceneJson = {
+    ...SCENE,
+    camera: { kind: 'perspective', position: [7, 6, 12], target: [1, 1, 0] },
+    entities: [
+      { name: 'Parent', position: [1, 0, 0], scale: [2, 2, 2], rotation: [0, 25, 0] },
+      { name: 'Light', parent: 'Parent', position: [1, 1, 0], scale: [1, 1.5, 0.5], rotation: [0, 15, 10], components: [{ type: 'PointLight', props: { distance: 6 } }, { type: 'SpotLight', props: { distance: 6 } }] },
+    ],
+  }
+  const view = mountViewport({ scene, scenePath, selected: 'Light', componentEdit: mode, registry: REGISTRY_3D, onComponentEdited })
+  await tick()
+  return { game: liveGame(view), view, mode, onComponentEdited }
+}
+
+it.each(LIGHT_DRAGS)('moves $type along the scaled child’s local $axis axis without moving its icon or sibling light', async ({ type, axis }) => {
+  const { game, view, mode, onComponentEdited } = await editLights(type)
+  const entity = defined(game.find('Light'))
+  const origin = entity.position.clone()
+  const icon = iconAt(game, entity.name)
+  const from = gizmoArrowAt(game, axis)
+  const local = new THREE.Vector3().setComponent(LIGHT_AXES.indexOf(axis), 0.72)
+  const delta = entity.node.localToWorld(local.clone()).sub(origin)
+  const to = from.clone().add(delta)
+  fireEvent.pointerDown(view.canvas, mouseAt(game, from.toArray()))
+  fireEvent.pointerMove(view.canvas, mouseAt(game, to.toArray(), { ctrlKey: true }))
+  await tick()
+
+  const expected = entity.node.localToWorld(local.multiplyScalar(0.5 / 0.72))
+  const range = defined(game.scene.getObjectByName('waica:editor-light-range'))
+  const cone = defined(game.scene.getObjectByName('waica:editor-spot-cone'))
+  expect(range.position.distanceTo(type === 'PointLight' ? expected : origin)).toBeLessThan(1e-6)
+  expect(cone.position.distanceTo(type === 'SpotLight' ? expected : origin)).toBeLessThan(1e-6)
+  expect(entity.position.toArray()).toEqual(origin.toArray())
+  expect(icon.position.toArray()).toEqual(origin.toArray())
+  expect(onComponentEdited).not.toHaveBeenCalled()
+
+  fireEvent.pointerUp(view.canvas, mouseAt(game, to.toArray()))
+  expect(onComponentEdited).toHaveBeenCalledExactlyOnceWith(mode, { [`offset${axis}`]: 0.5 })
 })

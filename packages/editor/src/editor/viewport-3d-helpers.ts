@@ -6,6 +6,7 @@
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js'
 import { Collider, colliderShapes, Model, MODEL_COLLIDER_SHAPES, placePerspectiveCamera, PointLight, resolvePerspectiveCamera, SpotLight, Sun, THREE, type Component, type Entity, type Game, type ModelGeometry, type PlacedColliderShape } from '@waica/engine'
 import type { ViewportLive } from './viewport-live'
+import type { EditableComponent } from './viewport-3d-component-drag'
 import { addOverlay } from './viewport-selection-gizmos'
 
 export const HELPER_COLOR = 0xffc857
@@ -241,10 +242,10 @@ function createSpotCones(game: Game) {
     cone.name = 'waica:editor-spot-cone'
     return cone
   })
-  return (visible: boolean): void => {
+  return (visible: boolean, editing: EditableComponent | null): void => {
     for (const { component, object } of place(liveComponents(game, SpotLight))) {
       const { light } = component
-      object.visible = visible && component.distance > 0 && light !== null
+      object.visible = (visible || component === editing) && component.distance > 0 && light !== null
       if (object.visible && light) fitCone(object, component, light)
     }
   }
@@ -280,10 +281,10 @@ function createExtraShapeWires(game: Game) {
 /** Each Collider's wire, rebuilt when its shape changes, riding its entity's world transform. */
 function createColliderWires(game: Game) {
   const place = perComponent<Collider, THREE.Group>(game, () => ridingGroup('waica:editor-collider'))
-  return (visible: boolean): void => {
+  return (visible: boolean, editing: EditableComponent | null): void => {
     for (const { entity, component, object } of place(liveComponents(game, Collider))) {
-      object.visible = visible
-      if (!visible) continue
+      object.visible = visible || component === editing
+      if (!object.visible) continue
       if (!wireMatches(object, component)) rebuildWire(object, component)
       object.children[0]?.position.set(...component.offset)
       object.children[0]?.scale.set(...roundingOf(component))
@@ -312,7 +313,8 @@ export function createHelpers3d(game: Game) {
   const colliders = createColliderWires(game)
   const extraShapes = createExtraShapeWires(game)
   return {
-    sync(live: ViewportLive, visible: boolean): void {
+    sync(live: ViewportLive, visible: boolean, editing: EditableComponent | null): void {
+      // Edit in view keeps its own wire or light helper, even when passive helpers are off.
       // The Prefab Stage has no scene camera, so no frustum (issue #297).
       frustum(live, visible && live.prefabStage !== true)
       for (const { entity, component, object } of arrows(liveComponents(game, Sun))) {
@@ -322,12 +324,12 @@ export function createHelpers3d(game: Game) {
       }
       for (const { component, object } of ranges(liveComponents(game, PointLight))) {
         // A distance of 0 is unlimited: no ring to draw (issue #173 inference 16).
-        object.visible = visible && component.distance > 0
+        object.visible = (visible || component === editing) && component.distance > 0
         component.light?.getWorldPosition(object.position)
         object.scale.setScalar(component.distance)
       }
-      cones(visible)
-      colliders(visible)
+      cones(visible, editing)
+      colliders(visible, editing)
       extraShapes(visible)
     },
   }

@@ -154,6 +154,16 @@ function claimGameCanvas(surface: HTMLElement, canvasRef: RefObject<HTMLCanvasEl
   }
 }
 
+/** Publish committed props before passive effects rebuild or reload the Game. */
+function useLiveViewportInputs(inputs: ViewportLive, liveRef: RefObject<ViewportLive>, view3dRef: RefObject<EditView3d | null>): void {
+  useLayoutEffect(() => {
+    const wasEditingComponent = liveRef.current.componentEdit
+    liveRef.current = inputs
+    // Exit or retarget the control before another pointer can use the old mode.
+    if (wasEditingComponent || inputs.componentEdit) view3dRef.current?.sync()
+  })
+}
+
 /**
  * Owns the live Game behind the Viewport: builds it per [epoch, mode], keeps
  * the latest props readable from its loop, and reloads another scene file
@@ -190,12 +200,7 @@ export function useViewportGame(inputs: ViewportLive, options: ViewportGameOptio
   /** The blend the Inspector previews on the live Game (issue 205 CA-21); a rebuilt Game drops it. */
   const previewRef = useRef<BlendPreviewTarget | null>(null)
 
-  // The game loop and pointer handlers read the latest committed props
-  // through liveRef. Written after commit (never during render), before
-  // the passive effects below that build or reload the Game.
-  useLayoutEffect(() => {
-    liveRef.current = inputs
-  })
+  useLiveViewportInputs(inputs, liveRef, view3dRef)
 
   useEffect(() => {
     const surface = surfaceRef.current
