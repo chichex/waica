@@ -60,7 +60,8 @@ function knightBackdrop({ box, groundName }) {
   const game = globalThis.__waicaEditor.viewportGame()
   const ground = game.scene.getObjectByName(groundName)
   const canvas = globalThis.document.querySelector('.ed-viewport canvas')
-  for (const offset of [1, 1.3, 0.7, -1, -1.3, -0.7]) {
+  // The Knight's silhouette includes its selection outline: the first points may fall a pixel inside it.
+  for (const offset of [1, 1.3, 0.7, -1, -1.3, -0.7, 1.5, 1.7, -1.5, -1.7]) {
     const point = ground.position.clone().set(offset, 0, -offset / 2)
     const at = game.worldToScreen(point)
     if (!at || Math.min(at.x, at.y, canvas.clientWidth - at.x, canvas.clientHeight - at.y) < 8) continue

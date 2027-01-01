@@ -125,6 +125,7 @@ export class FakeWebGPURenderer {
   contextNode = { value: {} as Record<string, unknown> }
   /** three's switch for clearing before every render. */
   autoClear = true
+  autoClearColor = true
   /** The bound render target; null draws to the canvas. */
   renderTarget: unknown = null
   /** What setRenderObjectFunction last received: what three calls for each object of a render instead of renderObject. */

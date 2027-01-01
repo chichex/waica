@@ -63,18 +63,32 @@ function isDrawnWith({ pipeline }: Hold): boolean {
 export class ScenePrograms {
   /** By its program. */
   private readonly holds = new Map<unknown, Hold>()
+  private transient?: WeakSet<RenderPipeline>
 
   /** `renderer` gives the Game's, which is built after this. */
   constructor(private readonly renderer: () => object) {}
 
-  /** A frame of a 3D scene was drawn: holds what it compiled, and notes what is in use. */
-  frameDrawn(): void {
+  /** Holds the scene's programs, then draws any overlay whose programs must die with its materials. */
+  frameDrawn(drawOverlay?: () => void): void {
     const pipelines = pipelinesOf(this.renderer())
-    if (!pipelines) return
+    if (!pipelines) return drawOverlay?.()
     for (const pipeline of pipelines.caches.values()) {
       const hold = this.holds.get(pipeline)
       if (hold) hold.isUsed ||= isDrawnWith(hold)
-      else if (isRenderPipeline(pipeline)) this.hold(pipelines, pipeline)
+      else if (isRenderPipeline(pipeline) && !this.transient?.has(pipeline)) this.hold(pipelines, pipeline)
+    }
+    if (drawOverlay) this.drawWithoutHolds(pipelines, drawOverlay)
+  }
+
+  private drawWithoutHolds(pipelines: Pipelines, drawOverlay: () => void): void {
+    try {
+      drawOverlay()
+    } finally {
+      // The scene's pipelines already have holds. Do not pin programs only the overlay drew on later frames either.
+      const transient = this.transient ??= new WeakSet()
+      for (const pipeline of pipelines.caches.values()) {
+        if (!this.holds.has(pipeline) && isRenderPipeline(pipeline)) transient.add(pipeline)
+      }
     }
   }
 

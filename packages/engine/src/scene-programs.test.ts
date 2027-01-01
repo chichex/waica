@@ -69,6 +69,23 @@ it('keeps the program of what the first scene destroyed for when it loads again,
   expect(stage.gpu.compiled).toEqual(['ground', 'skeleton'])
 })
 
+it('retains scene programs compiled during selection but frees overlay programs with their last user', () => {
+  const gpu = new CountedPrograms()
+  const programs = new ScenePrograms(() => ({ _pipelines: gpu.pipelines }))
+  const overlay = { dispose: () => {} }
+  programs.frameDrawn(() => { overlay.dispose = gpu.draw('outline') })
+  // A new material compiles while the same outline is still being drawn.
+  const removeModel = gpu.draw('model')
+  programs.frameDrawn(() => {})
+  overlay.dispose()
+  removeModel()
+  expect(gpu.freed).toEqual(['outline'])
+  const restoreModel = gpu.draw('model')
+  expect(gpu.compiled).toEqual(['outline', 'model'])
+  restoreModel()
+  programs.releaseAll()
+})
+
 it('adds a single use to a program, however many objects come and go with it', () => {
   const stage = new Stage()
   stage.enter()

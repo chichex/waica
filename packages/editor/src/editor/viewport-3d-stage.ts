@@ -57,7 +57,7 @@ function createStageGround(game: Game) {
   ground.name = STAGE_GROUND_NAME
   ground.rotation.x = -Math.PI / 2
   ground.receiveShadow = true
-  ground.renderOrder = -1 // Before the transparent grid, which stays legible over the shadow.
+  ground.renderOrder = -1 // Blend the shadow over the grid, before ordinary transparent objects.
   game.scene.add(ground)
   return ground
 }
