@@ -65,7 +65,7 @@ export function isStructuralGroundEdit(scene: SceneJson, { entity, componentType
 
 /** The props that rebuild a ground: its height image, size, base look and materials. */
 export function isGroundEditKey(key: string): boolean {
-  return key === 'heightmap' || isGroundNumber(key) || MATERIAL_PROPS.has(key)
+  return key === 'heightmap' || key === 'matte' || isGroundNumber(key) || MATERIAL_PROPS.has(key)
 }
 
 /** Set a ground prop as one edit, dropping the old material alternative when switching. */

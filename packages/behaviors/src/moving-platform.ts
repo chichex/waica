@@ -182,7 +182,9 @@ class MovingPlatform<Point extends PathPoint3D = never> extends Component {
   }
 
   #path3d(): readonly (PathPoint | PathPoint3D)[] {
-    return this.path === this.#defaultPath ? [[4, 0, 0]] : this.path
+    if (this.path !== this.#defaultPath) return this.path
+    // The path it was created with is [x, y]: in 3D its points lie at z 0, and a script may write its own into it.
+    return this.path.map((point) => (point.length === 2 ? [point[0], point[1], 0] : point))
   }
 
   #inspection(): unknown {
