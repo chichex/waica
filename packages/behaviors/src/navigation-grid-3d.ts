@@ -12,6 +12,7 @@ import {
   type TilemapGridSpec,
 } from '@waica/engine'
 import { modelColliderBounds } from './collider-centre.js'
+import { MovingPlatform } from './moving-platform.js'
 import { NavigationLayers3d } from './navigation-layers-3d.js'
 import type { GridCell, GridPoint, NavigationGrid } from './navigation-grid.js'
 
@@ -27,8 +28,9 @@ const SLAB = 0.01
 const HEIGHT_SLACK = 1e-3
 const DOWN = { x: 0, y: -1, z: 0 }
 const DEGREES = Math.PI / 180
-/** What a cell stands on: the fixed level only. Moving bodies (characters, crates) are not ground, and a cast never reads sensors. */
-const LEVEL: SpatialQueryFilter = { without: [RigidBody] }
+/** Characters, crates and sensors do not count; moving platforms can still obstruct a walk. */
+const CLEARANCE: SpatialQueryFilter = { without: [RigidBody] }
+const SUPPORT: SpatialQueryFilter = { without: [RigidBody, MovingPlatform] }
 
 /** What a 3D mover's body asks of the ground it walks on. */
 export interface NavigationAgent3d {
@@ -162,14 +164,26 @@ function slab(at: GridPoint, bottom: number, side: number): CastVolume3d {
   return { shape: 'box', center: { x: at.x, y: bottom + SLAB, z: at.y }, size: { x: side, y: 2 * SLAB, z: side } }
 }
 
+/** Find fixed support without overlooking a platform that the narrower clearance sweep would miss. */
+function cellSupport(game: Game, volume: CastVolume3d, { depth, agent }: Probe) {
+  const hit = game.query.cast(volume, DOWN, depth, CLEARANCE)
+  if (!hit || !hit.entity.has(MovingPlatform)) return hit
+  if (hit.distance === 0) return null
+
+  // Look behind the platform for fixed ground. A platform too high to step onto
+  // still obstructs the cell, but its surface never becomes the cell's ground.
+  const fixed = game.query.cast(volume, DOWN, depth, SUPPORT)
+  return fixed && fixed.distance - hit.distance <= agent.stepHeight + HEIGHT_SLACK ? fixed : null
+}
+
 /**
- * Samples one cell (ADR 0038): its ground is the highest fixed surface under
- * the cell's square below the probe's top, standable within `maxSlope`; the
- * cell is walkable when the mover's body, from a step above the ground under
- * its footprint to its top, clears the fixed level over that footprint.
+ * Samples one cell (ADR 0038): its ground is a fixed surface under the cell's
+ * square, standable within `maxSlope`. The mover's body must also clear the
+ * space above a step under its footprint, moving platforms included.
  */
-function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Ground | null {
-  const floor = game.query.cast(slab(at, top, NAVIGATION_CELL_3D), DOWN, depth, LEVEL)
+function sampleCell(game: Game, at: GridPoint, probe: Probe): Ground | null {
+  const { agent, top } = probe
+  const floor = cellSupport(game, slab(at, top, NAVIGATION_CELL_3D), probe)
   // Nothing under it within reach is a pit; a sweep that starts inside the level is under something taller than the probe.
   if (!floor || floor.distance === 0 || floor.normal.y < Math.cos(agent.maxSlope * DEGREES)) return null
   const y = top - floor.distance
@@ -178,7 +192,7 @@ function sampleCell(game: Game, at: GridPoint, { agent, top, depth }: Probe): Gr
   // On a slope, a footprint wider than the cell reaches farther uphill than the cell's own highest point, `y`.
   const uphill = (Math.max(0, agent.radius - NAVIGATION_CELL_3D / 2) * (Math.abs(nx) + Math.abs(nz))) / tilt
   const clearance = agent.height - agent.stepHeight - uphill - HEIGHT_SLACK
-  if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, LEVEL)) return null
+  if (clearance > 0 && game.query.cast(slab(at, y + agent.height, 2 * agent.radius), DOWN, clearance, CLEARANCE)) return null
   return { y, rise: Math.sqrt(Math.max(0, 1 - tilt * tilt)) / tilt }
 }
 

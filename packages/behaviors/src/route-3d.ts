@@ -129,9 +129,9 @@ function smoothed(grid: NavigationGrid3d, from: Foothold, cells: readonly GridCe
  * Plans a mover's walk from `from` to `to` over a 3D Navigation Grid (issue
  * #208, ADR 0038): straight when the line between them is clear; otherwise
  * A* from the cell it stands on to the goal's cell (or, out of reach, the
- * nearest reachable one), smoothed into waypoints. Without a starting
- * support a layered grid does not guess a floor; the unlayered grid keeps
- * its straight fallback (in the air, or before the physics module arrives).
+ * nearest reachable one), smoothed into waypoints. If no starting support is
+ * found (for example, in the air or on a Moving Platform over a gap), a layered
+ * grid returns an empty partial plan; the unlayered grid tries a straight walk to the goal.
  */
 export function planRoute3d(grid: NavigationGrid3d, from: Foothold, to: RoutePoint): RoutePlan {
   const straight = directPlan(grid, from, to)

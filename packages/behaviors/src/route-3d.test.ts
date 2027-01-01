@@ -12,7 +12,7 @@ import { installArchetype, RigidBody, type Game } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { buildNavigationGrid3d, lineIsClear, planRoute3d, Route3d, walkToward, type NavigationAgent3d, type NavigationGrid3d } from './index.js'
-import { arena, box, prey, track, walker } from './test-route-3d.js'
+import { arena, box, planAcrossGap, planPastPlatform, prey, track, walker } from './test-route-3d.js'
 
 // Issue #208: how a 3D Chaser or Patrol walks to its goal around the fixed level.
 
@@ -90,6 +90,21 @@ describe('planRoute3d (issue #208)', () => {
     expect(last.y).toBeGreaterThan(2)
     expect(last.y).toBeLessThan(3 - 0.4)
   })
+})
+
+it('treats a gap with a flush moving platform like an empty gap, but crosses a fixed bridge', async () => {
+  const plan = await planAcrossGap('moving', false)
+
+  expect(plan).toEqual(await planAcrossGap('none', false))
+  expect(plan).toMatchObject({ kind: 'waypoints', reaches: false })
+  if (plan.kind !== 'waypoints') return
+  // The last cell on the near slab is centred at z = 3.75, short of its edge at z = 3.875.
+  expect(plan.waypoints.at(-1)).toEqual({ x: 0.25, y: 3.75 })
+  expect(await planAcrossGap('fixed', false)).toEqual({ kind: 'straight' })
+})
+
+it.each(['thin', 'wide'] as const)('routes a %s walker around a moving platform in its way on fixed ground', async (width) => {
+  expect(await planPastPlatform(false, width)).toMatchObject({ kind: 'waypoints', reaches: true })
 })
 
 describe('single-floor public routes against the pre-layer planner', () => {
