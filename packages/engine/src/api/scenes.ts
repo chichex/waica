@@ -1,5 +1,5 @@
 // Scenes and prefabs: loading, spawning, the hierarchy and the scene's space.
-export { loadScene, spawnFromJson, resolveEntityComponents, resolveProps, sceneHierarchy, sceneSpawnOrder, prefabChildHierarchy } from '../scene.js'
+export { loadScene, spawnFromJson, resolveEntityComponents, mergePrefabComponentProps, resolveProps, sceneHierarchy, sceneSpawnOrder, prefabChildHierarchy } from '../scene.js'
 export type {
   SceneJson, SceneEntityJson, SceneComponentJson, SceneRegistry, SceneRenderJson,
   SceneFogJson, SceneLightingJson, ScenePostJson, SceneShadowsJson, SceneSkyJson, ShadowFilter, ShadowQuality, PrefabJson, SceneHierarchy, SceneHierarchyIssue,

@@ -114,6 +114,30 @@ it.each([false, true])('accepts one RGB map shared by two- and four-material gro
   expect(findings.filter(({ code }) => /heightmap|weight-map|missing-texture|unknown-param/.test(code))).toEqual([])
 })
 
+it('validates scene-only substitutions of inherited terrain materials', async () => {
+  const colored = { ...GROUND_FIELDS, color: 0x123456, groundMaterials: { layers: [{ color: 7, rule: { heightAbove: 0 } }] } }
+  const textured = { ...GROUND_FIELDS, texture: '/rock.png' }
+  const instance = (name: string, prefab: string, props: object) => ({ name, prefab: `objects/${prefab}`, overrides: { Model: props } })
+  const project = await projectWith({
+    [GROUND_FIELDS.heightmap]: await heightmapPng({ width: 2, height: 2 }),
+    'public/rock.png': await weightPng(),
+    'src/objects/colored.object.json': prefab([model(colored)]),
+    'src/objects/textured.object.json': prefab([model(textured)]),
+    [SCENE]: scene([
+      instance('New texture', 'colored', { texture: '/rock.png', groundMaterials: { layers: [] } }),
+      instance('New color', 'textured', { color: 0x654321 }),
+      instance('Empty texture', 'colored', { texture: '' }),
+      instance('Both alternatives', 'colored', { color: 5, texture: '/rock.png' }),
+      groundEntity('Written empty group', { groundMaterials: { layers: [] } }),
+    ]),
+  })
+  const { findings } = await validateProject(project)
+  expect(findings.filter(({ code }) => /heightmap|weight-map|missing-texture/.test(code)).map(({ ref, message }) => [ref, message])).toEqual([
+    ['Both alternatives', 'Ground on "Both alternatives": use either color or texture, not both.'],
+    ['Written empty group', 'Ground on "Written empty group": groundMaterials.layers must contain one to three additional layers.'],
+  ])
+})
+
 it('reports misplaced groups, mixed sources, invalid image paths and missing layer textures', async () => {
   const painted = (weightMap: string) => ({ groundMaterials: { weightMap, layers: [{ color: 0 }] } })
   const project = await projectWith({

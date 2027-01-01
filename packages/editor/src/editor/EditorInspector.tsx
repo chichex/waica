@@ -32,6 +32,7 @@ export function EditorInspector({ core, viewport }: { core: EditorCore; viewport
         selection={inspectorSelection(core)}
         prefabs={prefabLib}
         art={art.art}
+        textureFiles={art.loads === 0 ? undefined : art.textureFiles}
         uiPieces={Object.keys(uiLib)}
         urlFor={art.urlFor}
         onImportArt={art.importArt}

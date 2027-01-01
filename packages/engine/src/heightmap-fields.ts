@@ -1,5 +1,5 @@
 import type { ParamSpec } from './component.js'
-import { inGroundRange, MAX_GROUND_DIMENSION, readGroundLayer, readGroundMaterials, type GroundLayerFields, type GroundMaterialFields } from './ground-material-fields.js'
+import { inGroundRange, MAX_GROUND_DIMENSION, readGroundLayer, readGroundMaterials, type GroundLayerFields, type GroundMaterialField, type GroundMaterialFields } from './ground-material-fields.js'
 
 export const HEIGHTMAP_PARAMS = {
   heightmap: { label: 'Heightmap PNG' },
@@ -73,8 +73,17 @@ export interface HeightmapFields extends GroundLayerFields {
 // Keep grid edges distinct and avoid over/underflow in single-precision normals and mesh contact calculations.
 const MIN_SIDE = 0.001
 
-type HeightmapResult = { fields: HeightmapFields; problem: null } | { fields: null; problem: string }
+export interface GroundMaterialIssue { field: GroundMaterialField; message: string }
+
+type HeightmapResult = { fields: HeightmapFields; problem: null; materialIssue?: never }
+  | { fields: null; problem: string; materialIssue?: GroundMaterialIssue }
 const problem = (message: string): HeightmapResult => ({ fields: null, problem: message })
+
+/** Wording shared by the file validator and the Inspector. */
+export const GROUND_PNG_MISSING = 'missing or not a regular file inside the project'
+export const GROUND_PNG_UNREADABLE = 'could not read project PNG'
+export const groundPngUnbundled = (hint: string): string => `not bundled by the project.${hint}`
+export const groundPngProblem = (ref: string, why: string): string => `"${heightmapLabel(ref)}": ${why}`
 
 /** Shared authoring rules for a Model with `heightmap`, after prefab overrides are applied. */
 export function readHeightmapFields(props: Partial<Record<keyof HeightmapFields, unknown>>): HeightmapResult {
@@ -86,9 +95,9 @@ export function readHeightmapFields(props: Partial<Record<keyof HeightmapFields,
   if (!inGroundRange(maxHeight, 0, MAX_GROUND_DIMENSION)) return problem(`maxHeight must be 0 to ${MAX_GROUND_DIMENSION} world units`)
   const size = { heightmap, width, length, maxHeight }
   const base = readGroundLayer(props, size, true)
-  if (typeof base === 'string') return problem(base)
+  if ('message' in base) return problem(base.message)
   if (!Object.hasOwn(props, 'groundMaterials')) return { fields: { ...size, ...base }, problem: null }
   const groundMaterials = readGroundMaterials(props.groundMaterials, size, heightmapProjectPath)
-  if (typeof groundMaterials === 'string') return problem(groundMaterials)
+  if ('message' in groundMaterials) return { fields: null, problem: groundMaterials.message, materialIssue: groundMaterials }
   return { fields: { ...size, ...base, groundMaterials }, problem: null }
 }

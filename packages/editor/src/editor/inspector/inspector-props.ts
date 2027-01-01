@@ -14,7 +14,7 @@ import type { ProjectStats } from '../../project/stats'
 import type { CopiesBrush } from '../model-copies-brush'
 import type { StateTarget } from '../StateMachinePanel'
 import type { TilemapBrushSelection } from '../tilemap-brush'
-import type { ArtItem, ImportArt, ProjectBoneMaps } from '../use-project-art'
+import type { ArtItem, ImportArt, ProjectArt, ProjectBoneMaps } from '../use-project-art'
 import type { ViewportComponentVisibility } from '../Viewport'
 
 /** One component property update in a multi-property inspector commit. */
@@ -58,6 +58,8 @@ export interface InspectorProps {
    * RefTargetsContext instead.
    */
   art: ArtItem[]
+  /** File diagnostics wait for the first art scan, which supplies its texture paths. */
+  textureFiles?: ProjectArt['textureFiles']
   /** The project's UI piece names (src/ui/<name>.html), offered by ref: 'ui' pickers. */
   uiPieces?: readonly string[]
   urlFor(uri: string): string

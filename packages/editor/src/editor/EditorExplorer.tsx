@@ -8,6 +8,7 @@ import { createPrefab, duplicatePrefab, deletePrefab } from './prefab-commands'
 import { renamePrefab } from './prefab-rename'
 import {
   addEntity,
+  addGround,
   addPrefabToScene,
   deleteEntities,
   duplicateEntities,
@@ -80,6 +81,7 @@ function sceneSelectionProps(core: EditorCore) {
 function sceneTreeProps(core: EditorCore) {
   return {
     onAddEntity: () => addEntity(core),
+    onAddGround: core.scenes.sceneSwitching ? undefined : (heightmap) => addGround(core, heightmap),
     onCreateScene: () => reportRejection(createScene(core), 'create scene'),
     onCreateFolder: () => createFolder(core),
     onRenameFolder: (from, to) => renameFolder(core, from, to),

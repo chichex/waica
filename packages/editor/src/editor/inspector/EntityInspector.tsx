@@ -11,6 +11,8 @@ import { AppearanceSection } from './AppearanceSection'
 import { BehavioursSection, type MachineCardContext } from './BehavioursSection'
 import { CollisionSection, InlineCollisionSection } from './CollisionSection'
 import { EntityIdentityRows, InstanceChip } from './EntityIdentity'
+import { isGroundModel } from '../ground-prop-edits'
+import { GroundMaterialsRow } from './GroundMaterialsRow'
 import { useKnownClips } from '../glb-clips'
 import { isPickableImage } from '../use-project-art'
 import { characterClipsWarning, driverWarning } from './component-meta'
@@ -259,6 +261,13 @@ function EntityBehaviours({
   )
 }
 
+function EntityGround({ entity, model, art, textureFiles, onProp, onResetProp }: Pick<EntityInspectorProps, 'entity' | 'art' | 'textureFiles' | 'onProp' | 'onResetProp'> & { model: Record<string, unknown> }) {
+  const overridden = Object.hasOwn(entity.overrides?.Model ?? {}, 'groundMaterials')
+  return <GroundMaterialsRow key={entity.name} entity={entity.name} model={model} art={art} textureFiles={textureFiles}
+    onChange={(group) => onProp(entity.name, 'Model', 'groundMaterials', group)}
+    onReset={overridden ? () => onResetProp(entity.name, 'Model', 'groundMaterials') : undefined} />
+}
+
 export function EntityInspector(props: EntityInspectorProps) {
   const archetype = useArchetype()
   const { entity, prefabs } = props
@@ -268,6 +277,7 @@ export function EntityInspector(props: EntityInspectorProps) {
   const prefab = entity.prefab ? prefabs[entity.prefab] : undefined
   const split = splitComponents(components)
   const tilemap = components.find((component) => component.type === 'Tilemap')
+  const ground = props.space === '3d' ? components.find(isGroundModel)?.props : undefined
   const updateSchedule = updateScheduleFor(entity.name, components, archetype.registry.components)
   return (
     <UpdateScheduleContext.Provider value={updateSchedule}>
@@ -286,8 +296,9 @@ export function EntityInspector(props: EntityInspectorProps) {
         )}
         <EntityCollision {...props} collision={split.collision} prefab={prefab} />
         {tilemap && <EntityTilemap {...props} art={imageArt} tilemap={tilemap} />}
-        <EntityCopies {...props} components={components} />
+        {!ground && <EntityCopies {...props} components={components} />}
         <EntityBehaviours {...props} components={components} />
+        {ground && <EntityGround {...props} model={ground} />}
         <button className="ed-danger" onClick={() => props.onDelete(entity.name)}>
           🗑 Delete entity
         </button>

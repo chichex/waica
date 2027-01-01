@@ -6,6 +6,43 @@
 
 const ART_DIR = 'src/art/'
 
+/** What to change when an existing art file is outside the Project's glob. */
+export function unbundledArtHint(templateGlob: boolean): string {
+  return templateGlob
+    ? " The file exists, but src/main.ts globs './art/*', which skips subfolders: change that glob to './art/**/*'."
+    : " The file exists, but src/main.ts does not bundle it: glob './art/**/*' there."
+}
+
+/** Texture references are exact for bundled art, and URLs for served files. */
+export interface ProjectTexturePaths {
+  art: ReadonlySet<string>
+  served: ReadonlySet<string>
+}
+
+/** Image formats an HTML image element can decode for an ordinary texture. */
+export const PROJECT_TEXTURE_FILE_RE = /\.(png|jpe?g|webp|gif|avif|svg)$/i
+
+export const OUTSIDE_TEXTURE_URL_RE = /^(https?:|data:|\/\/)/i
+
+export function servedTexturePath(ref: string): string {
+  const bare = (ref.split(/[?#]/, 1)[0] ?? '').replace(/^(\.?\/)/, '')
+  try { return decodeURIComponent(bare) }
+  catch { return bare } // A lone '%' is not an escape.
+}
+
+export function resolvesProjectTexture(value: string, refs: ProjectTexturePaths): boolean {
+  return OUTSIDE_TEXTURE_URL_RE.test(value) || refs.art.has(value) || refs.served.has(servedTexturePath(value))
+}
+
+export function projectTextureHint(value: string, refs: ProjectTexturePaths): string {
+  if (value.startsWith('public/') && refs.served.has(value.slice('public/'.length))) {
+    return ' The game does not resolve "public/" paths (files under public/ are served from the site root): move it to src/art/.'
+  }
+  const wanted = value.replace(/^\//, '').toLowerCase()
+  const match = [...refs.art, ...refs.served].find((ref) => ref.toLowerCase() === wanted)
+  return match ? ` Paths are case-sensitive: did you mean "${match}"?` : ''
+}
+
 /** A glob string that reaches into the subfolders of src/art/. */
 const RECURSIVE_GLOB_RE = /['"`](?:\.\/|\/src\/)art\/\*\*(?:\/|['"`])/
 

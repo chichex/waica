@@ -1,6 +1,7 @@
 import type { ParamSpec, SceneComponentJson } from '@waica/engine'
 import { useArchetype } from '../../project/archetype'
 import { collisionParamDiagnostics } from '../collision-category-diagnostics'
+import { isGroundMaterialKey } from '../ground-prop-edits'
 import { AnimatorBlendsRow } from './animator-blend-rows'
 import type { ComponentPropPatch } from './animator-blends-edit'
 import { AnimatorClipPreviewRow } from './animator-clip-preview'
@@ -77,7 +78,7 @@ function ComponentRow({
   overridden: boolean
 }) {
   const reset = onReset && (() => onReset(propKey))
-  const apply = onApply && (() => onApply(propKey))
+  const apply = onApply && !isGroundMaterialKey(comp, propKey) ? () => onApply(propKey) : undefined
   const change = (next: unknown): void => onProp(propKey, next)
   if (comp.type === 'Animator' && ANIMATOR_ROWS.has(propKey)) {
     return <AnimatorRow propKey={propKey} value={value} spec={spec} overridden={overridden} onChange={change} onPatchProps={onPatchProps} onReset={reset} onApply={apply} />

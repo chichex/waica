@@ -1,4 +1,4 @@
-import { HeightmapPngError, heightmapConflicts, heightmapLabel, heightmapProjectPath, readHeightmapFields, readHeightmapPng, readWeightMapPng, type SceneComponentJson } from '@waica/engine'
+import { GROUND_PNG_MISSING, GROUND_PNG_UNREADABLE, HeightmapPngError, groundPngProblem, groundPngUnbundled, heightmapConflicts, heightmapProjectPath, readHeightmapFields, readHeightmapPng, readWeightMapPng, type SceneComponentJson } from '@waica/engine'
 import type { FileHandle } from 'node:fs/promises'
 import { artGlobHint } from './art-files.js'
 import { objectRecord } from './component-metadata.js'
@@ -69,7 +69,7 @@ async function imageProblem(projectPath: string, { reference, kind }: GroundImag
   const path = heightmapProjectPath(reference)
   if (!path) return 'must reference a project PNG'
   if (path.startsWith('src/art/') && !context.textureRefs.art.has(reference)) {
-    return `not bundled by the project.${artGlobHint(reference, context.artFiles)}`
+    return groundPngUnbundled(artGlobHint(reference, context.artFiles))
   }
   try {
     const read = await withProjectImage(projectPath, path, async (handle) => {
@@ -78,9 +78,9 @@ async function imageProblem(projectPath: string, { reference, kind }: GroundImag
       else await readHeightmapPng(stream)
       return true
     })
-    return read ? null : 'missing or not a regular file inside the project'
+    return read ? null : GROUND_PNG_MISSING
   } catch (error: unknown) {
-    return error instanceof HeightmapPngError ? error.message : 'could not read project PNG'
+    return error instanceof HeightmapPngError ? error.message : GROUND_PNG_UNREADABLE
   }
 }
 
@@ -92,6 +92,6 @@ export async function checkHeightmapImages(projectPath: string, context: Validat
     if (!checked.has(key)) checked.set(key, await imageProblem(projectPath, image, context))
     const why = checked.get(key)
     const code = kind === 'heightmap' ? 'invalid-heightmap-image' : 'invalid-weight-map-image'
-    if (why) add(context, 'error', code, `Ground on "${ref}": "${heightmapLabel(reference)}": ${why}`, file, ref)
+    if (why) add(context, 'error', code, `Ground on "${ref}": ${groundPngProblem(reference, why)}`, file, ref)
   }
 }
