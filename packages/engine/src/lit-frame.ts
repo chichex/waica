@@ -12,6 +12,7 @@ import { occluderSignature, occluderSources } from './occluder-sources.js'
 import { PostPass } from './post-pass.js'
 import { EMISSIVE_LAYER } from './render-layers.js'
 import { drawLikeCanvas } from './render-output.js'
+import { sceneDrainsOf } from './scene-drains.js'
 import { SceneFog3d } from './scene-fog-3d.js'
 import { ambientIsFull, ambientMultiplier } from './scene-lighting.js'
 import type { SpriteBatchKey } from './sprite-batch.js'
@@ -128,6 +129,8 @@ export class FrameComposer {
     // A 3D scene never builds one: its lights are three's own (ADR 0027).
     const { game } = this.surface
     this.fog.sync(game.lighting.fog)
+    // After the fog, which they draw too, and before the occlusion and the picture.
+    if (game.space === '3d') this.drawAheadOfPicture()
     const lit = game.space === '2d' && game.lighting.active && !ambientIsFull(game.lighting)
     const lowResolution = game.pixelFrame.lowResolution
     const post = game.post.active || lowResolution
@@ -159,6 +162,15 @@ export class FrameComposer {
     this.pixelPass = null
     this.hdrPass = null
     this.releaseFocusedPass()
+  }
+
+  /** What the drains draw before the picture reads it, as the reflections. */
+  private drawAheadOfPicture(): void {
+    for (const draw of sceneDrainsOf(this.surface.game).drawsAhead(this.surface.renderer)) {
+      // Each filters what it draws with a function of its own, as the occlusion: a recorded frame draws it later.
+      if (this.recording) this.recording.push(draw)
+      else draw()
+    }
   }
 
   /** A new target drawn like the canvas, at the frame's size, for a draw that must not reach it; whoever asks disposes it. */

@@ -35,6 +35,14 @@ declare module 'three/src/renderers/common/Pipelines.js' {
   }
 }
 
+// Test-only: how three tells which renders share what it builds for a material; game-reflection-3d.test.ts asks it.
+declare module 'three/src/renderers/common/RenderContexts.js' {
+  export default class RenderContexts {
+    constructor(renderer: object)
+    get(renderTarget: object | null, mrt: null, callDepth: number, camera: object): { readonly stateKey: string }
+  }
+}
+
 // Test-only: a checked-in glTF fixture read as its JSON text with `?raw`.
 declare module '*.gltf?raw' {
   const json: string

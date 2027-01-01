@@ -25,9 +25,9 @@ import { assertDepthOfField } from './runtime-e2e-third-person-depth-of-field.mj
 import { assertFog } from './runtime-e2e-third-person-fog.mjs'
 import { exerciseInterpolation } from './runtime-e2e-third-person-interpolation.mjs'
 import { exerciseLayers } from './runtime-e2e-third-person-layers.mjs'
-import { assertOcclusion } from './runtime-e2e-third-person-occlusion.mjs'
 import { assertParticles } from './runtime-e2e-third-person-particles.mjs'
 import { exerciseCameraCollision, exerciseChain, exerciseHingedDoor, exerciseSimulation, SCENE, withSession } from './runtime-e2e-third-person-play.mjs'
+import { assertOcclusionAndReflection } from './runtime-e2e-third-person-reflection.mjs'
 import { exerciseCompile, exerciseRestart } from './runtime-e2e-third-person-restart.mjs'
 import { assertSky } from './runtime-e2e-third-person-sky.mjs'
 import { assertShippedTorches, torchesOff, warmth } from './runtime-e2e-third-person-torches.mjs'
@@ -294,7 +294,7 @@ async function assertPixels(context) {
     lightingOracle: 'explicit-shadows-off', samples: legacy.samples, pool, darkPool, depth: await assertDepthOrder(context),
     highRange: await assertHighRange(context),
     particles: await assertParticles(context, { capture, projector, shadowOff }),
-    occlusion: await assertOcclusion(context, { capture, projector, shadowOff }),
+    ...(await assertOcclusionAndReflection(context, { capture, projector, shadowOff })),
     fog: await assertFog(context, { capture, projector, shadowOff }),
     sky: await assertSky(context),
     depthOfField: await assertDepthOfField(context, capture),

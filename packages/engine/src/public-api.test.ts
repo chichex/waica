@@ -48,6 +48,10 @@ describe('the public API of @waica/engine', () => {
     expect(Object.keys(engine).sort()).toEqual(fromAreas)
   })
 
+  it('exports createReflection3d (issue #553)', () => {
+    expect(engine.createReflection3d).toBe(rendering.createReflection3d)
+  })
+
   it('holds nothing in index.ts but barrels and THREE, so a type export cannot land there either', () => {
     // A type export leaves no runtime key, so only the source shows it.
     const statements = indexSource.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('//'))

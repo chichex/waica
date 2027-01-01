@@ -21,6 +21,8 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
   private readonly halfUp = new THREE.Vector3()
   /** Seconds before the last Simulation Step the next `face` shows the particles at. */
   private behind = 0
+  /** What the last `face` showed them at, for a turn to another camera of the same frame. */
+  private shown = 0
 
   constructor(options: ParticleBatchBaseOptions) {
     super(options, { axes: 3, depthWrite: false })
@@ -47,15 +49,20 @@ export class ParticleBatch3D extends ParticleBatchBase implements SceneDrain {
 
   /** Writes every quad for a frame drawn from `camera`, whose world matrix is current; `owner` is where the entity is drawn. */
   face(camera: THREE.Camera, owner: ParticlePoint = ORIGIN): void {
-    const { behind } = this
+    this.shown = this.behind
     this.behind = 0
+    this.turn(camera, owner)
+  }
+
+  /** Turns the quads to another camera of the same frame, leaving each particle where the last `face` showed it. */
+  turn(camera: THREE.Camera, owner: ParticlePoint = ORIGIN): void {
     this.showActive()
     if (this.active === 0) return
     camera.matrixWorld.extractBasis(this.right, this.up, this.backward)
     const positions = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute
     const colors = this.mesh.geometry.getAttribute('color') as THREE.BufferAttribute
     for (let slot = 0; slot < this.active; slot += 1) {
-      this.placeCenter(slot, owner, behind)
+      this.placeCenter(slot, owner, this.shown)
       this.readLife(slot)
       this.writeCorners(positions, slot)
       this.writeColor(colors, slot)

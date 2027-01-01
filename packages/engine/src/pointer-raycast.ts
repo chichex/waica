@@ -42,8 +42,8 @@ export interface RaycastPick<Picked extends PickedTarget = Entity> {
   readonly entity: Entity | Picked | null
 }
 
-/** What `object` picks: the target or Model root it hangs under, nearest first. */
-function ownerOf<Picked extends PickedTarget>(object: THREE.Object3D, owners: ReadonlyMap<THREE.Object3D, Entity | Picked>): Entity | Picked | null {
+/** Whose `object` is: what `owners` gives for it or for the nearest of what it hangs under, as a click picks it. */
+export function ownerOf<Picked extends PickedTarget>(object: THREE.Object3D, owners: ReadonlyMap<THREE.Object3D, Entity | Picked>): Entity | Picked | null {
   for (let node: THREE.Object3D | null = object; node; node = node.parent) {
     const owner = owners.get(node)
     if (owner) return owner

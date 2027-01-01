@@ -1,14 +1,21 @@
+import type * as THREE from 'three/webgpu'
 import type { GameCamera } from './camera-projection.js'
 import type { Game } from './game.js'
 import { isYSortBatchParticipant, type YSortBatchParticipant } from './render-sort.js'
 
-/** A detached render batch that advances only on Simulation Steps. It y-sorts if it is a YSortBatchParticipant too. */
+/**
+ * What a scene holds beside its entities and frees with itself, asked on each Simulation Step whether it goes on: a
+ * detached render batch, which y-sorts if it is a YSortBatchParticipant too, or a Reflection (issue #553), which draws
+ * ahead of the picture.
+ */
 export interface SceneDrain {
   advanceDrain(dt: number): boolean
   /** Shows its items `behind` seconds before its last Simulation Step, for a frame drawn between two steps. */
   syncDrawn?(behind: number): void
   /** In 3D, turns its items to the camera of the frame about to be drawn. */
   face?(camera: GameCamera): void
+  /** In 3D, draws what the picture of this frame is going to read, before any of it is drawn; `frame` is one for all that draw in it. */
+  drawAhead?(renderer: THREE.WebGPURenderer, frame: object): void
   dispose(): void
 }
 
@@ -27,13 +34,16 @@ class SceneDrains {
     this.still.clear()
     let index = 0
     while (index < this.drains.length) {
-      const drain = this.drains[index]
-      if (drain?.advanceDrain(dt)) index += 1
-      else {
-        drain?.dispose()
-        this.drains.splice(index, 1)
-      }
+      if (this.drains[index]?.advanceDrain(dt)) index += 1
+      // Out before it is disposed, as one that takes itself out on dispose() finds itself gone.
+      else this.drains.splice(index, 1)[0]?.dispose()
     }
+  }
+
+  /** Lets go of a drain that ends on its own, and frees what it holds itself. */
+  remove(drain: SceneDrain): void {
+    const index = this.drains.indexOf(drain)
+    if (index !== -1) this.drains.splice(index, 1)
   }
 
   syncDrawn(behind: number): void {
@@ -44,13 +54,18 @@ class SceneDrains {
     for (const drain of this.drains) drain.face?.(camera)
   }
 
+  /** What the drains draw ahead of one frame's picture, one draw for each: the caller says when each runs. */
+  drawsAhead(renderer: THREE.WebGPURenderer): (() => void)[] {
+    const frame = {}
+    return this.drains.flatMap((drain) => (drain.drawAhead ? [() => drain.drawAhead?.(renderer, frame)] : []))
+  }
+
   participants(): readonly YSortBatchParticipant[] {
     return this.drains.filter((drain) => isYSortBatchParticipant(drain))
   }
 
   clear(): void {
-    for (const drain of this.drains) drain.dispose()
-    this.drains.length = 0
+    for (const drain of this.drains.splice(0)) drain.dispose()
     this.still.clear()
   }
 }
