@@ -1,8 +1,9 @@
 import type { AudioBackend, AudioResource, BackendPlayHandle } from './backend.js'
-import { Entity } from '../entity.js'
-import { placementMix, placementView, type SoundPlacement } from './placement.js'
+import type { Entity } from '../entity.js'
+import { Hearing, placementMix, placementView, resolvePlacement, type SoundPlacement } from './placement.js'
+import { inertHandle } from './sound-handle.js'
 import { WebAudioBackend } from './web-audio-backend.js'
-import type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundHandle } from './types.js'
+import type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundDistances, SoundHandle } from './types.js'
 
 export interface AudioSubsystemOptions {
   /** The game's canvas: a press on it, or on what draws over it in its parent (the UI overlay, the touch controls), unlocks audio (CA-6, ADR 0045). */
@@ -37,6 +38,8 @@ interface LiveSound {
   pan: number
   /** Null for a flat sound (no `at`): never touched by updatePlacements. */
   placement: SoundPlacement | null
+  /** The distances `play` was given; what it left out comes from the game's on every pass. */
+  distances: Partial<SoundDistances>
   ended: boolean
   backendHandle: BackendPlayHandle | null
   /**
@@ -48,12 +51,6 @@ interface LiveSound {
    * skips a fading sound entirely once this is set.
    */
   fading: boolean
-}
-
-function resolvePlacement(at: AudioPlayOptions['at']): SoundPlacement | null {
-  if (!at) return null
-  if (at instanceof Entity) return { kind: 'entity', entity: at }
-  return { kind: 'point', x: at.x, y: at.y, z: at.z ?? 0 }
 }
 
 const FACTORY_CHANNELS = ['music', 'sfx'] as const
@@ -82,6 +79,7 @@ export class AudioSubsystem {
   private readonly pendingUnlock = new Set<LiveSound>()
   private readonly resourceStates = new Map<string, ResourceState>()
   private readonly resourcePromises = new Map<string, Promise<void>>()
+  private readonly hearing = new Hearing()
   private masterVolume = 1
   private active = true
   private silenced = false
@@ -131,6 +129,7 @@ export class AudioSubsystem {
       attenuation: 1,
       pan: 0,
       placement,
+      distances: { referenceDistance: opts.referenceDistance, maxDistance: opts.maxDistance },
       ended: false,
       backendHandle: null,
       fading: false,
@@ -171,6 +170,32 @@ export class AudioSubsystem {
   set master(value: number) {
     this.masterVolume = value
     this.backend.setMasterVolume(value)
+  }
+
+  /**
+   * How far positional sounds are heard, 3 and 16 until a game assigns another
+   * pair. It outlives scenes, and a change reaches the sounds already playing on
+   * the next frame. A pair that makes no sense warns once and is not used.
+   */
+  get distances(): SoundDistances {
+    return this.hearing.distances
+  }
+
+  set distances(value: SoundDistances) {
+    this.hearing.distances = value
+  }
+
+  /**
+   * The entity positional sounds are heard from; null, the start, is the camera.
+   * It reads null again once that entity is destroyed, as every scene change
+   * does. Only the distance is measured from it: the pan still follows the screen.
+   */
+  get listener(): Entity | null {
+    return this.hearing.listener
+  }
+
+  set listener(value: Entity | null) {
+    this.hearing.listener = value
   }
 
   /**
@@ -232,23 +257,24 @@ export class AudioSubsystem {
 
   /**
    * Recomputes pan and distance attenuation for every live sound started
-   * with `at` (CA-8) — called by Game once per frame. `listener` and every
-   * placement's source position are logical coordinates, so attenuation
-   * reflects real game distance; `toRenderSpace` (`game.renderPoint`)
-   * converts both to render space for panning, so an isometric source that
-   * reads to the right on screen pans right regardless of its logical
-   * distance. A sound with no placement (a flat sound) is never touched.
+   * with `at` (CA-8) — called by Game once per frame. `camera`, the `listener`
+   * entity and every placement's source are logical coordinates, so
+   * attenuation reflects real game distance; `toRenderSpace`
+   * (`game.renderPoint`) converts the camera and the source to render space
+   * for panning, so an isometric source that reads to the right on screen pans
+   * right regardless of its logical distance. A sound with no placement (a
+   * flat sound) is never touched.
    */
   updatePlacements(
-    listener: { x: number; y: number; z?: number },
+    camera: { x: number; y: number; z?: number },
     toRenderSpace: (x: number, y: number) => { x: number; y: number },
     panOf3d?: (source: { x: number; y: number; z: number }) => number,
   ): void {
     if (this.live.size === 0) return
-    const view = placementView(listener, toRenderSpace, panOf3d)
+    const view = placementView({ camera, listener: this.listener }, toRenderSpace, panOf3d)
     for (const sound of this.live) {
       if (sound.fading || !sound.placement) continue
-      const mix = placementMix(sound.placement, view)
+      const mix = placementMix(sound.placement, view, this.hearing.distancesFor(sound.uri, sound.distances))
       sound.attenuation = mix.attenuation
       sound.pan = mix.pan
       sound.backendHandle?.setVolume(sound.volume * sound.attenuation)
@@ -444,28 +470,5 @@ export class AudioSubsystem {
     this.outputLive = desired
     if (desired) this.backend.resume()
     else this.backend.suspend()
-  }
-}
-
-/**
- * Returned by play() for a non-looping call made before the first unlock:
- * registers nothing in `live`, touches no backend, and reports `playing`
- * false forever. A uri already known to have failed takes a different path
- * — it still registers a real sound (attach() -> drop()), so play() returns
- * a handleFor() handle whose `sound.ended` is already true instead of this one.
- */
-function inertHandle(initialVolume: number): SoundHandle {
-  let volume = initialVolume
-  return {
-    get playing(): boolean {
-      return false
-    },
-    get volume(): number {
-      return volume
-    },
-    set volume(value: number) {
-      volume = value
-    },
-    stop(): void {},
   }
 }
