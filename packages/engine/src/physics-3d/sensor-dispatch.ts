@@ -30,7 +30,7 @@ function interestedIn(self: BodyRecord, target: BodyRecord): boolean {
   return collisionMaskTargets(collider.collidesWith, target.collider.layer)
 }
 
-type SensorPair = readonly [BodyRecord, BodyRecord]
+type OverlapPair = readonly [BodyRecord, BodyRecord]
 
 type SpawnOrder = (a: BodyRecord, b: BodyRecord) => boolean
 
@@ -65,14 +65,14 @@ function passedThrough(world: PhysicsWorld, body: BodyRecord): BodyRecord[] {
 }
 
 /** The overlaps of the solid pairs that go through each other, once per pair of entities, the earlier-spawned side first. */
-function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawnedBefore: SpawnOrder): SensorPair[] {
+function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawnedBefore: SpawnOrder): OverlapPair[] {
   const paired = new Map<Entity, Set<Entity>>()
   const partnersOf = (entity: Entity): Set<Entity> => {
     const partners = paired.get(entity) ?? new Set<Entity>()
     paired.set(entity, partners)
     return partners
   }
-  const pairs: SensorPair[] = []
+  const pairs: OverlapPair[] = []
   for (const body of records.filter(namesLayers)) {
     for (const other of passedThrough(world, body)) {
       if (partnersOf(body.entity).has(other.entity)) continue
@@ -89,11 +89,11 @@ function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawn
  * sensors, each pair once and the earlier-spawned sensor first, then those of
  * the solids that go through each other.
  */
-function overlapPairs(game: Game, world: PhysicsWorld): SensorPair[] {
+function overlapPairs(game: Game, world: PhysicsWorld): OverlapPair[] {
   const records = world.bodiesOf(game.entities)
   const spawnIndex = new Map(records.map((record, index) => [record, index]))
   const spawnedBefore: SpawnOrder = (a, b) => (spawnIndex.get(a) ?? 0) < (spawnIndex.get(b) ?? 0)
-  const pairs: SensorPair[] = []
+  const pairs: OverlapPair[] = []
   for (const sensor of records.filter((record) => record.sensor)) {
     for (const other of overlapping(world, sensor)) {
       // Two sensors see each other: the earlier one reports the pair.
@@ -105,7 +105,7 @@ function overlapPairs(game: Game, world: PhysicsWorld): SensorPair[] {
 }
 
 /** Both entities of a snapshotted pair are alive and still carry the Collider it was taken from. */
-function stillOverlapping([first, second]: SensorPair): boolean {
+function stillOverlapping([first, second]: OverlapPair): boolean {
   return (
     first.entity.alive &&
     second.entity.alive &&

@@ -132,8 +132,10 @@ export abstract class Component {
   /** Runs after the scene changes between identity and projected rendering. */
   onProjectionChange?(projection: 'isometric' | null): void
   /**
-   * Runs on overlap when this entity's Hitbox (2D) or sensor Collider (3D)
-   * mask names the other's layer.
+   * Runs on overlap when the mask of this entity's Hitbox (2D) or Collider (3D)
+   * names the other's layer. In 3D one of the two is a sensor, or both are
+   * solids that go through each other (`Collider.passesThrough`), and a solid
+   * is told only by a mask it declares.
    */
   onCollide?(other: Entity): void
   /**

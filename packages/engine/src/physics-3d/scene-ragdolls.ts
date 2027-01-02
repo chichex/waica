@@ -25,8 +25,10 @@ export class SceneRagdolls {
     return this.byCollider.get(handle)
   }
 
-  limbRecords(): Iterable<BodyRecord> {
-    return this.byCollider.values()
+  /** Every body of the world, walked without making a list of them: `walking`, then the limbs of the ragdolls. */
+  *bodiesWith(walking: Iterable<BodyRecord>): Generator<BodyRecord> {
+    yield* walking
+    yield* this.byCollider.values()
   }
 
   activate(owner: Ragdoll): boolean {

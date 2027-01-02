@@ -55,7 +55,8 @@ A 3D `Collider` can name, in `passesThrough`, the layers a solid body goes throu
 - **Everything that stops or pushes.** The walk, the slide, the ground and the step up of a character, what gets it out of a wall, a `MovingPlatform` (which neither carries nor pushes what goes through it) and the contacts of dynamic bodies. A `Chaser` or a `Patrol` with [`avoidMovers`](../behaviors/README.md#avoiding-other-movers) does not lean aside or wait for one it goes through. One that stands on a body it goes through falls. The capsules of a [ragdoll](#ragdolls-in-3d) keep the character's `layer` and `passesThrough`, and never go through each other.
 - **Going through is not going unnoticed.** While the two overlap, `onCollide(other)` fires every step on each side whose `collidesWith` names the other's `layer`. A solid with the default mask (`['*']`) is told nothing, as always: the dog above declares `collidesWith` to hear the people. A blow still lands. There is no `onBodyContact`, since there is no contact.
 - **Live.** A game may change `passesThrough` and `layer` while it runs; it holds from the next step, and the dynamic bodies wake.
-- **What stays as it is.** `collidesWith`, the field of a sensor (which blocks nothing anyway), the [queries](#3d-scenes) of `game.query` and the route of a `Chaser` or a `Patrol`: one that goes through fixed bodies of a layer may still walk around them, or find no way, though it could cross.
+- **Sensors.** `passesThrough` does nothing on a sensor, which blocks nobody.
+- **What stays as it is.** `collidesWith` keeps its meaning: it says who is told by `onCollide`, not who blocks whom. The [queries](#3d-scenes) of `game.query` and the route of a `Chaser` or a `Patrol` do not change either: one that goes through fixed bodies of a layer may still walk around them, or find no way, though it could cross.
 
 ## Migrating to 0.40.0: 3D scenes
 
@@ -582,7 +583,7 @@ The third-person demo and new third-person projects set `interpolate: true`. A p
 
 A 3D kinematic body that starts partly inside a wall (a spawn, a teleport, a save) gets out of it by itself while it stands still, by the shortest level way (issue #459, ADR 0069). Before, it stayed in until it walked out. There is nothing to turn on, and a body that overlaps nothing moves as before. If a scene starts a body inside something solid:
 
-- **What pushes it out** is what stops its walk and does not move: solid colliders without a `RigidBody`, whatever their `layer` and the body's `collidesWith`.
+- **What pushes it out** is what stops its walk and does not move: solid colliders without a `RigidBody`, whatever their `layer` and the body's `collidesWith`, except those it goes through by [`passesThrough`](#new-in-0410-characters-that-go-through-each-other), which push nothing out of themselves.
 - **With no way out** (buried, squeezed between two walls, or with a crate in the way) the body stays exactly where it is, without falling, until it walks.
 - **A body whose own `Collider` is a sensor** stays where it was put, as before.
 - **`linearVelocity` does not show the way out**, so it starts no walk clip.

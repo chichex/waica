@@ -128,22 +128,44 @@ function knightWith(props: Record<string, unknown>, at: [number, number, number]
   return { ...KNIGHT, position: at, components }
 }
 
-it.each([
-  { what: 'go through', passesThrough: ['prop'], height: 3, through: true },
-  { what: 'go through, falling fast,', passesThrough: ['prop'], height: 9, through: true },
-  { what: 'rest on', passesThrough: [], height: 3, through: false },
-])('limp capsules $what a slab of a layer the character names or not', async ({ passesThrough, height, through }) => {
-  const slab: SceneEntityJson = { name: 'Slab', position: [0, 2, 0], components: [{ type: 'Collider', props: { size: [12, 0.1, 12], layer: 'prop' } }] }
+/** A Knight gone limp at `height`, with a thin slab of the layer `prop` 2 up, centred at `x`. */
+async function limpOverSlab(passesThrough: string[], { height, x = 0 }: { height: number; x?: number }) {
+  const slab: SceneEntityJson = { name: 'Slab', position: [x, 2, 0], components: [{ type: 'Collider', props: { size: [12, 0.1, 12], layer: 'prop' } }] }
   // The walking body goes through it too, so it is limp above it or inside it from the start.
   const { game, ragdoll, step } = await knightFixture([FLOOR, slab, knightWith({ passesThrough }, [0, height, 0])])
   step(1)
   expect(ragdoll.goLimp()).toBe(true)
+  const heights = (): number[] => assemblyOf(game).limbs.map(({ record }) => record.body.translation().y)
+  return { step, heights }
+}
+
+it.each([
+  { what: 'go through', passesThrough: ['prop'], through: true },
+  { what: 'rest on', passesThrough: [], through: false },
+])('limp capsules $what a slab of a layer the character names or not', async ({ passesThrough, through }) => {
+  const { step, heights } = await limpOverSlab(passesThrough, { height: 3 })
 
   step(300)
 
-  const heights = assemblyOf(game).limbs.map(({ record }) => record.body.translation().y)
-  expect(Math.max(...heights) < 1.9).toBe(through)
-  expect(Math.min(...heights)).toBeGreaterThan(-0.2)
+  expect(Math.max(...heights()) < 1.9).toBe(through)
+  expect(Math.min(...heights())).toBeGreaterThan(-0.2)
+})
+
+it('limp capsules that fall fast cross a slab they go through as if it were not there, step by step', async () => {
+  const crossing = await limpOverSlab(['prop'], { height: 9 })
+  // The same scene with the slab out of the way of the fall.
+  const clear = await limpOverSlab(['prop'], { height: 9, x: 100 })
+  let steps = 0
+
+  while (steps < 200 && Math.max(...crossing.heights()) >= 1.9) {
+    crossing.step(1)
+    clear.step(1)
+    steps += 1
+    const expected = clear.heights()
+    crossing.heights().forEach((height, limb) => expect(height, `limb ${limb}, step ${steps}`).toBeCloseTo(defined(expected[limb]), 3))
+  }
+
+  expect(Math.max(...crossing.heights())).toBeLessThan(1.9)
 })
 
 /** Records who it was told about. */

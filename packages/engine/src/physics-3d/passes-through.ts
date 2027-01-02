@@ -39,6 +39,8 @@ export class PassingBodies {
     private readonly R: RapierModule,
     /** The record that owns a Rapier collider handle. */
     readonly recordOf: (handle: number) => BodyRecord | undefined,
+    /** Every body of the world, walked again on each call. */
+    private readonly bodies: () => Iterable<BodyRecord>,
   ) {
     this.hooks = {
       filterContactPair: (first, second) => {
@@ -70,9 +72,8 @@ export class PassingBodies {
     }
   }
 
-  /** Steps the world, once the fields are read: every step computes contacts, those of zero seconds too. */
-  step(world: RapierWorld, records: readonly BodyRecord[]): void {
-    this.review(records)
+  /** Steps the world as the last review left it: every step computes contacts, those of zero seconds too. */
+  step(world: RapierWorld): void {
     if (this.used) world.step((this.events ??= new this.R.EventQueue(true)), this.hooks)
     else world.step()
   }
@@ -81,15 +82,15 @@ export class PassingBodies {
    * Reads the fields of every body, before they move. A change wakes the
    * dynamic ones: a sleeping body keeps the contacts it had, or the none.
    */
-  review(records: readonly BodyRecord[]): void {
+  review(): void {
     let used = false
     let changed = false
-    for (const record of records) {
+    for (const record of this.bodies()) {
       used ||= namesLayers(record)
       if (this.read(record)) changed = true
     }
     if (changed && (used || this.used)) {
-      for (const { kind, body } of records) if (kind === 'dynamic') body.wakeUp()
+      for (const { kind, body } of this.bodies()) if (kind === 'dynamic') body.wakeUp()
     }
     this.used = used
   }
