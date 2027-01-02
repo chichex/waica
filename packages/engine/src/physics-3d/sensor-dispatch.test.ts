@@ -5,7 +5,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
-import { Component } from '../component.js'
+import { Component, type BodyContact } from '../component.js'
 import { Collider } from '../components/collider.js'
 import type { Entity } from '../entity.js'
 import type { SceneComponentJson, SceneEntityJson } from '../scene.js'
@@ -288,6 +288,61 @@ describe('sensors and bodies of several shapes (issue #472)', () => {
     const steps = await heard([zone('Zone', { at: [0, 0.2, 0], props: { size: [4, 0.4, 4] } }), pusher])
 
     for (let step = 0; step < 60; step += 1) expect(steps(1)).toEqual(['Zone<-Table'])
+  })
+})
+
+/** Records the solid contacts it is told about. */
+class Touches extends Component {
+  static override componentName = 'Touches'
+  static log: string[] = []
+  override onBodyContact({ other }: BodyContact): void {
+    Touches.log.push(`${this.entity.name}<-${other.name}`)
+  }
+}
+
+describe('solids that go through each other are told by onCollide (issue #569)', () => {
+  const solid = (name: string, x: number, props: Record<string, unknown>): SceneEntityJson => ({
+    name,
+    position: [x, 1, 0],
+    components: [{ type: 'Collider', props }, { type: 'RigidBody' }, HEARS, { type: 'Touches' }],
+  })
+  const heard = async (entities: SceneEntityJson[]) => {
+    Hears.log = []
+    Touches.log = []
+    const { step } = await physicsFixture(entities, { components: { Hears, Touches }, simulation: FLOATING })
+    step(3)
+    return Hears.log
+  }
+  const a = { layer: 'a', collidesWith: ['b'] }
+  const b = { layer: 'b', collidesWith: ['a'] }
+
+  it.each<[string, string[], string[]]>([
+    ['one of them declares', ['b'], []],
+    ['both declare', ['b'], ['a']],
+  ])('tells each side once per step when %s the field, with no onBodyContact', async (_who, first, second) => {
+    const log = await heard([solid('A', 0, { ...a, passesThrough: first }), solid('B', 0.5, { ...b, passesThrough: second })])
+
+    expect(log).toEqual(['A<-B', 'B<-A', 'A<-B', 'B<-A', 'A<-B', 'B<-A'])
+    expect(Touches.log).toEqual([])
+  })
+
+  it('tells the earlier-spawned side first when only the later one declares the field', async () => {
+    const log = await heard([solid('A', 0, a), solid('B', 0.5, { ...b, passesThrough: ['a'] })])
+
+    expect(log.slice(0, 2)).toEqual(['A<-B', 'B<-A'])
+  })
+
+  it('does not tell a solid that has the default mask', async () => {
+    const log = await heard([solid('A', 0, { ...a, passesThrough: ['b'] }), solid('B', 0.5, { layer: 'b' })])
+
+    expect(log).toEqual(['A<-B', 'A<-B', 'A<-B'])
+  })
+
+  it('says nothing of solids that block each other, which touch as before', async () => {
+    const log = await heard([solid('A', 0, a), solid('B', 0.9, b)])
+
+    expect(log).toEqual([])
+    expect(Touches.log).not.toEqual([])
   })
 })
 

@@ -2,6 +2,8 @@
 
 > Amended by [ADR 0070](./0070-a-collider-takes-the-shape-of-its-model.md): a wall may be part of a `mesh`, which stays the body's ground too, and how far out of it the body goes is also read from the face it is in.
 
+> Amended by [ADR 0097](./0097-a-solid-body-passes-through-the-layers-it-names.md): a solid that the body goes through pushes nothing out of itself.
+
 A kinematic body that a spawn, a teleport or a save put partly inside a wall stayed in it until it walked out (issue #459). ADR 0057 had turned off Rapier's push out of what a body overlaps, because it misread a large box and sank the body into its floor, and it did not get the body out of a wall either. The engine now does it.
 
 **When.** On a step that asks for no move on x and z (no more than the 0.00001 Rapier's controller treats as none) and does not rise. A character that stands still under gravity asks to fall on every step, and that counts as idle. A body that walks, or that rises from a jump, moves as before. So does a kinematic body whose `Collider` is a sensor: a sensor is never pushed, and a zone or a hazard placed partly inside a wall stays where it was put.

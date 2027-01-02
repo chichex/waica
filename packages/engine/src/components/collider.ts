@@ -29,6 +29,12 @@ export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
  * nothing; one whose params Rapier cannot take creates no body and warns once
  * (`validate_project` reports them as `invalid-collider-param`).
  *
+ * `passesThrough` names the layers a solid body goes through (ADR 0097): it
+ * and a solid body of one of them do not stop or push each other, whichever
+ * of the two names the other. Its values are `collidesWith`'s, `'*'`
+ * included, and both it and `layer` are read live. `default` is the layer of
+ * everything that names no other, walls and floors included.
+ *
  * Two shapes come from the glb that the entity's `Model` draws (ADR 0070), so
  * they have no size of their own: `mesh` is its triangles, for the fixed things
  * and the sensors of the level, and creates no body beside a `RigidBody`
@@ -58,6 +64,7 @@ export class Collider extends Component {
     sensor: { label: 'Sensor' },
     layer: { label: 'Collision Layer' },
     collidesWith: { label: 'Collision Mask', kind: 'string-list' },
+    passesThrough: { label: 'Passes Through', kind: 'string-list' },
     friction: { label: 'Friction', min: 0, max: 1, step: 0.05 },
     restitution: { label: 'Restitution', min: 0, max: 1, step: 0.05 },
   } satisfies Record<string, ParamSpec>
@@ -79,6 +86,8 @@ export class Collider extends Component {
   layer = 'default'
   /** Outgoing layer interest for `onCollide`; `'*'` means every valid layer and `[]` means none. */
   collidesWith: string[] = ['*']
+  /** Layers whose solid bodies neither block this one nor are blocked by it; `'*'` means every valid layer. */
+  passesThrough: string[] = []
   friction = 0.5
   restitution = 0
 

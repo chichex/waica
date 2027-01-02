@@ -13,17 +13,23 @@ function fieldRef({ owner, component }: CategoryScope, field: string): string {
   return owner ? `${owner}:${component}.${field}` : `${component}.${field}`
 }
 
+/** The props that list layers, each entry with the mask's rules. */
+type LayerList = 'collidesWith' | 'passesThrough'
+
 /** Collision-category findings for one authored Hitbox props block. */
 export function collisionCategoryFindings(value: unknown, file: string, owner?: string): ValidationFinding[] {
-  return categoryFindings(value, { component: 'Hitbox', owner, file })
+  return categoryFindings(value, { component: 'Hitbox', owner, file }, ['collidesWith'])
 }
 
-/** The same findings for a Collider's props block, which reuses the Hitbox's layer and mask (ADR 0016). */
+/**
+ * The same findings for a Collider's props block, which reuses the Hitbox's
+ * layer and mask (ADR 0016) and lists the layers it goes through (ADR 0097).
+ */
 export function colliderCategoryFindings(value: unknown, file: string, owner?: string): ValidationFinding[] {
-  return categoryFindings(value, { component: 'Collider', owner, file })
+  return categoryFindings(value, { component: 'Collider', owner, file }, ['collidesWith', 'passesThrough'])
 }
 
-function categoryFindings(value: unknown, scope: CategoryScope): ValidationFinding[] {
+function categoryFindings(value: unknown, scope: CategoryScope, lists: readonly LayerList[]): ValidationFinding[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return []
   const { component, file } = scope
   const props = value as Record<string, unknown>
@@ -41,34 +47,36 @@ function categoryFindings(value: unknown, scope: CategoryScope): ValidationFindi
       ref: fieldRef(scope, 'layer'),
     })
   }
-  if (!Object.hasOwn(props, 'collidesWith')) return findings
-  if (!Array.isArray(props.collidesWith)) {
-    findings.push({
-      severity: 'error',
-      code: 'invalid-collision-mask',
-      message: `${component}.collidesWith must be a list of strings.`,
-      file,
-      ref: fieldRef(scope, 'collidesWith'),
-    })
-    return findings
+  for (const field of lists) {
+    if (Object.hasOwn(props, field)) findings.push(...layerListFindings(props[field], scope, field))
   }
-
-  findings.push(...collisionMaskEntryFindings(props.collidesWith, scope))
   return findings
 }
 
-/** Findings for each entry of an authored collidesWith list, in list order. */
-function collisionMaskEntryFindings(entries: readonly unknown[], scope: CategoryScope): ValidationFinding[] {
+function layerListFindings(list: unknown, scope: CategoryScope, field: LayerList): ValidationFinding[] {
+  if (Array.isArray(list)) return layerEntryFindings(list, scope, field)
+  const { component, file } = scope
+  return [{
+    severity: 'error',
+    code: 'invalid-collision-mask',
+    message: `${component}.${field} must be a list of strings.`,
+    file,
+    ref: fieldRef(scope, field),
+  }]
+}
+
+/** Findings for each entry of an authored layer list, in list order. */
+function layerEntryFindings(entries: readonly unknown[], scope: CategoryScope, field: LayerList): ValidationFinding[] {
   const { component, file } = scope
   const findings: ValidationFinding[] = []
   const seen = new Set<string>()
   entries.forEach((entry, index) => {
-    const ref = fieldRef(scope, `collidesWith[${index}]`)
+    const ref = fieldRef(scope, `${field}[${index}]`)
     if (typeof entry !== 'string') {
       findings.push({
         severity: 'error',
         code: 'invalid-collision-mask',
-        message: `${component}.collidesWith entry ${index + 1} must be a string.`,
+        message: `${component}.${field} entry ${index + 1} must be a string.`,
         file,
         ref,
       })
@@ -78,7 +86,7 @@ function collisionMaskEntryFindings(entries: readonly unknown[], scope: Category
       findings.push({
         severity: 'error',
         code: 'invalid-collision-mask',
-        message: `${component}.collidesWith entry "${entry}" is invalid; use "*" or a valid Collision Layer.`,
+        message: `${component}.${field} entry "${entry}" is invalid; use "*" or a valid Collision Layer.`,
         file,
         ref,
       })
@@ -88,7 +96,7 @@ function collisionMaskEntryFindings(entries: readonly unknown[], scope: Category
       findings.push({
         severity: 'warning',
         code: 'duplicate-collision-mask-entry',
-        message: `Duplicate ${component}.collidesWith entry "${entry}" has no additional effect.`,
+        message: `Duplicate ${component}.${field} entry "${entry}" has no additional effect.`,
         file,
         ref,
       })

@@ -199,6 +199,16 @@ describe('Inspector string-list control', () => {
     )
   })
 
+  it('shows and edits the layers a Collider goes through as a list (issue #569)', async () => {
+    const onProp = vi.fn()
+    const dog: SceneEntityJson = { name: 'Dog', components: [{ type: 'Collider', props: { passesThrough: ['people'] } }] }
+    render(baseProps({ selection: { kind: 'entity', entity: dog, sceneName: 'main' }, onProp }))
+
+    await replaceText(defined(entries('passesThrough')[0]), 'crowd')
+
+    expect(onProp).toHaveBeenCalledWith('Dog', 'Collider', 'passesThrough', ['crowd'])
+  })
+
   it('uses the same control for inline props and instance reset/apply wiring', async () => {
     const onProp = vi.fn()
     const inline: SceneEntityJson = {

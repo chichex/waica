@@ -2,6 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Entity } from '../entity.js'
 import type { BodyRecord } from './body-sync.js'
 import { FOOTING_REACH, GROUND_PROBE, REST_GAP } from './character-controller.js'
+import { passesThrough } from './passes-through.js'
 import type { PhysicsWorld } from './physics-world.js'
 import type { RapierCollider, RapierColliderDesc, RapierModule } from './rapier-module.js'
 import { worldShapeCast, type CastVolume3d, type Point3d, type WorldRayHit } from './world-queries.js'
@@ -225,8 +226,9 @@ export class NavigationTerrain {
     if (!physicalPoint(position)) return false
     const { raw, R } = this.world
     let clear = true
+    const stops = this.world.passing.stops(shape)
     raw.intersectionsWithShape(position, shape.rotation(), shape.shape, () => { clear = false; return false },
-      R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body, () => this.spend())
+      R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, body, (solid) => this.spend() && (stops?.(solid) ?? true))
     return clear && !this.exhausted
   }
 
@@ -266,7 +268,8 @@ const physicalPoint = ({ x, y, z }: Point3d): boolean => [x, y, z].every(finiteP
 
 function footingSurface(world: PhysicsWorld, solid: RapierCollider, character: BodyRecord): BodyRecord | undefined {
   const record = world.recordOfCollider(solid.handle)
-  return record && record.body !== character.body && solid.isEnabled() && !solid.isSensor() ? record : undefined
+  const stands = record && record.body !== character.body && solid.isEnabled() && !solid.isSensor()
+  return stands && !passesThrough(character, record) ? record : undefined
 }
 
 function footingSweep(solid: RapierCollider, { shape, lifted, minNormal }: FootingCast) {

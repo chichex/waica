@@ -1,6 +1,7 @@
 import { RigidBody } from '../components/rigid-body.js'
 import { parentOf } from '../entity-hierarchy.js'
 import type { BodyRecord } from './body-sync.js'
+import type { PassingBodies } from './passes-through.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Point {
@@ -69,7 +70,7 @@ export class CharacterOverlap {
   constructor(
     private readonly R: RapierModule,
     private readonly world: RapierWorld,
-    private readonly recordOf: (handle: number) => BodyRecord | undefined,
+    private readonly bodies: PassingBodies,
   ) {}
 
   /** The walls the body is inside of, or the solids it is buried in, where `moved` leaves it. */
@@ -81,7 +82,8 @@ export class CharacterOverlap {
     const solids: RapierCollider[] = []
     // Read after the query: Rapier's world is borrowed while it runs.
     const collect = (solid: RapierCollider): boolean => solids.push(solid) > 0
-    this.world.intersectionsWithShape(at, shape.rotation(), shape.shape, collect, EXCLUDE_SENSORS | ONLY_FIXED, undefined, shape)
+    const flags = EXCLUDE_SENSORS | ONLY_FIXED
+    this.world.intersectionsWithShape(at, shape.rotation(), shape.shape, collect, flags, undefined, shape, undefined, this.bodies.stops(shape))
     const walls = solids.flatMap((solid) => {
       const wall = this.isCarried(solid) ? null : this.wallOf(record, solid, at)
       return wall ? [wall] : []
@@ -184,7 +186,7 @@ export class CharacterOverlap {
 
   /** Whether a fixed solid hangs from a body, which carries it: like the body itself, it pushes nothing out (ADR 0050). */
   private isCarried(solid: RapierCollider): boolean {
-    for (let at = this.recordOf(solid.handle)?.entity ?? null; at; at = parentOf(at)) if (at.has(RigidBody)) return true
+    for (let at = this.bodies.recordOf(solid.handle)?.entity ?? null; at; at = parentOf(at)) if (at.has(RigidBody)) return true
     return false
   }
 }

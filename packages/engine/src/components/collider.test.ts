@@ -33,9 +33,11 @@ describe('Collider (CA-13)', () => {
       sensor: false,
       layer: 'default',
       collidesWith: ['*'],
+      passesThrough: [],
       friction: 0.5,
       restitution: 0,
     })
+    expect(Collider.params.passesThrough.kind).toBe('string-list')
   })
 })
 
