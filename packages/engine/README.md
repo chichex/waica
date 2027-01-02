@@ -1864,7 +1864,7 @@ Waica keeps the lifecycle boundaries distinct:
 
 1. `Entity.add()` mounts a component and calls its `onReady` immediately. This remains component insertion order so setup behavior does not silently move.
 2. During each Simulation Step, entities keep their existing entity order. When an entity's turn begins, `Game` snapshots and resolves that entity's component `onUpdate` schedule, then dispatches only that schedule.
-3. Physical `onContact` hooks run from `DynamicBody` while it updates. After all entity component updates a 3D scene's physics world steps and `onBodyContact` follows, then Hitbox `onCollide` hooks run, then sensor `onCollide` hooks. Their existing component dispatch order is unchanged.
+3. Physical `onContact` hooks run from `DynamicBody` while it updates. After all entity component updates a 3D scene's physics world steps and `onBodyContact` follows, then Hitbox `onCollide` hooks run, then the `onCollide` hooks of sensors, and last those of solid bodies that go through each other. Their existing component dispatch order is unchanged.
 4. `Game.onUpdate` callbacks run after component updates, collisions, and camera work; input end-of-frame handling follows them.
 5. `onFrame` hooks run once per drawn frame, after its Simulation Steps and the projection of the entities, and before the draw. `updateAfter` does not order them: they run in entity order and, within an entity, in component order, and the `Game.onFrame` callbacks follow.
 6. `Entity.destroy()` calls `onDestroy` in component insertion order.

@@ -22,7 +22,7 @@ In a 3D scene every solid `Collider` stopped every kinematic body: `collidesWith
 Accepted:
 
 - `default` is the layer of everything that names no other, walls and floors included, so naming it goes through them.
-- The route of a `Chaser` or a `Patrol` and the casts of `game.query` stay as they are: a mover that goes through fixed bodies may still walk around them, or find no way.
+- The route of a `Chaser` or a `Patrol` and the casts of `game.query` stay as they are: a mover that goes through fixed bodies may still walk around them, or find no way. So do the checks for headroom and for a clear span, which count every fixed solid.
 - A game that changes the field or a layer on every step lets no dynamic body sleep.
 
 Rejected: Rapier's collision groups, which limit the number of layers and cannot say that one side is enough; a sensor, which stops nobody; and computing the contact without its impulse, which would keep `onBodyContact` for bodies that never touch.
