@@ -46,11 +46,8 @@ function overlapping(world: PhysicsWorld, sensor: BodyRecord): Iterable<BodyReco
   return others.values()
 }
 
-/**
- * The solid bodies that `body` goes through and overlaps (ADR 0097). Rapier
- * computes no contact for such a pair, so a query finds them.
- */
-function passedThrough(world: PhysicsWorld, body: BodyRecord): BodyRecord[] {
+/** The solid bodies that the shapes of `body` overlap, of those it goes through (ADR 0097): with no contact computed, a query finds them. */
+function queried(world: PhysicsWorld, body: BodyRecord): BodyRecord[] {
   const others: BodyRecord[] = []
   const collect = (shape: RapierCollider): boolean => {
     const other = world.recordOfCollider(shape.handle)
@@ -64,6 +61,21 @@ function passedThrough(world: PhysicsWorld, body: BodyRecord): BodyRecord[] {
   return others
 }
 
+/** A shape made of the vertices of a file: Rapier builds it again for each query made with it. */
+const isHeavy = ({ forms }: BodyRecord): boolean => forms.some((form) => form === 'mesh' || form === 'hull')
+
+/**
+ * The solid bodies that `body` goes through and overlaps. A level that lets
+ * ghosts through is a mesh of many triangles, so there the ghosts ask; it only
+ * asks itself about another as heavy as it is.
+ */
+function passedThrough(world: PhysicsWorld, body: BodyRecord, records: readonly BodyRecord[]): BodyRecord[] {
+  if (!isHeavy(body)) return queried(world, body)
+  const passing = records.filter((other) => passesThrough(body, other))
+  const light = passing.filter((other) => !isHeavy(other) && queried(world, other).includes(body))
+  return passing.some(isHeavy) ? [...light, ...queried(world, body).filter(isHeavy)] : light
+}
+
 /** The overlaps of the solid pairs that go through each other, once per pair of entities, the earlier-spawned side first. */
 function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawnedBefore: SpawnOrder): OverlapPair[] {
   const paired = new Map<Entity, Set<Entity>>()
@@ -74,7 +86,7 @@ function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawn
   }
   const pairs: OverlapPair[] = []
   for (const body of records.filter(namesLayers)) {
-    for (const other of passedThrough(world, body)) {
+    for (const other of passedThrough(world, body, records)) {
       if (partnersOf(body.entity).has(other.entity)) continue
       partnersOf(body.entity).add(other.entity)
       partnersOf(other.entity).add(body.entity)

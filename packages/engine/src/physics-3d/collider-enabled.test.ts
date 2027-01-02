@@ -171,6 +171,8 @@ describe('a body turned on over another, or with a velocity asked of it (issue #
 
   it('gives a kinematic body back its desiredVelocity', async () => {
     const { game, step } = await physicsFixture([FLOOR, walker([0, STAND, 0])])
+    step(1)
+    expect(rigidOf(game, 'Walker').grounded).toBe(true)
     rigidOf(game, 'Walker').desiredVelocity = { x: 2, z: 0 }
     colliderOf(game, 'Walker').enabled = false
     step(30)
@@ -327,6 +329,7 @@ describe('joints of a body turned off (issue #573)', () => {
     const collider = colliderOf(fixture.game, 'Door')
 
     collider.enabled = false
+    fixture.step(10)
     collider.enabled = true
     fixture.step(1)
 

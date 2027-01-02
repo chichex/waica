@@ -10,7 +10,7 @@ export class SwitchedBodies {
   private waking: Collider[] | null = null
 
   see(collider: Collider | undefined): void {
-    if (collider?.enabled === false) this.anyOff = true
+    if (collider && !collider.enabled) this.anyOff = true
   }
 
   built({ collider }: BodyRecord): void {
