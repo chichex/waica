@@ -8,7 +8,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { authoringDefaults, Component, componentSpaceOf, RigidBody, StateMachine, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
+import { authoringDefaults, Collider, Component, componentSpaceOf, RigidBody, StateMachine, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -63,6 +63,28 @@ it('damages a target in front of the attacker’s yaw and not one behind it (CA-
   defined(fixture.game.find('Hero')).node.rotation.y = Math.PI
   fixture.step(20)
   expect(strike(fixture)).toEqual(['Behind'])
+})
+
+it('reaches no enemy whose Collider is off, and a wall that is off covers nobody (issue #573)', async () => {
+  const hero = body('Hero', { x: 0, z: 0, layer: 'player' }, [{ type: 'MeleeAttack', props: { range: 1.5, width: 1, blockedByWalls: true, knockbackSpeed: 0 } }])
+  const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 0.6], components: [{ type: 'Collider', props: { size: [2, 2, 0.1] } }] }
+  const fixture = await physicsFixture([FLOOR, hero, wall, body('Front', { x: 0, z: 1.2, layer: 'enemy' })], {
+    components: { MeleeAttack, Health, CharacterMotor, StateMachine },
+  })
+  fixture.step(10)
+  const colliderOf = (name: string): Collider => defined(defined(fixture.game.find(name)).get(Collider))
+  const blow = (): string[] => {
+    fixture.step(20)
+    return strike(fixture)
+  }
+
+  expect(blow()).toEqual([])
+  colliderOf('Wall').enabled = false
+  expect(blow()).toEqual(['Front'])
+  colliderOf('Front').enabled = false
+  expect(blow()).toEqual([])
+  colliderOf('Front').enabled = true
+  expect(blow()).toEqual(['Front'])
 })
 
 it('lands a blow on a target that the attacker goes through and overlaps (issue #569)', async () => {

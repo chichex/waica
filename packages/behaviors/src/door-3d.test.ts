@@ -8,7 +8,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { installArchetype, StateMachine, type SceneEntityJson, type StatValue } from '@waica/engine'
+import { Collider, installArchetype, RigidBody, StateMachine, type SceneEntityJson, type StatValue } from '@waica/engine'
 import { boxMesh, modelled, modelledFixture, ShapedModels, solidOf } from '../../engine/src/physics-3d/test-model-collider.js'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
@@ -81,6 +81,42 @@ it('stops the character while locked and opens with the key, spending it', async
   expect(door.alive).toBe(false)
   expect(fixture.game.stats.get('keys')).toBe(0)
   expect(playerX(fixture)).toBeGreaterThan(3)
+})
+
+it('neither opens nor refuses while its Collider is off, and opens at a touch once on (issue #573)', async () => {
+  const fixture = await course(gate({ key: 'keys' }))
+  const door = defined(fixture.game.find('Gate'))
+  const collider = defined(door.get(Collider))
+  const locked = vi.fn()
+  fixture.game.events.on('door-locked', locked)
+  collider.enabled = false
+
+  walkEast(fixture)
+
+  expect(playerX(fixture)).toBeGreaterThan(3.5)
+  expect(door.alive).toBe(true)
+  expect(locked).not.toHaveBeenCalled()
+  fixture.game.stats.set('keys', 1)
+  collider.enabled = true
+  fixture.bridge.control({ operation: 'hold', action: 'left' })
+  fixture.step(120)
+  expect(door.alive).toBe(false)
+})
+
+it('holds a CharacterMotor still and off the ground while its Collider is off (issue #573)', async () => {
+  const fixture = await course(gate({}))
+  const player = defined(fixture.game.find('Player'))
+  const collider = defined(player.get(Collider))
+  collider.enabled = false
+  const before = player.position.toArray()
+
+  walkEast(fixture, 30)
+
+  expect(player.position.toArray()).toEqual(before)
+  expect(defined(player.get(RigidBody)).grounded).toBe(false)
+  collider.enabled = true
+  walkEast(fixture, 30)
+  expect(playerX(fixture)).toBeGreaterThan(before[0] + 0.5)
 })
 
 it('opens on plain contact with reach 0: the character pushed against its Collider touches it', async () => {

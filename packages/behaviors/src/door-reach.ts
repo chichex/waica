@@ -91,12 +91,12 @@ function colliderExtents(entity: Entity, collider: Collider): Extents | null {
  * `reach` on every side. It reads every collider, solid ones included, since
  * a character is one. Any other shape counts as the box around it, and
  * several as the box around them all (ADR 0072). Null without a solid
- * Collider, while the Model it takes its shape from loads, and for a shape
+ * Collider that is on, while the Model it takes its shape from loads, and for a shape
  * with sizes whose `offset` is not three numbers.
  */
 export function reachArea3d(entity: Entity, reach: number): QueryVolume3d | null {
   const collider = entity.get(Collider)
-  if (!collider || collider.sensor) return null
+  if (!collider || collider.sensor || !collider.enabled) return null
   const yaw = entity.node.rotation.y
   const extents = colliderExtents(entity, collider)
   if (!extents) return null

@@ -1,14 +1,15 @@
-import { Collider, MODEL_COLLIDER_SHAPES } from '../components/collider.js'
+import { Collider } from '../components/collider.js'
 import type { Ragdoll } from '../components/ragdoll.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { Vec3Json } from '../scene-camera-3d.js'
-import { colliderProblem, copyBody, createBody, rigidBodyProblem, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
+import { buildBody, noBody } from './body-build.js'
+import { copyBody, syncBodyPose, type BodyParts, type BodyRecord } from './body-sync.js'
 import { CharacterMotion } from './character-controller.js'
 import { SceneHinges } from './hinge.js'
 import type { BallState, HingeState } from './hinge-state.js'
-import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
+import type { ModelShapeGap } from './model-shape.js'
 import { NavigationLevel, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
 import { fixedSupport, FollowingBodies, standingShape } from './navigation-support.js'
 import { PassingBodies } from './passes-through.js'
@@ -17,8 +18,7 @@ import type { ArticulatedBody } from './ragdoll-physics.js'
 import { SceneRagdolls } from './scene-ragdolls.js'
 import { refreshWorldQueries } from './query-refresh.js'
 import type { RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
-
-const noBody = (entity: Entity, reason: string): string => `Collider on "${entity.name}" creates no body: ${reason}.`
+import { SwitchedBodies } from './switched-bodies.js'
 
 /**
  * One Rapier world and the bodies of the live 3D scene (ADR 0028): created
@@ -42,6 +42,7 @@ export class PhysicsWorld {
   /** Some body was built when its file arrived, after its entity was spawned. */
   private late = false
   private sensors = 0
+  private readonly switches = new SwitchedBodies()
   private readonly platforms = new Set<BodyRecord>()
   /** The pose each child's fixed body was last put at, so one whose entity stood still is left alone. */
   private readonly following = new FollowingBodies()
@@ -110,6 +111,11 @@ export class PhysicsWorld {
     return this.ragdolls.active.get(entity)
   }
 
+  /** @internal Whether the entity's Collider is turned off, so nothing finds it; a falling ragdoll's capsules stay. */
+  turnedOff(entity: Entity): boolean {
+    return this.switches.anyOff && entity.get(Collider)?.enabled === false && !this.ragdollOf(entity)
+  }
+
   /** Every body of the entity: the walking body or its replacement capsules. */
   partsOf(entity: Entity): readonly BodyRecord[] {
     const record = this.records.get(entity)
@@ -139,13 +145,15 @@ export class PhysicsWorld {
     if (!ragdoll) return false
     const rootY = this.releaseRagdoll(ragdoll)
     if (rootY === null || !entity.has(Collider) || !entity.has(RigidBody)) return true
-    this.attach(entity)
+    // A body turned off is built too, to be stood on its floor, and leaves again below.
+    this.rebuild(entity, true)
     const walking = this.records.get(entity)
     if (walking?.kind === 'kinematic' && !walking.platform) {
       this.refreshQueries()
       this.characters.standBelow(walking, rootY)
       this.queriesStale = true
     }
+    if (!entity.get(Collider)?.enabled) this.detach(entity)
     entity.markTeleport()
     return true
   }
@@ -165,11 +173,18 @@ export class PhysicsWorld {
    * registered platform motion. Each component's `onReady` can supply the
    * last piece and replace an earlier body. A Collider that
    * takes its Model's shape gets its body here when the file is already
-   * loaded, and from `modelChanged` when it is not.
+   * loaded, and from `modelChanged` when it is not. One turned off leaves the
+   * entity with no body.
    */
   attach(entity: Entity): void {
-    if (!entity.alive || this.ragdollOf(entity)) return
+    this.rebuild(entity, false)
+  }
+
+  private rebuild(entity: Entity, evenIfOff: boolean): void {
+    if (!entity.alive) return
     const collider = entity.get(Collider)
+    this.switches.see(collider)
+    if (this.ragdollOf(entity)) return
     const platform = platformMotionOf(entity) !== undefined && collider?.sensor === false
     const rigid = platform ? null : entity.get(RigidBody) ?? null
     if (!collider) {
@@ -177,18 +192,15 @@ export class PhysicsWorld {
       return
     }
     this.detach(entity)
-    this.buildCollider({ entity, collider, rigid, platform })
+    this.build({ entity, collider, rigid, platform }, evenIfOff)
   }
 
-  private buildCollider(parts: Omit<BodyParts, 'geometry'>): void {
-    const { entity, collider, rigid, platform } = parts
-    const problem = colliderProblem(collider)
-    const bodyProblem = problem === null && rigid ? rigidBodyProblem(rigid) : null
-    if (problem !== null) return this.warnOnce(entity, noBody(entity, problem))
-    if (bodyProblem !== null) return this.warnOnce(entity, `RigidBody on "${entity.name}" creates no body: ${bodyProblem}.`)
-    if (platform && collider.shape === 'mesh') return this.warnOnce(entity, noBody(entity, 'a MovingPlatform needs a convex Collider, not a mesh'))
-    if (MODEL_COLLIDER_SHAPES.includes(collider.shape)) this.buildFromModel(parts)
-    else this.keep(createBody(this.R, this.raw, { ...parts, geometry: null }))
+  private build(parts: Omit<BodyParts, 'geometry'>, evenIfOff: boolean): void {
+    if (!parts.collider.enabled && !evenIfOff) return
+    const { record, gap, warning } = buildBody(this.R, this.raw, parts)
+    if (record) this.keep(record)
+    if (gap) this.gaps.set(parts.entity, gap)
+    if (warning) this.warnOnce(parts.entity, warning)
   }
 
   /** The entity's Model is ready, draws something else or settled its file: its Collider may have the shape it was missing. */
@@ -208,6 +220,7 @@ export class PhysicsWorld {
   inOrderOf(entities: readonly Entity[]): PhysicsWorld {
     const world = new PhysicsWorld(this.R, this.gravity)
     world.warned = this.warned
+    world.switches.anyOff = this.switches.anyOff
     world.level = this.level
     for (const entity of entities) {
       const ragdoll = this.ragdollOf(entity)
@@ -230,25 +243,8 @@ export class PhysicsWorld {
     record.shapes.forEach(({ handle }, index) => this.byCollider.set(handle, { record, index }))
     if (record.sensor) this.sensors += 1
     if (record.platform) this.platforms.add(record)
+    this.switches.built(record)
     this.hinges.bodyAdded(record)
-  }
-
-  /** Builds a body from the triangles of the Model beside its Collider, or keeps why it cannot. */
-  private buildFromModel(parts: Omit<BodyParts, 'geometry'>): void {
-    const { entity, collider } = parts
-    const source = modelShapeSource(collider)
-    if (source.state !== 'ready') return this.leaveOut(entity, source)
-    try {
-      this.keep(createBody(this.R, this.raw, { ...parts, geometry: source.geometry, translationOnly: source.translationOnly }))
-    } catch (error: unknown) {
-      const why = error instanceof Error ? error.message : String(error)
-      this.leaveOut(entity, { state: 'refused', reason: `Rapier cannot make a ${collider.shape} of the file of its Model: ${why}` })
-    }
-  }
-
-  private leaveOut(entity: Entity, gap: ModelShapeGap): void {
-    this.gaps.set(entity, gap)
-    if (gap.state === 'refused') this.warnOnce(entity, noBody(entity, gap.reason))
   }
 
   /** Removes the entity's body and its colliders; a no-op for an entity without one. */
@@ -288,6 +284,7 @@ export class PhysicsWorld {
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
     this.ragdolls.pose()
+    this.switches.stepped(this.records)
   }
 
   private prepareBodies(entities: readonly Entity[]): void {

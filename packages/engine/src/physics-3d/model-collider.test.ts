@@ -260,6 +260,48 @@ describe('a hull that is moved by code', () => {
   })
 })
 
+describe('a Collider turned off while its shape is a file (issue #573)', () => {
+  const levelOf = (fixture: PhysicsFixture): Collider => defined(fixture.game.find('Level')?.get(Collider))
+
+  it.each(['hull', 'mesh'] as const)('gets no %s body when the file arrives or changes, until it is turned on', async (shape) => {
+    const models = new ShapedModels()
+    models.hold(LEVEL)
+    const fixture = await modelledFixture([modelled('Level', LEVEL, { shape })], { models, settle: false })
+    await vi.waitFor(() => expect(fixture.game.physics.state).toBe('ready'))
+    levelOf(fixture).enabled = false
+
+    models.release(LEVEL)
+    await fixture.game.assets.ready()
+    expect(recordOf(fixture, 'Level')).toBeUndefined()
+    defined(fixture.game.find('Level')?.get(Model)).src = boxFile([1, 1, 1])
+    await fixture.game.assets.ready()
+    fixture.step(1)
+    expect(recordOf(fixture, 'Level')).toBeUndefined()
+
+    levelOf(fixture).enabled = true
+
+    expect(recordOf(fixture, 'Level')).toBeDefined()
+  })
+
+  it('appears at rest when a dynamic hull was turned on while its file still loaded', async () => {
+    const models = new ShapedModels()
+    models.hold(NEAR)
+    const crate = modelled('Crate', NEAR, { shape: 'hull', enabled: false, extra: [{ type: 'RigidBody', props: { velocity: [3, 0, 0] } }] })
+    const fixture = await modelledFixture([crate], { models, settle: false, simulation: { gravity: [0, 0, 0] } })
+    await vi.waitFor(() => expect(fixture.game.physics.state).toBe('ready'))
+    defined(fixture.game.find('Crate')?.get(Collider)).enabled = true
+    fixture.step(3)
+    expect(recordOf(fixture, 'Crate')).toBeUndefined()
+
+    models.release(NEAR)
+    await fixture.game.assets.ready()
+    fixture.step(30)
+
+    expect(recordOf(fixture, 'Crate')?.kind).toBe('dynamic')
+    expect(fixture.game.find('Crate')?.position.x).toBe(0)
+  })
+})
+
 describe('where the shape is', () => {
   it.each(['cylinder', 'mesh', 'hull'] as const)('a %s follows the scale, a mirrored one included, and the offset', async (shape) => {
     const entity = solidOf(shape, { name: 'Solid', position: [0, 0, 0], size: [2, 1, 2], offset: [1, 2, 0] })

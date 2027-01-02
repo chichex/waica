@@ -36,6 +36,7 @@ describe('Collider (CA-13)', () => {
       passesThrough: [],
       friction: 0.5,
       restitution: 0,
+      enabled: true,
     })
     expect(Collider.params.passesThrough.kind).toBe('string-list')
   })

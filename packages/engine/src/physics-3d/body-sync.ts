@@ -176,7 +176,7 @@ export function bodyKind(rigid: RigidBody | null): BodyKind {
   return rigid.type === 'kinematic' ? 'kinematic' : 'dynamic'
 }
 
-function bodyDesc(R: RapierModule, { entity, rigid, platform, translationOnly }: BodyParts) {
+function bodyDesc(R: RapierModule, { entity, collider, rigid, platform, translationOnly }: BodyParts) {
   const kind = platform ? 'kinematic' : bodyKind(rigid)
   const desc =
     kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : kind === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed()
@@ -184,7 +184,8 @@ function bodyDesc(R: RapierModule, { entity, rigid, platform, translationOnly }:
   const q = translationOnly ? NO_ROTATION : entity.node.quaternion
   desc.setTranslation(x, y, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
   if (kind === 'dynamic' && rigid) {
-    const [vx, vy, vz] = rigid.velocity
+    // A body the game has just turned on starts at rest (issue #573).
+    const [vx, vy, vz] = collider._turnedOn ? [0, 0, 0] : rigid.velocity
     desc
       .setGravityScale(rigid.gravityScale)
       .setLinearDamping(rigid.linearDamping)

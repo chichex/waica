@@ -68,7 +68,7 @@ const EXPECTED_DEFAULTS: Record<string, Record<string, unknown>> = {
     collidesWith: ['*'],
     passesThrough: [],
     friction: 0.5,
-    restitution: 0,
+    restitution: 0, enabled: true,
   },
   RigidBody: {
     type: 'dynamic',
