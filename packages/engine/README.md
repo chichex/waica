@@ -112,7 +112,7 @@ The field is also in the scene's JSON (`{ "type": "Collider", "props": { "enable
 - **What moves through the body does not move it.** A `CharacterMotor`, a `Chaser` and a `Patrol` go on updating and may turn, but they do not advance, and `grounded` is `false`. A `MovingPlatform` stays still, carries nobody and goes on from there. Nobody touches or opens a `Door`.
 - **Root motion moves the entity itself**, through walls, and turns it, as on an entity with no body.
 - **Ragdolls.** One that is falling is left alone and stands up with no body. `goLimp()` on a body that is off returns `false`: call it before turning the body off.
-- **Saves** do not keep `enabled`. A load gives what the scene says, and the game turns it off again if its enemy is down.
+- **Saves** do not keep `enabled`. A load gives what the scene says, and the game turns it off again if its enemy is down. Nor does a Save taken while a joint is off keep where it was: a hinge that is off, or whose support is off, is saved at its zero angle, and a ball joint that is off is not saved, so a load leaves it where the scene puts it. To keep an open door's angle, save while it and its support are on.
 
 ## Migrating to 0.40.0: 3D scenes
 
