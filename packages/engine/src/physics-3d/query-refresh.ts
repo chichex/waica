@@ -24,11 +24,14 @@ function queriesBlind(world: RapierWorld): boolean {
  * step and only take it back in a later one: a step of zero seconds returns
  * before that, and every query finds nothing until then. Another such step
  * takes it back, so step again while the world looks empty.
+ *
+ * `step` is the world's own, with whatever its contacts are filtered by: a
+ * step of zero seconds computes contacts too.
  */
-export function refreshWorldQueries(world: RapierWorld): void {
+export function refreshWorldQueries(world: RapierWorld, step: () => void): void {
   const timestep = world.timestep
   world.timestep = 0
-  world.step()
-  for (let again = 0; again < MAX_REFRESH_STEPS && queriesBlind(world); again++) world.step()
+  step()
+  for (let again = 0; again < MAX_REFRESH_STEPS && queriesBlind(world); again++) step()
   world.timestep = timestep
 }

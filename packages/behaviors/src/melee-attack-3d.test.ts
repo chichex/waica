@@ -65,6 +65,21 @@ it('damages a target in front of the attacker’s yaw and not one behind it (CA-
   expect(strike(fixture)).toEqual(['Behind'])
 })
 
+it('lands a blow on a target that the attacker goes through and overlaps (issue #569)', async () => {
+  const hero = body('Hero', { x: 0, z: 0, layer: 'player' }, [{ type: 'MeleeAttack', props: { range: 1.5, width: 1 } }])
+  const components = (hero.components ?? []).map((component) =>
+    component.type === 'Collider' ? { ...component, props: { ...component.props, passesThrough: ['enemy'] } } : component,
+  )
+  const fixture = await physicsFixture([FLOOR, { ...hero, components }, body('Front', { x: 0, z: 0.3, layer: 'enemy' })], {
+    components: { MeleeAttack, Health, CharacterMotor, StateMachine },
+  })
+  fixture.step(10)
+  expect(defined(fixture.game.find('Front')).position.z).toBeCloseTo(0.3, 3)
+
+  expect(strike(fixture)).toEqual(['Front'])
+  expect(healthOf(fixture, 'Front')).toBe(2)
+})
+
 it('anchors the box on the attacker’s collider, so a low target in front is hit whatever the origin (CA-16)', async () => {
   // A slime 0.6 tall standing in front: the Hero's capsule is centred on its origin at y 0.9, so a box from the origin up would pass over it.
   const slime: SceneEntityJson = {

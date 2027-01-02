@@ -2,6 +2,7 @@ import type { RigidBody } from '../components/rigid-body.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
 import { CharacterOverlap, isMesh, reachAlong, type Character } from './character-overlap.js'
+import type { PassingBodies } from './passes-through.js'
 import type { RapierBody, RapierCharacterController, RapierCollider, RapierModule, RapierWorld } from './rapier-module.js'
 
 interface Translation {
@@ -124,10 +125,10 @@ export class CharacterMotion {
   constructor(
     private readonly R: RapierModule,
     private readonly world: RapierWorld,
-    /** The record that owns a Rapier collider handle. */
-    recordOf: (handle: number) => BodyRecord | undefined,
+    /** Which solids each body goes through (ADR 0097): every query here leaves those out. */
+    private readonly passing: PassingBodies,
   ) {
-    this.overlap = new CharacterOverlap(R, world, recordOf)
+    this.overlap = new CharacterOverlap(R, world, passing)
   }
 
   /** The platforms at their accepted poses, including those waiting at a point. */
@@ -200,7 +201,7 @@ export class CharacterMotion {
     const from = { x: at.x, y: rootY + SKIN, z: at.z }
     const reach = Math.max(FOOTING_REACH, from.y - (at.y - below) + rigid.snapDistance)
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
-    const ray = this.world.castRayAndGetNormal(new this.R.Ray(from, DOWN), reach, true, flags, undefined, undefined, body)
+    const ray = this.world.castRayAndGetNormal(new this.R.Ray(from, DOWN), reach, true, flags, undefined, undefined, body, this.passing.stops(shape))
     if (!ray || ray.timeOfImpact <= 0) return
     const floor = footingOn({ gap: ray.timeOfImpact, normalY: ray.normal.y, solid: ray.collider }, rigid)
     if (!floor?.ground) return
@@ -296,7 +297,8 @@ export class CharacterMotion {
       if (timeOfImpact > 0) grounds.push({ solid: collider, gap: timeOfImpact - below })
       return true
     }
-    this.world.intersectionsWithRay(ray, below + FOOTING_REACH, true, collect, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, undefined, bodyOf(shape))
+    const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
+    this.world.intersectionsWithRay(ray, below + FOOTING_REACH, true, collect, flags, undefined, undefined, bodyOf(shape), this.passing.stops(shape))
     return grounds
   }
 
@@ -313,7 +315,8 @@ export class CharacterMotion {
   private swept(record: Character, desired: Translation, left?: ReadonlySet<number>): Translation {
     if (Math.hypot(desired.x, desired.y, desired.z) <= NO_MOVE) return { x: 0, y: 0, z: 0 }
     const controller = this.tuned(record.rigid)
-    const stops = left && (({ handle }: RapierCollider): boolean => !left.has(handle))
+    const others = this.passing.stops(record.shape)
+    const stops = left ? (solid: RapierCollider): boolean => !left.has(solid.handle) && (others?.(solid) ?? true) : others
     controller.setApplyImpulsesToDynamicBodies(left === undefined)
     controller.computeColliderMovement(record.shape, desired, this.R.QueryFilterFlags.EXCLUDE_SENSORS, undefined, stops)
     const { x, y, z } = controller.computedMovement()
@@ -334,7 +337,8 @@ export class CharacterMotion {
     const ray = new this.R.Ray({ x: x + moved.x, y: y + moved.y, z: z + moved.z }, DOWN)
     const below = reachAlong(this.R, shape, DOWN)
     let closest = ground
-    for (const solid of this.platforms) {
+    const stops = this.passing.stops(shape)
+    for (const solid of stops ? this.platforms.filter(stops) : this.platforms) {
       const hit = solid.castRayAndGetNormal(ray, below + Math.max(FOOTING_REACH, rigid.snapDistance + REST_GAP), true)
       if (!hit || hit.timeOfImpact <= 0) continue
       const footing = footingOn({ gap: hit.timeOfImpact - below, normalY: hit.normal.y, solid }, rigid)
@@ -384,11 +388,12 @@ export class CharacterMotion {
     const below = reachAlong(this.R, shape, DOWN)
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
     const body = bodyOf(shape)
-    const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, undefined, body)
+    const stops = this.passing.stops(shape)
+    const down = this.world.castRayAndGetNormal(new this.R.Ray(next, DOWN), below, true, flags, undefined, undefined, body, stops)
     if (down === null) return null
     if (down.timeOfImpact > 0) return footingOn({ gap: down.timeOfImpact - below, normalY: down.normal.y, solid: down.collider }, rigid)
     // The centre is inside the ground. A ray leaving a solid has the normal of the face it leaves by, turned inward.
-    const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, undefined, body)
+    const up = this.world.castRayAndGetNormal(new this.R.Ray(next, UP), below, false, flags, undefined, undefined, body, stops)
     return up && footingOn({ gap: -(below + up.timeOfImpact), normalY: -up.normal.y, solid: up.collider }, rigid)
   }
 
@@ -401,7 +406,8 @@ export class CharacterMotion {
    */
   private castDown(shape: RapierCollider, from: Translation, reach: number) {
     const flags = this.R.QueryFilterFlags.EXCLUDE_SENSORS
-    return this.world.castShape(from, shape.rotation(), DOWN, shape.shape, 0, reach, true, flags, undefined, undefined, bodyOf(shape))
+    const stops = this.passing.stops(shape)
+    return this.world.castShape(from, shape.rotation(), DOWN, shape.shape, 0, reach, true, flags, undefined, undefined, bodyOf(shape), stops)
   }
 
   /** The entity is where the body put it, unless game code moved it since: then the body goes there (a teleport). */

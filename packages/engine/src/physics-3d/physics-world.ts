@@ -11,6 +11,7 @@ import type { BallState, HingeState } from './hinge-state.js'
 import { modelShapeSource, type ModelShapeGap } from './model-shape.js'
 import { NavigationLevel, NavigationTerrain, type LevelShape } from './navigation-terrain.js'
 import { fixedSupport, FollowingBodies, standingShape } from './navigation-support.js'
+import { PassingBodies } from './passes-through.js'
 import { platformMotionOf, preparePlatformMoves } from './platform-move.js'
 import type { ArticulatedBody } from './ragdoll-physics.js'
 import { SceneRagdolls } from './scene-ragdolls.js'
@@ -46,6 +47,8 @@ export class PhysicsWorld {
   private readonly following = new FollowingBodies()
   /** Bodies came or went since Rapier last updated the structure its queries read. */
   private queriesStale = false
+  /** @internal Which solids each body goes through (ADR 0097), for the queries and the dispatch that leave them out. */
+  readonly passing: PassingBodies
   private readonly characters: CharacterMotion
   private readonly hinges: SceneHinges
   private level = new NavigationLevel()
@@ -60,7 +63,8 @@ export class PhysicsWorld {
     // Rapier 0.21 aborts in the step after a body is removed when no step of real time came
     // before the first step of zero seconds (`refreshQueries`). The world is still empty here.
     this.raw.step()
-    this.characters = new CharacterMotion(R, this.raw, (handle) => this.recordOfCollider(handle))
+    this.passing = new PassingBodies(R, (handle) => this.recordOfCollider(handle), () => this.ragdolls.bodiesWith(this.records.values()))
+    this.characters = new CharacterMotion(R, this.raw, this.passing)
     this.hinges = new SceneHinges(R, this.raw, this.records)
   }
 
@@ -271,14 +275,15 @@ export class PhysicsWorld {
   step(entities: readonly Entity[]): void {
     this.stepped = true
     this.prepareBodies(entities)
+    this.passing.review()
     const platforms = this.platforms.size > 0 ? this.preparePlatforms() : null
     for (const record of this.records.values()) {
       if (record.kind !== 'kinematic' || record.platform) continue
-      this.refreshQueries()
+      this.refreshQueries(false)
       this.characters.move(record)
     }
     platforms?.beforeStep()
-    this.raw.step()
+    this.passing.step(this.raw)
     platforms?.afterStep()
     this.queriesStale = false
     for (const record of this.records.values()) syncBodyPose(record)
@@ -313,8 +318,8 @@ export class PhysicsWorld {
   }
 
   private preparePlatforms() {
-    this.refreshQueries()
-    const moves = preparePlatformMoves(this.raw, [...this.records.values(), ...this.ragdolls.limbRecords()])
+    this.refreshQueries(false)
+    const moves = preparePlatformMoves(this.raw, [...this.ragdolls.bodiesWith(this.records.values())])
     if (moves) this.queriesStale = true
     this.characters.setPlatforms([...this.platforms].flatMap(({ shapes }) => shapes.filter((shape) => shape.isEnabled())))
     return moves
@@ -355,12 +360,14 @@ export class PhysicsWorld {
 
   /**
    * Makes ray casts, shape queries and the character controller see the bodies
-   * created or removed since the last step (`refreshWorldQueries`).
+   * created or removed since the last step (`refreshWorldQueries`). `step`
+   * has reviewed which bodies go through which already, so it asks for none.
    */
-  refreshQueries(): void {
+  refreshQueries(review = true): void {
     if (!this.queriesStale) return
     this.queriesStale = false
-    refreshWorldQueries(this.raw)
+    if (review) this.passing.review()
+    refreshWorldQueries(this.raw, () => this.passing.step(this.raw))
   }
 
   /** Frees the Rapier world and forgets every body. The entities are destroyed (and detached) before this. */
@@ -373,6 +380,7 @@ export class PhysicsWorld {
     this.sensors = 0
     this.platforms.clear()
     this.characters.free()
+    this.passing.free()
     this.raw.free()
   }
 

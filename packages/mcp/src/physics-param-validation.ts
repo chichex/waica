@@ -116,9 +116,9 @@ export function toFindings(problems: Array<[string, string]>, where: { code: Fin
 export function colliderParamFindings(props: unknown, file: string, ref: string): ValidationFinding[] {
   const record = objectRecord(props)
   const own = { params: Collider.params, value: authoringDefaults(Collider) }
-  const problems = [...shapeProblems(own, record, ['layer', 'collidesWith']), ...extraShapesProblems(record)]
+  const problems = [...shapeProblems(own, record, ['layer', 'collidesWith', 'passesThrough']), ...extraShapesProblems(record)]
   const findings = toFindings(problems, { code: 'invalid-collider-param', component: 'Collider', file, ref })
-  // The layer and mask rules are the Hitbox's (ADR 0016); a Collider's errors are reported as its own params.
+  // The layer and mask rules are the Hitbox's (ADR 0016), `passesThrough`'s too; a Collider's errors are reported as its own params.
   for (const finding of colliderCategoryFindings(record, file, ref)) {
     findings.push(finding.severity === 'error' ? { ...finding, code: 'invalid-collider-param' } : finding)
   }

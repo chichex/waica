@@ -5,6 +5,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
   (await import('../test-renderer.js')).withFakeRenderer(await importOriginal()),
 )
 
+import { Component } from '../component.js'
 import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { Entity } from '../entity.js'
@@ -115,6 +116,85 @@ it.each(['ray', 'cast'] as const)('a %s skips every limb once where declines the
     : game.query.cast({ shape: 'sphere', center: from, radius: 0.05 }, aim, 3, { where })
   expect(hit).toBeNull()
   expect(where).toHaveBeenCalledExactlyOnceWith(hero)
+})
+
+/** The Knight with `props` on its Collider and, unless it is the preset's, these bones. */
+function knightWith(props: Record<string, unknown>, at: [number, number, number], bones?: readonly string[]): SceneEntityJson {
+  const components = (KNIGHT.components ?? []).map((component) => {
+    if (component.type === 'Collider') return { ...component, props: { ...component.props, ...props } }
+    if (component.type !== 'Ragdoll' || !bones) return component
+    return { type: 'Ragdoll', props: { bones: bones.map((bone) => ({ bone, radius: 0.3, height: 0.6 })) } }
+  })
+  return { ...KNIGHT, position: at, components }
+}
+
+/** A Knight gone limp at `height`, with a thin slab of the layer `prop` 2 up, centred at `x`. */
+async function limpOverSlab(passesThrough: string[], { height, x = 0 }: { height: number; x?: number }) {
+  const slab: SceneEntityJson = { name: 'Slab', position: [x, 2, 0], components: [{ type: 'Collider', props: { size: [12, 0.1, 12], layer: 'prop' } }] }
+  // The walking body goes through it too, so it is limp above it or inside it from the start.
+  const { game, ragdoll, step } = await knightFixture([FLOOR, slab, knightWith({ passesThrough }, [0, height, 0])])
+  step(1)
+  expect(ragdoll.goLimp()).toBe(true)
+  const heights = (): number[] => assemblyOf(game).limbs.map(({ record }) => record.body.translation().y)
+  return { step, heights }
+}
+
+it.each([
+  { what: 'go through', passesThrough: ['prop'], through: true },
+  { what: 'rest on', passesThrough: [], through: false },
+])('limp capsules $what a slab of a layer the character names or not', async ({ passesThrough, through }) => {
+  const { step, heights } = await limpOverSlab(passesThrough, { height: 3 })
+
+  step(300)
+
+  expect(Math.max(...heights()) < 1.9).toBe(through)
+  expect(Math.min(...heights())).toBeGreaterThan(-0.2)
+})
+
+it('limp capsules that fall fast cross a slab they go through as if it were not there, step by step', async () => {
+  const crossing = await limpOverSlab(['prop'], { height: 9 })
+  // The same scene with the slab out of the way of the fall.
+  const clear = await limpOverSlab(['prop'], { height: 9, x: 100 })
+  let steps = 0
+
+  while (steps < 200 && Math.max(...crossing.heights()) >= 1.9) {
+    crossing.step(1)
+    clear.step(1)
+    steps += 1
+    const expected = clear.heights()
+    crossing.heights().forEach((height, limb) => expect(height, `limb ${limb}, step ${steps}`).toBeCloseTo(defined(expected[limb]), 3))
+  }
+
+  expect(Math.max(...crossing.heights())).toBeLessThan(1.9)
+})
+
+/** Records who it was told about. */
+class Hears extends Component {
+  static override componentName = 'Hears'
+  static log: string[] = []
+  override onCollide(other: Entity): void {
+    Hears.log.push(`${this.entity.name}<-${other.name}`)
+  }
+}
+
+it('keeps the capsules of one character colliding when it names its own layer, and tells another entity once', async () => {
+  const other: SceneEntityJson = {
+    name: 'Other', position: [0, 1.5, 0],
+    components: [{ type: 'Collider', props: { size: [3, 3, 3], layer: 'other', collidesWith: ['knight'] } }, { type: 'Hears' }],
+  }
+  const knight = knightWith({ layer: 'knight', passesThrough: ['knight', 'other'] }, [0, 0.5, 0], ['hips', 'upperleg.l', 'upperleg.r'])
+  const { game, ragdoll, step } = await knightFixture([other, knight], { components: { Hears }, simulation: { gravity: [0, 0, 0] } })
+  step(1)
+  expect(ragdoll.goLimp()).toBe(true)
+  Hears.log = []
+
+  step(1)
+
+  expect(Hears.log).toEqual(['Other<-Knight'])
+  const [, left, right] = assemblyOf(game).limbs.map(({ record }) => record.shape)
+  let points = 0
+  worldOf(game).raw.contactPair(defined(left), defined(right), (manifold) => { points += manifold.numSolverContacts() })
+  expect(points).toBeGreaterThan(0)
 })
 
 it('leaves the world visible to queries and to other characters when it recovers', async () => {

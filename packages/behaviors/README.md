@@ -177,7 +177,9 @@ Set `avoidMovers: true` on each 3D `Chaser` or `Patrol` that should steer around
 other opted-in movers and the character with the `player` role. Only the boolean
 `true` enables it. It is off by default and ignored in 2D. An enabled mover with
 no traffic in its way walks as before. The player does not yield automatically,
-and crates and other bodies still interact through the character controller.
+and crates and other bodies still interact through the character controller. One
+that the mover goes through (`Collider.passesThrough`, of either of the two) is
+not in its way: the mover neither leans aside nor waits for it.
 
 Routes are still planned independently. While walking, a mover can keep its
 ask, lean aside far enough to pass (the two navigation radii plus clearance),

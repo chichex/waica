@@ -3,6 +3,7 @@ import type { Entity } from '../entity.js'
 import { SIMULATION_STEP } from '../fixed-step.js'
 import type { BodyRecord } from './body-sync.js'
 import { REST_GAP } from './character-controller.js'
+import { passesThrough } from './passes-through.js'
 import {
   add, cast, dot, fitsRapier, length, minus, posed, restsOn, STILL, stoppedMove, SUPPORT_GAP, times, TOUCH, touchNormal,
   type Impact, type PlatformPosition, type PosedShape, type SweepMotion,
@@ -80,7 +81,8 @@ class PlatformSweep {
   leg(delta: PlatformPosition, gravity: number): Moves | null {
     const moved: Moves = new Map()
     for (const other of this.solids) {
-      if (!movesWithPlatform(other)) continue
+      // One that goes through the platform is neither carried nor pushed.
+      if (!movesWithPlatform(other) || passesThrough(this.platform, other)) continue
       const carry = this.passengerMove(other, delta, gravity)
       if (!carry) return null
       if (carry !== STILL) moved.set(other, carry)
@@ -235,7 +237,7 @@ class PlatformSweep {
     let first: Impact | null = null
     for (const stop of this.solids) {
       // Other limbs of the same assembly are not external obstructions to the platform's move.
-      if (stop.entity === other.entity || stop === this.platform) continue
+      if (stop.entity === other.entity || stop === this.platform || passesThrough(other, stop)) continue
       const hit = this.sweep(other, stop, { delta: wanted, start: options?.start, gap: options?.gap })
       if (hit && (!first || hit.fraction < first.fraction)) first = hit
     }

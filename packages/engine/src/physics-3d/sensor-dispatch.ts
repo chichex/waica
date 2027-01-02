@@ -3,7 +3,9 @@ import { Collider } from '../components/collider.js'
 import type { Entity } from '../entity.js'
 import type { Game } from '../game.js'
 import type { BodyRecord } from './body-sync.js'
+import { namesLayers, passesThrough } from './passes-through.js'
 import type { PhysicsWorld } from './physics-world.js'
+import type { RapierCollider } from './rapier-module.js'
 
 /** The mask a Collider has when nothing was declared: every layer. */
 function isDefaultMask(mask: readonly string[]): boolean {
@@ -28,7 +30,9 @@ function interestedIn(self: BodyRecord, target: BodyRecord): boolean {
   return collisionMaskTargets(collider.collidesWith, target.collider.layer)
 }
 
-type SensorPair = readonly [BodyRecord, BodyRecord]
+type OverlapPair = readonly [BodyRecord, BodyRecord]
+
+type SpawnOrder = (a: BodyRecord, b: BodyRecord) => boolean
 
 /** The bodies that a sensor overlaps, once each however many shapes of the two do. */
 function overlapping(world: PhysicsWorld, sensor: BodyRecord): Iterable<BodyRecord> {
@@ -42,23 +46,66 @@ function overlapping(world: PhysicsWorld, sensor: BodyRecord): Iterable<BodyReco
   return others.values()
 }
 
-/** Every sensor overlap of the world as a frozen snapshot: each pair once, the earlier-spawned sensor first. */
-function sensorPairs(game: Game, world: PhysicsWorld): SensorPair[] {
+/**
+ * The solid bodies that `body` goes through and overlaps (ADR 0097). Rapier
+ * computes no contact for such a pair, so a query finds them.
+ */
+function passedThrough(world: PhysicsWorld, body: BodyRecord): BodyRecord[] {
+  const others: BodyRecord[] = []
+  const collect = (shape: RapierCollider): boolean => {
+    const other = world.recordOfCollider(shape.handle)
+    if (other && passesThrough(body, other)) others.push(other)
+    return true
+  }
+  const flags = world.R.QueryFilterFlags.EXCLUDE_SENSORS
+  for (const own of body.shapes.filter((shape) => shape.isEnabled())) {
+    world.raw.intersectionsWithShape(own.translation(), own.rotation(), own.shape, collect, flags)
+  }
+  return others
+}
+
+/** The overlaps of the solid pairs that go through each other, once per pair of entities, the earlier-spawned side first. */
+function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawnedBefore: SpawnOrder): OverlapPair[] {
+  const paired = new Map<Entity, Set<Entity>>()
+  const partnersOf = (entity: Entity): Set<Entity> => {
+    const partners = paired.get(entity) ?? new Set<Entity>()
+    paired.set(entity, partners)
+    return partners
+  }
+  const pairs: OverlapPair[] = []
+  for (const body of records.filter(namesLayers)) {
+    for (const other of passedThrough(world, body)) {
+      if (partnersOf(body.entity).has(other.entity)) continue
+      partnersOf(body.entity).add(other.entity)
+      partnersOf(other.entity).add(body.entity)
+      pairs.push(spawnedBefore(other, body) ? [other, body] : [body, other])
+    }
+  }
+  return pairs
+}
+
+/**
+ * Every overlap that is told by `onCollide`, as a frozen snapshot: those of the
+ * sensors, each pair once and the earlier-spawned sensor first, then those of
+ * the solids that go through each other.
+ */
+function overlapPairs(game: Game, world: PhysicsWorld): OverlapPair[] {
   const records = world.bodiesOf(game.entities)
   const spawnIndex = new Map(records.map((record, index) => [record, index]))
-  const spawnedBefore = (a: BodyRecord, b: BodyRecord): boolean => (spawnIndex.get(a) ?? 0) < (spawnIndex.get(b) ?? 0)
-  const pairs: SensorPair[] = []
+  const spawnedBefore: SpawnOrder = (a, b) => (spawnIndex.get(a) ?? 0) < (spawnIndex.get(b) ?? 0)
+  const pairs: OverlapPair[] = []
   for (const sensor of records.filter((record) => record.sensor)) {
     for (const other of overlapping(world, sensor)) {
       // Two sensors see each other: the earlier one reports the pair.
       if (!(other.sensor && spawnedBefore(other, sensor))) pairs.push([sensor, other])
     }
   }
+  if (world.passing.inUse) pairs.push(...passingPairs(world, records, spawnedBefore))
   return pairs
 }
 
 /** Both entities of a snapshotted pair are alive and still carry the Collider it was taken from. */
-function stillOverlapping([first, second]: SensorPair): boolean {
+function stillOverlapping([first, second]: OverlapPair): boolean {
   return (
     first.entity.alive &&
     second.entity.alive &&
@@ -77,12 +124,13 @@ function notify(self: BodyRecord, other: BodyRecord): void {
  * The 3D counterpart of the Hitbox trigger dispatch (CA-16): after the physics
  * step, every overlap involving a sensor Collider fires `onCollide(other)` on
  * the components of each side whose interest names the other's layer, every
- * step while they overlap. Pairs are frozen first and each is re-checked live,
+ * step while they overlap. Two solid bodies that go through each other are told
+ * the same way (ADR 0097). Pairs are frozen first and each is re-checked live,
  * like the 2D dispatch.
  */
 export function dispatchSensorCollisions(game: Game, world: PhysicsWorld): void {
-  if (!world.hasSensors) return
-  for (const pair of sensorPairs(game, world)) {
+  if (!world.hasSensors && !world.passing.inUse) return
+  for (const pair of overlapPairs(game, world)) {
     if (!stillOverlapping(pair)) continue
     const [first, second] = pair
     notify(first, second)

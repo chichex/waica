@@ -136,6 +136,7 @@ const GOLDEN: Record<string, Record<string, unknown>> = {
     sensor: false,
     layer: 'default',
     collidesWith: ['*'],
+    passesThrough: [],
     friction: 0.5,
     restitution: 0,
   },
