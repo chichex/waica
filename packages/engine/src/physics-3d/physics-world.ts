@@ -113,7 +113,9 @@ export class PhysicsWorld {
 
   /** @internal Whether the entity's Collider is turned off, so nothing finds it; a falling ragdoll's capsules stay. */
   turnedOff(entity: Entity): boolean {
-    return this.switches.anyOff && entity.get(Collider)?.enabled === false && !this.ragdollOf(entity)
+    if (!this.switches.anyOff) return false
+    const collider = entity.get(Collider)
+    return collider !== undefined && !collider.enabled && !this.ragdollOf(entity)
   }
 
   /** Every body of the entity: the walking body or its replacement capsules. */
