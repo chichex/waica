@@ -25,6 +25,21 @@ A `Game` draws through three's `WebGPURenderer` (ADR 0025): WebGPU when the brow
 - **Tests under happy-dom.** happy-dom has no GPU: a project test that builds a `Game` replaces `WebGPURenderer` from `three/webgpu` with a fake (it previously replaced `WebGLRenderer` from `three`), whose `init()` resolves.
 - **Run Sessions.** A Run Session waits for the Render Backend before it reports ready, steps or screenshots, and its snapshots carry `backend`. A renderer that cannot initialize ends `start_project` with a runtime error that names the failure.
 
+## Migrating to 0.41.0: bodies and sound
+
+Games upgrade with no change: each of the three does nothing until the game asks for it.
+
+**Check these in an existing 3D project:**
+
+- **Tests that compare a whole `Collider`**, in the Runtime Snapshot or from its defaults: it gains `passesThrough: []` and `enabled: true`.
+- **TypeScript that stands in for a `Collider`** with an object literal, or a subclass of it with an `enabled` of its own: the class has a private field and an `enabled` accessor now.
+
+**These can go, if the game has them:**
+
+- **Volumes worked out by hand from the distance to the player**, because the camera is far away: choose [the listener and the distances](#new-in-0410-choose-how-far-a-sound-is-heard-and-from-where) and play with `at`.
+- **A character with no body, moved with casts of its own** so that it does not get in people's way: give it a `Collider` and a `RigidBody`, and name the people in [`passesThrough`](#new-in-0410-characters-that-go-through-each-other). Walls stop it without code.
+- **`game.physics.detach` and `attach` around a death**, or components removed and made again: [`enabled`](#new-in-0410-turn-the-body-of-an-entity-off-and-on-again). Nothing else builds the body again meanwhile.
+
 ## New in 0.41.0: choose how far a sound is heard, and from where
 
 A sound played with `at` was full within 3 units of the camera and silent from 16 on, and nothing changed that: with the camera far from its characters, a game heard nothing. The two distances and who hears are now the game's to choose (issue #570, ADR 0096). Take a game seen from above, through a narrow lens, with the camera 50 units away:
