@@ -48,9 +48,11 @@ function addContacts(world: PhysicsWorld, record: BodyRecord, contacts: Map<Enti
 
 const listens = (component: Component): boolean => typeof component.onBodyContact === 'function'
 
-function deliver(contacts: readonly BodyContact[], receivers: readonly Component[]): void {
+function deliver(world: PhysicsWorld, contacts: readonly BodyContact[], receivers: readonly Component[]): void {
   for (const contact of contacts) {
     if (!contact.entity.alive || !contact.other.alive) continue
+    // A handler of this step may have turned one of the two off.
+    if (world.turnedOff(contact.entity) || world.turnedOff(contact.other)) continue
     for (const component of receivers) component.onBodyContact?.(contact)
   }
 }
@@ -67,6 +69,6 @@ export function dispatchBodyContacts(game: Game, world: PhysicsWorld): void {
     if (game.physics.world !== world) return
     if (!entity.alive || !entity.components.some(listens)) continue
     const records = world.partsOf(entity)
-    if (records.length) deliver(contactsOf(world, records), entity.components.filter(listens))
+    if (records.length) deliver(world, contactsOf(world, records), entity.components.filter(listens))
   }
 }

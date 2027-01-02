@@ -8,7 +8,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { Component, componentSpaceOf, installArchetype, RigidBody, StateMachine, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
+import { Collider, Component, componentSpaceOf, installArchetype, RigidBody, StateMachine, type SceneComponentJson, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { FLOOR, physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -161,6 +161,43 @@ it('walks a Chaser around a wall between it and the player, which only stopped i
   expect(Math.max(...seen.map(({ x }) => Math.abs(x)))).toBeGreaterThan(3 + 0.4)
   const end = defined(seen.at(-1))
   expect(Math.hypot(end.x, end.z - 5)).toBeLessThan(1)
+})
+
+it.each([
+  ['Patrol', { axis: 'horizontal', distance: 3, speed: 4 }],
+  ['Chaser', { range: 10, speed: 3 }],
+])('keeps updating a %s with its Collider off, which stays where it is and walks again once on (issue #573)', async (type, props) => {
+  const fixture = await arena([walker('Rat', [0, 0], { type, props }), prey([5, 0])])
+  const rat = defined(fixture.game.find('Rat'))
+  const collider = defined(rat.get(Collider))
+  collider.enabled = false
+  const { x, z } = rat.position
+
+  const off = track(fixture, 'Rat', 30)
+
+  expect(off.every((at) => at.x === x && at.z === z)).toBe(true)
+  expect(defined(rat.get(RigidBody)).grounded).toBe(false)
+  collider.enabled = true
+  const end = defined(track(fixture, 'Rat', 30).at(-1))
+  expect(Math.hypot(end.x - x, end.z - z)).toBeGreaterThan(0.5)
+})
+
+it('plans through a wall whose Collider is turned off, and around it again once on (issue #573)', async () => {
+  const wall: SceneEntityJson = { name: 'Wall', position: [0, 1, 2], components: [{ type: 'Collider', props: { size: [6, 2, 0.2] } }] }
+  const fixture = await arena([walker('Ghoul', [0, 0], { type: 'Chaser', props: { range: 10, speed: 1.5 } }), prey([0, 5]), wall])
+  const body = defined(defined(fixture.game.find('Ghoul')).get(RigidBody))
+  const collider = defined(defined(fixture.game.find('Wall')).get(Collider))
+  fixture.step(16)
+  expect(Math.abs(body.desiredVelocity.x)).toBeGreaterThan(0.5)
+
+  collider.enabled = false
+  fixture.step(20)
+  expect(Math.abs(body.desiredVelocity.x)).toBeLessThan(0.3)
+  expect(body.desiredVelocity.z).toBeGreaterThan(1)
+
+  collider.enabled = true
+  fixture.step(20)
+  expect(Math.abs(body.desiredVelocity.x)).toBeGreaterThan(0.5)
 })
 
 it('turns a Patrol around when a body blocks its rail before the end (CA-19)', async () => {

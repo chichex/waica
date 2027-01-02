@@ -6,6 +6,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import { Component, type BodyContact, type SolidContact } from '../component.js'
+import { Collider } from '../components/collider.js'
 import { RigidBody } from '../components/rigid-body.js'
 import type { SceneComponentJson, SceneEntityJson } from '../scene.js'
 import { use3dTestEnvironment } from '../test-game-3d.js'
@@ -188,6 +189,61 @@ describe('body contacts of kinematic bodies (PR #161 review)', () => {
 
     expect(Recorder.contacts.map((contact) => contact.other.name).sort()).toEqual(['Floor', 'Other'])
     expect(Recorder.contacts.find((contact) => contact.other.name === 'Floor')?.normal.y).toBeCloseTo(-1, 5)
+  })
+})
+
+/** On the first contact it hears of, turns off its own body or the floor's, or detaches its own. */
+class Leaves extends Component {
+  static override componentName = 'Leaves'
+  static how: 'itself' | 'others' | 'detach' = 'itself'
+  override onBodyContact(contact: BodyContact): void {
+    if (Leaves.how === 'detach') return this.game.physics.detach(this.entity)
+    if (Leaves.how === 'itself') return void (defined(this.entity.get(Collider)).enabled = false)
+    for (const name of ['Floor', 'Other']) defined(this.game.find(name)?.get(Collider)).enabled = name === contact.other.name
+  }
+}
+
+describe('body contacts of a body turned off (issue #573)', () => {
+  const kinematic = (name: string, x: number, extra: SceneComponentJson[] = []): SceneEntityJson => ({
+    name,
+    position: [x, 0.5, 0],
+    components: [{ type: 'Collider' }, { type: 'RigidBody', props: { type: 'kinematic' } }, ...extra],
+  })
+  const touching = () =>
+    physicsFixture([FLOOR, kinematic('Walker', 0, [{ type: 'Recorder' }, { type: 'Leaves' }]), kinematic('Other', 1)], { components: { Recorder, Leaves } })
+
+  it.each(['itself', 'others'] as const)('delivers none of the contacts left in the step whose handler turned %s off', async (how) => {
+    Recorder.contacts = []
+    Leaves.how = how
+    const { step } = await touching()
+
+    step(1)
+
+    expect(Recorder.contacts).toHaveLength(1)
+  })
+
+  it('still delivers them after a detach inside a handler', async () => {
+    Recorder.contacts = []
+    Leaves.how = 'detach'
+    const { step } = await touching()
+
+    step(1)
+
+    expect(Recorder.contacts).toHaveLength(2)
+  })
+
+  it('stops telling those that touched it', async () => {
+    Recorder.contacts = []
+    const floor = { ...FLOOR, components: [...(FLOOR.components ?? []), { type: 'Recorder' }] }
+    const { game, step } = await physicsFixture([floor, kinematic('Walker', 0)], { components: { Recorder } })
+    step(1)
+    expect(Recorder.contacts).toHaveLength(1)
+    Recorder.contacts = []
+
+    defined(game.find('Walker')?.get(Collider)).enabled = false
+    step(2)
+
+    expect(Recorder.contacts).toEqual([])
   })
 })
 

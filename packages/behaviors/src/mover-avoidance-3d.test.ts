@@ -7,7 +7,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { Component, installArchetype, RigidBody, SIMULATION_STEP, StateMachine, type Entity, type SceneEntityJson } from '@waica/engine'
+import { Collider, Component, installArchetype, RigidBody, SIMULATION_STEP, StateMachine, type Entity, type SceneEntityJson } from '@waica/engine'
 import { use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { physicsFixture, type PhysicsFixture } from '../../engine/src/test-physics-3d.js'
 import { defined } from '../../engine/src/test-support.js'
@@ -59,6 +59,22 @@ it.each<[string, string[], boolean]>([
 
   expect(aside < 0.01).toBe(straight)
   if (straight) expect(find(fixture, 'Dog').position.x).toBeGreaterThan(0.5)
+})
+
+it('walks straight through a mover whose Collider is off (issue #573)', async () => {
+  const sentry = walker('Sentry', [0, 0], { type: 'Patrol', props: { speed: 0, avoidMovers: true } })
+  const fixture = await scheduledArena([patrol('Dog', [-2, 0]), sentry])
+  defined(find(fixture, 'Sentry').get(Collider)).enabled = false
+  const dog = find(fixture, 'Dog')
+  let aside = 0
+
+  for (let step = 0; step < 60; step += 1) {
+    fixture.step(1)
+    aside = Math.max(aside, Math.abs(dog.position.z))
+  }
+
+  expect(aside).toBeLessThan(0.01)
+  expect(dog.position.x).toBeGreaterThan(0.5)
 })
 
 it('spreads three Chasers through a door into reach of a solid player', async () => {

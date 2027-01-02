@@ -50,6 +50,11 @@ export const MODEL_COLLIDER_SHAPES: readonly ColliderShape[] = ['mesh', 'hull']
  * Collider, and one bad shape leaves the entity with no body. A kinematic body
  * walks with its own shape alone: the extra ones go with it, solid or sensor
  * to everything else, and never stop its walk.
+ *
+ * `enabled: false` takes the body out of the world until the game turns it on
+ * again (issue #573): it stops nobody, nothing stops it and nothing finds it,
+ * while its entity goes on. It comes back where the entity is, a dynamic one
+ * at rest.
  */
 export class Collider extends Component {
   static override componentName = 'Collider'
@@ -61,6 +66,7 @@ export class Collider extends Component {
     height: { label: 'Height', min: MIN_AUTHORED_SIZE, step: 0.05 },
     offset: { label: 'Offset', kind: 'vector3' },
     shapes: { label: 'Extra Shapes', kind: 'list', item: EXTRA_SHAPE_ITEM },
+    enabled: { label: 'Enabled' },
     sensor: { label: 'Sensor' },
     layer: { label: 'Collision Layer' },
     collidesWith: { label: 'Collision Mask', kind: 'string-list' },
@@ -90,6 +96,25 @@ export class Collider extends Component {
   passesThrough: string[] = []
   friction = 0.5
   restitution = 0
+  /**
+   * @internal The game turned the body on and no step has had it yet: a dynamic
+   * body starts at rest instead of with its `RigidBody.velocity`.
+   */
+  _turnedOn = false
+  private _enabled = true
+
+  /** Whether the entity has its body. Live: the body leaves, or comes back, as this is assigned. */
+  get enabled(): boolean {
+    return this._enabled
+  }
+
+  set enabled(value: boolean) {
+    if (value === this._enabled) return
+    this._enabled = value
+    if (value) this._turnedOn = true
+    // Props are assigned before the component is on its entity: `onReady` builds the body then.
+    if (this.entity?.get(Collider) === this) this.game.physics.attach(this.entity)
+  }
 
   override onReady(): void {
     this.game.physics.attach(this.entity)

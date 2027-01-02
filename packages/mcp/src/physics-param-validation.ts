@@ -100,6 +100,12 @@ function extraShapesProblems({ shapes }: Record<string, unknown>): Array<[string
   })
 }
 
+/** A Collider's `enabled` is a boolean (issue #573), which no spec of the class says how to check. */
+function enabledProblems({ enabled }: Record<string, unknown>): Array<[string, string]> {
+  if (enabled === undefined || typeof enabled === 'boolean') return []
+  return [['enabled', `enabled must be true or false; got ${shown(enabled)}.`]]
+}
+
 /** One error finding per problem, at `<ref>:<component>.<field>`. */
 export function toFindings(problems: Array<[string, string]>, where: { code: FindingCode; component: string; file: string; ref: string }): ValidationFinding[] {
   const { code, component, file, ref } = where
@@ -116,7 +122,8 @@ export function toFindings(problems: Array<[string, string]>, where: { code: Fin
 export function colliderParamFindings(props: unknown, file: string, ref: string): ValidationFinding[] {
   const record = objectRecord(props)
   const own = { params: Collider.params, value: authoringDefaults(Collider) }
-  const problems = [...shapeProblems(own, record, ['layer', 'collidesWith', 'passesThrough']), ...extraShapesProblems(record)]
+  const shapes = [...shapeProblems(own, record, ['layer', 'collidesWith', 'passesThrough']), ...extraShapesProblems(record)]
+  const problems = [...enabledProblems(record), ...shapes]
   const findings = toFindings(problems, { code: 'invalid-collider-param', component: 'Collider', file, ref })
   // The layer and mask rules are the Hitbox's (ADR 0016), `passesThrough`'s too; a Collider's errors are reported as its own params.
   for (const finding of colliderCategoryFindings(record, file, ref)) {

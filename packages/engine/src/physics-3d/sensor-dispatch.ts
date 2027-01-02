@@ -104,13 +104,15 @@ function overlapPairs(game: Game, world: PhysicsWorld): OverlapPair[] {
   return pairs
 }
 
-/** Both entities of a snapshotted pair are alive and still carry the Collider it was taken from. */
-function stillOverlapping([first, second]: OverlapPair): boolean {
+/** Both entities of a snapshotted pair are alive, still carry the Collider it was taken from and neither has turned it off. */
+function stillOverlapping(world: PhysicsWorld, [first, second]: OverlapPair): boolean {
   return (
     first.entity.alive &&
     second.entity.alive &&
     first.entity.get(Collider) === first.collider &&
-    second.entity.get(Collider) === second.collider
+    second.entity.get(Collider) === second.collider &&
+    !world.turnedOff(first.entity) &&
+    !world.turnedOff(second.entity)
   )
 }
 
@@ -131,9 +133,9 @@ function notify(self: BodyRecord, other: BodyRecord): void {
 export function dispatchSensorCollisions(game: Game, world: PhysicsWorld): void {
   if (!world.hasSensors && !world.passing.inUse) return
   for (const pair of overlapPairs(game, world)) {
-    if (!stillOverlapping(pair)) continue
+    if (!stillOverlapping(world, pair)) continue
     const [first, second] = pair
     notify(first, second)
-    if (stillOverlapping(pair)) notify(second, first)
+    if (stillOverlapping(world, pair)) notify(second, first)
   }
 }

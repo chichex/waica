@@ -291,6 +291,66 @@ describe('sensors and bodies of several shapes (issue #472)', () => {
   })
 })
 
+/** Turns the body of the Crate off as soon as it is told of anything. */
+class SwitchesOff extends Component {
+  static override componentName = 'SwitchesOff'
+  override onCollide(other: Entity): void {
+    const crate = this.entity.name === 'Crate' ? this.entity : other
+    if (crate.name === 'Crate') defined(crate.get(Collider)).enabled = false
+  }
+}
+
+/** Takes the other's body out, or builds it again, by the engine's own calls. */
+class Reaches extends Component {
+  static override componentName = 'Reaches'
+  static does: 'attach' | 'detach' = 'detach'
+  override onCollide(other: Entity): void {
+    this.game.physics[Reaches.does](other)
+  }
+}
+
+const twoZones = (first: string): SceneEntityJson[] => [
+  { name: 'First', position: [0, 1, 0], components: [{ type: 'Collider', props: { sensor: true, size: [4, 2, 4], layer: 'zone', collidesWith: ['crate'] } }, { type: first }] },
+  zone('Second', { props: { layer: 'zone', collidesWith: ['crate'] } }),
+  body('Crate', { props: { layer: 'crate', collidesWith: ['zone'] } }),
+]
+
+describe('a body turned off while sensors overlap it (issue #573)', () => {
+  it('is told of no more, with no notice of its leaving', async () => {
+    Hears.log = []
+    const { game, step } = await physicsFixture(twoZones('Hears'), { components: { Hears }, simulation: FLOATING })
+    step(1)
+    expect(Hears.log).toEqual(['First<-Crate', 'Second<-Crate'])
+    Hears.log = []
+
+    defined(game.find('Crate')?.get(Collider)).enabled = false
+    step(2)
+
+    expect(Hears.log).toEqual([])
+  })
+
+  it('gets and causes none of the pairs left in the step whose handler turned it off', async () => {
+    Hears.log = []
+    const entities = twoZones('SwitchesOff')
+    defined(defined(entities[2]).components).push(HEARS)
+    const { step } = await physicsFixture(entities, { components: { Hears, SwitchesOff }, simulation: FLOATING })
+
+    step(1)
+
+    expect(Hears.log).toEqual([])
+  })
+
+  it.each(['attach', 'detach'] as const)('still gets them after a %s inside a handler', async (call) => {
+    Hears.log = []
+    Reaches.does = call
+    const { step } = await physicsFixture(twoZones('Reaches'), { components: { Hears, Reaches }, simulation: FLOATING })
+
+    step(1)
+
+    expect(Hears.log).toEqual(['Second<-Crate'])
+  })
+})
+
 describe('sensor timing (CA-16)', () => {
   it('sees what happens this step: a falling body is reported on the step it first overlaps', async () => {
     Hears.log = []

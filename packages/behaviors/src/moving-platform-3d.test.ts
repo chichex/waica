@@ -7,7 +7,7 @@ vi.mock(
     (await import('../../engine/src/test-renderer.js')).withFakeRenderer(await importOriginal<Record<string, unknown>>()),
 )
 
-import { loadScene, RigidBody } from '@waica/engine'
+import { Collider, loadScene, RigidBody } from '@waica/engine'
 import { scene3d, use3dTestEnvironment } from '../../engine/src/test-game-3d.js'
 import { defined } from '../../engine/src/test-support.js'
 import { MovingPlatform } from './moving-platform.js'
@@ -94,6 +94,28 @@ it('rejects a lift step when a ceiling cuts a jump short', async () => {
   expect(rider.y).toBeGreaterThan(before)
   expect(rider.y + 0.6).toBeLessThan(1.75)
   expect(state(fixture)).toMatchObject({ offset: { y: 0.2 } })
+})
+
+it('stays still and carries nobody while its Collider is off, then goes on from there (issue #573)', async () => {
+  const fixture = await course([platform({ path: [[4, 0, 0]], speed: 3 }), walker()])
+  const rider = position(fixture, 'Walker')
+  const lift = position(fixture, 'Lift')
+  const collider = defined(defined(fixture.game.find('Lift')).get(Collider))
+  fixture.step(20)
+  expect(lift.x).toBeCloseTo(1, 4)
+  expect(rider.x).toBeCloseTo(1, 4)
+
+  collider.enabled = false
+  fixture.step(20)
+
+  expect(lift.x).toBeCloseTo(1, 4)
+  expect(rider.x).toBeCloseTo(1, 4)
+  expect(rider.y).toBeLessThan(0.5)
+
+  collider.enabled = true
+  fixture.step(10)
+
+  expect(lift.x).toBeCloseTo(1.5, 4)
 })
 
 it('stops carrying once the character walks off', async () => {

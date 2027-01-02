@@ -283,9 +283,14 @@ function travelOfEntity(frame: THREE.Bone | 'entity', entity: THREE.Object3D, tr
   return { x: vector.x, z: vector.z }
 }
 
-/** A body-backed entity waits for the pre-physics pass before turning its root travel. */
+/**
+ * A body-backed entity waits for the pre-physics pass before turning its root
+ * travel. One with its Collider turned off counts as one with no body (issue
+ * #573).
+ */
 function rootMotionUsesBody(entity: Entity): boolean {
-  return entity.has(RigidBody) || entity.has(Collider)
+  const collider = entity.get(Collider)
+  return collider ? collider.enabled : entity.has(RigidBody)
 }
 
 /**
@@ -296,12 +301,14 @@ function rootMotionUsesBody(entity: Entity): boolean {
  */
 function moveByRootMotion(entity: Entity, travel: Readonly<PlanarTravel>, warn: Warn): void {
   if (travel.x === 0 && travel.z === 0) return
+  if (!rootMotionUsesBody(entity)) {
+    entity.position.x += travel.x
+    entity.position.z += travel.z
+    return
+  }
   const rigid = entity.get(RigidBody)
   if (rigid?.type === 'kinematic') {
     rigid.displace(travel)
-  } else if (!rigid && !entity.get(Collider)) {
-    entity.position.x += travel.x
-    entity.position.z += travel.z
   } else {
     warn('root:body', 'root motion moves a kinematic RigidBody or an entity without a Collider; this one stays where its body puts it')
   }
@@ -346,7 +353,7 @@ export class AnimatorTravel {
     if (local.byFrame.size) this.applyTravel(entity, local.byFrame)
     if (local.turn === 0) return false
     // Physics writes a dynamic body's pose back while it is awake: a turn that only held while it slept would come and go.
-    if (entity.get(RigidBody)?.type === 'dynamic') {
+    if (entity.get(RigidBody)?.type === 'dynamic' && rootMotionUsesBody(entity)) {
       this.warn('root:turn-body', 'root turn does not change the facing of a dynamic RigidBody; physics owns its pose')
       return false
     }
