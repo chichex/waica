@@ -76,6 +76,48 @@ describe('spatial audio in a 3d scene (CA-6, inference 25)', () => {
 
 })
 
+/** A narrow lens far from the action, as a game seen from above. */
+const SCENE_FAR: SceneJson = {
+  ...SCENE_3D,
+  camera: { kind: 'perspective', position: [0, 0, 50], target: [0, 0, 0], fov: 20 },
+}
+
+describe('a 3d scene seen from far away', () => {
+  it('is silent from the camera, and heard from the player with the distances of each sound', async () => {
+    const backend = new FakeAudioBackend()
+    const game = makeGame(backend)
+    loadScene(game, SCENE_FAR, { components: {} })
+    await play(backend, game, { x: 2, y: 0, z: 0 })
+    expect(backend.playbacks[0]?.setVolumeCalls.at(-1)).toBe(0)
+
+    game.audio.listener = game.spawn('Player')
+    await play(backend, game, { x: 30, y: 0, z: 0 })
+    game.audio.play('shout.ogg', { at: { x: 30, y: 0, z: 0 }, maxDistance: 60 })
+    await flush()
+    runFrame(game)
+
+    expect(backend.playbacks[0]?.setVolumeCalls.at(-1)).toBe(1)
+    expect(backend.playbacks[1]?.setVolumeCalls.at(-1)).toBe(0)
+    expect(backend.playbacks[2]?.setVolumeCalls.at(-1)).toBeCloseTo(1 - 27 / 57, 5)
+    game.dispose()
+  })
+
+  it('counts z from the player and still pans by the screen', async () => {
+    const backend = new FakeAudioBackend()
+    const game = makeGame(backend)
+    loadScene(game, SCENE_FAR, { components: {} })
+    const player = game.spawn('Player')
+    player.position.set(4, 0, 8)
+    game.audio.listener = player
+
+    await play(backend, game, { x: 4, y: 0, z: 0 })
+
+    expect(backend.playbacks[0]?.setVolumeCalls.at(-1)).toBeCloseTo(8 / 13, 5)
+    expect(backend.playbacks[0]?.setPanCalls.at(-1)).toBeGreaterThan(0)
+    game.dispose()
+  })
+})
+
 describe('spatial audio at the edges (CA-6)', () => {
   it('pans a source behind the camera to the centre', async () => {
     const backend = new FakeAudioBackend()
