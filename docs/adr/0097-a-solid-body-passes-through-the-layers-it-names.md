@@ -11,7 +11,7 @@ In a 3D scene every solid `Collider` stopped every kinematic body: `collidesWith
 - The queries of the character controller, its ground, its step up and the way out of a wall ([ADR 0069](./0069-an-idle-kinematic-body-gets-out-of-a-wall.md)) leave those bodies out, and so do the decks of the platforms it reads.
 - A moving platform neither carries nor pushes what goes through it, and what goes through an obstacle is not stopped by it while it is carried or pushed.
 - Rapier computes no contact for the pair: a physics hook (`filterContactPair`) discards it. Only the colliders of a body that declares the field ask for the hook, and the world steps with hooks and an event queue only while some body declares it, the steps of zero seconds that refresh the queries included. A change of the field or of a layer wakes the dynamic bodies, since a sleeping one keeps the contacts it had.
-- The two controls of navigation that stop a mover at a body, the room for a maneuver and the footing under a walk, leave it out too.
+- The controls of navigation that stop a mover at a body leave it out too: the room for a maneuver, the footing under a walk and the neighbors that a mover with `avoidMovers` leans aside or waits for.
 
 **What is told.** With no contact there is no `onBodyContact`. The pair is found by an overlap query after the step and told by `onCollide`, with the interest rules a sensor's pair has: a solid with the default mask hears nothing.
 

@@ -126,7 +126,14 @@ function previousStep(game: Game): Snapshot | undefined {
 }
 
 function relevant(self: MoverSample, other: MoverSample): boolean {
-  return self !== other && other.entity.alive && self.feet < other.top && other.feet < self.top && distance(self, other) <= MOVER_LOOK_AHEAD
+  const near = self !== other && other.entity.alive && self.feet < other.top && other.feet < self.top && distance(self, other) <= MOVER_LOOK_AHEAD
+  return near && !goesThrough(self.entity, other.entity)
+}
+
+/** One that it goes through (`Collider.passesThrough`) is not in its way. */
+function goesThrough(self: Entity, other: Entity): boolean {
+  const world = self.game.physics.world
+  return world?.passing.between(world.recordOf(self), world.recordOf(other)) === true
 }
 
 const distance = (a: MoverSample, b: MoverSample): number => Math.hypot(a.at.x - b.at.x, a.at.z - b.at.z)

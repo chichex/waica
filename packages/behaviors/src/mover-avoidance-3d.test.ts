@@ -37,6 +37,30 @@ function solidPlayer(at: [number, number]): SceneEntityJson {
   return walker('Traveler', at, defined(prey(at).components?.[0]))
 }
 
+it.each<[string, string[], boolean]>([
+  ['walks straight through', ['people'], true],
+  ['leans aside from', [], false],
+])('%s a mover it names or not in passesThrough (issue #569)', async (_what, passesThrough, straight) => {
+  const colliderWith = (entity: SceneEntityJson, props: Record<string, unknown>): SceneEntityJson => ({
+    ...entity,
+    components: (entity.components ?? []).map((component) =>
+      component.type === 'Collider' ? { ...component, props: { ...component.props, ...props } } : component,
+    ),
+  })
+  const dog = colliderWith(patrol('Dog', [-2, 0]), { passesThrough })
+  const sentry = colliderWith(walker('Sentry', [0, 0], { type: 'Patrol', props: { speed: 0, avoidMovers: true } }), { layer: 'people' })
+  const fixture = await scheduledArena([dog, sentry])
+  let aside = 0
+
+  for (let step = 0; step < 60; step += 1) {
+    fixture.step(1)
+    aside = Math.max(aside, Math.abs(find(fixture, 'Dog').position.z))
+  }
+
+  expect(aside < 0.01).toBe(straight)
+  if (straight) expect(find(fixture, 'Dog').position.x).toBeGreaterThan(0.5)
+})
+
 it('spreads three Chasers through a door into reach of a solid player', async () => {
   const enabled = await throughDoor(true)
   expect(enabled.names).toEqual(['One', 'Three', 'Two'])

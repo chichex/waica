@@ -55,6 +55,11 @@ export class PassingBodies {
     return this.used
   }
 
+  /** The rule for two bodies there may not be, for a mover's avoidance in `@waica/behaviors`. */
+  between(a: BodyRecord | undefined, b: BodyRecord | undefined): boolean {
+    return a !== undefined && b !== undefined && passesThrough(a, b)
+  }
+
   /** The predicate for the queries of the body of `shape`: every solid stops it but those it goes through. */
   stops(shape: RapierCollider): ((solid: RapierCollider) => boolean) | undefined {
     const mover = this.used ? this.recordOf(shape.handle) : undefined
