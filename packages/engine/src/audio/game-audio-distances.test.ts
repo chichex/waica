@@ -6,7 +6,7 @@ vi.mock('three/webgpu', async (importOriginal) =>
 )
 
 import { Game, type Entity } from '../index.js'
-import type { AudioPlayOptions, SoundHandle } from './types.js'
+import type { AudioPlayOptions, SoundDistances, SoundHandle } from './types.js'
 import { FakeAudioBackend, flush } from './test-helpers.js'
 
 class ResizeObserverStub {
@@ -238,6 +238,22 @@ describe('distances that make no sense', () => {
 
     expect(volume(0)).toBeCloseTo(8 / 13, 5)
     expect(warn).toHaveBeenCalledTimes(1)
+    game.dispose()
+  })
+})
+
+describe('game distances that are not an object', () => {
+  it.each([null, undefined, 40])('%s warns once and leaves the last valid pair', (value) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { game } = stage()
+    game.audio.distances = { referenceDistance: 20, maxDistance: 60 }
+
+    game.audio.distances = value as unknown as SoundDistances
+    game.audio.distances = value as unknown as SoundDistances
+
+    expect(game.audio.distances).toEqual({ referenceDistance: 20, maxDistance: 60 })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('[waica] audio: game.audio.distances takes')
     game.dispose()
   })
 })

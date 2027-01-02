@@ -33,8 +33,12 @@ export class Hearing {
     return this.gameDistances
   }
 
-  set distances({ referenceDistance, maxDistance }: SoundDistances) {
-    const pair = { referenceDistance, maxDistance }
+  set distances(value: SoundDistances) {
+    if (typeof value !== 'object' || value === null) {
+      this.warnOnce('game', 'game.audio.distances takes { referenceDistance, maxDistance }')
+      return
+    }
+    const pair = { referenceDistance: value.referenceDistance, maxDistance: value.maxDistance }
     if (this.usable(pair, 'game', 'game.audio.distances')) this.gameDistances = pair
   }
 
