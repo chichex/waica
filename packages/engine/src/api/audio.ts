@@ -2,4 +2,4 @@
 export { AudioSubsystem } from '../audio/audio-subsystem.js'
 export type { AudioSubsystemOptions } from '../audio/audio-subsystem.js'
 export type { AudioBackend, AudioResource, BackendPlayHandle, BackendPlayOptions } from '../audio/backend.js'
-export type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundHandle } from '../audio/types.js'
+export type { AudioChannelState, AudioPlayOptions, LiveSoundInfo, SoundDistances, SoundHandle } from '../audio/types.js'
