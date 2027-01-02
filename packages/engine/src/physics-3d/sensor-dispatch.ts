@@ -69,11 +69,11 @@ const isHeavy = ({ forms }: BodyRecord): boolean => forms.some((form) => form ==
  * ghosts through is a mesh of many triangles, so there the ghosts ask; it only
  * asks itself about another as heavy as it is.
  */
-function passedThrough(world: PhysicsWorld, body: BodyRecord, records: readonly BodyRecord[]): BodyRecord[] {
-  if (!isHeavy(body)) return queried(world, body)
+function passedThrough(body: BodyRecord, records: readonly BodyRecord[], ask: (body: BodyRecord) => BodyRecord[]): BodyRecord[] {
+  if (!isHeavy(body)) return ask(body)
   const passing = records.filter((other) => passesThrough(body, other))
-  const light = passing.filter((other) => !isHeavy(other) && queried(world, other).includes(body))
-  return passing.some(isHeavy) ? [...light, ...queried(world, body).filter(isHeavy)] : light
+  const light = passing.filter((other) => !isHeavy(other) && ask(other).includes(body))
+  return passing.some(isHeavy) ? [...light, ...ask(body).filter(isHeavy)] : light
 }
 
 /** The overlaps of the solid pairs that go through each other, once per pair of entities, the earlier-spawned side first. */
@@ -84,9 +84,16 @@ function passingPairs(world: PhysicsWorld, records: readonly BodyRecord[], spawn
     paired.set(entity, partners)
     return partners
   }
+  // Each body asks once a step, however many heavy ones it may be crossing.
+  const answers = new Map<BodyRecord, BodyRecord[]>()
+  const ask = (body: BodyRecord): BodyRecord[] => {
+    const answer = answers.get(body) ?? queried(world, body)
+    answers.set(body, answer)
+    return answer
+  }
   const pairs: OverlapPair[] = []
   for (const body of records.filter(namesLayers)) {
-    for (const other of passedThrough(world, body, records)) {
+    for (const other of passedThrough(body, records, ask)) {
       if (partnersOf(body.entity).has(other.entity)) continue
       partnersOf(body.entity).add(other.entity)
       partnersOf(other.entity).add(body.entity)

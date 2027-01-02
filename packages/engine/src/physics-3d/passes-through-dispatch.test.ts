@@ -112,8 +112,8 @@ describe('solids that go through each other are told by onCollide (issue #569)',
 })
 
 describe('a level made of a file that lets others through (ADR 0097)', () => {
-  const level = (shape: 'mesh' | 'hull', name = 'Level') =>
-    solidOf(shape, { name, position: [0, 0, 0], size: [6, 1, 6], ...A, passesThrough: ['a', 'b'], extra: [{ type: 'Hears' }] })
+  const level = (shape: 'mesh' | 'hull', { name = 'Level', passesThrough = ['a', 'b'] } = {}) =>
+    solidOf(shape, { name, position: [0, 0, 0], size: [6, 1, 6], ...A, passesThrough, extra: [{ type: 'Hears' }] })
   const ghost = (name: string, x: number, props: Record<string, unknown> = B) => solid(name, x, { ...props, rigid: KINEMATIC })
 
   it.each(['mesh', 'hull'] as const)('tells a %s and who crosses it, and asks nothing with its own shape', async (shape) => {
@@ -132,6 +132,20 @@ describe('a level made of a file that lets others through (ADR 0097)', () => {
     expect(asked.mock.calls.length).toBeGreaterThan(0)
     expect(asked.mock.calls.filter(([, , { type }]) => type === own)).toEqual([])
   })
+  it('asks once per body that crosses, however many heavy ones let it through', async () => {
+    Hears.log = []
+    const barrels = Array.from({ length: 5 }, (_, i) => level('hull', { name: `Barrel${i}`, passesThrough: ['b'] }))
+    const { game, step } = await modelledFixture([...barrels, solid('One', 0, B), solid('Two', 2, B)], { components: { Hears, Touches }, simulation: FLOATING })
+    step(1)
+    const asked = vi.spyOn(worldOf(game).raw, 'intersectionsWithShape')
+    Hears.log = []
+
+    step(1)
+
+    expect(asked).toHaveBeenCalledTimes(2)
+    expect(Hears.log).toHaveLength(2 * 5 * 2)
+  })
+
   it('still tells two levels that go through each other, as heavy as they are', async () => {
     Hears.log = []
     const other = solidOf('mesh', { name: 'Other', position: [1, 0.2, 0], size: [6, 1, 6], layer: 'b', collidesWith: ['a'], extra: [{ type: 'Hears' }] })
